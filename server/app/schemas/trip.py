@@ -4,10 +4,11 @@ Author  : Đỗ Nguyễn An Khang (Backend Lead & Auth Service)
 """
 from __future__ import annotations
 
-from datetime import datetime
+import re
+from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 # ---------------------------------------------------------------------------
@@ -26,8 +27,28 @@ class TripCreate(BaseModel):
     start_location: str = "Quận 1, TP. Hồ Chí Minh"
     preferences: list[str] = Field(default_factory=lambda: ["food", "culture"])
     special_notes: str | None = None
+    travel_date: str | None = None
+    source: str | None = None
+    ai_source: str | None = None
     # Full itinerary items array from AI or form generation
     itinerary_items: list[dict[str, Any]] = Field(default_factory=list)
+
+    @field_validator("travel_date", mode="before")
+    @classmethod
+    def _validate_travel_date(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        if isinstance(value, date) and not isinstance(value, datetime):
+            return value.isoformat()
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if not cleaned:
+                return None
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", cleaned):
+                raise ValueError("travel_date must match YYYY-MM-DD")
+            date.fromisoformat(cleaned)
+            return cleaned
+        raise ValueError("travel_date must match YYYY-MM-DD")
 
 
 class TripUpdate(BaseModel):
@@ -67,7 +88,9 @@ class TripOut(BaseModel):
     start_location: str = "Quận 1, TP. Hồ Chí Minh"
     preferences: list[str] = Field(default_factory=list)
     special_notes: str | None = None
+    travel_date: str | None = None
     source: str = "saved"
+    ai_source: str | None = None
 
     model_config = {"from_attributes": True}
 

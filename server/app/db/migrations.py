@@ -28,12 +28,17 @@ COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("users", "password_changed_at", "TIMESTAMP"),
     ("users", "recovery_code_hash", "TEXT"),
     ("places", "photo_is_generic", "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("trips", "travel_date", "VARCHAR(10)"),
+    ("trips", "ai_source", "TEXT"),
 )
 
-# Declarative list of indexes: (index_name, table, column, is_unique)
+# Declarative list of indexes: (index_name, table, column_or_columns, is_unique)
 INDEX_MIGRATIONS: tuple[tuple[str, str, str, bool], ...] = (
     ("ix_users_email", "users", "email", False),
     ("ix_users_google_sub", "users", "google_sub", True),
+    ("ix_trips_travel_date", "trips", "travel_date", False),
+    ("ix_notifications_recipient_created", "notifications", "recipient_key, created_at", False),
+    ("ix_notifications_audience_created", "notifications", "audience, created_at", False),
 )
 
 
@@ -61,11 +66,12 @@ async def ensure_schema(conn: AsyncConnection) -> None:
         table_cols.add(column)
         logger.info("Applied schema migration: added %s.%s (%s)", table, column, ddl_type)
 
-    for index_name, table, column, is_unique in INDEX_MIGRATIONS:
+    for index_name, table, column_expr, is_unique in INDEX_MIGRATIONS:
         table_cols = existing_columns.get(table)
-        if table_cols is None or column not in table_cols:
+        cols = [col.strip() for col in column_expr.split(",")]
+        if table_cols is None or not all(col in table_cols for col in cols):
             continue
         unique_kw = "UNIQUE " if is_unique else ""
         await conn.execute(
-            text(f"CREATE {unique_kw}INDEX IF NOT EXISTS {index_name} ON {table} ({column})")
+            text(f"CREATE {unique_kw}INDEX IF NOT EXISTS {index_name} ON {table} ({column_expr})")
         )

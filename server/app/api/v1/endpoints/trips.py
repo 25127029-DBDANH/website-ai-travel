@@ -27,6 +27,7 @@ from app.schemas.trip import (
     TripOut,
     TripUpdate,
 )
+from app.services.notification_service import safe_create_notification
 from app.utils.time import utc_now
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -133,6 +134,8 @@ def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
         start_location=trip.start_location,
         preferences=_parse_prefs(trip),
         special_notes=trip.special_notes,
+        travel_date=trip.travel_date,
+        ai_source=trip.ai_source,
         source="saved",
     )
 
@@ -293,6 +296,8 @@ async def create_trip(
         start_location=payload.start_location,
         preferences=json.dumps(payload.preferences),
         special_notes=payload.special_notes,
+        travel_date=payload.travel_date,
+        ai_source="fallback" if payload.source == "fallback" else payload.ai_source,
         status="completed",
         itinerary_json=json.dumps(items),
         place_count=len(items),
@@ -309,6 +314,20 @@ async def create_trip(
     trip.total_estimated = budget.total_estimated
     await db.flush()
     await db.refresh(trip)
+
+    is_fallback = trip.ai_source == "fallback"
+    await safe_create_notification(
+        db,
+        **_owner_fields(owner),
+        type="trip_fallback" if is_fallback else "trip_created",
+        title="Lịch trình dự phòng đã lưu" if is_fallback else "Đã lưu lịch trình mới",
+        body=(
+            f'Gemini đang quá tải, đã dùng lịch dự phòng cho chuyến "{trip.title}".'
+            if is_fallback else f'Chuyến đi "{trip.title}" ({trip.days} ngày) đã sẵn sàng.'
+        ),
+        link=f"/trip/{trip.id}",
+        meta={"trip_id": trip.id, "source": trip.ai_source or payload.source or "gemini"},
+    )
 
     # The client navigates to the detail page as soon as this response returns.
     # Commit here so the follow-up GET can always see the newly created trip.
@@ -483,6 +502,8 @@ async def clone_trip(
         start_location=source.start_location,
         preferences=source.preferences,
         special_notes=source.special_notes,
+        travel_date=source.travel_date,
+        ai_source=source.ai_source,
         status="completed",
         itinerary_json=source.itinerary_json,
         cover_photo=source.cover_photo,
@@ -595,11 +616,26 @@ async def clone_shared_trip(
         special_notes=source.special_notes,
         status="completed",
         itinerary_json=json.dumps(_public_items(_parse_items(source))),
+        travel_date=source.travel_date,
+        ai_source=source.ai_source,
         cover_photo=source.cover_photo,
         cover_place_name=source.cover_place_name,
     )
     db.add(new_trip)
     await db.flush()
     await db.refresh(new_trip)
+
+    if source.user_id != user.id:
+        await safe_create_notification(
+            db,
+            user_id=source.user_id,
+            session_id=source.session_id if source.user_id is None else None,
+            type="trip_cloned",
+            title="Lịch trình chia sẻ vừa được sao chép",
+            body=f'Một du khách vừa lưu bản sao từ chuyến đi "{source.title}" của bạn.',
+            link=f"/trip/{source.id}",
+            meta={"trip_id": source.id},
+        )
+
     await db.commit()
     return CloneResponse(id=new_trip.id, trip=_trip_out(new_trip))

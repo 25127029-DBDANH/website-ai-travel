@@ -61,6 +61,11 @@ from app.schemas.user import (
     VerifyEmailRequest,
 )
 from app.services import email_service
+from app.services.notification_service import (
+    delete_user_notifications,
+    safe_create_notification,
+    transfer_guest_notifications,
+)
 from app.utils.time import utc_now
 
 logger = logging.getLogger(__name__)
@@ -165,13 +170,26 @@ async def _claim_guest_trips(user: User, session_id: UUID | None, db: AsyncSessi
     """Claim only trips that are still owned by this guest session."""
     if session_id is None:
         return 0
+    sid = str(session_id)
     result = await db.execute(
         update(Trip)
-        .where(Trip.session_id == str(session_id), Trip.user_id.is_(None))
+        .where(Trip.session_id == sid, Trip.user_id.is_(None))
         .values(user_id=user.id, updated_at=utc_now())
         .returning(Trip.id)
     )
-    return len(result.scalars().all())
+    claimed_trips = len(result.scalars().all())
+    await transfer_guest_notifications(db, session_id=sid, user_id=user.id)
+    if claimed_trips > 0:
+        await safe_create_notification(
+            db,
+            user_id=user.id,
+            type="trip_claimed",
+            title="Đã gộp chuyến đi vào tài khoản",
+            body=f"Đã chuyển {claimed_trips} chuyến đi từ phiên khách sang tài khoản của bạn.",
+            link="/trips",
+            meta={"claimed_trips": claimed_trips},
+        )
+    return claimed_trips
 
 
 # ---------------------------------------------------------------------------
@@ -298,6 +316,14 @@ async def change_password(
 ):
     await _check_current_password(user, payload.current_password)
     await _set_password(db, user, payload.new_password)
+    await safe_create_notification(
+        db,
+        user_id=user.id,
+        type="security_password_changed",
+        title="Mật khẩu đã được thay đổi",
+        body="Mật khẩu tài khoản của bạn vừa được cập nhật thành công.",
+        link="/settings",
+    )
     return {"success": True, "token": _user_token(user)}
 
 
@@ -338,6 +364,15 @@ async def reset_with_recovery_code(
     release_attempt("recovery", name, ip, stamp)
     await _set_password(db, user, payload.new_password)
     new_code, user.recovery_code_hash = await anyio.to_thread.run_sync(generate_recovery_code)
+    await db.flush()
+    await safe_create_notification(
+        db,
+        user_id=user.id,
+        type="security_password_reset",
+        title="Khôi phục mật khẩu thành công",
+        body="Mật khẩu của bạn vừa được đặt lại bằng mã khôi phục.",
+        link="/settings",
+    )
     return {"success": True, "recovery_code": new_code}
 
 
@@ -496,6 +531,14 @@ async def reset_with_token(payload: TokenResetRequest, db: AsyncSession = Depend
     ):
         raise HTTPException(400, "AUTH_RESET_TOKEN_INVALID")
     await _set_password(db, user, payload.new_password)
+    await safe_create_notification(
+        db,
+        user_id=user.id,
+        type="security_password_reset",
+        title="Khôi phục mật khẩu thành công",
+        body="Mật khẩu của bạn vừa được đặt lại qua liên kết khôi phục.",
+        link="/settings",
+    )
     return {"success": True}
 
 
@@ -589,6 +632,16 @@ async def google_login(
             await db.refresh(user)
 
     logger.info("Google login succeeded for sub=%s (created=%s)", _mask_sub(google_sub), created)
+    if created:
+        await safe_create_notification(
+            db,
+            user_id=user.id,
+            type="security_google_first_login",
+            title="Chào mừng bạn đăng nhập bằng Google",
+            body="Tài khoản Google đã được liên kết. Bạn có thể quản lý bảo mật tại Cài đặt.",
+            link="/settings",
+            dedupe_key=f"google_first_login:{user.id}",
+        )
     claimed_trips = await _claim_guest_trips(user, session_id, db)
     token = _user_token(user)
     return AuthResponse(
@@ -640,6 +693,7 @@ async def delete_account(
 
     # The shared ORM model has no declared cascade relationship, so remove owned
     # trips explicitly before deleting the account.
+    await delete_user_notifications(db, user.id)
     await db.execute(delete(Trip).where(Trip.user_id == user.id))
     await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
     await db.delete(user)
