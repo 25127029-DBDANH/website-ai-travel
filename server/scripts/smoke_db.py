@@ -7,6 +7,7 @@ Verifies:
 3. seed_places() populates more than 300 HCMC places.
 4. Inserting and updating User/Trip rows with naive UTC timestamps succeeds.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -36,32 +37,58 @@ async def main() -> None:
             place_count = await session.scalar(select(func.count()).select_from(Place))
 
         if not place_count or place_count <= 300:
-            raise SystemExit(
-                f"Expected more than 300 seeded places, got {place_count!r}"
-            )
+            raise SystemExit(f"Expected more than 300 seeded places, got {place_count!r}")
 
         print(f"Postgres smoke check passed: {place_count} places seeded.")
 
+        user_id = None
+        trip_id = None
+        try:
+            async with AsyncSessionLocal() as session:
+                user = User(
+                    username=f"smoke_{uuid4().hex[:12]}",
+                    hashed_password="!smoke_unusable_password",
+                )
+                session.add(user)
+                await session.flush()
+                user_id = user.id
+
+                trip = Trip(
+                    user_id=user.id,
+                    title="Postgres smoke trip",
+                )
+                session.add(trip)
+                await session.flush()
+                trip_id = trip.id
+                await session.commit()
+
+                trip.updated_at = utc_now()
+                user.updated_at = utc_now()
+                await session.commit()
+
+            print("Postgres smoke: user/trip insert+update OK")
+        finally:
+            async with AsyncSessionLocal() as session:
+                if trip_id is not None:
+                    trip = await session.get(Trip, trip_id)
+                    if trip is not None:
+                        await session.delete(trip)
+                if user_id is not None:
+                    user = await session.get(User, user_id)
+                    if user is not None:
+                        await session.delete(user)
+                await session.commit()
+
         async with AsyncSessionLocal() as session:
-            user = User(
-                username=f"smoke_{uuid4().hex[:12]}",
-                hashed_password="!smoke_unusable_password",
+            remaining_trips = await session.scalar(
+                select(func.count()).select_from(Trip).where(Trip.id == trip_id)
             )
-            session.add(user)
-            await session.flush()
-
-            trip = Trip(
-                user_id=user.id,
-                title="Postgres smoke trip",
+            remaining_users = await session.scalar(
+                select(func.count()).select_from(User).where(User.id == user_id)
             )
-            session.add(trip)
-            await session.commit()
-
-            trip.updated_at = utc_now()
-            user.updated_at = utc_now()
-            await session.commit()
-
-        print("Postgres smoke: user/trip insert+update OK")
+        if remaining_trips or remaining_users:
+            raise SystemExit("Postgres smoke cleanup failed for User/Trip rows.")
+        print("Postgres smoke: user/trip delete+cleanup OK")
     finally:
         await engine.dispose()
 
