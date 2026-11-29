@@ -140,16 +140,171 @@ function parseTags(rawTags) {
   return out;
 }
 
+function normalizePhoto(rawPhoto) {
+  if (!rawPhoto || typeof rawPhoto !== 'object' || Array.isArray(rawPhoto)) return null;
+  const url = cleanString(rawPhoto.url);
+  if (!url) return null;
+  const source = cleanString(rawPhoto.source) || 'Google Maps';
+  const sourceUrl = cleanString(rawPhoto.source_url) || cleanString(rawPhoto.sourceUrl) || null;
+  return { url, source, sourceUrl };
+}
+
 export function isGenericPhoto(url) {
   if (typeof url !== 'string') return false;
   const trimmed = url.trim().toLowerCase();
   if (!trimmed) return false;
-  if (/(?:^|\/\/)images\.unsplash\.com(?:\/|\?|#|$)/.test(trimmed)) return true;
+  if (/(?:^|\/\/)(?:[a-z0-9-]+\.)?unsplash\.com(?:\/|\?|#|$)/.test(trimmed)) return true;
 
   const withoutQuery = trimmed.split(/[?#]/)[0];
   const segments = withoutQuery.split('/').filter(Boolean);
   const basename = segments[segments.length - 1] || '';
   return GENERIC_PHOTO_FILES.has(basename);
+}
+
+export function normalizePhotos(rawPhotos, fallbackPhoto = null) {
+  let list = [];
+  if (Array.isArray(rawPhotos)) {
+    list = rawPhotos;
+  } else if (typeof rawPhotos === 'string') {
+    const trimmed = rawPhotos.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch {
+        list = [];
+      }
+    }
+  }
+
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const normalized = normalizePhoto(item);
+    if (!normalized || isGenericPhoto(normalized.url)) continue;
+    if (seen.has(normalized.url)) continue;
+    seen.add(normalized.url);
+    out.push(normalized);
+  }
+
+  if (out.length === 0 && fallbackPhoto) {
+    const fallback = normalizePhoto(fallbackPhoto);
+    if (fallback && !isGenericPhoto(fallback.url)) {
+      out.push(fallback);
+    }
+  }
+
+  return out;
+}
+
+export function photoCreditText(photo, lang = 'vi') {
+  if (!photo || typeof photo !== 'object') return '';
+  const source = cleanString(photo.source) || 'Google Maps';
+  const prefix = lang === 'vi' ? 'Ảnh' : 'Photo';
+  return `${prefix}: ${source}`;
+}
+
+export function resolvePlacePhoto(place) {
+  if (!place || typeof place !== 'object') return null;
+
+  const verifiedUrl = cleanString(place.photo?.url);
+  if (verifiedUrl) {
+    return { url: verifiedUrl, credit: true };
+  }
+
+  const fallbackUrl = cleanString(place.photoUrl ?? place.photo_url);
+  if (fallbackUrl && !isGenericPhoto(fallbackUrl)) {
+    return { url: fallbackUrl, credit: false };
+  }
+
+  return null;
+}
+
+export function resolvePlacePhotos(place) {
+  if (!place || typeof place !== 'object') return [];
+
+  const gallery = normalizePhotos(place.photos);
+  if (gallery.length > 0) {
+    return gallery.map((item) => ({
+      url: item.url,
+      source: item.source,
+      sourceUrl: item.sourceUrl,
+      credit: true
+    }));
+  }
+
+  const single = resolvePlacePhoto(place);
+  if (!single || isGenericPhoto(single.url)) return [];
+
+  const normalizedPhoto = single.credit ? normalizePhoto(place.photo) : null;
+  return [
+    {
+      url: single.url,
+      source: single.credit ? normalizedPhoto?.source || 'Google Maps' : null,
+      sourceUrl: single.credit ? normalizedPhoto?.sourceUrl ?? null : null,
+      credit: single.credit
+    }
+  ];
+}
+
+export function clampSlideIndex(index, total) {
+  if (!Number.isFinite(total) || total <= 0) return 0;
+  if (!Number.isFinite(index)) return 0;
+  const maxIndex = Math.trunc(total) - 1;
+  return Math.max(0, Math.min(Math.trunc(index), maxIndex));
+}
+
+export function nextSlideIndex(current, total, { wrap = true } = {}) {
+  if (!Number.isFinite(total) || total <= 1) return 0;
+  const count = Math.trunc(total);
+  const safe = clampSlideIndex(current, count);
+  if (safe + 1 < count) return safe + 1;
+  return wrap ? 0 : count - 1;
+}
+
+export function prevSlideIndex(current, total, { wrap = true } = {}) {
+  if (!Number.isFinite(total) || total <= 1) return 0;
+  const count = Math.trunc(total);
+  const safe = clampSlideIndex(current, count);
+  if (safe - 1 >= 0) return safe - 1;
+  return wrap ? count - 1 : 0;
+}
+
+export function resolveGalleryKeyAction(event, current, total) {
+  if (!event || event.isComposing || event.keyCode === 229) return null;
+  if (event.ctrlKey || event.metaKey || event.altKey) return null;
+  if (!Number.isFinite(total) || total <= 1) return null;
+
+  switch (event.key) {
+    case 'ArrowRight':
+      return { type: 'go', index: nextSlideIndex(current, total, { wrap: true }) };
+    case 'ArrowLeft':
+      return { type: 'go', index: prevSlideIndex(current, total, { wrap: true }) };
+    case 'Home':
+      return { type: 'go', index: 0 };
+    case 'End':
+      return { type: 'go', index: Math.trunc(total) - 1 };
+    default:
+      return null;
+  }
+}
+
+export function buildSlideMeta({ index, total, placeName = '', t }) {
+  const safeTotal = Number.isFinite(total) && total > 0 ? Math.trunc(total) : 0;
+  const current = safeTotal > 0 ? clampSlideIndex(index, safeTotal) + 1 : 0;
+  const translate = typeof t === 'function' ? t : (key) => key;
+  const slideLabel = translate('place.gallery.slideOf', { current, total: safeTotal });
+  const trimmedName = cleanString(placeName);
+  const alt = trimmedName
+    ? translate('place.gallery.photoAlt', { name: trimmedName, current, total: safeTotal })
+    : slideLabel;
+  return {
+    current,
+    total: safeTotal,
+    slideLabel,
+    alt,
+    counter: `${current} / ${safeTotal}`
+  };
 }
 
 export function normalizeName(value) {
@@ -181,6 +336,10 @@ export function normalizePlace(raw) {
       lat: null,
       lng: null,
       photoUrl: null,
+      photo: null,
+      photos: [],
+      sourceUrl: null,
+      verifiedAt: null,
       isGenericPhoto: false,
       openTime: null,
       closeTime: null,
@@ -201,6 +360,10 @@ export function normalizePlace(raw) {
   const name = cleanString(raw.name) || cleanString(raw.place_name) || cleanString(raw.nameVi) || cleanString(raw.name_vi);
   const nameVi = cleanString(raw.nameVi) || cleanString(raw.name_vi) || cleanString(raw.place_name);
   const photoUrl = cleanString(raw.photoUrl ?? raw.photo_url) || null;
+  const photo = normalizePhoto(raw.photo);
+  const photos = normalizePhotos(raw.photos, photo);
+  const sourceUrl = cleanString(raw.source_url) || cleanString(raw.sourceUrl) || null;
+  const verifiedAt = cleanString(raw.verified_at) || cleanString(raw.verifiedAt) || null;
   const { openTime, closeTime } = extractHours(raw);
 
   const isIndoor =
@@ -220,6 +383,10 @@ export function normalizePlace(raw) {
     lat: parseCoord(raw.lat ?? raw.latitude, -90, 90),
     lng: parseCoord(raw.lng ?? raw.longitude, -180, 180),
     photoUrl,
+    photo,
+    photos,
+    sourceUrl,
+    verifiedAt,
     isGenericPhoto: isGenericPhoto(photoUrl),
     openTime,
     closeTime,
@@ -253,6 +420,21 @@ export function mergePlace(seed, detail) {
     if (next[field]) {
       merged[field] = next[field];
     }
+  }
+
+  if (next.photo !== null) {
+    merged.photo = next.photo;
+  }
+  if (next.photos.length > 0) {
+    merged.photos = next.photos;
+  } else if (next.photo !== null && !isGenericPhoto(next.photo.url)) {
+    merged.photos = [next.photo];
+  }
+  if (next.sourceUrl !== null) {
+    merged.sourceUrl = next.sourceUrl;
+  }
+  if (next.verifiedAt !== null) {
+    merged.verifiedAt = next.verifiedAt;
   }
 
   const nullableFields = ['lat', 'lng', 'priceVnd', 'durationMin', 'isIndoor', 'rating'];

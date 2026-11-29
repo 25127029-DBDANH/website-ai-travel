@@ -23,12 +23,16 @@ import { formatVnd } from '../../lib/format.js';
 import {
   getDisplayPlaceName,
   googleMapsPlaceUrl,
-  resolveCategoryKey
+  photoCreditText,
+  resolveCategoryKey,
+  resolvePlacePhoto,
+  resolvePlacePhotos
 } from '../../lib/placeDetail.js';
 import CategoryTile from '../CategoryTile.jsx';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import NearbyPlaces from './NearbyPlaces.jsx';
 import PlaceFacts from './PlaceFacts.jsx';
+import PlaceGallery from './PlaceGallery.jsx';
 
 const DRAWER_EASE = [0.23, 1, 0.32, 1];
 
@@ -136,13 +140,31 @@ export default function PlaceDrawer({
       : t('place.loadingTitle');
 
   const categoryKey = place?.category ? resolveCategoryKey(place.category) : null;
-  const resolvedPhoto = !imageFailed && place?.photoUrl ? assetUrl(place.photoUrl) : null;
-  const displayPhoto = stop?.checkin_photo || resolvedPhoto;
-  const showIllustrationBadge = Boolean(displayPhoto && !stop?.checkin_photo && place?.isGenericPhoto);
-  const showCheckinBadge = Boolean(stop?.checkin_photo);
-  const showPhotoOverlay = showIllustrationBadge || showCheckinBadge;
+  const galleryPhotos = useMemo(
+    () =>
+      resolvePlacePhotos(place).map((item) => ({
+        ...item,
+        url: assetUrl(item.url) || item.url
+      })),
+    [place]
+  );
+  const showGallery = Boolean(!stop?.checkin_photo && galleryPhotos.length > 1);
+  const resolvedPhotoInfo = resolvePlacePhoto(place);
+  const resolvedPhoto = resolvedPhotoInfo ? assetUrl(resolvedPhotoInfo.url) : null;
+  const candidatePhoto = stop?.checkin_photo || resolvedPhoto;
 
-  const mapsUrl = place ? googleMapsPlaceUrl(place.lat, place.lng) : null;
+  useEffect(() => {
+    setImageFailed(false);
+  }, [candidatePhoto]);
+
+  const displayPhoto = !imageFailed ? candidatePhoto : null;
+  const showCheckinBadge = Boolean(displayPhoto && stop?.checkin_photo);
+  const photoCredit = photoCreditText(place?.photo, lang);
+  const showPhotoCredit = Boolean(
+    displayPhoto && !stop?.checkin_photo && resolvedPhotoInfo?.credit && photoCredit
+  );
+
+  const mapsUrl = place ? place.sourceUrl || googleMapsPlaceUrl(place.lat, place.lng) : null;
   const isAccepted = Boolean(stop?.is_accepted);
   const isVisited = Boolean(stop?.visited);
   const timeSlot =
@@ -294,43 +316,72 @@ export default function PlaceDrawer({
                   </div>
                 ) : (
                   <>
-                    {/* 1. Hero photo 16:9 */}
-                    <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-slate-100">
-                      {displayPhoto ? (
-                        <img
-                          src={displayPhoto}
-                          alt={displayName}
-                          onError={() => setImageFailed(true)}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : loadingDetail && !place ? (
-                        <div className="h-full w-full animate-pulse bg-slate-200" />
-                      ) : (
-                        <div className="grid h-full w-full place-items-center bg-slate-100">
-                          <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
+                    {/* 1. Hero photo gallery or single 16:9 photo */}
+                    {showGallery ? (
+                      <PlaceGallery
+                        photos={galleryPhotos}
+                        placeName={displayName}
+                        categoryKey={categoryKey}
+                        fallbackSourceUrl={mapsUrl}
+                        lang={lang}
+                        t={t}
+                      />
+                    ) : (
+                      <>
+                        <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-slate-100">
+                          {displayPhoto ? (
+                            <img
+                              src={displayPhoto}
+                              alt={displayName}
+                              onError={() => setImageFailed(true)}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : loadingDetail && !place ? (
+                            <div className="h-full w-full animate-pulse bg-slate-200" />
+                          ) : (
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-100 px-4 text-center">
+                              <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
+                              <span className="text-xs font-medium text-slate-600">
+                                {t('place.noPhoto')}
+                              </span>
+                            </div>
+                          )}
+
+                          {showCheckinBadge ? (
+                            <>
+                              <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/70 to-transparent"
+                              />
+                              <span className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                                <Camera className="h-3 w-3" aria-hidden="true" />
+                                <span>{t('place.checkedIn')}</span>
+                              </span>
+                            </>
+                          ) : null}
                         </div>
-                      )}
 
-                      {showPhotoOverlay ? (
-                        <div
-                          aria-hidden="true"
-                          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/70 to-transparent"
-                        />
-                      ) : null}
-
-                      {showIllustrationBadge ? (
-                        <span className="absolute bottom-2.5 left-3 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                          {t('place.illustration')}
-                        </span>
-                      ) : null}
-
-                      {showCheckinBadge ? (
-                        <span className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                          <Camera className="h-3 w-3" aria-hidden="true" />
-                          <span>{t('place.checkedIn')}</span>
-                        </span>
-                      ) : null}
-                    </div>
+                        {showPhotoCredit ? (
+                          <div className="flex justify-end border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 sm:px-5">
+                            {place.photo.sourceUrl ? (
+                              <a
+                                href={place.photo.sourceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 transition-colors hover:text-brand-700 hover:underline"
+                              >
+                                <span>{photoCredit}</span>
+                                <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
+                              </a>
+                            ) : (
+                              <span className="text-[11px] font-medium text-slate-600">
+                                {photoCredit}
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
+                      </>
+                    )}
 
                     <div className="space-y-5 p-4 sm:p-5">
                       {/* 2. Title + Category & District chips */}
@@ -526,7 +577,7 @@ export default function PlaceDrawer({
                                 className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-700 active:scale-[0.97]"
                               >
                                 <Navigation className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{t('place.directions')}</span>
+                                <span>{t('place.viewOnGoogleMaps')}</span>
                                 <ExternalLink className="h-3 w-3 opacity-80" aria-hidden="true" />
                               </a>
                             ) : null}

@@ -3,14 +3,19 @@ import { useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl } from '../../lib/api.js';
 import { formatDistance } from '../../lib/format.js';
-import { getDisplayPlaceName, resolveCategoryKey } from '../../lib/placeDetail.js';
+import {
+  getDisplayPlaceName,
+  resolveCategoryKey,
+  resolvePlacePhoto
+} from '../../lib/placeDetail.js';
 import CategoryTile from '../CategoryTile.jsx';
 
 function NearbyPlaceCard({ place, onSelect }) {
   const { lang, t } = useI18n();
   const [imgFailed, setImgFailed] = useState(false);
 
-  const photo = !imgFailed && place.photoUrl ? assetUrl(place.photoUrl) : null;
+  const resolvedPhoto = resolvePlacePhoto(place);
+  const photo = !imgFailed && resolvedPhoto ? assetUrl(resolvedPhoto.url) : null;
   const categoryKey = resolveCategoryKey(place.category);
   const displayName = getDisplayPlaceName(place, lang);
 

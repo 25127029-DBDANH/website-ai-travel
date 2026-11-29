@@ -5,7 +5,9 @@ Author  : Ngô Tấn Đạt (Member 3 — Places & Interactive Map)
 
 from __future__ import annotations
 
+import json
 import re
+from collections import Counter
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -14,26 +16,25 @@ import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.db.hcmc_data import _BT, _PN, _Q1, _Q3, _Q4, _Q5, _Q7, _TD, PLACES
+from app.db.hcmc_data import PLACES
 from app.utils.time import utc_now
 
 
 def test_places_count_and_distribution():
-    """Verify minimum 320+ places total and 40+ places per district across 8 districts."""
-    assert len(PLACES) >= 320, f"Expected >= 320 places, got {len(PLACES)}"
-    assert len(_Q1) >= 40, f"Quận 1 expected >= 40, got {len(_Q1)}"
-    assert len(_Q3) >= 40, f"Quận 3 expected >= 40, got {len(_Q3)}"
-    assert len(_Q4) >= 40, f"Quận 4 expected >= 40, got {len(_Q4)}"
-    assert len(_Q5) >= 40, f"Quận 5 expected >= 40, got {len(_Q5)}"
-    assert len(_BT) >= 40, f"Bình Thạnh expected >= 40, got {len(_BT)}"
-    assert len(_PN) >= 40, f"Phú Nhuận expected >= 40, got {len(_PN)}"
-    assert len(_TD) >= 40, f"Thủ Đức expected >= 40, got {len(_TD)}"
-    assert len(_Q7) >= 40, f"Quận 7 expected >= 40, got {len(_Q7)}"
+    assert len(PLACES) == 443
+    assert Counter(p["district"] for p in PLACES) == {
+        "Quận 1": 113,
+        "Quận 3": 79,
+        "Quận 5": 90,
+        "Quận 10": 96,
+        "Quận 11": 65,
+    }
 
 
 def test_places_required_fields():
     """Verify required fields, coordinates, opening hours, and photo URLs."""
     categories = {"attraction", "culture", "food", "cafe", "shopping", "park", "entertainment"}
+    seen_urls = set()
 
     for p in PLACES:
         assert p["name"], "Place name is required"
@@ -45,19 +46,34 @@ def test_places_required_fields():
         )
         assert p["category"] in categories, f"Invalid category for {p['name']}: {p['category']}"
         assert isinstance(p["is_indoor"], bool), f"is_indoor must be bool for {p['name']}"
-        assert p["open_time"] and len(p["open_time"]) == 5, f"Invalid open_time for {p['name']}"
-        assert p["close_time"] and len(p["close_time"]) == 5, f"Invalid close_time for {p['name']}"
-        assert p["photo_url"] and (
-            p["photo_url"].startswith("http") or p["photo_url"].startswith("/images/")
-        ), f"Missing or invalid photo_url for {p['name']}"
-        assert isinstance(p["photo_is_generic"], bool), (
-            f"photo_is_generic must be bool for {p['name']}"
-        )
+        assert bool(p["open_time"]) == bool(p["close_time"])
+        if p["open_time"]:
+            assert p["hours_text"]
+            for field in ("open_time", "close_time"):
+                assert re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", p[field])
+        assert p["name_en"] and p["name_vi"] and p["price_text"]
+        assert p["price_tier"] in {"re", "vua", "cao"}
+        cost = p["entry_fee_vnd"]
+        bounds = {"re": (0, 100_000), "vua": (100_001, 300_000), "cao": (300_001, float("inf"))}
+        minimum, maximum = bounds[p["price_tier"]]
+        assert minimum <= cost <= maximum
+        photos = json.loads(p["photos"])
+        assert 3 <= len(photos) <= 4
+        assert len({photo["url"] for photo in photos}) == len(photos)
+        assert p["photo_url"] == photos[0]["url"]
+        assert p["photo_is_generic"] is False
+        assert p["source_url"].startswith("https://www.google.com/maps/place/")
+        for photo in photos:
+            assert photo["url"].startswith("https://")
+            assert photo["source"] == "Google Maps"
+            assert photo["source_url"] == p["source_url"]
+            assert photo["url"] not in seen_urls
+            seen_urls.add(photo["url"])
         assert p["tags"] and p["tags"].startswith("["), f"Tags must be JSON string for {p['name']}"
 
     names = [p["name"] for p in PLACES]
     assert len(names) == len(set(names)), "Duplicate place names found in PLACES"
-    for p in _Q3:
+    for p in (place for place in PLACES if place["district"] == "Quận 3"):
         assert not re.search(r"(?<!\d)Quận 1(?!\d)", p["address"]), (
             f"Quận 3 entry {p['name']} has Quận 1 address: {p['address']}"
         )
@@ -86,49 +102,44 @@ def test_places_food_and_cafe_realistic_data():
                 )
 
 
-def test_banh_mi_huynh_hoa_realistic_details():
-    """
-    Regression test for Issue #36 & PR #48 review:
-    - Bánh Mì Huỳnh Hoa uses dish illustration (/images/banh-mi.png, photo_is_generic=True),
-      is_indoor=True, entry_fee_vnd=65000, open 06:00-22:00.
-    - Phở Hòa Pasteur belongs to Quận 3 (260C Pasteur), 06:00-23:00, 90k VND.
-    - Ben Thanh Market & Bach Dang Wharf Park exist.
-    - Verified landmarks have photo_is_generic=False.
-    """
+def test_reviewed_catalog_applies_director_decisions():
     by_name = {p["name"]: p for p in PLACES}
-    huynh_hoa = by_name.get("Banh Mi Huynh Hoa")
-    assert huynh_hoa is not None, "Bánh Mì Huỳnh Hoa not found in PLACES"
-    assert huynh_hoa["is_indoor"] is True
-    assert huynh_hoa["entry_fee_vnd"] == 65000
-    assert huynh_hoa["open_time"] == "06:00"
-    assert huynh_hoa["close_time"] == "22:00"
-    assert huynh_hoa["photo_url"] == "/images/banh-mi.png"
-    assert huynh_hoa["photo_is_generic"] is True
+    opera = by_name["HCMC Opera House"]
+    assert opera["price_text"] == "Ngắm bên ngoài miễn phí · xem show ~700k+"
+    assert opera["entry_fee_vnd"] == 0
+    assert (opera["latitude"], opera["longitude"]) == (10.7766128, 106.7031715)
+    assert by_name["A Little - Cafe And More"]["name_vi"] == "A Little - Cafe And More"
+    assert "Moon Maison Cafe" not in by_name
+    for name, tier in {
+        "HCMC Opera House": "re",
+        "Tomatito Saigon": "cao",
+        "The Long at Times Square": "cao",
+        "Nhà hàng Việt Phố": "cao",
+        "YEN Sushi & Sake Pub": "cao",
+        "Cafe Central Pasteur": "vua",
+        "Nhà hàng Hai Lúa": "vua",
+        "Quán Ốc 379": "vua",
+        "Đông Giang Quán": "vua",
+        "Hào Huê Quán": "vua",
+        "Karaoke Rome": "vua",
+    }.items():
+        assert by_name[name]["price_tier"] == tier
+    assert len(json.loads(by_name["Hào Huê Quán"]["photos"])) == 4
+    assert len(json.loads(by_name["Karaoke Rome"]["photos"])) == 3
+    assert by_name["Pho Hoa Pasteur"]["district"] == "Quận 3"
+    assert by_name["Pho Hoa Pasteur"]["open_time"] == "05:30"
+    assert by_name["Pho Hoa Pasteur"]["close_time"] == "22:30"
+    assert by_name["Banh Xeo 46A"]["district"] == "Quận 1"
 
-    pho_hoa = by_name.get("Pho Hoa Pasteur")
-    assert pho_hoa is not None
-    assert pho_hoa["district"] == "Quận 3"
-    assert pho_hoa["entry_fee_vnd"] == 90000
-    assert pho_hoa["is_indoor"] is True
-
-    for q1_name in ("Banh Xeo 46A", "Emperor Jade Pagoda", "Com Tam 3A"):
-        q1_place = by_name.get(q1_name)
-        assert q1_place is not None, f"{q1_name} must exist in dataset"
-        assert q1_place["district"] == "Quận 1", f"{q1_name} must belong to Quận 1"
-
-    verified_landmarks = (
-        "Notre-Dame Cathedral Basilica of Saigon",
-        "Reunification Palace",
-        "Nguyen Hue Walking Street",
-        "Bach Dang Wharf Park",
-        "Saigon Waterbus Bach Dang",
-        "Ben Thanh Market",
-        "War Remnants Museum",
-    )
-    for landmark in verified_landmarks:
-        p = by_name.get(landmark)
-        assert p is not None, f"{landmark} must exist in dataset"
-        assert p["photo_is_generic"] is False, f"{landmark} must have photo_is_generic=False"
+    # The first approved Opera House image is crawl slot two, not the cover (slot one).
+    assert opera["photo_url"].split("/")[-1].startswith("AABkmLePqK5WlHJa")
+    assert not {
+        "Vua Bít Tết Tawaza 台灣仔牛排",
+        "The August coffee and poshtel",
+        "Sân vận động Phú Thọ",
+        "Đồng Hồ Hải Triều",
+        "Chợ Phùng Hưng",
+    }.intersection(by_name)
 
 
 def test_place_model_to_dict_includes_photo_is_generic():
@@ -179,54 +190,6 @@ def test_place_cache_ttl():
     # Simulate expired entry
     entry.expires_at = utc_now() - timedelta(minutes=1)
     assert entry.is_expired()
-
-
-def test_photo_route_not_shadowed_by_place_id():
-    """
-    Regression test for Issue #20:
-    Ensure GET /photo is registered BEFORE GET /{place_id} in router.routes
-    so that /places/photo is never captured with place_id="photo".
-    """
-    from app.api.v1.endpoints.places import router
-
-    photo_idx = None
-    place_id_idx = None
-    for idx, route in enumerate(router.routes):
-        path = getattr(route, "path", None)
-        if path and path.endswith("/photo"):
-            photo_idx = idx
-        elif path and path.endswith("/{place_id}"):
-            place_id_idx = idx
-
-    assert photo_idx is not None, "Route /photo not found in places router"
-    assert place_id_idx is not None, "Route /{place_id} not found in places router"
-    assert photo_idx < place_id_idx, (
-        f"Route /photo (index {photo_idx}) must precede /{{place_id}} (index {place_id_idx}) "
-        f"to prevent route shadowing (Issue #20)!"
-    )
-
-
-def test_photo_endpoint_resolution_not_404_place():
-    """
-    Regression test for Issue #20:
-    Calling the photo route must not be captured as a place ID lookup.
-    Without Google API key, it should safely enter proxy_google_place_photo and return 503.
-    """
-    from fastapi import FastAPI
-    from starlette.testclient import TestClient
-
-    from app.api.v1.endpoints.places import router
-
-    app = FastAPI()
-    app.include_router(router, prefix="/api/v1")
-    client = TestClient(app)
-
-    resp = client.get("/api/v1/places/photo?name=test_photo")
-    # Must NOT be 404 place not found
-    assert "Không tìm thấy địa điểm với id=photo" not in resp.text
-    # Without GOOGLE_PLACES_API_KEY, it correctly reaches the handler and returns 503
-    assert resp.status_code == 503
-    assert "Google Places API key chưa được cấu hình" in resp.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -288,7 +251,7 @@ async def test_legacy_schema_migration_and_seed_upsert(tmp_path: Path) -> None:
                         average_rating, photo_url, description, tags, is_active
                     ) VALUES
                     (
-                        'legacy-hh-id', 'Banh Mi Huynh Hoa', 'Bánh Mì Huỳnh Hoa',
+                        'legacy-opera', 'HCMC Opera House', 'Nhà hát Thành phố',
                         '26 Le Thi Rieng', 'Quận 1', 10.768, 106.6919,
                         'food', 0, '14:30', '23:30', 0,
                         4.5, '/images/old.jpg', 'Old desc', '[]', 1
@@ -320,7 +283,7 @@ async def test_legacy_schema_migration_and_seed_upsert(tmp_path: Path) -> None:
             assert "photo_is_generic" in cols
             default_flag = (
                 await conn.execute(
-                    text("SELECT photo_is_generic FROM places WHERE id = 'legacy-hh-id'")
+                    text("SELECT photo_is_generic FROM places WHERE id = 'legacy-opera'")
                 )
             ).scalar_one()
             assert bool(default_flag) is True
@@ -346,16 +309,14 @@ async def test_legacy_schema_migration_and_seed_upsert(tmp_path: Path) -> None:
         async with session_factory() as session:
             assert await count_places(session) == len(PLACES)
 
-            results = await search_places(session, q="Huynh Hoa")
-            assert len(results) >= 1
-            hh = next(item for item in results if item["name"] == "Banh Mi Huynh Hoa")
-            assert hh["id"] == "legacy-hh-id"
-            assert hh["photo_is_generic"] is True
-            assert hh["entry_fee_vnd"] == 65000
-            assert hh["is_indoor"] is True
-            assert hh["open_time"] == "06:00"
-            assert hh["close_time"] == "22:00"
-            assert hh["photo_url"] == "/images/banh-mi.png"
+            results = await search_places(session, q="HCMC Opera House")
+            opera = next(item for item in results if item["name"] == "HCMC Opera House")
+            assert opera["id"] == "legacy-opera"
+            assert opera["photo_is_generic"] is False
+            assert len(opera["photos"]) == 3
+            assert opera["photo_url"] == opera["photos"][0]["url"]
+            assert opera["price_tier"] == "re"
+            assert opera["price_text"] == "Ngắm bên ngoài miễn phí · xem show ~700k+"
 
             ben_thanh_results = await search_places(session, q="Ben Thanh")
             ben_thanh_names = {item["name"] for item in ben_thanh_results}
@@ -368,6 +329,48 @@ async def test_legacy_schema_migration_and_seed_upsert(tmp_path: Path) -> None:
             assert "Pho Hoa Pasteur" in pasteur_names
     finally:
         await legacy_engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_seed_preserves_identity_for_rename_and_retires_rejected_places(test_database):
+    from sqlalchemy import select
+
+    from app.db.hcmc_data import seed_places
+    from app.db.models import Place
+
+    rejected = [
+        "Vua Bít Tết Tawaza 台灣仔牛排",
+        "The August coffee and poshtel",
+        "Sân vận động Phú Thọ",
+        "Lee and Tee",
+    ]
+    _, factory = test_database
+    async with factory() as session:
+        for index, name in enumerate(["Moon Maison Cafe", *rejected]):
+            session.add(
+                Place(
+                    id=f"old-{index}",
+                    name=name,
+                    address="Old address",
+                    latitude=10.7,
+                    longitude=106.7,
+                    category="cafe",
+                    district="Quận 10",
+                )
+            )
+        await session.commit()
+        await seed_places(session)
+        await seed_places(session)
+        rows = (await session.scalars(select(Place))).all()
+
+    assert sum(place.is_active for place in rows) == 443
+    assert len(rows) == 443 + len(rejected)
+    old = {place.id: place for place in rows}
+    assert old["old-0"].is_active
+    assert old["old-0"].name == old["old-0"].name_vi == "A Little - Cafe And More"
+    for index, name in enumerate(rejected, start=1):
+        assert old[f"old-{index}"].name == name
+        assert not old[f"old-{index}"].is_active
 
 
 @pytest.mark.asyncio

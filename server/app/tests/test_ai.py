@@ -927,10 +927,10 @@ def test_shortlist_places_keeps_must_visit_categories_and_approved_districts() -
     from app.services.gemini_service import _shortlist_places
 
     catalog = _load_real_hcmc_catalog()
-    q7_must = next(p for p in catalog if p.district == "Quận 7")
+    outside_q1 = next(p for p in catalog if p.district == "Quận 5")
     concept = ConceptResponse(
         summary="Chỉ đi Quận 1",
-        highlights=[q7_must.place_name],
+        highlights=[outside_q1.place_name],
         recommended_districts=["Quận 1"],
         route_overview="Quận 1",
         confirmation_question="OK?",
@@ -942,7 +942,7 @@ def test_shortlist_places_keeps_must_visit_categories_and_approved_districts() -
                 places_per_day=4,
                 districts=["Quận 1", "Quận 3"],
                 preferences=["food"],
-                must_visit_ids=[q7_must.place_id],
+                must_visit_ids=[outside_q1.place_id],
             ),
             "approved_concept": concept.model_dump(),
         }
@@ -952,12 +952,12 @@ def test_shortlist_places_keeps_must_visit_categories_and_approved_districts() -
     shortlisted_ids = {p.place_id for p in shortlisted}
     categories = {p.category for p in shortlisted}
 
-    assert q7_must.place_id in shortlisted_ids
+    assert outside_q1.place_id in shortlisted_ids
     assert len(shortlisted) >= gen_req.days * gen_req.places_per_day
     assert len(shortlisted) <= 40
     assert "food" in categories
     assert "sightseeing" in categories
-    assert all(p.district == "Quận 1" or p.place_id == q7_must.place_id for p in shortlisted)
+    assert all(p.district == "Quận 1" or p.place_id == outside_q1.place_id for p in shortlisted)
 
     # When approved district has fewer stops than days * places_per_day, relax to full catalog.
     sparse_places = [
