@@ -28,6 +28,14 @@ COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("users", "password_changed_at", "TIMESTAMP"),
     ("users", "recovery_code_hash", "TEXT"),
     ("places", "photo_is_generic", "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("places", "source_url", "TEXT"),
+    ("places", "photo_source_url", "TEXT"),
+    ("places", "verified_at", "VARCHAR(10)"),
+    ("places", "photos", "TEXT"),
+    ("places", "price_tier", "VARCHAR(16)"),
+    ("places", "price_text", "TEXT"),
+    ("places", "name_en", "VARCHAR(200)"),
+    ("places", "hours_text", "TEXT"),
 )
 
 # Declarative list of indexes: (index_name, table, column, is_unique)
