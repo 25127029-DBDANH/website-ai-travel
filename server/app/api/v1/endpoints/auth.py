@@ -223,6 +223,7 @@ async def register(
     await db.refresh(user)
 
     claimed_trips = await _claim_guest_trips(user, session_id, db)
+    await db.commit()
     token = _user_token(user)
     return AuthResponse(
         user=UserOut.model_validate(user),
@@ -267,6 +268,7 @@ async def login(
 
     clear_login_failures(payload.username, client_ip)
     claimed_trips = await _claim_guest_trips(user, session_id, db)
+    await db.commit()
     token = _user_token(user)
     return AuthResponse(
         user=UserOut.model_validate(user),
@@ -324,6 +326,7 @@ async def change_password(
         body="Mật khẩu tài khoản của bạn vừa được cập nhật thành công.",
         link="/settings",
     )
+    await db.commit()
     return {"success": True, "token": _user_token(user)}
 
 
@@ -373,6 +376,7 @@ async def reset_with_recovery_code(
         body="Mật khẩu của bạn vừa được đặt lại bằng mã khôi phục.",
         link="/settings",
     )
+    await db.commit()
     return {"success": True, "recovery_code": new_code}
 
 
@@ -539,6 +543,7 @@ async def reset_with_token(payload: TokenResetRequest, db: AsyncSession = Depend
         body="Mật khẩu của bạn vừa được đặt lại qua liên kết khôi phục.",
         link="/settings",
     )
+    await db.commit()
     return {"success": True}
 
 
@@ -643,6 +648,7 @@ async def google_login(
             dedupe_key=f"google_first_login:{user.id}",
         )
     claimed_trips = await _claim_guest_trips(user, session_id, db)
+    await db.commit()
     token = _user_token(user)
     return AuthResponse(
         user=UserOut.model_validate(user),
@@ -697,4 +703,5 @@ async def delete_account(
     await db.execute(delete(Trip).where(Trip.user_id == user.id))
     await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
     await db.delete(user)
+    await db.commit()
     return {"success": True}

@@ -2082,6 +2082,7 @@ export const api = {
       end_time: payload.end_time || '21:30',
       start_location: payload.start_location || 'Quận 1, TP. Hồ Chí Minh',
       preferences: payload.preferences || ['food', 'culture'],
+      travel_date: payload.travel_date || null, // T-079: live reminders anchor to this date
       itinerary_items: items,
     };
 

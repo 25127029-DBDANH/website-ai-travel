@@ -56,7 +56,7 @@ test('only the nearest wake-up is armed and cleanup cancels it', t => {
   }
   const sent = new Set();
   const options = {
-    dayItems: [first, second], now: () => currentTime, enabled: true, rainMode: true,
+    dayItems: [first, second], now: () => currentTime, enabled: true, travelDate: '2026-11-29', rainMode: true,
     lang: 'en', onNotify: n => notices.push(n)
   };
   const disabled = startTripReminders({ ...options, enabled: false }, sent);
@@ -96,7 +96,7 @@ test('reordering a stop with a stable identity does not resend its notices', () 
   for (const order_index of [1, 2]) {
     startTripReminders({
       dayItems: [stop('Park', '10:00', { order_index })], now: at('09:49'),
-      enabled: true, rainMode: true, lang: 'en', onNotify: n => notices.push(n.type)
+      enabled: true, travelDate: '2026-11-29', rainMode: true, lang: 'en', onNotify: n => notices.push(n.type)
     }, sent)();
   }
   assert.deepEqual(notices, ['rain_suggest', 'trip_reminder']);
@@ -109,7 +109,7 @@ test('a late timer skips a stop whose start has passed', t => {
   t.mock.method(globalThis, 'clearTimeout', () => {});
   const notices = [];
   const cleanup = startTripReminders({
-    dayItems: [stop('Market', '09:20'), stop('Garden', '09:30')], enabled: true,
+    dayItems: [stop('Market', '09:20'), stop('Garden', '09:30')], enabled: true, travelDate: '2026-11-29',
     now: () => currentTime, lang: 'vi', onNotify: n => notices.push(n)
   }, new Set());
   currentTime = at('09:24');
@@ -124,7 +124,7 @@ test('rain follows the clock to the next outdoor stop without a rerender', t => 
   const notices = [];
   const options = {
     dayItems: [stop('Museum', '10:00', { is_indoor: true }), stop('Park', '10:10')],
-    enabled: true, rainMode: true, lang: 'en', onNotify: n => notices.push(n)
+    enabled: true, travelDate: '2026-11-29', rainMode: true, lang: 'en', onNotify: n => notices.push(n)
   };
   const sent = new Set();
   const cleanup = startTripReminders(options, sent);
@@ -144,7 +144,7 @@ test('rain follows the next unvisited outdoor stop even without a time', () => {
   const park = stop('Công viên', undefined, { is_indoor: false });
   function run(dayItems, rainMode) {
     startTripReminders({
-      dayItems, rainMode, enabled: true, now: at('08:00'), lang: 'vi', onNotify: n => notices.push(n)
+      dayItems, rainMode, enabled: true, travelDate: '2026-11-29', now: at('08:00'), lang: 'vi', onNotify: n => notices.push(n)
     }, sent)();
   }
   run([park], false);

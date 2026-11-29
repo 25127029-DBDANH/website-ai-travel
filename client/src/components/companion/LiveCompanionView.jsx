@@ -144,7 +144,7 @@ export default function LiveCompanionView({
         </div>
       </div>
 
-      <CompanionAlerts dayItems={dayItems} onToggleVisited={onToggleVisited} />
+      <CompanionAlerts dayItems={dayItems} travelDate={trip?.travel_date} dayNumber={activeDay} onToggleVisited={onToggleVisited} />
 
       {/* THẺ ĐIỂM ĐẾN TIẾP THEO */}
       {nextStop && (

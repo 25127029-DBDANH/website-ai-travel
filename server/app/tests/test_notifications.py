@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import importlib.util
 import json
@@ -13,20 +14,23 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from httpx import AsyncClient
-from sqlalchemy import DateTime, func, inspect, select, text
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import DateTime, event, func, inspect, select, text
 from sqlalchemy.dialects import postgresql
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.schema import CreateIndex, CreateTable
 
 from app.api.v1.endpoints import auth
 from app.core.config import settings
+from app.core.dependencies import TripOwner
 from app.core.trip_migrations import upgrade_trip_ownership_schema
 from app.db import session as session_module
 from app.db.migrations import ensure_schema
-from app.db.models import Notification, NotificationRead, PasswordResetToken, Trip, User
+from app.db.models import Base, Notification, NotificationRead, PasswordResetToken, Trip, User
 from app.db.session import create_tables
 from app.schemas.ai import ConceptResponse
+from app.schemas.notification import AiStatusOut, NotificationOut, NotificationReadOut
 from app.services import notification_service
 from app.services.gemini_service import GeminiService
 from app.services.notification_service import create_notification, safe_create_notification
@@ -1072,3 +1076,285 @@ async def test_announce_cli_reports_database_failure_without_credentials(
     captured = capsys.readouterr()
     assert "Could not publish" in captured.err
     assert _SECRETS[1] not in captured.err + captured.out
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("write", ["recipient", "receipt"])
+async def test_claim_write_failure_rolls_back_and_can_retry(
+    client: AsyncClient, test_database: tuple[Any, Factory], trip_payload: dict, write: str
+) -> None:
+    engine, factory = test_database
+    guest = _guest()
+    sid = guest["x-session-id"]
+    account = await _register(client)
+    uid = account["user"]["id"]
+    trip = await client.post("/api/v1/trips/", json=trip_payload, headers=guest)
+    assert trip.status_code == 201
+    async with factory.begin() as db:
+        broadcast = await create_notification(
+            db, audience="broadcast", type="x", title="t", body="b"
+        )
+    await client.post(f"{API}/{broadcast.id}/read", headers=guest)
+    trigger = (
+        "BEFORE UPDATE OF recipient_key ON notifications"
+        if write == "recipient"
+        else "BEFORE INSERT ON notification_reads"
+    )
+    async with engine.begin() as conn:
+        await conn.exec_driver_sql(
+            f"CREATE TRIGGER fail_claim {trigger} BEGIN SELECT RAISE(ABORT, 'write failed'); END"
+        )
+    login = {"username": account["user"]["username"], "password": PASSWORD}
+    transport = ASGITransport(app=importlib.import_module("main").app, raise_app_exceptions=False)
+    async with AsyncClient(transport=transport, base_url="http://test") as observer:
+        failed = await observer.post("/api/v1/auth/login", json=login, headers=guest)
+    async with factory() as db:
+        owner = (await db.get(Trip, trip.json()["id"])).user_id
+        receipt_key = await db.scalar(select(NotificationRead.recipient_key))
+    assert (failed.status_code // 100, owner, receipt_key) == (5, None, f"session:{sid}")
+    assert await _count(factory, session_id=sid, type="trip_created") == 1
+    assert await _count(factory, user_id=uid) == 0
+
+    async with engine.begin() as conn:
+        await conn.exec_driver_sql("DROP TRIGGER fail_claim")
+    retried = await client.post("/api/v1/auth/login", json=login, headers=guest)
+    assert retried.status_code == 200 and retried.json()["claimed_trips"] == 1
+    async with factory() as db:
+        assert (await db.get(Trip, trip.json()["id"])).user_id == uid
+        assert (await db.scalars(select(NotificationRead.recipient_key))).all() == [f"user:{uid}"]
+    assert await _count(factory, session_id=sid) == 0
+    assert await _count(factory, user_id=uid, type="trip_created") == 1
+    assert await _count(factory, user_id=uid, type="trip_claimed") == 1
+
+
+@pytest.mark.integration
+async def test_claim_keeps_earliest_read_at(test_database: tuple[Any, Factory]) -> None:
+    _, factory = test_database
+    early, late = datetime(2026, 12, 1), datetime(2026, 12, 2)
+    cases = [(early, None), (None, late), (early, late), (late, early), (None, None)]
+    async with factory.begin() as db:
+        for i, (guest_at, account_at) in enumerate(cases):
+            fields = dict(type="x", title="t", body="b", dedupe_key=str(i))
+            guest = await create_notification(db, session_id="g", **fields)
+            account = await create_notification(db, user_id="u", **fields)
+            guest.read_at, account.read_at = guest_at, account_at
+        broadcast = await create_notification(
+            db, audience="broadcast", type="x", title="t", body="b"
+        )
+        for key, stamp in [("session:g", early), ("user:u", late)]:
+            db.add(NotificationRead(notification_id=broadcast.id, recipient_key=key, read_at=stamp))
+    async with factory.begin() as db:
+        await notification_service.transfer_guest_notifications(db, session_id="g", user_id="u")
+    async with factory() as db:
+        reads = await db.scalars(
+            select(Notification.read_at)
+            .where(Notification.recipient_key == "user:u")
+            .order_by(Notification.dedupe_key)
+        )
+        assert reads.all() == [early, late, early, early, None]
+        assert (await db.scalars(select(NotificationRead.read_at))).all() == [early]
+    assert await _count(factory, session_id="g") == 0
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("action", ["read", "read-all", "list", "change-password"])
+async def test_notification_writes_visible_when_response_is_sent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'boundary.db'}")
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(session_module, "AsyncSessionLocal", factory)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    app = importlib.import_module("main").app
+    guest = _guest()
+    sid = guest["x-session-id"]
+    observed = []
+    query = select(func.count(Notification.id)).where(Notification.read_at.is_not(None))
+    async with factory.begin() as db:
+        note = await create_notification(db, session_id=sid, type="x", title="t", body="b")
+        await create_notification(db, audience="broadcast", type="x", title="t", body="b")
+        db.add(Trip(session_id=sid, title="Upcoming", travel_date="2026-12-03"))
+    monkeypatch.setattr(notification_service, "_tomorrow_vn_iso", lambda: "2026-12-03")
+    paths = {
+        "read": f"{API}/{note.id}/read",
+        "read-all": f"{API}/read-all",
+        "list": API,
+        "change-password": "/api/v1/auth/change-password",
+    }
+    path = paths[action]
+    if action == "read-all":
+        query = select(func.count(NotificationRead.id))
+    elif action in ("change-password", "list"):
+        kind = "trip_upcoming" if action == "list" else "security_password_changed"
+        query = select(func.count(Notification.id)).where(Notification.type == kind)
+
+    async def observed_app(scope, receive, send):
+        async def observe(message):
+            await send(message)
+            if scope["path"] == path and message["type"] == "http.response.body":
+                async with factory() as independent:
+                    observed.append(await independent.scalar(query))
+
+        await app(scope, receive, observe)
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=observed_app), base_url="http://test"
+        ) as api:
+            if action == "change-password":
+                account = await _register(api)
+                response = await api.post(
+                    path,
+                    headers=_bearer(account["token"]),
+                    json={"current_password": PASSWORD, "new_password": NEW_PASSWORD},
+                )
+            elif action == "list":
+                response = await api.get(path, headers=guest)
+            else:
+                response = await api.post(path, headers=guest)
+        assert response.status_code == 200, response.text
+        assert observed == [1]
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_reminders_batch_only_missing_keys(
+    client: AsyncClient, test_database: tuple[Any, Factory], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    engine, factory = test_database
+    account = await _register(client)
+    uid = account["user"]["id"]
+    headers = _bearer(account["token"])
+    monkeypatch.setattr(notification_service, "_tomorrow_vn_iso", lambda: "2026-12-03")
+    async with factory.begin() as db:
+        (await db.get(User, uid)).recovery_code_hash = None
+        db.add_all(Trip(user_id=uid, title=str(i), travel_date="2026-12-03") for i in range(10))
+
+    writes = []
+    savepoints = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        if statement.startswith("INSERT INTO notifications "):
+            writes.append(len(parameters) if executemany else 1)
+        elif statement.startswith("SAVEPOINT "):
+            savepoints.append(statement)
+
+    event.listen(engine.sync_engine, "before_cursor_execute", capture)
+    try:
+        first = await _list(client, headers)
+        cold_writes, cold_savepoints = writes.copy(), len(savepoints)
+        writes.clear()
+        second = await _list(client, headers)
+        warm_writes = writes.copy()
+        async with factory.begin() as db:
+            db.add(Trip(user_id=uid, title="Added later", travel_date="2026-12-03"))
+        writes.clear()
+        third = await _list(client, headers)
+        assert (first["total"], second["total"], third["total"]) == (11, 11, 12)
+        assert warm_writes == []
+        assert len(cold_writes) == cold_savepoints == 1
+        assert writes == [1]
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", capture)
+
+
+@pytest.mark.integration
+async def test_concurrent_first_open_sees_same_reminder(tmp_path: Path) -> None:
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'concurrent.db'}")
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    owner = TripOwner(user=None, session_id=str(uuid4()))
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        async with factory.begin() as db:
+            db.add(
+                Trip(
+                    session_id=owner.session_id,
+                    title="Tomorrow",
+                    travel_date=notification_service._tomorrow_vn_iso(),
+                )
+            )
+
+        async def open_list():
+            async with factory.begin() as db:
+                result = await notification_service.list_notifications(db, owner)
+                return [item.id for item in result.items]
+
+        results = await asyncio.gather(*(open_list() for _ in range(4)))
+        assert len(results[0]) == 1 and all(ids == results[0] for ids in results)
+        assert await _count(factory, session_id=owner.session_id, type="trip_upcoming") == 1
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.parametrize(
+    "instant",
+    [
+        datetime(2026, 12, 1, 17, 30),
+        datetime(2026, 12, 2, 0, 30, tzinfo=timezone(timedelta(hours=7))),
+    ],
+)
+def test_notification_json_uses_utc_z(instant: datetime) -> None:
+    item = NotificationOut(
+        id="n",
+        audience="user",
+        type="x",
+        title="t",
+        body="b",
+        created_at=instant,
+        read_at=instant,
+        is_read=True,
+    )
+    read = NotificationReadOut(id="n", read_at=instant, is_read=True, unread_count=0)
+    status = AiStatusOut(state="ok", since=instant, last_error_kind="none")
+    expected = "2026-12-01T17:30:00Z"
+    assert item.model_dump(mode="json")["created_at"] == expected
+    assert item.model_dump(mode="json")["read_at"] == expected
+    assert read.model_dump(mode="json")["read_at"] == expected
+    assert status.model_dump(mode="json")["since"] == expected
+
+
+@pytest.mark.integration
+async def test_announce_production_requires_confirmation_before_opening_db(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    announce = _load_announce()
+    db_path = tmp_path / "broadcast.db"
+    engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}")
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    monkeypatch.setattr(session_module, "engine", engine)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr(session_module, "AsyncSessionLocal", factory)
+    args = ["--title", "t", "--body", "b"]
+    try:
+        code = await announce.main(args)
+        output = capsys.readouterr()
+        assert (code != 0, db_path.exists()) == (True, False)
+        assert "production" in output.out and "broadcast.db" in output.out
+        assert "--yes-production" in output.err
+        assert await announce.main([*args, "--yes-production"]) == 0
+        assert await _count(factory, audience="broadcast") == 1
+    finally:
+        await engine.dispose()
+
+
+async def test_announce_target_hides_credentials(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    announce = _load_announce()
+    url = make_url("postgresql://private_user:hidden_pwd@db.example:5433/news?token=secret_query")
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    monkeypatch.setattr(session_module, "engine", SimpleNamespace(url=url))
+
+    async def unexpected_connection():
+        pytest.fail("Production confirmation must precede database access")
+
+    monkeypatch.setattr(session_module, "create_tables", unexpected_connection)
+    assert await announce.main(["--title", "t", "--body", "b"]) != 0
+    captured = capsys.readouterr()
+    target = captured.out + captured.err
+    assert "production" in target and "db.example:5433/news" in target
+    for secret in ("private_user", "hidden_pwd", "secret_query"):
+        assert secret not in target

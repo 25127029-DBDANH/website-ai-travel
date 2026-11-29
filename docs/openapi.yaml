@@ -1146,6 +1146,7 @@ components:
             format: date-time
           - type: 'null'
           title: Since
+          examples: ['2026-12-01T17:30:00Z']
           description: Thời điểm UTC mà trạng thái hiện tại bắt đầu.
         last_error_kind:
           type: string
@@ -1192,6 +1193,7 @@ components:
             format: date-time
           - type: 'null'
           title: Read At
+          examples: ['2026-12-01T17:30:00Z']
         is_read:
           type: boolean
           title: Is Read
@@ -1200,6 +1202,7 @@ components:
           type: string
           format: date-time
           title: Created At
+          examples: ['2026-12-01T17:30:00Z']
       type: object
       required:
       - id
@@ -1268,6 +1271,7 @@ components:
           type: string
           format: date-time
           title: Read At
+          examples: ['2026-12-01T17:30:00Z']
         unread_count:
           type: integer
           title: Unread Count

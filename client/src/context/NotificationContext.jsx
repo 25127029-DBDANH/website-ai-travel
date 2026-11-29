@@ -1,13 +1,22 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react';
 import { api, isBackendEnabled } from '../lib/api.js';
 import {
   POLL_INTERVAL_MS,
+  clearLocalNotifications,
+  createServerInbox,
   findNewUnread,
   markAllReadInList,
   markReadInList,
   mergeNotifications,
-  normalizeAiStatus,
-  normalizeNotificationList,
   pushLocalNotification,
   readLocalNotifications,
   totalUnread,
@@ -29,55 +38,51 @@ function sessionStore() {
 
 export function NotificationProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
-  const ownerKey = user?.id ?? 'guest';
+  const ownerKey = user?.id != null ? String(user.id) : 'guest';
   const backend = isBackendEnabled();
 
-  const [serverItems, setServerItems] = useState([]);
-  const [serverUnread, setServerUnread] = useState(0);
-  const [localItems, setLocalItems] = useState(() => readLocalNotifications(sessionStore()));
-  const [aiStatus, setAiStatus] = useState(null);
-  const [status, setStatus] = useState(backend ? 'loading' : 'ready');
-  const [error, setError] = useState(null);
+  // One server inbox and one local list per owner. Switching owner swaps both during
+  // render (no frame shows the previous person's items); old responses are dropped.
+  const [inbox, setInbox] = useState(() => ({
+    owner: ownerKey,
+    store: createServerInbox(api, { enabled: backend })
+  }));
+  const [local, setLocal] = useState(() => ({
+    owner: ownerKey,
+    items: readLocalNotifications(sessionStore(), ownerKey)
+  }));
+  if (inbox.owner !== ownerKey) {
+    setInbox({ owner: ownerKey, store: createServerInbox(api, { enabled: backend }) });
+  }
+  if (local.owner !== ownerKey) {
+    setLocal({ owner: ownerKey, items: readLocalNotifications(sessionStore(), ownerKey) });
+  }
+  const store = inbox.store;
+  const server = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const [announcement, setAnnouncement] = useState(null);
 
-  const inFlight = useRef(false);
   const lastFetchAt = useRef(0);
-  const ownerRef = useRef(ownerKey);
   const seenIds = useRef(null);
+  const previousOwner = useRef(ownerKey);
+  const previousStore = useRef(store);
 
-  const refresh = useCallback(async () => {
-    const owner = ownerRef.current;
-    // One request per owner at a time; a sign-in mid-request may start a new one.
-    if (!backend || authLoading || inFlight.current === owner) return;
-    inFlight.current = owner;
-    lastFetchAt.current = Date.now();
-    const [list, system] = await Promise.allSettled([
-      api.listNotifications({ limit: 30 }),
-      api.getSystemStatus()
-    ]);
-    if (inFlight.current === owner) inFlight.current = null;
-    if (owner !== ownerRef.current) return; // signed in/out while the request was running
-    if (system.status === 'fulfilled') setAiStatus(normalizeAiStatus(system.value));
-    if (list.status === 'fulfilled') {
-      const { items, unreadCount } = normalizeNotificationList(list.value);
-      setServerItems(items);
-      setServerUnread(unreadCount);
-      setError(null);
-      setStatus('ready');
-    } else {
-      setError(list.reason);
-      setStatus('error');
-    }
-  }, [backend, authLoading]);
-
-  // A new owner means a different inbox: drop the old list before fetching.
+  // Owner changed (sign-out, sign-in, session expired): close the old inbox and wipe the
+  // previous owner's local items so the next person on this device never sees them.
   useEffect(() => {
-    ownerRef.current = ownerKey;
-    seenIds.current = null;
-    setServerItems([]);
-    setServerUnread(0);
-    if (backend) setStatus('loading');
-  }, [ownerKey, backend]);
+    if (previousStore.current !== store) previousStore.current.close();
+    previousStore.current = store;
+    if (previousOwner.current !== ownerKey) {
+      clearLocalNotifications(sessionStore(), previousOwner.current);
+      previousOwner.current = ownerKey;
+      seenIds.current = null;
+    }
+  }, [store, ownerKey]);
+
+  const refresh = useCallback(() => {
+    if (!backend || authLoading) return;
+    lastFetchAt.current = Date.now();
+    store.refresh();
+  }, [backend, authLoading, store]);
 
   // Poll every 60s while the tab is visible; refresh at once when it comes back.
   useEffect(() => {
@@ -109,14 +114,15 @@ export function NotificationProvider({ children }) {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', resume);
     };
-  }, [backend, authLoading, ownerKey, refresh]);
+  }, [backend, authLoading, refresh]);
 
   useEffect(() => {
-    writeLocalNotifications(sessionStore(), localItems);
-  }, [localItems]);
+    writeLocalNotifications(sessionStore(), local.items, local.owner);
+  }, [local]);
 
-  const items = useMemo(() => mergeNotifications(serverItems, localItems), [serverItems, localItems]);
-  const unreadCount = totalUnread(serverUnread, localItems);
+  const items = useMemo(() => mergeNotifications(server.items, local.items), [server.items, local.items]);
+  const unreadCount = totalUnread(server.unread, local.items);
+  const { status, error, aiStatus, hasMore } = server;
 
   // Announce only items that are new since the last render, never on every poll.
   useEffect(() => {
@@ -128,42 +134,34 @@ export function NotificationProvider({ children }) {
     }
   }, [items, status]);
 
-  const pushLocal = useCallback((notification) => {
-    setLocalItems((current) => pushLocalNotification(current, notification));
+  // Keeps the same state object when a helper returns the same list (no re-render, no write).
+  const updateLocal = useCallback((change) => {
+    setLocal((current) => {
+      const next = change(current.items);
+      return next === current.items ? current : { ...current, items: next };
+    });
   }, []);
 
-  const markRead = useCallback(
-    async (id) => {
-      const target = items.find((item) => item.id === id);
-      if (!target || target.read) return;
-      if (target.local) {
-        setLocalItems((current) => markReadInList(current, id));
-        return;
-      }
-      setServerItems((current) => markReadInList(current, id));
-      setServerUnread((count) => Math.max(0, count - 1));
-      try {
-        const result = await api.markNotificationRead(id);
-        if (Number.isFinite(result?.unread_count)) setServerUnread(result.unread_count);
-      } catch {
-        refresh();
-      }
-    },
-    [items, refresh]
+  const pushLocal = useCallback(
+    (notification) => updateLocal((list) => pushLocalNotification(list, notification)),
+    [updateLocal]
   );
 
-  const markAllRead = useCallback(async () => {
-    setLocalItems((current) => markAllReadInList(current));
-    if (!backend) return;
-    setServerItems((current) => markAllReadInList(current));
-    setServerUnread(0);
-    try {
-      const result = await api.markAllNotificationsRead();
-      if (Number.isFinite(result?.unread_count)) setServerUnread(result.unread_count);
-    } catch {
-      refresh();
-    }
-  }, [backend, refresh]);
+  const markRead = useCallback(
+    (id) => {
+      if (local.items.some((item) => item.id === id)) {
+        updateLocal((list) => markReadInList(list, id));
+        return Promise.resolve();
+      }
+      return store.markRead(id);
+    },
+    [local.items, store, updateLocal]
+  );
+
+  const markAllRead = useCallback(() => {
+    updateLocal(markAllReadInList);
+    return store.markAllRead();
+  }, [store, updateLocal]);
 
   const value = useMemo(
     () => ({
@@ -172,6 +170,7 @@ export function NotificationProvider({ children }) {
       aiStatus,
       status,
       error,
+      hasMore,
       announcement,
       offline: !backend,
       refresh,
@@ -179,7 +178,7 @@ export function NotificationProvider({ children }) {
       markAllRead,
       pushLocal
     }),
-    [items, unreadCount, aiStatus, status, error, announcement, backend, refresh, markRead, markAllRead, pushLocal]
+    [items, unreadCount, aiStatus, status, error, hasMore, announcement, backend, refresh, markRead, markAllRead, pushLocal]
   );
 
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;

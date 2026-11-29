@@ -30,13 +30,15 @@ async def get_notifications(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ) -> NotificationListOut:
-    return await list_notifications(
+    result = await list_notifications(
         db,
         owner,
         limit=limit,
         offset=offset,
         unread_only=unread_only,
     )
+    await db.commit()
+    return result
 
 
 @router.post("/read-all", response_model=NotificationReadAllOut)
@@ -44,7 +46,9 @@ async def read_all_notifications(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ) -> NotificationReadAllOut:
-    return await mark_all_notifications_read(db, owner)
+    result = await mark_all_notifications_read(db, owner)
+    await db.commit()
+    return result
 
 
 @router.post("/{notification_id}/read", response_model=NotificationReadOut)
@@ -53,4 +57,6 @@ async def read_notification(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ) -> NotificationReadOut:
-    return await mark_notification_read(db, owner, notification_id)
+    result = await mark_notification_read(db, owner, notification_id)
+    await db.commit()
+    return result

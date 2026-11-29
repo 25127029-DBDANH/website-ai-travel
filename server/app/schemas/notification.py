@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Literal
+from datetime import datetime, timezone
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def _as_utc(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+UtcTimestamp = Annotated[datetime, AfterValidator(_as_utc)]
 
 
 class NotificationOut(BaseModel):
@@ -16,9 +25,9 @@ class NotificationOut(BaseModel):
     body: str
     link: str | None = None
     meta: dict[str, Any] = Field(default_factory=dict)
-    read_at: datetime | None = None
+    read_at: UtcTimestamp | None = None
     is_read: bool
-    created_at: datetime
+    created_at: UtcTimestamp
 
 
 class NotificationListOut(BaseModel):
@@ -33,7 +42,7 @@ class NotificationListOut(BaseModel):
 class NotificationReadOut(BaseModel):
     id: str
     is_read: bool
-    read_at: datetime
+    read_at: UtcTimestamp
     unread_count: int
 
 
@@ -44,7 +53,7 @@ class NotificationReadAllOut(BaseModel):
 
 class AiStatusOut(BaseModel):
     state: Literal["ok", "degraded", "quota"]
-    since: datetime | None = None
+    since: UtcTimestamp | None = None
     last_error_kind: str
 
 

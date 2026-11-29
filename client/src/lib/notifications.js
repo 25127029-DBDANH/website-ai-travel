@@ -3,8 +3,14 @@
 // on-device hooks (T-069c) via pushLocal and live only in sessionStorage.
 
 export const POLL_INTERVAL_MS = 60_000;
+export const PAGE_SIZE = 30;
 export const LOCAL_LIMIT = 30;
 export const LOCAL_STORAGE_KEY = 'hcmc_local_notifications_v1';
+
+// Local items are personal (places you arrived at, your schedule): one key per owner.
+export function localStorageKey(ownerKey = 'guest') {
+  return `${LOCAL_STORAGE_KEY}:${ownerKey}`;
+}
 export const NOTIFICATION_GROUPS = ['trip', 'reminder', 'account', 'system'];
 export const AI_STATES = ['ok', 'degraded', 'quota'];
 
@@ -76,8 +82,20 @@ export function normalizeNotificationList(payload) {
   const reported = Number(payload?.unread_count);
   return {
     items: list,
-    unreadCount: Number.isFinite(reported) && reported >= 0 ? Math.floor(reported) : countUnread(list)
+    unreadCount: Number.isFinite(reported) && reported >= 0 ? Math.floor(reported) : countUnread(list),
+    hasMore: payload?.has_more === true
   };
+}
+
+// Poll results are equal when the same ids arrive in the same order with the same read flag.
+export function sameNotificationList(left = [], right = []) {
+  if (left === right) return true;
+  if (left.length !== right.length) return false;
+  return left.every((item, index) => item.id === right[index].id && item.read === right[index].read);
+}
+
+function sameAiStatus(left, right) {
+  return left === right || (left?.state === right?.state && left?.since === right?.since);
 }
 
 export function normalizeAiStatus(payload) {
@@ -87,6 +105,8 @@ export function normalizeAiStatus(payload) {
   return { state, since: Number.isFinite(since) ? new Date(since).toISOString() : null };
 }
 
+// Not `toSorted`: Vite 6 builds for its default target (Safari 14 / Chrome 87) and does not
+// polyfill ES2023 array methods, which need Safari 16 / Chrome 110.
 export function sortByNewest(list) {
   return [...list].sort((a, b) => {
     const left = parseTimestamp(a.createdAt);
@@ -143,9 +163,9 @@ export function markAllReadInList(list = []) {
   return list.map((item) => (item.read ? item : { ...item, read: true }));
 }
 
-export function readLocalNotifications(storage) {
+export function readLocalNotifications(storage, ownerKey = 'guest') {
   try {
-    const raw = storage?.getItem(LOCAL_STORAGE_KEY);
+    const raw = storage?.getItem(localStorageKey(ownerKey));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -158,12 +178,130 @@ export function readLocalNotifications(storage) {
   }
 }
 
-export function writeLocalNotifications(storage, list) {
+export function writeLocalNotifications(storage, list, ownerKey = 'guest') {
   try {
-    storage?.setItem(LOCAL_STORAGE_KEY, JSON.stringify(list.slice(0, LOCAL_LIMIT)));
+    storage?.setItem(localStorageKey(ownerKey), JSON.stringify(list.slice(0, LOCAL_LIMIT)));
   } catch {
     // sessionStorage may be full or blocked; local items then live in memory only.
   }
+}
+
+// Called when the owner changes (sign-out, sign-in): the next person must not see them.
+export function clearLocalNotifications(storage, ownerKey = 'guest') {
+  try {
+    storage?.removeItem(localStorageKey(ownerKey));
+  } catch {
+    // Blocked storage holds nothing to clear.
+  }
+}
+
+// Server inbox for one owner. Mark-read updates the badge at once; a poll that started
+// before (or during) the latest mark-read carries stale read flags, so it is dropped and
+// re-fetched once all mark-read requests settle. State only changes when data changes,
+// so a quiet poll does not re-render consumers. `close()` drops responses for an old owner.
+export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE } = {}) {
+  let state = {
+    items: [],
+    unread: 0,
+    hasMore: false,
+    aiStatus: null,
+    status: enabled ? 'loading' : 'ready',
+    error: null
+  };
+  const listeners = new Set();
+  let mutationSeq = 0;
+  let pendingMutations = 0;
+  let resyncNeeded = false;
+  let inFlight = null;
+  let closed = false;
+
+  function update(patch) {
+    if (closed || Object.keys(patch).every((key) => Object.is(patch[key], state[key]))) return;
+    state = { ...state, ...patch };
+    for (const listener of listeners) listener();
+  }
+
+  function resyncIfSettled() {
+    if (closed || pendingMutations > 0 || !resyncNeeded) return;
+    resyncNeeded = false;
+    refresh();
+  }
+
+  function refresh() {
+    if (!enabled || closed) return Promise.resolve();
+    if (inFlight) return inFlight;
+    const startedAt = mutationSeq;
+    const startedClean = pendingMutations === 0;
+    inFlight = Promise.allSettled([
+      client.listNotifications({ limit: pageSize }),
+      client.getSystemStatus()
+    ]).then(([list, system]) => {
+      inFlight = null;
+      if (closed) return;
+      const patch = {};
+      if (system.status === 'fulfilled') {
+        const aiStatus = normalizeAiStatus(system.value);
+        if (!sameAiStatus(state.aiStatus, aiStatus)) patch.aiStatus = aiStatus;
+      }
+      if (!startedClean || startedAt !== mutationSeq) {
+        resyncNeeded = true;
+      } else if (list.status === 'fulfilled') {
+        const page = normalizeNotificationList(list.value);
+        Object.assign(patch, { unread: page.unreadCount, hasMore: page.hasMore, status: 'ready', error: null });
+        if (!sameNotificationList(state.items, page.items)) patch.items = page.items;
+      } else {
+        Object.assign(patch, { status: 'error', error: list.reason });
+      }
+      update(patch);
+      resyncIfSettled();
+    });
+    return inFlight;
+  }
+
+  async function mutate(optimistic, send) {
+    if (!enabled || closed) return;
+    mutationSeq += 1;
+    pendingMutations += 1;
+    const seq = mutationSeq;
+    update(optimistic(state));
+    try {
+      const result = await send();
+      // Only the newest mark-read knows the final count.
+      if (seq === mutationSeq && Number.isFinite(result?.unread_count)) update({ unread: result.unread_count });
+    } catch {
+      resyncNeeded = true; // server state is unknown: fetch it again
+    } finally {
+      pendingMutations -= 1;
+      resyncIfSettled();
+    }
+  }
+
+  return {
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    refresh,
+    markRead(id) {
+      const target = state.items.find((item) => item.id === id);
+      if (!target || target.read) return Promise.resolve();
+      return mutate(
+        (current) => ({ items: markReadInList(current.items, id), unread: Math.max(0, current.unread - 1) }),
+        () => client.markNotificationRead(id)
+      );
+    },
+    markAllRead() {
+      return mutate(
+        (current) => ({ items: markAllReadInList(current.items), unread: 0 }),
+        () => client.markAllNotificationsRead()
+      );
+    },
+    close() {
+      closed = true;
+      listeners.clear();
+    }
+  };
 }
 
 // Ids that are unread and were not seen before. `seenIds === null` means the first

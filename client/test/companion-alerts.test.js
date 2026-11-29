@@ -8,14 +8,17 @@ const readSrc = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url),
 
 test('LiveCompanionView mounts CompanionAlerts with the day items and the real visited toggle', () => {
   const live = readSrc('components/companion/LiveCompanionView.jsx');
-  assert.match(live, /<CompanionAlerts dayItems=\{dayItems\} onToggleVisited=\{onToggleVisited\} \/>/);
+  assert.match(
+    live,
+    /<CompanionAlerts dayItems=\{dayItems\} travelDate=\{trip\?\.travel_date\} dayNumber=\{activeDay\} onToggleVisited=\{onToggleVisited\} \/>/
+  );
 });
 
 test('CompanionAlerts publishes through pushLocal and never sends coordinates anywhere', () => {
   const src = readSrc('components/companion/CompanionAlerts.jsx');
   assert.match(src, /useArrivalCheck\(\{ enabled, target, onNotify, lang \}\)/);
   assert.match(src, /onNotify=\{pushLocal\}/);
-  assert.match(src, /useTripReminders\(\{ dayItems, enabled: true, rainMode, onNotify: pushLocal, lang \}\)/);
+  assert.match(src, /useTripReminders\(\{\s*dayItems, travelDate, dayNumber, enabled: Boolean\(travelDate\), rainMode, onNotify: pushLocal, lang\s*\}\)/);
   // Arrival action reuses the same handler as the itinerary checkbox.
   assert.match(src, /onToggleVisited\?\.\(target\)/);
   for (const forbidden of ['lib/api', 'fetch(', 'console.', 'localStorage', 'sessionStorage']) {

@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test';
 // T-069d: notification bell (guest), badge after creating a trip, read / read-all,
 // and the full-screen panel on a 390×844 phone viewport.
 
-const LOCAL_KEY = 'hcmc_local_notifications_v1';
+// T-079: local items are scoped per owner (`…_v1:<user id>`); this spec runs as a guest.
+const LOCAL_KEY = 'hcmc_local_notifications_v1:guest';
 
 function bellButton(page) {
   return page.getByRole('button', { name: /^Notifications(, .+ unread)?$/ });

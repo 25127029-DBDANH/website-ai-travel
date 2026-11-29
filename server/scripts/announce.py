@@ -59,6 +59,9 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--link", default=None, help="Optional in-app link, e.g. /trips.")
     parser.add_argument("--dedupe-key", default=None, help="Optional idempotency key.")
     parser.add_argument("--type", default="system_broadcast", dest="notification_type")
+    parser.add_argument(
+        "--yes-production", action="store_true", help="Confirm publishing to production."
+    )
     args = parser.parse_args(argv)
     if len(args.title) > 200:
         parser.error("--title must be at most 200 characters")
@@ -75,7 +78,23 @@ async def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
 
     try:
+        from app.core.config import settings
         from app.db.session import AsyncSessionLocal, create_tables, engine
+
+        environment = settings.APP_ENV.strip().lower()
+        url = engine.url
+        if url.get_backend_name() == "sqlite":
+            target = Path(url.database or ":memory:").name
+        else:
+            host = url.host or "(local)"
+            if ":" in host:
+                host = f"[{host}]"
+            port = f":{url.port}" if url.port else ""
+            target = f"{host}{port}/{url.database or ''}"
+        print(f"Target environment: {environment} ({url.get_backend_name()} {target})", flush=True)
+        if environment == "production" and not args.yes_production:
+            print("Pass --yes-production to publish to production.", file=sys.stderr)
+            return 2
 
         try:
             await create_tables()

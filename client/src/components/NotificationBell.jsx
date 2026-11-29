@@ -28,7 +28,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap.js';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
-import { formatBadge, formatRelativeTime, groupNotifications } from '../lib/notifications.js';
+import { PAGE_SIZE, formatBadge, formatRelativeTime, groupNotifications } from '../lib/notifications.js';
 
 const MOBILE_QUERY = '(max-width: 640px)';
 const PANEL_WIDTH = 380;
@@ -127,11 +127,11 @@ function NotificationItem({ item, now, lang, t, onSelect }) {
           <Icon className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block text-sm text-slate-900', item.read ? 'font-medium' : 'font-bold')}>
+          <span className={cn('block break-words text-sm text-slate-900', item.read ? 'font-medium' : 'font-bold')}>
             {item.title}
           </span>
           {item.body ? (
-            <span className="mt-0.5 line-clamp-2 block text-sm text-slate-600">{item.body}</span>
+            <span className="mt-0.5 line-clamp-2 block break-words text-sm text-slate-600">{item.body}</span>
           ) : null}
           {time ? (
             <time dateTime={item.createdAt || undefined} className="mt-1 block text-xs text-slate-600">
@@ -151,8 +151,9 @@ function NotificationItem({ item, now, lang, t, onSelect }) {
 }
 
 function PanelBody({ notifications, now, lang, t, onSelect }) {
-  const { items, status, error, aiStatus, offline, refresh } = notifications;
+  const { items, status, error, aiStatus, offline, refresh, hasMore } = notifications;
   const groups = groupNotifications(items);
+  const headingPrefix = useId();
   return (
     <>
       {aiStatus ? <AiStatusRow aiStatus={aiStatus} now={now} lang={lang} t={t} /> : null}
@@ -191,7 +192,7 @@ function PanelBody({ notifications, now, lang, t, onSelect }) {
       ) : null}
       {groups.map(({ group, items: groupItems }) => {
         const GroupIcon = GROUP_ICONS[group];
-        const headingId = `notifications-group-${group}`;
+        const headingId = `${headingPrefix}-group-${group}`;
         return (
           <section key={group} aria-labelledby={headingId} className="px-1 pt-3">
             <h3
@@ -209,6 +210,9 @@ function PanelBody({ notifications, now, lang, t, onSelect }) {
           </section>
         );
       })}
+      {hasMore && items.length > 0 ? (
+        <p className="px-4 pb-1 pt-4 text-xs text-slate-500">{t('notifications.latestOnly', { count: PAGE_SIZE })}</p>
+      ) : null}
       {offline ? <p className="px-4 pb-1 pt-4 text-xs text-slate-500">{t('notifications.offline')}</p> : null}
       <div className="h-3" aria-hidden="true" />
     </>

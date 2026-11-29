@@ -94,7 +94,7 @@ test('normalizeNotificationList trusts server unread_count, falls back to page c
   assert.equal(normalizeNotificationList(page).unreadCount, 7);
   assert.equal(normalizeNotificationList(page).items.length, 2);
   assert.equal(normalizeNotificationList({ items: page.items }).unreadCount, 1);
-  assert.deepEqual(normalizeNotificationList(null), { items: [], unreadCount: 0 });
+  assert.deepEqual(normalizeNotificationList(null), { items: [], unreadCount: 0, hasMore: false });
 });
 
 test('mergeNotifications combines server and local items newest first without duplicates', () => {
@@ -149,7 +149,7 @@ test('local notifications round-trip through sessionStorage and ignore corrupt d
   const list = pushLocalNotification([], local('local-1', '2026-11-29T03:00:00.000Z'));
   writeLocalNotifications(storage, list);
   assert.deepEqual(readLocalNotifications(storage), list);
-  storage.setItem(LOCAL_STORAGE_KEY, '{oops');
+  storage.setItem(`${LOCAL_STORAGE_KEY}:guest`, '{oops');
   assert.deepEqual(readLocalNotifications(storage), []);
   assert.deepEqual(readLocalNotifications(null), []);
 });
@@ -211,7 +211,8 @@ test('NotificationBell and provider wiring keep the a11y and polling contract', 
   }
   assert.equal(bell.includes('transition-all'), false);
   assert.ok(provider.includes('visibilitychange') && provider.includes('document.hidden'));
-  assert.ok(provider.includes('getSystemStatus'), 'AI status is read in the same poll');
+  // AI status in the same poll: covered by notifications-review-fixes.test.js (createServerInbox).
+  assert.ok(provider.includes('createServerInbox(api'), 'provider polls through the shared inbox');
   assert.ok(header.includes('<NotificationBell />'));
   assert.ok(app.indexOf('<AuthProvider>') < app.indexOf('<NotificationProvider>'));
 });

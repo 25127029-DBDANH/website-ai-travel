@@ -1,5 +1,5 @@
-import { Check, LocateFixed, LocateOff, MapPin, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, LocateFixed, MapPin, RotateCcw } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 import { useNotifications } from '../../context/NotificationContext.jsx';
 import { useArrivalCheck } from '../../hooks/useArrivalCheck.js';
 import { useTripReminders } from '../../hooks/useTripReminders.js';
@@ -70,37 +70,42 @@ function ArrivalStatus({ target, enabled, onNotify, onToggleVisited, onRetry }) 
 
 // T-069d: on-trip reminders + opt-in arrival check for "Đi thực tế".
 // Coordinates stay inside useArrivalCheck: no API call, no log.
-export default function CompanionAlerts({ dayItems, onToggleVisited }) {
+export default function CompanionAlerts({ dayItems, travelDate, dayNumber, onToggleVisited }) {
   const { lang, t } = useI18n();
   const { pushLocal } = useNotifications();
   const [geoOn, setGeoOn] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const titleId = useId();
 
   const target = useMemo(() => dayItems.find((it) => !it.visited) ?? null, [dayItems]);
   // Rain mode is toggled in the itinerary panel; its effect is stored on the items.
   const rainMode = dayItems.some((it) => it.transit_info?.is_rain_mode);
-  useTripReminders({ dayItems, enabled: true, rainMode, onNotify: pushLocal, lang });
+  // Reminders follow the trip's own calendar: travel_date + (dayNumber − 1), HCMC time.
+  useTripReminders({
+    dayItems, travelDate, dayNumber, enabled: Boolean(travelDate), rainMode, onNotify: pushLocal, lang
+  });
 
   if (!target || !hasCoordinates(target)) return null;
-  const ToggleIcon = geoOn ? LocateOff : LocateFixed;
 
   return (
-    <section aria-labelledby="companion-geo-title" className="rounded-2xl border border-slate-200 bg-white p-4">
+    <section aria-labelledby={titleId} className="rounded-2xl border border-slate-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h4 id="companion-geo-title" className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
+          <h4 id={titleId} className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
             <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" />
             {t('notify.geo.title')}
           </h4>
           <p className="mt-0.5 text-xs text-slate-600">{t('notify.geo.privacy')}</p>
         </div>
+        {/* Toggle button: the name stays fixed and aria-pressed carries the on/off state. */}
         <button
           type="button"
+          aria-pressed={geoOn}
           onClick={() => setGeoOn((on) => !on)}
-          className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}
+          className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 aria-pressed:border-brand-600 aria-pressed:bg-brand-50 aria-pressed:text-brand-800`}
         >
-          <ToggleIcon className="h-4 w-4" aria-hidden="true" />
-          {geoOn ? t('notify.geo.disable') : t('notify.geo.enable')}
+          <LocateFixed className="h-4 w-4" aria-hidden="true" />
+          {t('notify.geo.enable')}
         </button>
       </div>
       <ArrivalStatus

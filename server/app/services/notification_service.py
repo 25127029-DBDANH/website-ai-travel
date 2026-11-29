@@ -11,7 +11,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import TripOwner
@@ -188,104 +187,149 @@ async def transfer_guest_notifications(
     session_id: str,
     user_id: str,
 ) -> int:
-    """Move guest notifications and broadcast read receipts to user inside a savepoint."""
+    """Move notifications and read receipts within the caller's claim transaction."""
     guest_key = f"session:{session_id}"
     user_key = f"user:{user_id}"
+    guests = await db.scalars(
+        select(Notification)
+        .where(Notification.recipient_key == guest_key, Notification.audience == "user")
+        .order_by(Notification.dedupe_key, Notification.id)
+        .with_for_update()
+    )
     transferred = 0
-    try:
-        await _ensure_outer_transaction(db)
-        async with db.begin_nested():
-            rows = await db.execute(
-                select(Notification.id, Notification.dedupe_key)
-                .where(Notification.recipient_key == guest_key, Notification.audience == "user")
-                .order_by(Notification.id)
+    for guest in guests:
+        duplicate = None
+        if guest.dedupe_key is not None:
+            duplicate = await db.scalar(
+                select(Notification)
+                .where(
+                    Notification.recipient_key == user_key,
+                    Notification.dedupe_key == guest.dedupe_key,
+                )
                 .with_for_update()
             )
-            for notification_id, dedupe_key in rows:
-                guest_row = and_(
-                    Notification.id == notification_id, Notification.recipient_key == guest_key
-                )
-                try:
-                    async with db.begin_nested():
-                        moved = await db.execute(
-                            update(Notification)
-                            .where(guest_row)
-                            .values(user_id=user_id, session_id=None, recipient_key=user_key)
-                        )
-                    transferred += moved.rowcount
-                except IntegrityError:
-                    duplicate = await db.scalar(
-                        select(Notification.id).where(
-                            Notification.recipient_key == user_key,
-                            Notification.dedupe_key == dedupe_key,
-                        )
-                    )
-                    if dedupe_key is None or duplicate is None:
-                        raise
-                    await db.execute(delete(Notification).where(guest_row))
+        if duplicate is None:
+            guest.user_id = user_id
+            guest.session_id = None
+            guest.recipient_key = user_key
+            transferred += 1
+        else:
+            if guest.read_at is not None and (
+                duplicate.read_at is None or guest.read_at < duplicate.read_at
+            ):
+                duplicate.read_at = guest.read_at
+            await db.delete(guest)
+    await db.flush()
 
-            receipts = await db.execute(
-                delete(NotificationRead)
-                .where(NotificationRead.recipient_key == guest_key)
-                .returning(NotificationRead.notification_id, NotificationRead.read_at)
-            )
-            claimed_reads = [
-                {"notification_id": nid, "recipient_key": user_key, "read_at": read_at}
-                for nid, read_at in receipts
-            ]
-            if claimed_reads:
-                await db.execute(_insert_read_receipt(db), claimed_reads)
-    except Exception:
-        logger.warning("Could not transfer guest notifications.")
-        return 0
+    receipts = await db.execute(
+        delete(NotificationRead)
+        .where(NotificationRead.recipient_key == guest_key)
+        .returning(NotificationRead.notification_id, NotificationRead.read_at)
+    )
+    claimed_reads = [
+        {"notification_id": nid, "recipient_key": user_key, "read_at": read_at}
+        for nid, read_at in receipts
+    ]
+    if claimed_reads:
+        stmt = _insert(db, NotificationRead)
+        await db.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["notification_id", "recipient_key"],
+                set_={"read_at": stmt.excluded.read_at},
+                where=stmt.excluded.read_at < NotificationRead.read_at,
+            ),
+            claimed_reads,
+        )
     return transferred
 
 
+async def _missing_reminders(
+    db: AsyncSession,
+    owner: TripOwner,
+    recipient_key: str,
+) -> list[dict[str, str]]:
+    user_id = owner.user.id if owner.user is not None else None
+    owner_clause = (
+        Trip.user_id == user_id
+        if user_id
+        else and_(Trip.user_id.is_(None), Trip.session_id == owner.session_id)
+    )
+    trip_key = "trip_upcoming:" + Trip.id + ":" + Trip.travel_date
+    existing_keys = select(Notification.dedupe_key).where(
+        Notification.recipient_key == recipient_key
+    )
+    trips = await db.execute(
+        select(Trip.id, Trip.title, Trip.travel_date, trip_key.label("dedupe_key"))
+        .where(
+            owner_clause,
+            Trip.travel_date == _tomorrow_vn_iso(),
+            ~existing_keys.where(Notification.dedupe_key == trip_key).exists(),
+        )
+        .order_by(Trip.id)
+    )
+    reminders = [
+        dict(
+            type="trip_upcoming",
+            title="Chuyến đi của bạn khởi hành ngày mai",
+            body=(
+                f'Lịch trình "{trip.title}" ngày {trip.travel_date} của bạn đã sẵn sàng. '
+                "Hãy kiểm tra lại điểm hẹn và thời tiết trước giờ xuất phát."
+            ),
+            link=f"/trip/{trip.id}",
+            meta=json.dumps({"trip_id": trip.id, "travel_date": trip.travel_date}),
+            dedupe_key=trip.dedupe_key,
+        )
+        for trip in trips
+    ]
+
+    if owner.user is not None and owner.user.has_password and not owner.user.has_recovery_code:
+        recovery_key = f"recovery_code_missing:{user_id}"
+        if await db.scalar(existing_keys.where(Notification.dedupe_key == recovery_key)) is None:
+            reminders.append(
+                dict(
+                    type="security_recovery_code_missing",
+                    title="Chưa lưu mã khôi phục tài khoản",
+                    body=(
+                        "Tài khoản của bạn chưa có mã khôi phục mật khẩu. "
+                        "Vào Cài đặt để tạo và lưu mã dự phòng ngay."
+                    ),
+                    link="/settings",
+                    meta="{}",
+                    dedupe_key=recovery_key,
+                )
+            )
+    return reminders
+
+
 async def ensure_lazy_notifications(db: AsyncSession, owner: TripOwner) -> None:
-    """Idempotently emit upcoming-trip and missing-recovery-code reminders."""
+    """Insert only missing reminders, with UNIQUE covering concurrent requests."""
+    recipient_key = recipient_key_for_owner(owner)
+    user_id = owner.user.id if owner.user is not None else None
+    sqlite = db.get_bind().dialect.name == "sqlite"
     try:
-        tomorrow_vn = _tomorrow_vn_iso()
-        if owner.user is not None:
-            owner_clause = Trip.user_id == owner.user.id
-        else:
-            owner_clause = and_(Trip.user_id.is_(None), Trip.session_id == owner.session_id)
-
+        if sqlite:
+            # A SQLite read transaction cannot upgrade to a writer if another
+            # reader is upgrading too. Discover candidates before taking a lock.
+            reminders = await _missing_reminders(db, owner, recipient_key)
+            if not reminders:
+                return
+            await _ensure_outer_transaction(db)
         async with db.begin_nested():
-            upcoming_trips = await db.execute(
-                select(Trip.id, Trip.title, Trip.travel_date)
-                .where(owner_clause, Trip.travel_date == tomorrow_vn)
-                .order_by(Trip.id)
-            )
-        for trip in upcoming_trips:
-            await safe_create_notification(
-                db,
-                user_id=owner.user.id if owner.user else None,
-                session_id=None if owner.user else owner.session_id,
-                type="trip_upcoming",
-                title="Chuyến đi của bạn khởi hành ngày mai",
-                body=(
-                    f'Lịch trình "{trip.title}" ngày {trip.travel_date} của bạn đã sẵn sàng. '
-                    "Hãy kiểm tra lại điểm hẹn và thời tiết trước giờ xuất phát."
-                ),
-                link=f"/trip/{trip.id}",
-                meta={"trip_id": trip.id, "travel_date": trip.travel_date},
-                dedupe_key=f"trip_upcoming:{trip.id}:{trip.travel_date}",
-            )
-
-        if owner.user is not None and owner.user.has_password and not owner.user.has_recovery_code:
-            await safe_create_notification(
-                db,
-                user_id=owner.user.id,
-                type="security_recovery_code_missing",
-                title="Chưa lưu mã khôi phục tài khoản",
-                body=(
-                    "Tài khoản của bạn chưa có mã khôi phục mật khẩu. "
-                    "Vào Cài đặt để tạo và lưu mã dự phòng ngay."
-                ),
-                link="/settings",
-                meta={},
-                dedupe_key=f"recovery_code_missing:{owner.user.id}",
-            )
+            if not sqlite:
+                # PostgreSQL needs the savepoint to recover even from SELECT errors.
+                reminders = await _missing_reminders(db, owner, recipient_key)
+            if reminders:
+                stmt = (
+                    _insert(db, Notification)
+                    .values(
+                        audience="user",
+                        recipient_key=recipient_key,
+                        user_id=user_id,
+                        session_id=None if user_id else owner.session_id,
+                    )
+                    .on_conflict_do_nothing(index_elements=["recipient_key", "dedupe_key"])
+                )
+                await db.execute(stmt, reminders)
     except Exception:
         logger.warning("Could not generate notification reminders.")
 
