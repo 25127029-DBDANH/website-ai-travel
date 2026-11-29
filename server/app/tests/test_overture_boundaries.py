@@ -13,7 +13,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCRIPTS_DIR = REPO_ROOT / "server" / "scripts" / "place_crawl"
-BOUNDARIES_DIR = REPO_ROOT / ".orchestra" / "work" / "T-053" / "boundaries"
+BOUNDARIES_DIR = Path(__file__).with_name("fixtures") / "boundaries"
 
 
 def _load_overture() -> ModuleType:

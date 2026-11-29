@@ -3,16 +3,10 @@
 from __future__ import annotations
 
 import csv
-import importlib.util
-import subprocess
-import sys
 from pathlib import Path
 from types import ModuleType
 
 import pytest
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-SCRIPTS_DIR = REPO_ROOT / "server" / "scripts" / "place_crawl"
 
 SELECTED_HEADERS = [
     "name",
@@ -31,46 +25,11 @@ SELECTED_HEADERS = [
 ]
 
 
-def _load_script_module(module_name: str, file_path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location(module_name, file_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def _write_csv(path: Path, fieldnames: list[str], rows: list[dict[str, str]]) -> None:
     with path.open("w", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fieldnames)
         writer.writeheader()
         writer.writerows(rows)
-
-
-@pytest.fixture
-def excel_tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    """Nạp openpyxl & Pillow từ cache offline của uv để chạy trong server/.venv."""
-    if not all(importlib.util.find_spec(name) for name in ("openpyxl", "PIL")):
-        package_dir = subprocess.check_output(
-            [
-                "uv",
-                "run",
-                "--offline",
-                "--python",
-                sys.executable,
-                "--with",
-                "openpyxl",
-                "--with",
-                "pillow",
-                "python",
-                "-c",
-                "from pathlib import Path; import openpyxl; "
-                "print(Path(openpyxl.__file__).parents[1])",
-            ],
-            text=True,
-        ).strip()
-        monkeypatch.syspath_prepend(package_dir)
-    monkeypatch.syspath_prepend(str(SCRIPTS_DIR))
-    return _load_script_module("export_review_excel", SCRIPTS_DIR / "export_review_excel.py")
 
 
 def _make_row(**overrides: str) -> dict[str, str]:

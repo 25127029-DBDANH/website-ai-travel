@@ -9,7 +9,6 @@ import csv
 import importlib.util
 import io
 import json
-import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -658,33 +657,6 @@ def test_rescreen_preserves_columns_and_renders_tiers(tmp_path, screening):
     for tier in ("OK_AUTO", "CAN_XEM", "LOAI"):
         assert f'data-ai-tier="{tier}"\n' in content
         assert f'tier-badge">{tier}</span>' in content
-
-
-@pytest.fixture
-def excel_tool(monkeypatch):
-    """Load optional Excel packages from uv's offline cache for this interpreter."""
-    if not all(importlib.util.find_spec(name) for name in ("openpyxl", "PIL")):
-        package_dir = subprocess.check_output(
-            [
-                "uv",
-                "run",
-                "--offline",
-                "--python",
-                sys.executable,
-                "--with",
-                "openpyxl",
-                "--with",
-                "pillow",
-                "python",
-                "-c",
-                "from pathlib import Path; import openpyxl; "
-                "print(Path(openpyxl.__file__).parents[1])",
-            ],
-            text=True,
-        ).strip()
-        monkeypatch.syspath_prepend(package_dir)
-    monkeypatch.syspath_prepend(str(SCRIPTS_DIR))
-    return _load_script_module("export_review_excel", SCRIPTS_DIR / "export_review_excel.py")
 
 
 def test_excel_labels_and_matching(excel_tool):

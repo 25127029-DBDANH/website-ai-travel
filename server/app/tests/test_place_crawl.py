@@ -1,9 +1,8 @@
 """Issue 59, cases 21–34. All navigation and downloads use local test doubles."""
 
 import csv
+import io
 import json
-import os
-import subprocess
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -829,49 +828,26 @@ def test_list_without_counts_tries_next_match_when_first_is_stub(run, tmp_path, 
 
 
 def test_photo_encoding(tmp_path):
-    # Pillow belongs to the script's PEP 723 runtime. When the backend venv lacks it,
-    # use an installed Python with Pillow for this isolated, network-free codec check.
-    program = """
-import io, sys
-from pathlib import Path
-try:
+    pytest.importorskip("PIL", reason="The photo encoding test requires Pillow.")
     from PIL import Image
-except ModuleNotFoundError as exc:
-    if exc.name == "PIL":
-        sys.exit(77)
-    raise
-from crawl_gmaps import save_photo
-directory = Path(sys.argv[1])
-for width, mime, accepted in [(401, "text/html", False), (399, "image/jpeg", False),
-                              (640, "image/jpeg", True)]:
-    data = io.BytesIO()
-    Image.effect_noise((width, 480), 80).convert("RGB").save(data, "JPEG", quality=95)
-    assert save_photo(mime, data.getvalue(), directory) is accepted
-    if accepted:
-        assert (directory/"photo.jpg").read_bytes() == data.getvalue()
-        webp = directory/"photo.webp"
-        assert 0 < webp.stat().st_size <= 150 * 1024
-        with Image.open(webp) as image:
-            image.load()
-            assert image.format == "WEBP" and image.size == (800, 600)
-    else:
-        assert not list(directory.iterdir())
-"""
-    interpreters = [Path(sys.executable), *(Path(p) / "python3" for p in os.get_exec_path())]
-    for python in dict.fromkeys(interpreters):
-        try:
-            if not python.is_file():
-                continue
-        except OSError:
-            continue
-        result = subprocess.run(
-            [python, "-c", program, tmp_path], cwd=SCRIPTS, text=True, capture_output=True
-        )
-        if result.returncode != 77:
-            assert result.returncode == 0, result.stderr
-            break
-    else:
-        pytest.fail("Test ảnh cần một Python có Pillow (dependency PEP 723 của crawler).")
+
+    for width, mime, accepted in [
+        (401, "text/html", False),
+        (399, "image/jpeg", False),
+        (640, "image/jpeg", True),
+    ]:
+        data = io.BytesIO()
+        Image.effect_noise((width, 480), 80).convert("RGB").save(data, "JPEG", quality=95)
+        assert crawl.save_photo(mime, data.getvalue(), tmp_path) is accepted
+        if accepted:
+            assert (tmp_path / "photo.jpg").read_bytes() == data.getvalue()
+            webp = tmp_path / "photo.webp"
+            assert 0 < webp.stat().st_size <= 150 * 1024
+            with Image.open(webp) as image:
+                image.load()
+                assert image.format == "WEBP" and image.size == (800, 600)
+        else:
+            assert not list(tmp_path.iterdir())
 
 
 def test_strip_html_redacts_google_public_api_key():
