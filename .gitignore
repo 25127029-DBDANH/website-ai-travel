@@ -67,3 +67,4 @@ coverage.xml
 htmlcov/
 .mypy_cache/
 *.egg-info/
+server/scripts/.cache/

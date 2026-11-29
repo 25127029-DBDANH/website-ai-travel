@@ -8,6 +8,7 @@ Tables created by Base.metadata.create_all():
   users, password_reset_tokens, trips, places, places_cache,
   notifications, notification_reads
 """
+
 from __future__ import annotations
 
 import json
@@ -145,11 +146,13 @@ class Place(Base):
       is_indoor  : True → indoor (museum, mall, restaurant…)
                    False → outdoor (park, street, landmark…)
     """
+
     __tablename__ = "places"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     name_vi: Mapped[str | None] = mapped_column(String(200))
+    name_en: Mapped[str | None] = mapped_column(String(200))
     address: Mapped[str] = mapped_column(Text, nullable=False)
     district: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
     latitude: Mapped[float] = mapped_column(Float, nullable=False)
@@ -158,11 +161,18 @@ class Place(Base):
     is_indoor: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     open_time: Mapped[str | None] = mapped_column(String(10))
     close_time: Mapped[str | None] = mapped_column(String(10))
+    hours_text: Mapped[str | None] = mapped_column(Text)
     entry_fee_vnd: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     average_rating: Mapped[float | None] = mapped_column(Float)
     google_place_id: Mapped[str | None] = mapped_column(String(100))
     photo_url: Mapped[str | None] = mapped_column(Text)
     photo_is_generic: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    photo_source_url: Mapped[str | None] = mapped_column(Text)
+    photos: Mapped[str | None] = mapped_column(Text, default="[]")
+    price_tier: Mapped[str | None] = mapped_column(String(16))
+    price_text: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[str | None] = mapped_column(String(10))
     description: Mapped[str | None] = mapped_column(Text)
     tags: Mapped[str] = mapped_column(Text, default="[]")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -175,11 +185,69 @@ class Place(Base):
         except (json.JSONDecodeError, TypeError):
             return []
 
+    def photos_list(self) -> list[dict[str, str | None]]:
+        """Deserialise the JSON photos array with backward compatibility for legacy single photo."""
+        items: list[dict[str, str | None]] = []
+        raw_photos = self.photos
+        if isinstance(raw_photos, str) and raw_photos.strip():
+            try:
+                parsed = json.loads(raw_photos)
+            except (json.JSONDecodeError, TypeError):
+                parsed = []
+            if isinstance(parsed, list):
+                for entry in parsed:
+                    if not isinstance(entry, dict):
+                        continue
+                    raw_url = entry.get("url")
+                    if not isinstance(raw_url, str) or not raw_url.strip():
+                        continue
+                    raw_source = entry.get("source")
+                    source = (
+                        raw_source.strip()
+                        if isinstance(raw_source, str) and raw_source.strip()
+                        else "Google Maps"
+                    )
+                    raw_source_url = entry.get("source_url")
+                    source_url = (
+                        raw_source_url.strip()
+                        if isinstance(raw_source_url, str) and raw_source_url.strip()
+                        else None
+                    )
+                    items.append(
+                        {
+                            "url": raw_url.strip(),
+                            "source": source,
+                            "source_url": source_url,
+                        }
+                    )
+
+        if items:
+            return items
+
+        if (
+            isinstance(self.photo_url, str)
+            and self.photo_url.strip()
+            and isinstance(self.photo_source_url, str)
+            and self.photo_source_url.strip()
+        ):
+            return [
+                {
+                    "url": self.photo_url.strip(),
+                    "source": "Google Maps",
+                    "source_url": self.photo_source_url.strip(),
+                }
+            ]
+
+        return []
+
     def to_dict(self) -> dict:
+        photos_items = self.photos_list()
+        photo = photos_items[0] if photos_items else None
         return {
             "id": self.id,
             "name": self.name,
             "name_vi": self.name_vi,
+            "name_en": self.name_en or self.name,
             "address": self.address,
             "district": self.district,
             "latitude": self.latitude,
@@ -188,11 +256,18 @@ class Place(Base):
             "is_indoor": self.is_indoor,
             "open_time": self.open_time,
             "close_time": self.close_time,
+            "opening_hours": (self.hours_text or "").splitlines(),
             "entry_fee_vnd": self.entry_fee_vnd,
+            "price_tier": self.price_tier,
+            "price_text": self.price_text,
             "average_rating": self.average_rating,
             "google_place_id": self.google_place_id,
             "photo_url": self.photo_url,
             "photo_is_generic": self.photo_is_generic,
+            "source_url": self.source_url,
+            "verified_at": self.verified_at,
+            "photo": photo,
+            "photos": photos_items,
             "description": self.description,
             "tags": self.tags_list(),
             "is_active": self.is_active,
@@ -201,6 +276,7 @@ class Place(Base):
 
 # ---------------------------------------------------------------------------
 # TABLE: places_cache  (Ngô Tấn Đạt — 7-day TTL Cache)
+# Không còn dùng từ #59, giữ bảng để tương thích DB cũ
 # ---------------------------------------------------------------------------
 class PlaceCache(Base):
     __tablename__ = "places_cache"
