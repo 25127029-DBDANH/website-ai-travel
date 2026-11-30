@@ -578,3 +578,68 @@ async def test_transit_endpoints_enforce_rate_limit(client: AsyncClient) -> None
     blocked = await client.post("/api/v1/transit/estimate", json=payload)
     assert blocked.status_code == 429
     assert blocked.json()["detail"] == "TRANSIT_RATE_LIMITED"
+
+
+@pytest.mark.integration
+async def test_adapt_preserves_visited_stop_and_its_transit_history(
+    client: AsyncClient,
+) -> None:
+    """Visited stops keep both their place and historical transit_info under rain/rush."""
+    original_visited_transit = {
+        "mode": "grab_bike",
+        "distance_km": 1.2,
+        "duration_min": 10,
+        "estimated_fare_vnd": 20000,
+        "label": "🚕 10 min ride (~₫20,000)",
+        "is_rain_mode": False,
+        "is_rush_hour": False,
+    }
+    resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": True,
+            "is_traffic": True,
+            "replace_outdoor": True,
+            "default_transport_mode": "grab_bike",
+            "items": [
+                {
+                    "day_number": 1,
+                    "order_index": 1,
+                    "place_name": "Công viên Tao Đàn",
+                    "district": "Quận 1",
+                    "category": "park",
+                    "is_indoor": False,
+                    "visited": True,
+                    "transit_info": original_visited_transit,
+                },
+                {
+                    "day_number": 1,
+                    "order_index": 2,
+                    "place_name": "Chợ Bến Thành",
+                    "district": "Quận 1",
+                    "category": "shopping",
+                    "is_indoor": True,
+                    "visited": False,
+                    "transit_info": {
+                        "mode": "grab_bike",
+                        "distance_km": 1.5,
+                        "duration_min": 8,
+                        "estimated_fare_vnd": 14000,
+                        "label": "🚕 8 min ride (~₫14,000)",
+                        "is_rain_mode": False,
+                        "is_rush_hour": False,
+                    },
+                },
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    items = resp.json()["items"]
+    assert items[0]["place_name"] == "Công viên Tao Đàn"
+    for key, expected in original_visited_transit.items():
+        assert items[0]["transit_info"][key] == expected
+    assert items[1]["transit_info"]["is_rain_mode"] is True
+    assert items[1]["transit_info"]["is_rush_hour"] is True
+    assert items[1]["transit_info"]["mode"] == "grab_car"
+    assert items[1]["transit_info"]["duration_min"] == 28

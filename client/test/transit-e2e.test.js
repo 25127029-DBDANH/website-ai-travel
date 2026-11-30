@@ -13,7 +13,7 @@ globalThis.window = {
   localStorage: globalThis.localStorage
 };
 
-const { api, setUseBackend } = await import('../src/lib/api.js');
+const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
 
 async function seedMockTrip(tripId, items) {
   storage.clear();
@@ -78,6 +78,7 @@ test('applyRainMode and applyTrafficMode send only target-day items (supports 84
     member_count: 2,
     transport_mode: 'grab_bike'
   };
+  const adaptPayloads = [];
   setUseBackend(true);
   globalThis.fetch = async (url, init = {}) => {
     fetchCalls.push({ url: String(url), method: init.method || 'GET', body: init.body });
@@ -95,9 +96,7 @@ test('applyRainMode and applyTrafficMode send only target-day items (supports 84
     }
 
     if (String(url).includes('/api/v1/transit/adapt')) {
-      assert.equal(parsedBody.items.length, 6, 'Must only send target day items, not all 84 items');
-      assert.equal(parsedBody.day_number, 2);
-      assert.equal(parsedBody.replace_outdoor, false);
+      adaptPayloads.push(parsedBody);
       const updated = parsedBody.items.map((it) => ({
         ...it,
         transit_info: {
@@ -140,6 +139,16 @@ test('applyRainMode and applyTrafficMode send only target-day items (supports 84
     assert.equal(trafficRes.items.length, 84);
     assert.equal(trafficRes.items.find((i) => i.day_number === 2).transit_info.is_rush_hour, true);
     assert.equal(trafficRes.items.find((i) => i.day_number === 1).transit_info.is_rush_hour, false);
+
+    assert.equal(adaptPayloads.length, 2, 'Expected 2 backend /transit/adapt calls');
+    assert.equal(adaptPayloads[0].items.length, 6, 'Must only send target day items, not all 84 items');
+    assert.equal(adaptPayloads[0].day_number, 2);
+    assert.equal(adaptPayloads[0].is_raining, true);
+    assert.equal(adaptPayloads[0].replace_outdoor, false);
+    assert.equal(adaptPayloads[1].items.length, 6, 'Must only send target day items, not all 84 items');
+    assert.equal(adaptPayloads[1].day_number, 2);
+    assert.equal(adaptPayloads[1].is_traffic, true);
+    assert.equal(adaptPayloads[1].replace_outdoor, false);
   } finally {
     globalThis.fetch = realFetch;
     setUseBackend(true);
@@ -213,6 +222,138 @@ test('offline fallback updates transit labels, restores exact rain fare, and rec
     const swappedTransit = swapRes.items[1].transit_info;
     assert.ok(swappedTransit.distance_km > 6.0);
     assert.ok(swappedTransit.estimated_fare_vnd >= 40000);
+  } finally {
+    setUseBackend(true);
+    storage.clear();
+  }
+});
+
+test('swapPlace rejects visited items with 409 ITEM_VISITED_LOCKED and clears visited on valid swaps', async () => {
+  await seedMockTrip('mock-trip-lock', [
+    {
+      day_number: 1,
+      order_index: 1,
+      place_id: 'p-visited',
+      place_name: 'Công viên Tao Đàn',
+      latitude: 10.7745,
+      longitude: 106.6922,
+      is_indoor: false,
+      visited: true,
+      transit_info: {
+        mode: 'grab_bike',
+        distance_km: 1.2,
+        duration_min: 10,
+        estimated_fare_vnd: 20000,
+        label: '🚕 10 min ride (~₫20,000)',
+        is_rain_mode: false,
+        is_rush_hour: false
+      }
+    },
+    {
+      day_number: 1,
+      order_index: 2,
+      place_id: 'p-open',
+      place_name: 'Chợ Bến Thành',
+      latitude: 10.7725,
+      longitude: 106.698,
+      is_indoor: true,
+      visited: false,
+      transit_info: {
+        mode: 'grab_bike',
+        distance_km: 1.5,
+        duration_min: 8,
+        estimated_fare_vnd: 14000,
+        label: '🚕 8 min ride (~₫14,000)',
+        is_rain_mode: false,
+        is_rush_hour: false
+      }
+    }
+  ]);
+
+  try {
+    await assert.rejects(
+      () =>
+        api.swapPlace('mock-trip-lock', 1, 1, {
+          place_id: 'p-new',
+          place_name: 'Bảo tàng Chứng tích Chiến tranh',
+          latitude: 10.7795,
+          longitude: 106.6921,
+          is_indoor: true
+        }),
+      (err) => err instanceof ApiError && err.status === 409 && err.code === 'ITEM_VISITED_LOCKED'
+    );
+
+    const swapped = await api.swapPlace('mock-trip-lock', 1, 2, {
+      place_id: 'p-new',
+      place_name: 'Bảo tàng Chứng tích Chiến tranh',
+      latitude: 10.7795,
+      longitude: 106.6921,
+      is_indoor: true,
+      visited: true
+    });
+    assert.equal(swapped.items[1].place_name, 'Bảo tàng Chứng tích Chiến tranh');
+    assert.equal(swapped.items[1].visited, false);
+  } finally {
+    setUseBackend(true);
+    storage.clear();
+  }
+});
+
+test('offline applyRainMode and applyTrafficMode preserve visited stops and their transit_info', async () => {
+  const visitedTransit = {
+    mode: 'grab_bike',
+    distance_km: 1.2,
+    duration_min: 10,
+    estimated_fare_vnd: 20000,
+    label: '🚕 10 min ride (~₫20,000)',
+    is_rain_mode: false,
+    is_rush_hour: false
+  };
+  await seedMockTrip('mock-trip-visited-offline', [
+    {
+      day_number: 1,
+      order_index: 1,
+      place_id: 'p-1',
+      place_name: 'Công viên Tao Đàn',
+      latitude: 10.7745,
+      longitude: 106.6922,
+      is_indoor: false,
+      visited: true,
+      transit_info: { ...visitedTransit }
+    },
+    {
+      day_number: 1,
+      order_index: 2,
+      place_id: 'p-2',
+      place_name: 'Chợ Bến Thành',
+      latitude: 10.7725,
+      longitude: 106.698,
+      is_indoor: true,
+      visited: false,
+      transit_info: {
+        mode: 'grab_bike',
+        distance_km: 1.5,
+        duration_min: 8,
+        estimated_fare_vnd: 14000,
+        label: '🚕 8 min ride (~₫14,000)',
+        is_rain_mode: false,
+        is_rush_hour: false
+      }
+    }
+  ]);
+
+  try {
+    const rainRes = await api.applyRainMode('mock-trip-visited-offline', 1, true, {
+      replaceOutdoor: false
+    });
+    assert.deepEqual(rainRes.items[0].transit_info, visitedTransit);
+    assert.equal(rainRes.items[1].transit_info.is_rain_mode, true);
+    assert.equal(rainRes.items[1].transit_info.mode, 'grab_car');
+
+    const rushRes = await api.applyTrafficMode('mock-trip-visited-offline', 1, true);
+    assert.deepEqual(rushRes.items[0].transit_info, visitedTransit);
+    assert.equal(rushRes.items[1].transit_info.is_rush_hour, true);
+    assert.equal(rushRes.items[1].transit_info.duration_min, 28);
   } finally {
     setUseBackend(true);
     storage.clear();

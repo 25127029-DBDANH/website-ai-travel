@@ -2411,6 +2411,13 @@ export const api = {
     if (targetIdx === -1) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
 
     const original = items[targetIdx];
+    if (original.visited) {
+      throw new ApiError(
+        'Điểm dừng đã check-in không thể thay đổi.',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
+    }
     items[targetIdx] = {
       ...replacement,
       day_number: original.day_number,
@@ -2419,7 +2426,7 @@ export const api = {
       start_time: original.start_time,
       end_time: original.end_time,
       transit_info: original.transit_info,
-      visited: original.visited || false,
+      visited: false,
       is_accepted: original.is_accepted || false
     };
 
@@ -2433,7 +2440,12 @@ export const api = {
     }
 
     const nextStop = targetIdx + 1 < items.length ? items[targetIdx + 1] : null;
-    if (nextStop && nextStop.day_number === items[targetIdx].day_number && nextStop.transit_info) {
+    if (
+      nextStop &&
+      !nextStop.visited &&
+      nextStop.day_number === items[targetIdx].day_number &&
+      nextStop.transit_info
+    ) {
       nextStop.transit_info = await recomputeLegTransit(
         items[targetIdx],
         nextStop,
@@ -2602,7 +2614,7 @@ export const api = {
     }
 
     items = items.map((item) => {
-      if (item.day_number !== targetDay) return item;
+      if (item.day_number !== targetDay || item.visited) return item;
 
       if (enableRain) {
         const updated = { ...item };
@@ -2683,7 +2695,7 @@ export const api = {
     }
 
     items = items.map((item) => {
-      if (item.day_number !== targetDay) return item;
+      if (item.day_number !== targetDay || item.visited) return item;
 
       if (enableTraffic && item.transit_info && !item.transit_info.is_rush_hour) {
         const nextTransit = {

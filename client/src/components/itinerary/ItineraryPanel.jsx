@@ -397,23 +397,31 @@ export default function ItineraryPanel({
     setTrafficMode(stored.trafficMode);
   }, [activeDay, dayItems, readAdaptiveDayState]);
 
+  const rainTargetStop = useMemo(
+    () => dayItems.find((it) => !it.is_indoor && !it.visited) || null,
+    [dayItems]
+  );
+
   useEffect(() => {
     if (!showRainModal) return;
-    const targetOutdoor = dayItems.find((it) => !it.is_indoor) || null;
+    if (!rainTargetStop) {
+      setRainAlternatives([]);
+      return;
+    }
     const usedIds = new Set(items.map((it) => String(it.place_id || '')).filter(Boolean));
     const usedNames = new Set(items.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
     const fallbackList = NEARBY_RAIN_ALTERNATIVES.filter(
       (alt) => !usedIds.has(alt.place_id) && !usedNames.has(normalizeCandidateName(alt.place_name))
     );
 
-    if (!isBackendEnabled() || !targetOutdoor || typeof api.searchPlaces !== 'function') {
+    if (!isBackendEnabled() || typeof api.searchPlaces !== 'function') {
       setRainAlternatives(fallbackList);
       return;
     }
 
     let cancelled = false;
     api
-      .searchPlaces({ district: targetOutdoor.district || '', limit: 20 })
+      .searchPlaces({ district: rainTargetStop.district || '', limit: 20 })
       .then((res) => {
         if (cancelled) return;
         const results = Array.isArray(res?.results) ? res.results : [];
@@ -461,7 +469,7 @@ export default function ItineraryPanel({
     return () => {
       cancelled = true;
     };
-  }, [showRainModal, dayItems, items, lang]);
+  }, [showRainModal, rainTargetStop, items, lang]);
 
   const handleToggleRainMode = async () => {
     if (rainMode) {
@@ -486,9 +494,8 @@ export default function ItineraryPanel({
 
   const handleSelectRainAlternative = async (alt) => {
     setShowRainModal(false);
-    const targetOutdoor = dayItems.find((it) => !it.is_indoor) || dayItems[0];
-    if (targetOutdoor && onSwap) {
-      await onSwap(targetOutdoor, alt);
+    if (rainTargetStop && onSwap) {
+      await onSwap(rainTargetStop, alt);
     }
     const ok = onToggleRain ? await onToggleRain(activeDay, true, { replaceOutdoor: false }) : true;
     if (ok !== false) {
@@ -520,7 +527,8 @@ export default function ItineraryPanel({
 
   const handleSelectRushAlternative = (alt) => {
     setShowTrafficModal(false);
-    const target = dayItems.find((it) => it.order_index >= 3) || dayItems[dayItems.length - 1];
+    const unvisited = dayItems.filter((it) => !it.visited);
+    const target = unvisited.find((it) => it.order_index >= 3) || unvisited[unvisited.length - 1];
     if (target && onSwap) {
       onSwap(target, alt);
     }
@@ -532,7 +540,8 @@ export default function ItineraryPanel({
 
   const handleConfirmBudgetOptimization = () => {
     setShowBudgetModal(false);
-    const target = dayItems.find((it) => it.estimated_cost >= 80000) || dayItems[2];
+    const unvisited = dayItems.filter((it) => !it.visited);
+    const target = unvisited.find((it) => it.estimated_cost >= 80000) || unvisited[unvisited.length - 1];
     if (target && onSwap) {
       onSwap(target, BUDGET_REPLACEMENT);
     }
@@ -881,11 +890,11 @@ export default function ItineraryPanel({
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
-            {dayItems.some((it) => !it.is_indoor) ? (
+            {rainTargetStop ? (
               <p>
                 {lang === 'vi' ? 'Điểm ngoài trời bị ảnh hưởng: ' : 'Outdoor stop affected: '}
                 <strong className="font-bold">
-                  {dayItems.find((it) => !it.is_indoor)?.place_name}
+                  {rainTargetStop.place_name}
                 </strong>
                 .{' '}
                 {lang === 'vi'
@@ -895,38 +904,40 @@ export default function ItineraryPanel({
             ) : (
               <p>
                 {lang === 'vi'
-                  ? 'Các điểm trong ngày đều ở trong nhà. Bật chế độ này sẽ chuyển chặng di chuyển sang GrabCar.'
-                  : 'Current stops are indoors. Enabling rain mode switches transit to GrabCar.'}
+                  ? 'Không còn điểm ngoài trời chưa ghé thăm trong ngày. Bật chế độ này sẽ chuyển các chặng chưa đi sang GrabCar.'
+                  : 'No unvisited outdoor stops left today. Enabling rain mode switches remaining transit to GrabCar.'}
               </p>
             )}
           </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-700">
-              {lang === 'vi' ? 'Đổi sang điểm trong nhà gần đây' : 'Swap to a nearby indoor spot'}
-            </p>
-            {rainAlternatives.map((alt) => (
-              <button
-                key={alt.place_id}
-                type="button"
-                onClick={() => handleSelectRainAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-slate-900">
-                    {alt.place_name}{' '}
-                    <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                    {alt.address} · {alt.distance_note}
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
-                  {formatVnd(alt.estimated_cost, lang)}
-                </span>
-              </button>
-            ))}
-          </div>
+          {rainTargetStop && rainAlternatives.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-700">
+                {lang === 'vi' ? 'Đổi sang điểm trong nhà gần đây' : 'Swap to a nearby indoor spot'}
+              </p>
+              {rainAlternatives.map((alt) => (
+                <button
+                  key={alt.place_id}
+                  type="button"
+                  onClick={() => handleSelectRainAlternative(alt)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-slate-900">
+                      {alt.place_name}{' '}
+                      <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                      {alt.address} · {alt.distance_note}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
+                    {formatVnd(alt.estimated_cost, lang)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="border-t border-slate-100 pt-3">
             <button

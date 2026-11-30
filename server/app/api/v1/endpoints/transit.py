@@ -458,7 +458,7 @@ async def adapt_itinerary(
         is_target_day = (
             payload.day_number is None or item_copy.get("day_number") == payload.day_number
         )
-        if not is_target_day:
+        if not is_target_day or item_copy.get("visited"):
             continue
 
         transit_dict = item_copy.get("transit_info")
