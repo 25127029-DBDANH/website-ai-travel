@@ -366,3 +366,30 @@ test('server timestamps parse the same with or without the UTC "Z" suffix', () =
   assert.equal(formatRelativeTime('2026-12-01T17:30:00Z', now, 'vi'), '1 giờ trước');
   assert.equal(formatRelativeTime('2026-12-01T17:30:00', now, 'vi'), '1 giờ trước');
 });
+
+test('failed read-all and failed refresh restore unread flags and badge', async () => {
+  const { client, inbox } = await loadedInbox();
+  const before = inbox.getState();
+  const mark = inbox.markAllRead();
+  assert.equal(inbox.getState().unread, 0);
+  client.calls.readAll[0].reject(new Error('offline'));
+  await mark;
+  client.calls.list[1].reject(new Error('offline'));
+  await flush();
+  assert.equal(inbox.getState().status, 'error');
+  assert.deepEqual(inbox.getState().items, before.items);
+  assert.equal(inbox.getState().unread, before.unread);
+});
+
+test('rollback preserves a concurrent successful read', async () => {
+  const { client, inbox } = await loadedInbox();
+  const one = inbox.markRead('1');
+  const all = inbox.markAllRead();
+  client.calls.readAll[0].reject(new Error('offline'));
+  client.calls.read[0].resolve({ unread_count: 1 });
+  await Promise.all([one, all]);
+  client.calls.list[1].reject(new Error('offline'));
+  await flush();
+  assert.equal(inbox.getState().unread, 1);
+  assert.deepEqual(inbox.getState().items.map(item => item.read), [true, false]);
+});

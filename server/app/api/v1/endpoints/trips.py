@@ -2,6 +2,7 @@
 trips.py — CRUD endpoints for trips (create, list, detail, update, delete, clone, share).
 Author  : Đỗ Nguyễn An Khang (Backend Lead & Auth Service)
 """
+
 from __future__ import annotations
 
 import json
@@ -53,8 +54,15 @@ def _parse_prefs(trip: Trip) -> list[str]:
 def _public_items(items: list[dict]) -> list[dict]:
     """Remove account, check-in, expense, and other private data recursively."""
     private_fragments = (
-        "user", "session", "email", "phone", "checkin", "cost", "budget",
-        "expense", "private",
+        "user",
+        "session",
+        "email",
+        "phone",
+        "checkin",
+        "cost",
+        "budget",
+        "expense",
+        "private",
     )
 
     def clean(value):
@@ -161,36 +169,42 @@ def _demo_trip_response() -> TripDetailOut:
     for index, (name, category, district, latitude, longitude, cost, indoor) in enumerate(places):
         day_number, order_index = divmod(index, 4)
         start_time, end_time = time_slots[order_index]
-        transit = None if order_index == 0 else {
-            "duration_min": 15,
-            "distance_km": 1.2,
-            "mode": "walk" if order_index == 1 else "grab_bike",
-            "estimated_fare_vnd": 0 if order_index == 1 else 18000,
-            "start_time": time_slots[order_index - 1][1],
-            "end_time": start_time,
-        }
-        items.append({
-            "place_id": f"demo-{index + 1}",
-            "place_name": name,
-            "category": category,
-            "description": f"Điểm tham quan tiêu biểu tại {district}, TP. Hồ Chí Minh.",
-            "address": f"{district}, TP. Hồ Chí Minh",
-            "district": district,
-            "latitude": latitude,
-            "longitude": longitude,
-            "estimated_cost": cost,
-            "editorial_score": 4.6,
-            "is_indoor": indoor,
-            "day_number": day_number + 1,
-            "order_index": order_index + 1,
-            "time_slot": f"{start_time} - {end_time}",
-            "start_time": start_time,
-            "end_time": end_time,
-            "is_lunch": order_index == 2,
-            "transit_info": transit,
-            "visited": False,
-            "is_accepted": True,
-        })
+        transit = (
+            None
+            if order_index == 0
+            else {
+                "duration_min": 15,
+                "distance_km": 1.2,
+                "mode": "walk" if order_index == 1 else "grab_bike",
+                "estimated_fare_vnd": 0 if order_index == 1 else 18000,
+                "start_time": time_slots[order_index - 1][1],
+                "end_time": start_time,
+            }
+        )
+        items.append(
+            {
+                "place_id": f"demo-{index + 1}",
+                "place_name": name,
+                "category": category,
+                "description": f"Điểm tham quan tiêu biểu tại {district}, TP. Hồ Chí Minh.",
+                "address": f"{district}, TP. Hồ Chí Minh",
+                "district": district,
+                "latitude": latitude,
+                "longitude": longitude,
+                "estimated_cost": cost,
+                "editorial_score": 4.6,
+                "is_indoor": indoor,
+                "day_number": day_number + 1,
+                "order_index": order_index + 1,
+                "time_slot": f"{start_time} - {end_time}",
+                "start_time": start_time,
+                "end_time": end_time,
+                "is_lunch": order_index == 2,
+                "transit_info": transit,
+                "visited": False,
+                "is_accepted": True,
+            }
+        )
 
     trip = TripOut(
         id="demo",
@@ -243,9 +257,7 @@ async def _enforce_guest_trip_limit(owner: TripOwner, db: AsyncSession) -> None:
 
 
 async def _get_owned_trip(trip_id: str, owner: TripOwner, db: AsyncSession) -> Trip:
-    result = await db.execute(
-        select(Trip).where(Trip.id == trip_id, _owner_filter(owner))
-    )
+    result = await db.execute(select(Trip).where(Trip.id == trip_id, _owner_filter(owner)))
     trip = result.scalar_one_or_none()
     if trip is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="NOT_FOUND")
@@ -323,7 +335,8 @@ async def create_trip(
         title="Lịch trình dự phòng đã lưu" if is_fallback else "Đã lưu lịch trình mới",
         body=(
             f'Gemini đang quá tải, đã dùng lịch dự phòng cho chuyến "{trip.title}".'
-            if is_fallback else f'Chuyến đi "{trip.title}" ({trip.days} ngày) đã sẵn sàng.'
+            if is_fallback
+            else f'Chuyến đi "{trip.title}" ({trip.days} ngày) đã sẵn sàng.'
         ),
         link=f"/trip/{trip.id}",
         meta={"trip_id": trip.id, "source": trip.ai_source or payload.source or "gemini"},
@@ -345,9 +358,7 @@ async def list_my_trips(
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
-        select(Trip)
-        .where(_owner_filter(owner))
-        .order_by(Trip.created_at.desc())
+        select(Trip).where(_owner_filter(owner)).order_by(Trip.created_at.desc())
     )
     trips = result.scalars().all()
     return TripListOut(trips=[_trip_out(t) for t in trips])
@@ -427,9 +438,11 @@ async def update_trip_item(
     trip = await _get_owned_trip(trip_id, owner, db)
     items = _parse_items(trip)
     item = next(
-        (value for value in items
-         if value.get("day_number") == day_number
-         and value.get("order_index") == order_index),
+        (
+            value
+            for value in items
+            if value.get("day_number") == day_number and value.get("order_index") == order_index
+        ),
         None,
     )
     if item is None:
@@ -569,12 +582,15 @@ async def get_shared_trip(token: str, db: AsyncSession = Depends(get_db)):
     public_items = _public_items(items)
 
     # Do not expose budget or other account details on the public page.
-    trip_data = _trip_out(trip, public_items).model_copy(update={
-        "budget": 0,
-        "total_estimated": 0,
-        "place_count": len(public_items),
-        "special_notes": None,
-    })
+    trip_data = _trip_out(trip, public_items).model_copy(
+        update={
+            "budget": 0,
+            "total_estimated": 0,
+            "place_count": len(public_items),
+            "special_notes": None,
+            "travel_date": None,
+        }
+    )
 
     return TripDetailOut(
         trip=trip_data,
@@ -616,7 +632,7 @@ async def clone_shared_trip(
         special_notes=source.special_notes,
         status="completed",
         itinerary_json=json.dumps(_public_items(_parse_items(source))),
-        travel_date=source.travel_date,
+        travel_date=None,
         ai_source=source.ai_source,
         cover_photo=source.cover_photo,
         cover_place_name=source.cover_place_name,
@@ -631,6 +647,7 @@ async def clone_shared_trip(
             user_id=source.user_id,
             session_id=source.session_id if source.user_id is None else None,
             type="trip_cloned",
+            dedupe_key=f"trip_cloned:{source.id}:{user.id}",
             title="Lịch trình chia sẻ vừa được sao chép",
             body=f'Một du khách vừa lưu bản sao từ chuyến đi "{source.title}" của bạn.',
             link=f"/trip/{source.id}",

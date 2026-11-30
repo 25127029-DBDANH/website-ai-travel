@@ -230,6 +230,7 @@ export default function NotificationBell() {
   const [anchor, setAnchor] = useState(null);
   const bellRef = useRef(null);
   const panelRef = useRef(null);
+  const markAllRef = useRef(null);
   const panelId = useId();
   const titleId = useId();
   const now = useMinuteClock(open);
@@ -242,6 +243,24 @@ export default function NotificationBell() {
 
   // Mobile: full-screen dialog with focus trap; it restores focus to the bell on close.
   useFocusTrap({ active: open && isMobile, containerRef: panelRef, onClose: close });
+
+  useEffect(() => {
+    if (!open || !isMobile) return undefined;
+    const root = document.getElementById('root');
+    if (!root || root.inert) return undefined;
+    root.inert = true;
+    return () => {
+      root.inert = false;
+      if (document.activeElement === document.body || panelRef.current?.contains(document.activeElement)) {
+        bellRef.current?.focus();
+      }
+    };
+  }, [open, isMobile]);
+
+  const positioned = Boolean(anchor);
+  useLayoutEffect(() => {
+    if (open && !isMobile && positioned) markAllRef.current?.focus();
+  }, [open, isMobile, positioned]);
 
   // Desktop: anchor under the bell and keep the 380px panel inside the viewport.
   useLayoutEffect(() => {
@@ -327,23 +346,22 @@ export default function NotificationBell() {
       <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
-          onClick={markAllRead}
-          disabled={unreadCount === 0}
-          className="inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-full px-3 text-xs font-bold text-brand-700 transition-colors duration-150 ease-out-strong hover:bg-brand-50 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-transparent"
+          ref={markAllRef}
+          onClick={unreadCount > 0 ? markAllRead : undefined}
+          aria-disabled={unreadCount === 0}
+          className="inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-full px-3 text-xs font-bold text-brand-700 transition-colors duration-150 ease-out-strong hover:bg-brand-50 aria-disabled:cursor-not-allowed aria-disabled:text-slate-400 aria-disabled:hover:bg-transparent"
         >
           <CheckCheck aria-hidden="true" className="h-4 w-4" />
           {t('notifications.markAllRead')}
         </button>
-        {isMobile ? (
-          <button
-            type="button"
-            onClick={close}
-            aria-label={t('common.close')}
-            className="grid h-11 w-11 place-items-center rounded-full text-slate-500 transition-colors duration-150 ease-out-strong hover:bg-slate-100 hover:text-slate-800"
-          >
-            <X aria-hidden="true" className="h-5 w-5" />
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={isMobile ? close : closeAndFocus}
+          aria-label={t('common.close')}
+          className="grid h-11 w-11 place-items-center rounded-full text-slate-500 transition-colors duration-150 ease-out-strong hover:bg-slate-100 hover:text-slate-800"
+        >
+          <X aria-hidden="true" className="h-5 w-5" />
+        </button>
       </div>
     </div>
   );
@@ -362,7 +380,7 @@ export default function NotificationBell() {
           : (event) => {
               // Desktop disclosure: Tab past the last item closes the panel.
               const next = event.relatedTarget;
-              if (next && !event.currentTarget.contains(next) && next !== bellRef.current) close();
+              if (!event.currentTarget.contains(next)) close();
             }
       }
       {...motionProps}
@@ -397,6 +415,7 @@ export default function NotificationBell() {
       <button
         ref={bellRef}
         type="button"
+        onMouseDown={(event) => { if (open && !isMobile) event.preventDefault(); }}
         onClick={() => setOpen((value) => !value)}
         aria-label={bellLabel}
         title={t('notifications.title')}
@@ -404,7 +423,7 @@ export default function NotificationBell() {
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
         className={cn(
-          'icon-btn relative min-h-[2.75rem] min-w-[2.75rem] sm:min-h-0 sm:min-w-0',
+          'icon-btn relative min-h-[2.75rem] min-w-[2.75rem] sm:[@media(pointer:fine)]:min-h-0 sm:[@media(pointer:fine)]:min-w-0',
           open && 'border-brand-300 text-brand-700'
         )}
       >

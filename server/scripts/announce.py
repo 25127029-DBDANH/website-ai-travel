@@ -67,6 +67,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--title must be at most 200 characters")
     if args.link is not None and len(args.link) > 500:
         parser.error("--link must be at most 500 characters")
+    if args.link is not None and (
+        not args.link.startswith("/")
+        or args.link.startswith("//")
+        or "\\" in args.link
+        or any(ord(char) < 32 or ord(char) == 127 for char in args.link)
+    ):
+        parser.error("--link must be an internal path starting with a single slash")
     if args.dedupe_key is not None and len(args.dedupe_key) > 160:
         parser.error("--dedupe-key must be at most 160 characters")
     if len(args.notification_type) > 48:
@@ -97,7 +104,8 @@ async def main(argv: list[str] | None = None) -> int:
             return 2
 
         try:
-            await create_tables()
+            if environment != "production":
+                await create_tables()
             notification_id = await create_broadcast(
                 AsyncSessionLocal,
                 title=args.title,

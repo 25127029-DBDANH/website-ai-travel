@@ -214,6 +214,8 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
   let resyncNeeded = false;
   let inFlight = null;
   let closed = false;
+  let confirmed = null; // Read state before overlapping optimistic writes.
+
 
   function update(patch) {
     if (closed || Object.keys(patch).every((key) => Object.is(patch[key], state[key]))) return;
@@ -246,10 +248,13 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
       if (!startedClean || startedAt !== mutationSeq) {
         resyncNeeded = true;
       } else if (list.status === 'fulfilled') {
+        confirmed = null;
         const page = normalizeNotificationList(list.value);
         Object.assign(patch, { unread: page.unreadCount, hasMore: page.hasMore, status: 'ready', error: null });
         if (!sameNotificationList(state.items, page.items)) patch.items = page.items;
       } else {
+        Object.assign(patch, confirmed);
+        confirmed = null;
         Object.assign(patch, { status: 'error', error: list.reason });
       }
       update(patch);
@@ -263,15 +268,18 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
     mutationSeq += 1;
     pendingMutations += 1;
     const seq = mutationSeq;
+    confirmed ??= { items: state.items, unread: state.unread };
     update(optimistic(state));
     try {
       const result = await send();
+      confirmed = optimistic(confirmed);
       // Only the newest mark-read knows the final count.
       if (seq === mutationSeq && Number.isFinite(result?.unread_count)) update({ unread: result.unread_count });
     } catch {
       resyncNeeded = true; // server state is unknown: fetch it again
     } finally {
       pendingMutations -= 1;
+      if (!pendingMutations && !resyncNeeded && !inFlight) confirmed = null;
       resyncIfSettled();
     }
   }
@@ -287,7 +295,11 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
       const target = state.items.find((item) => item.id === id);
       if (!target || target.read) return Promise.resolve();
       return mutate(
-        (current) => ({ items: markReadInList(current.items, id), unread: Math.max(0, current.unread - 1) }),
+        (current) => {
+          const items = markReadInList(current.items, id);
+          const unread = items === current.items ? current.unread : Math.max(0, current.unread - 1);
+          return { items, unread };
+        },
         () => client.markNotificationRead(id)
       );
     },

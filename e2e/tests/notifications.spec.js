@@ -116,6 +116,7 @@ test('guest sees the bell, gets a trip notification, reads one and then all', as
     await expect(bell).toHaveAttribute('aria-label', 'Notifications');
     await expect(panel.getByText('You’re all caught up')).toBeVisible();
     await expect(markAll).toBeDisabled();
+    await expect(markAll).toBeFocused();
 
     await page.keyboard.press('Escape');
     await expect(panel).toBeHidden();
@@ -139,6 +140,7 @@ test.describe('phone viewport 390×844', () => {
     const panel = page.getByRole('dialog', { name: 'Notifications' });
     await expect(panel).toBeVisible();
     await expect(panel).toHaveAttribute('aria-modal', 'true');
+    await expect(page.locator('#root')).toHaveJSProperty('inert', true);
     await expect(panel.getByRole('button', { name: 'Mark all as read' })).toBeVisible();
 
     // Wait for the entry animation to settle before measuring.
@@ -153,4 +155,64 @@ test.describe('phone viewport 390×844', () => {
     await expect(panel).toBeHidden();
     await expect(bell).toBeFocused();
   });
+});
+
+test('desktop keyboard can leave and dismiss an empty inbox', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.route('**/api/v1/notifications?*', route => route.fulfill({
+    json: { items: [], unread_count: 0, has_more: false }
+  }));
+  await page.goto('/');
+  const bell = bellButton(page);
+  const panel = page.getByRole('dialog', { name: 'Notifications' });
+  const markAll = panel.getByRole('button', { name: 'Mark all as read' });
+  await bell.press('Enter');
+  await expect(panel.getByText('No notifications yet')).toBeVisible();
+  await expect(markAll).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(panel).toBeHidden();
+  await expect(bell).toBeFocused();
+  await bell.press('Enter');
+  await expect(markAll).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(panel).toBeHidden();
+  await bell.press('Enter');
+  await expect(markAll).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(bell).toBeFocused();
+});
+
+test.describe('touch tablet', () => {
+  test.use({ viewport: { width: 820, height: 900 }, hasTouch: true });
+  test('bell has a 44px touch target on both axes', async ({ page }) => {
+    await page.goto('/');
+    const bell = bellButton(page);
+    await expect(bell).toBeVisible();
+    const box = await bell.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+test('live mode keeps the distance visible when GPS accuracy overlaps the arrival radius', async ({ page, context }) => {
+  const id = 't091-near';
+  await context.grantPermissions(['geolocation']);
+  // 100 m from the stop, with 30 m uncertainty on either side.
+  await context.setGeolocation({ latitude: 10.7509, longitude: 106.7, accuracy: 30 });
+  await page.route('**/api/v1/trips/t091-near', route => route.fulfill({
+    json: {
+      trip: { id, title: 'Near stop', days: 1, budget: 100000 },
+      itinerary_items: [{
+        id: 1, trip_id: id, day_number: 1, order_index: 1, place_name: 'Museum',
+        latitude: 10.75, longitude: 106.7, visited: false, start_time: '09:00'
+      }]
+    }
+  }));
+  await page.goto('/trip/' + id);
+  await page.getByRole('tab', { name: 'Live mode' }).click();
+  await page.getByRole('button', { name: 'Turn on location' }).click();
+  await expect(page.getByText('About 100 m to Museum.', { exact: true })).toBeVisible();
 });

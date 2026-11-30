@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
@@ -196,7 +197,8 @@ async def test_pagination_unread_filter_and_validation(
     unread = await _list(client, guest, unread_only=True)
     assert unread["total"] == 4 and all(not item["is_read"] for item in unread["items"])
 
-    for bad in ({"limit": 0}, {"limit": 101}, {"offset": -1}):
+    assert (await client.get(API, headers=guest, params={"offset": 1000})).status_code == 200
+    for bad in ({"offset": 1001}, {"limit": 0}, {"limit": 101}, {"offset": -1}):
         assert (await client.get(API, headers=guest, params=bad)).status_code == 422
 
 
@@ -440,6 +442,8 @@ async def test_cloning_shared_trip_notifies_owner_without_leaking_cloner(
 
     cloned = await client.post(f"/api/v1/trips/shared/{token}/clone", headers=cloner_h)
     assert cloned.status_code == 200, cloned.text
+    repeat = await client.post(f"/api/v1/trips/shared/{token}/clone", headers=cloner_h)
+    assert repeat.status_code == 200 and repeat.json()["id"] != cloned.json()["id"]
     listing = await _list(client, owner_h)
     note = _one(listing, "trip_cloned")
     assert note["link"] == f"/trip/{trip['id']}" and note["meta"] == {"trip_id": trip["id"]}
@@ -1334,7 +1338,11 @@ async def test_announce_production_requires_confirmation_before_opening_db(
         assert (code != 0, db_path.exists()) == (True, False)
         assert "production" in output.out and "broadcast.db" in output.out
         assert "--yes-production" in output.err
+        await create_tables()
+        ddl = AsyncMock()
+        monkeypatch.setattr(session_module, "create_tables", ddl)
         assert await announce.main([*args, "--yes-production"]) == 0
+        ddl.assert_not_awaited()
         assert await _count(factory, audience="broadcast") == 1
     finally:
         await engine.dispose()
@@ -1358,3 +1366,34 @@ async def test_announce_target_hides_credentials(
     assert "production" in target and "db.example:5433/news" in target
     for secret in ("private_user", "hidden_pwd", "secret_query"):
         assert secret not in target
+
+
+@pytest.mark.parametrize("view", ["public", "clone"])
+async def test_shared_travel_date_is_private(client, trip_payload, view):
+    owner = _guest()
+    trip = await client.post(
+        "/api/v1/trips/", json={**trip_payload, "travel_date": "2026-12-24"}, headers=owner
+    )
+    shared = await client.post(f"/api/v1/trips/{trip.json()['id']}/share", headers=owner)
+    url = f"/api/v1/trips/shared/{shared.json()['token']}"
+    if view == "public":
+        response = await client.get(url)
+    else:
+        cloner = await _register(client)
+        response = await client.post(f"{url}/clone", headers=_bearer(cloner["token"]))
+    assert response.status_code == 200
+    assert response.json()["trip"]["travel_date"] is None
+
+
+@pytest.mark.parametrize(
+    "link", ["trips", "https://example.org", "//example.org", "/\\example.org", "/\t/example.org"]
+)
+async def test_announce_rejects_external_links(link, monkeypatch):
+    announce = _load_announce()
+    publish = AsyncMock()
+    monkeypatch.setattr(announce, "create_broadcast", publish)
+    monkeypatch.setattr(session_module, "create_tables", AsyncMock())
+    with pytest.raises(SystemExit) as exc:
+        await announce.main(["--title", "t", "--body", "b", "--link", link])
+    assert exc.value.code != 0
+    publish.assert_not_awaited()

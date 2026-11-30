@@ -26,7 +26,7 @@ function ArrivalStatus({ target, enabled, onNotify, onToggleVisited, onRetry }) 
       : status === 'watching'
         ? t('notify.geo.watching', { name })
         : '';
-  const showDistance = !arrived && !blocked && state === 'far' && Number.isFinite(distance);
+  const showDistance = !blocked && (state === 'far' || state === 'near') && Number.isFinite(distance);
 
   return (
     <div className="mt-2 space-y-2">

@@ -25,7 +25,7 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 @router.get("/", response_model=NotificationListOut, include_in_schema=False)
 async def get_notifications(
     limit: int = Query(20, ge=1, le=100),
-    offset: int = Query(0, ge=0),
+    offset: int = Query(0, ge=0, le=1000),
     unread_only: bool = Query(False),
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
