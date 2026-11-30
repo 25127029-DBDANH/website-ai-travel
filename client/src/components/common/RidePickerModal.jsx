@@ -94,12 +94,20 @@ export default function RidePickerModal({
   const isRaining = Boolean(stop.transit_info?.is_rain_mode);
   const originCoords = resolvePointCoords(originStop);
   const destCoords = resolvePointCoords(stop);
+  const hasStoredDistance =
+    stop.transit_info?.distance_km != null &&
+    Number.isFinite(Number(stop.transit_info.distance_km)) &&
+    Number(stop.transit_info.distance_km) > 0;
+  const hasReliableDistance = Boolean(originCoords && destCoords) || hasStoredDistance;
   const distanceKm =
     originCoords && destCoords
       ? estimateRoadDistanceKm(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng)
-      : stop.transit_info?.distance_km ?? 1.2;
-  const estimatedMin =
-    stop.transit_info?.duration_min || Math.max(2, Math.round((distanceKm / 20) * 60));
+      : hasStoredDistance
+        ? Number(stop.transit_info.distance_km)
+        : null;
+  const estimatedMin = hasReliableDistance
+    ? stop.transit_info?.duration_min || Math.max(2, Math.round((distanceKm / 20) * 60))
+    : null;
 
   const safeMemberCount = Math.max(1, Number(memberCount) || 1);
   const carsNeeded = Math.max(
@@ -111,19 +119,24 @@ export default function RidePickerModal({
     : transportMode || stop.transit_info?.mode || 'grab_bike';
   const preferCar = effectiveMode === 'grab_car' || safeMemberCount > 2;
 
-  const brandFares = estimateBrandFares(distanceKm, {
-    isRaining,
-    memberCount: safeMemberCount
-  });
-  const selectedFareInfo = brandFares.find((b) => b.id === selectedService) || brandFares[0];
-  const estimatedFare = preferCar
-    ? selectedFareInfo.totalCarFareVnd
-    : selectedFareInfo.bikeFareVnd;
+  const brandFares = hasReliableDistance
+    ? estimateBrandFares(distanceKm, {
+        isRaining,
+        memberCount: safeMemberCount
+      })
+    : [];
+  const selectedFareInfo = brandFares.find((b) => b.id === selectedService) || brandFares[0] || null;
+  const estimatedFare = selectedFareInfo
+    ? preferCar
+      ? selectedFareInfo.totalCarFareVnd
+      : selectedFareInfo.bikeFareVnd
+    : null;
 
-  const isMinFare = distanceKm <= MIN_FARE_KM;
-  const isShortWalk = distanceKm > 0 && distanceKm < WALK_THRESHOLD_KM && !isRaining;
-  const shortWalkMeters = Math.max(50, Math.round(distanceKm * 1000));
-  const shortWalkMin = Math.max(1, Math.round((distanceKm / 5) * 60));
+  const isMinFare = hasReliableDistance && distanceKm <= MIN_FARE_KM;
+  const isShortWalk =
+    hasReliableDistance && distanceKm > 0 && distanceKm < WALK_THRESHOLD_KM && !isRaining;
+  const shortWalkMeters = hasReliableDistance ? Math.max(50, Math.round(distanceKm * 1000)) : 0;
+  const shortWalkMin = hasReliableDistance ? Math.max(1, Math.round((distanceKm / 5) * 60)) : 0;
 
   const destinationText = rideDestinationText(stop);
   const selectedApp = RIDE_APPS.find((app) => app.id === selectedService) || RIDE_APPS[0];
@@ -158,7 +171,7 @@ export default function RidePickerModal({
     }
   };
 
-  const formattedFare = formatVnd(estimatedFare, lang);
+  const formattedFare = estimatedFare != null ? formatVnd(estimatedFare, lang) : null;
 
   return (
     <div
@@ -219,42 +232,50 @@ export default function RidePickerModal({
             </div>
           </div>
 
-          <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-semibold text-slate-700">
-            <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
-              <span>{t('ride.tripEstimateMeta', { km: distanceKm, min: estimatedMin })}</span>
-              {isRaining ? (
-                <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
-                  {t('ride.rainModeTag')}
+          {hasReliableDistance ? (
+            <>
+              <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-semibold text-slate-700">
+                <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+                  <span>{t('ride.tripEstimateMeta', { km: distanceKm, min: estimatedMin })}</span>
+                  {isRaining ? (
+                    <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                      {t('ride.rainModeTag')}
+                    </span>
+                  ) : null}
+                  {carsNeeded > 1 && preferCar ? (
+                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      {t('ride.carsCount', { cars: carsNeeded })}
+                    </span>
+                  ) : null}
                 </span>
-              ) : null}
-              {carsNeeded > 1 && preferCar ? (
-                <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                  {t('ride.carsCount', { cars: carsNeeded })}
+                <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                  {t('ride.estimatedFare', { fare: formattedFare })}
                 </span>
+              </div>
+
+              {isMinFare ? (
+                <p className="mt-2 rounded-xl bg-amber-50/90 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900">
+                  {isRaining ? t('ride.minFareRainNote') : t('ride.minFareNote')}
+                </p>
               ) : null}
-            </span>
-            <span className="font-mono font-bold text-emerald-700 tabular-nums">
-              {t('ride.estimatedFare', { fare: formattedFare })}
-            </span>
-          </div>
 
-          {isMinFare ? (
-            <p className="mt-2 rounded-xl bg-amber-50/90 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900">
-              {isRaining ? t('ride.minFareRainNote') : t('ride.minFareNote')}
-            </p>
-          ) : null}
+              {safeMemberCount > 4 ? (
+                <p className="mt-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700">
+                  {t('ride.groupCarsNote', { count: safeMemberCount, cars: carsNeeded })}
+                </p>
+              ) : null}
 
-          {safeMemberCount > 4 ? (
-            <p className="mt-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700">
-              {t('ride.groupCarsNote', { count: safeMemberCount, cars: carsNeeded })}
+              {isShortWalk ? (
+                <p className="mt-1.5 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium leading-snug text-emerald-800">
+                  {t('ride.shortWalkHint', { meters: shortWalkMeters, min: shortWalkMin })}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="mt-2.5 border-t border-slate-200 pt-2 text-[11px] leading-snug text-slate-600">
+              {t('ride.noOriginEstimateHint')}
             </p>
-          ) : null}
-
-          {isShortWalk ? (
-            <p className="mt-1.5 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium leading-snug text-emerald-800">
-              {t('ride.shortWalkHint', { meters: shortWalkMeters, min: shortWalkMin })}
-            </p>
-          ) : null}
+          )}
         </div>
 
         {/* Toast sao chép thành công */}
@@ -301,10 +322,18 @@ export default function RidePickerModal({
             const isSelected = selectedService === app.id;
             const style = BRAND_STYLES[app.id] || BRAND_STYLES.grab;
             const plan = rideAppLaunchPlan(app.id, platform);
-            const fareInfo = brandFares.find((b) => b.id === app.id) || brandFares[0];
-            const primaryFareVnd = preferCar ? fareInfo.totalCarFareVnd : fareInfo.bikeFareVnd;
-            const primaryLabel = preferCar ? fareInfo.carType : fareInfo.bikeType;
-            const isCheapest = preferCar ? fareInfo.isCheapestCar : fareInfo.isCheapestBike;
+            const fareInfo = brandFares.find((b) => b.id === app.id) || null;
+            const primaryFareVnd = fareInfo
+              ? preferCar
+                ? fareInfo.totalCarFareVnd
+                : fareInfo.bikeFareVnd
+              : null;
+            const primaryLabel = fareInfo ? (preferCar ? fareInfo.carType : fareInfo.bikeType) : null;
+            const isCheapest = fareInfo
+              ? preferCar
+                ? fareInfo.isCheapestCar
+                : fareInfo.isCheapestBike
+              : false;
 
             return (
               <div
@@ -355,17 +384,19 @@ export default function RidePickerModal({
                         ) : null}
                       </span>
                       <span className="mt-0.5 block text-xs text-slate-600">
-                        {primaryLabel} · {t(`ride.vehicles.${app.id}`)}
+                        {primaryLabel ? `${primaryLabel} · ` : ''}{t(`ride.vehicles.${app.id}`)}
                       </span>
-                      <span className="mt-0.5 block font-mono text-[11px] font-bold text-slate-900 tabular-nums">
-                        ~{formatVnd(primaryFareVnd, lang)}{' '}
-                        <span className="font-sans font-normal text-slate-600">
-                          ({t('ride.carSummaryLine', {
-                            carFare: formatVnd(fareInfo.totalCarFareVnd, lang),
-                            bikeFare: formatVnd(fareInfo.bikeFareVnd, lang)
-                          })})
+                      {fareInfo ? (
+                        <span className="mt-0.5 block font-mono text-[11px] font-bold text-slate-900 tabular-nums">
+                          ~{formatVnd(primaryFareVnd, lang)}{' '}
+                          <span className="font-sans font-normal text-slate-600">
+                            ({t('ride.carSummaryLine', {
+                              carFare: formatVnd(fareInfo.totalCarFareVnd, lang),
+                              bikeFare: formatVnd(fareInfo.bikeFareVnd, lang)
+                            })})
+                          </span>
                         </span>
-                      </span>
+                      ) : null}
                     </span>
                   </span>
 

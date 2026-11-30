@@ -41,6 +41,7 @@ export const ERROR_ELEMENT_IDS = [
   ['avoid_districts', 'trip-avoid-districts'],
   ['day_start', 'trip-day-start'],
   ['day_end', 'trip-day-end'],
+  ['day_schedules', 'trip-day-1-start'],
   ['special_notes', 'trip-special-notes']
 ];
 

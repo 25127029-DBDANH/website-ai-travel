@@ -3,6 +3,7 @@
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
+import { namesMatch } from './placeDetail.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
 import {
   estimateRoadDistanceKm,
@@ -2186,7 +2187,12 @@ export const api = {
         created_at: new Date().toISOString(),
         is_shared: false,
       };
-      const clonedItems = (entry.items || []).map((it) => ({ ...it, visited: false }));
+      const clonedItems = (entry.items || []).map((it) => {
+        const next = { ...it, visited: false };
+        delete next.checkin_photo;
+        delete next.checkin_note;
+        return next;
+      });
       cacheBackendTrip(clonedTrip, clonedItems);
       return { new_trip_id: newId, trip: clonedTrip };
     }
@@ -2225,7 +2231,14 @@ export const api = {
     if (!isBackendEnabled()) {
       const state = readState();
       const tripId = state.shares?.[token] || (String(token).startsWith('share-') ? String(token).slice(6) : 'demo');
-      return getLocalTripData(tripId);
+      const local = getLocalTripData(tripId);
+      const publicItems = (local.itinerary_items || []).map((it) => {
+        const next = { ...it, visited: false };
+        delete next.checkin_photo;
+        delete next.checkin_note;
+        return next;
+      });
+      return { ...local, itinerary_items: publicItems };
     }
     return request('GET', `/api/v1/trips/shared/${token}`);
   },
@@ -2256,17 +2269,33 @@ export const api = {
   },
 
   // Lấy danh sách địa điểm trong nhà cùng quận/gần nhất cho chế độ Trời mưa
-  getIndoorAlternatives: async (stop, excludePlaceIds = []) => {
+  getIndoorAlternatives: async (stop, excludeStopsOrIds = []) => {
+    const rawExcludes = Array.isArray(excludeStopsOrIds) ? excludeStopsOrIds : [];
     const excludedIds = new Set(
-      [stop?.place_id, stop?.id, ...(Array.isArray(excludePlaceIds) ? excludePlaceIds : [])].filter(Boolean)
+      [
+        stop?.place_id,
+        stop?.id,
+        ...rawExcludes.map((entry) =>
+          entry && typeof entry === 'object' ? entry.place_id || entry.id : entry
+        )
+      ].filter(Boolean)
     );
-    const excludedName = String(stop?.place_name || stop?.name || '').trim().toLowerCase();
+    const excludedNames = [
+      stop?.place_name,
+      stop?.name_vi,
+      stop?.name,
+      ...rawExcludes.flatMap((entry) =>
+        entry && typeof entry === 'object' ? [entry.place_name, entry.name_vi, entry.name] : []
+      )
+    ]
+      .map((value) => String(value || '').trim())
+      .filter(Boolean);
     const targetDistrict = String(stop?.district || '').trim().toLowerCase();
     const stopCoords = resolvePointCoords(stop);
 
     const normalizeIndoorCandidate = (p) => {
       const pid = p.place_id || p.id;
-      const pname = p.place_name || p.name;
+      const pname = p.place_name || p.name_vi || p.name;
       const candCoords = resolvePointCoords(p);
       const distKm =
         stopCoords && candCoords
@@ -2276,9 +2305,11 @@ export const api = {
         ...p,
         place_id: pid,
         place_name: pname,
-        editorial_score: p.editorial_score ?? p.rating ?? 4.6,
+        editorial_score: p.editorial_score ?? p.average_rating ?? p.rating ?? 4.6,
         is_indoor: true,
-        estimated_cost: Number(p.estimated_cost ?? 0),
+        estimated_cost: Number(p.estimated_cost ?? p.entry_fee_vnd ?? 0),
+        description: p.description || '',
+        photo_url: p.photo_url || '',
         distance_km: distKm,
         distance_note:
           distKm != null
@@ -2290,15 +2321,28 @@ export const api = {
     };
 
     const pickBest = (pool) => {
-      const seen = new Set();
+      const seenIds = new Set();
+      const seenNames = [];
       const filtered = [];
       for (const raw of pool) {
-        if (!raw || typeof raw !== 'object' || !raw.is_indoor) continue;
+        if (!raw || typeof raw !== 'object' || !raw.is_indoor || raw.is_active === false) {
+          continue;
+        }
         const pid = raw.place_id || raw.id;
-        const pname = String(raw.place_name || raw.name || '').trim().toLowerCase();
-        if (!pname || pname === excludedName) continue;
-        if (pid && (excludedIds.has(pid) || seen.has(pid))) continue;
-        if (pid) seen.add(pid);
+        const candNames = [raw.place_name, raw.name_vi, raw.name]
+          .map((value) => String(value || '').trim())
+          .filter(Boolean);
+        const primaryName = candNames[0];
+        if (!primaryName) continue;
+        if (pid && (excludedIds.has(pid) || seenIds.has(pid))) continue;
+        if (candNames.some((cName) => excludedNames.some((exName) => namesMatch(cName, exName)))) {
+          continue;
+        }
+        if (candNames.some((cName) => seenNames.some((sName) => namesMatch(cName, sName)))) {
+          continue;
+        }
+        if (pid) seenIds.add(pid);
+        seenNames.push(...candNames);
         filtered.push(normalizeIndoorCandidate(raw));
       }
       filtered.sort((a, b) => {
@@ -2315,13 +2359,14 @@ export const api = {
 
     if (isBackendEnabled()) {
       try {
-        const params = new URLSearchParams({ limit: '40' });
+        const params = new URLSearchParams({ is_indoor: 'true', limit: '40' });
         if (stop?.district) params.set('district', stop.district);
         const res = await request('GET', `/api/v1/places/search?${params.toString()}`);
-        let pool = Array.isArray(res?.results) ? res.results : [];
+        const pool = Array.isArray(res?.results) ? res.results : [];
         let ranked = pickBest(pool);
         if (ranked.length < 3 && stop?.district) {
-          const wideRes = await request('GET', '/api/v1/places/search?limit=50');
+          const wideParams = new URLSearchParams({ is_indoor: 'true', limit: '50' });
+          const wideRes = await request('GET', `/api/v1/places/search?${wideParams.toString()}`);
           const widePool = Array.isArray(wideRes?.results) ? wideRes.results : [];
           ranked = pickBest([...pool, ...widePool]);
         }
@@ -2415,15 +2460,23 @@ export const api = {
       if (enableRain) {
         return {
           ...item,
-          transit_info: { ...item.transit_info, mode: 'grab_car', is_rain_mode: true }
+          transit_info: {
+            ...item.transit_info,
+            previous_mode: item.transit_info.is_rain_mode
+              ? item.transit_info.previous_mode
+              : item.transit_info.mode || trip.transport_mode || 'grab_bike',
+            mode: 'grab_car',
+            is_rain_mode: true
+          }
         };
       }
       if (item.transit_info.is_rain_mode) {
+        const { previous_mode: prevMode, ...restTransit } = item.transit_info;
         return {
           ...item,
           transit_info: {
-            ...item.transit_info,
-            mode: trip.transport_mode || 'grab_bike',
+            ...restTransit,
+            mode: prevMode || trip.transport_mode || 'grab_bike',
             is_rain_mode: false
           }
         };
@@ -2469,18 +2522,21 @@ export const api = {
     return saveBackendItems(tripId, nextItems);
   },
 
-  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách (chỉ đổi điểm chưa check-in và tính lại cước)
+  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách (chỉ đổi điểm chưa check-in trong ngày và tính lại cước)
   optimizeBudget: async (tripId, dayNumber = null) => {
     const data = await getBackendTrip(tripId);
     const trip = data.trip || {};
     const items = [...(data.itinerary_items || [])];
 
-    const scopePool = dayNumber != null
+    const candidatePool = dayNumber != null
       ? items.filter((it) => it.day_number === Number(dayNumber) && !it.visited)
       : items.filter((it) => !it.visited);
-    const candidatePool = scopePool.length > 0 ? scopePool : items.filter((it) => !it.visited);
     if (candidatePool.length === 0) {
-      throw new ApiError('All stops are already checked in and locked', 'ITEM_VISITED_LOCKED', 409);
+      throw new ApiError(
+        'All stops in this day are already checked in and locked',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
     }
 
     const targetStop =

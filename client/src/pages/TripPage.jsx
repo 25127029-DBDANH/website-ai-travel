@@ -18,6 +18,7 @@ import TripRecapModal from '../components/companion/TripRecapModal.jsx';
 import TripSummaryView from '../components/companion/TripSummaryView.jsx';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import OverflowMenu from '../components/itinerary/OverflowMenu.jsx';
+import Modal from '../components/Modal.jsx';
 import SaveTripPrompt from '../components/SaveTripPrompt.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
@@ -75,6 +76,7 @@ export default function TripPage() {
   // Chế độ xem: 'itinerary' | 'live' | 'expense' | 'summary'
   const [viewMode, setViewMode] = useState('itinerary');
   const [showRecapModal, setShowRecapModal] = useState(false);
+  const [confirmVisitedStop, setConfirmVisitedStop] = useState(null);
 
   const requestIdRef = useRef(0);
   const aiNoticeHandledRef = useRef(false);
@@ -234,8 +236,8 @@ export default function TripPage() {
     }
   };
 
-  // Check-in (Companion - 1 chiều, đã check-in sẽ khóa chỉnh sửa)
-  const handleToggleVisited = async (item) => {
+  // Check-in (Companion - 1 chiều, xác nhận trước khi khóa điểm)
+  const executeToggleVisited = async (item) => {
     try {
       const res = await api.toggleVisited(id, item.day_number, item.order_index);
       setItems([...res.items]);
@@ -249,6 +251,11 @@ export default function TripPage() {
     } catch (err) {
       setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
+  };
+
+  const handleToggleVisited = (item) => {
+    if (!item || item.visited) return;
+    setConfirmVisitedStop(item);
   };
 
   // Chốt địa điểm / Phê duyệt (Accept stop)
@@ -551,6 +558,55 @@ export default function TripPage() {
         onClose={() => setShareOpen(false)}
         onToast={setToast}
       />
+
+      <Modal
+        open={Boolean(confirmVisitedStop)}
+        onClose={() => setConfirmVisitedStop(null)}
+        title={t('itinerary.visitedConfirm.title')}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmVisitedStop(null)}
+              className="btn-secondary !px-3.5 !py-2 text-xs"
+            >
+              {t('common.cancel')}
+            </button>
+            {viewMode !== 'live' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmVisitedStop;
+                  setConfirmVisitedStop(null);
+                  if (target?.day_number) setActiveDay(target.day_number);
+                  setViewMode('live');
+                }}
+                className="btn-secondary !px-3.5 !py-2 text-xs"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('itinerary.visitedConfirm.addPhotoFirst')}</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={async () => {
+                const target = confirmVisitedStop;
+                setConfirmVisitedStop(null);
+                if (target) await executeToggleVisited(target);
+              }}
+              className="btn-primary !px-3.5 !py-2 text-xs"
+            >
+              {t('itinerary.visitedConfirm.confirm')}
+            </button>
+          </>
+        }
+      >
+        <p className="text-xs leading-relaxed text-slate-700">
+          {t('itinerary.visitedConfirm.body', {
+            name: confirmVisitedStop?.place_name || ''
+          })}
+        </p>
+      </Modal>
 
       <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
     </div>

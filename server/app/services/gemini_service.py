@@ -733,16 +733,16 @@ class GeminiService:
             _normalize_district(d) for d in avoid_districts if d and d.strip()
         }
 
-        window_start = _parse_hhmm(getattr(request, "day_start", None))
-        window_end = _parse_hhmm(getattr(request, "day_end", None))
-        day_schedules = getattr(request, "day_schedules", None) or []
-        if window_start is None and window_end is None and len(day_schedules) >= request.days:
-            starts = [m for m in (_parse_hhmm(w.day_start) for w in day_schedules) if m is not None]
-            ends = [m for m in (_parse_hhmm(w.day_end) for w in day_schedules) if m is not None]
-            if starts and ends:
-                window_start = min(starts)
-                window_end = max(ends)
-        has_time_window = window_start is not None or window_end is not None
+        day_windows = [
+            (_parse_hhmm(start), _parse_hhmm(end))
+            for start, end in (
+                _resolve_day_window(request, day) for day in range(1, request.days + 1)
+            )
+        ]
+        # Only filter places by opening hours when every day in the trip is bounded;
+        # otherwise flexible days still need full daytime/evening catalog coverage.
+        bounded_windows = [(ws, we) for ws, we in day_windows if ws is not None or we is not None]
+        has_time_window = bool(day_windows) and len(bounded_windows) == len(day_windows)
 
         filtered = [
             place
@@ -752,7 +752,7 @@ class GeminiService:
                 _normalize_district(place.district) not in normalized_avoid
                 and (
                     not has_time_window
-                    or _is_open_during_window(place, window_start, window_end)
+                    or any(_is_open_during_window(place, ws, we) for ws, we in bounded_windows)
                 )
             )
         ]

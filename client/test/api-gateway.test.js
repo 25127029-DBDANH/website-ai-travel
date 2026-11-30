@@ -192,7 +192,148 @@ test('api swapPlace, applyRainMode, and visited lock behave atomically in mock m
     assert.equal(rainStop2.place_name, 'Bảo tàng Mỹ thuật TP.HCM');
     assert.equal(rainStop2.transit_info.is_rain_mode, true);
     assert.equal(rainStop3.transit_info.is_rain_mode, true);
+
+    // Duplicate trip in mock mode resets visited=false and strips private check-in metadata
+    await api.saveCheckin(created.id, 1, 2, { photoUrl: '/private.jpg', note: 'Secret' });
+    const cloned = await api.duplicateTrip(created.id);
+    const clonedData = await api.getTrip(cloned.new_trip_id);
+    assert.equal(clonedData.itinerary_items.every((it) => it.visited === false), true);
+    assert.equal(clonedData.itinerary_items.every((it) => !it.checkin_photo && !it.checkin_note), true);
   } finally {
+    setUseBackend(null);
+  }
+});
+
+test('applyRainMode preserves walk mode on disable and optimizeBudget stays strictly scoped to active day', async () => {
+  setUseBackend(false);
+  try {
+    const trip = await api.createTrip({
+      title: 'Walk & Day Scope Test',
+      days: 2,
+      budget: 2000000,
+      member_count: 2,
+      transport_mode: 'walk',
+      itinerary_items: [
+        {
+          day_number: 1,
+          order_index: 1,
+          place_id: 'd1-1',
+          place_name: 'Cafe Q1',
+          district: 'Quận 1',
+          category: 'cafe',
+          latitude: 10.775,
+          longitude: 106.7,
+          estimated_cost: 50000,
+          is_indoor: true,
+          visited: true
+        },
+        {
+          day_number: 1,
+          order_index: 2,
+          place_id: 'd1-2',
+          place_name: 'Phố đi bộ Nguyễn Huệ',
+          district: 'Quận 1',
+          category: 'sightseeing',
+          latitude: 10.774,
+          longitude: 106.7035,
+          estimated_cost: 0,
+          is_indoor: false,
+          visited: false,
+          transit_info: { mode: 'walk', distance_km: 0.4, estimated_fare_vnd: 0 }
+        },
+        {
+          day_number: 2,
+          order_index: 1,
+          place_id: 'd2-1',
+          place_name: 'Phở Đắt',
+          district: 'Quận 3',
+          category: 'food',
+          latitude: 10.788,
+          longitude: 106.691,
+          estimated_cost: 120000,
+          is_indoor: true,
+          visited: false
+        }
+      ]
+    });
+
+    const rained = await api.applyRainMode(trip.id, 1, true);
+    const rainLeg = rained.items.find((it) => it.day_number === 1 && it.order_index === 2).transit_info;
+    assert.equal(rainLeg.mode, 'grab_car');
+    assert.equal(rainLeg.is_rain_mode, true);
+
+    const dry = await api.applyRainMode(trip.id, 1, false);
+    const dryLeg = dry.items.find((it) => it.day_number === 1 && it.order_index === 2).transit_info;
+    assert.equal(dryLeg.mode, 'walk');
+    assert.equal(dryLeg.estimated_fare_vnd, 0);
+
+    // Lock remaining Day 1 stop -> optimizeBudget(id, 1) must 409 without mutating Day 2
+    await api.toggleVisited(trip.id, 1, 2);
+    await assert.rejects(() => api.optimizeBudget(trip.id, 1), (err) => err.code === 'ITEM_VISITED_LOCKED');
+    const afterFailedOpt = await api.getTrip(trip.id);
+    assert.equal(afterFailedOpt.itinerary_items.find((it) => it.day_number === 2).place_name, 'Phở Đắt');
+  } finally {
+    setUseBackend(null);
+  }
+});
+
+test('getIndoorAlternatives reads name_vi, average_rating, entry_fee_vnd, passes is_indoor=true, and excludes same-name stops', async () => {
+  const realFetch = globalThis.fetch;
+  setUseBackend(true);
+  const requestedUrls = [];
+  globalThis.fetch = async (url) => {
+    requestedUrls.push(String(url));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        total: 2,
+        results: [
+          {
+            id: 'db-uuid-dinh-doc-lap',
+            name: 'Independence Palace',
+            name_vi: 'Dinh Độc Lập',
+            address: '135 Nam Kỳ Khởi Nghĩa, Quận 1',
+            district: 'Quận 1',
+            latitude: 10.777,
+            longitude: 106.6953,
+            category: 'culture',
+            is_indoor: true,
+            entry_fee_vnd: 40000,
+            average_rating: 4.8,
+            photo_url: '/media/dinh.jpg'
+          },
+          {
+            id: 'db-uuid-bao-tang',
+            name: 'Fine Arts Museum',
+            name_vi: 'Bảo tàng Mỹ thuật TP.HCM',
+            address: '97A Phó Đức Chính, Quận 1',
+            district: 'Quận 1',
+            latitude: 10.7698,
+            longitude: 106.6995,
+            category: 'culture',
+            is_indoor: true,
+            entry_fee_vnd: 30000,
+            average_rating: 4.7,
+            photo_url: '/media/museum.jpg'
+          }
+        ]
+      })
+    };
+  };
+
+  try {
+    const alts = await api.getIndoorAlternatives(
+      { place_id: 'other-outdoor', place_name: 'Phố đi bộ', district: 'Quận 1', latitude: 10.774, longitude: 106.703 },
+      [{ place_id: 'legacy-dinh-id', place_name: 'Dinh Độc Lập' }]
+    );
+    assert.ok(requestedUrls[0].includes('is_indoor=true'));
+    assert.equal(alts.length, 1, 'Dinh Độc Lập must be excluded by Vietnamese name even when DB id differs');
+    assert.equal(alts[0].place_name, 'Bảo tàng Mỹ thuật TP.HCM');
+    assert.equal(alts[0].estimated_cost, 30000);
+    assert.equal(alts[0].editorial_score, 4.7);
+  } finally {
+    globalThis.fetch = realFetch;
     setUseBackend(null);
   }
 });

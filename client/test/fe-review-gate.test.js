@@ -13,23 +13,32 @@ test('ExpenseTrackerView guards Enter keydown with isImeComposing', () => {
 
 test('in-scope modals trap focus and expose aria-labelledby without non-keyboard div buttons', () => {
   const ride = readSrc('components/common/RidePickerModal.jsx');
+  const checkin = readSrc('components/companion/CheckinModal.jsx');
   const concept = readSrc('components/tripForm/ConceptDialog.jsx');
   const wait = readSrc('components/tripForm/AiWaitingPanel.jsx');
 
   for (const [name, src] of [
     ['RidePickerModal', ride],
+    ['CheckinModal', checkin],
     ['ConceptDialog', concept],
     ['AiWaitingPanel', wait]
   ]) {
     assert.ok(src.includes('useFocusTrap('), `${name} must trap focus via useFocusTrap`);
     assert.ok(src.includes('aria-labelledby='), `${name} must provide aria-labelledby`);
+    assert.ok(src.includes('role="dialog"'), `${name} must set role="dialog"`);
   }
 
-  // RidePickerModal provider cards must use semantic <button aria-pressed>, not clickable <div>
+  // RidePickerModal provider cards must use semantic <button aria-pressed>, not clickable <div>,
+  // and must never invent hardcoded 1.2 km / 25k VND fallback fares
   assert.equal(/<div[\s\S]{0,160}onClick=\{\(\)\s*=>\s*setSelectedService/.test(ride), false);
   assert.ok(ride.includes('aria-pressed={isSelected}'));
+  assert.equal(/\?\?\s*1\.2\b|\|\|\s*25000\b/.test(ride), false);
   // Brand styles remain untouched
   assert.ok(ride.includes('#00B14F') && ride.includes('#28BDBF') && ride.includes('#0A60B0'));
+
+  // Wizard focus error map must cover per-day hours field
+  const wizardLogic = readSrc('lib/tripWizardLogic.js');
+  assert.ok(wizardLogic.includes("'day_schedules'"));
 });
 
 test('in-scope files avoid transition-all and layout-animating progress bars', () => {

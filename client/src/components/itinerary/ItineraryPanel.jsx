@@ -187,8 +187,6 @@ export default function ItineraryPanel({
   const openPlace = useOpenPlace();
   const { syncStopItems } = usePlaceDrawer();
   const [focusRequest, setFocusRequest] = useState(null);
-  const [rainMode, setRainMode] = useState(false);
-  const [trafficMode, setTrafficMode] = useState(false);
   const [showRainModal, setShowRainModal] = useState(false);
   const [rainAlternatives, setRainAlternatives] = useState([]);
   const [loadingRainAlts, setLoadingRainAlts] = useState(false);
@@ -276,11 +274,14 @@ export default function ItineraryPanel({
     return idx > 0 ? dayItems[idx - 1] : null;
   }, [dayItems, rideTargetPlace]);
 
-  useEffect(() => {
-    const unvisited = dayItems.filter((it) => !it.visited);
-    setRainMode(unvisited.some((it) => it.transit_info?.is_rain_mode));
-    setTrafficMode(unvisited.some((it) => it.transit_info?.is_rush_hour));
-  }, [dayItems]);
+  const rainMode = useMemo(
+    () => dayItems.some((it) => !it.visited && it.transit_info?.is_rain_mode),
+    [dayItems]
+  );
+  const trafficMode = useMemo(
+    () => dayItems.some((it) => !it.visited && it.transit_info?.is_rush_hour),
+    [dayItems]
+  );
 
   useEffect(() => {
     if (!showRainModal) return undefined;
@@ -292,10 +293,7 @@ export default function ItineraryPanel({
     }
     setLoadingRainAlts(true);
     api
-      .getIndoorAlternatives(
-        anchorStop,
-        dayItems.map((it) => it.place_id).filter(Boolean)
-      )
+      .getIndoorAlternatives(anchorStop, items)
       .then((list) => {
         if (!cancelled) {
           setRainAlternatives(
@@ -312,7 +310,7 @@ export default function ItineraryPanel({
     return () => {
       cancelled = true;
     };
-  }, [showRainModal, targetOutdoor, dayItems]);
+  }, [showRainModal, targetOutdoor, dayItems, items]);
 
   const buildPlaceActions = useCallback(
     (stop) => {
@@ -389,7 +387,6 @@ export default function ItineraryPanel({
 
   const handleToggleRainMode = async () => {
     if (rainMode) {
-      setRainMode(false);
       if (onToggleRain) await onToggleRain(activeDay, false);
     } else {
       setShowRainModal(true);
@@ -398,13 +395,11 @@ export default function ItineraryPanel({
 
   const handleKeepOriginalRain = async () => {
     setShowRainModal(false);
-    setRainMode(true);
     if (onToggleRain) await onToggleRain(activeDay, true);
   };
 
   const handleSelectRainAlternative = async (alt) => {
     setShowRainModal(false);
-    setRainMode(true);
     if (onToggleRain) {
       await onToggleRain(
         activeDay,
@@ -416,7 +411,6 @@ export default function ItineraryPanel({
 
   const handleToggleTrafficMode = async () => {
     if (trafficMode) {
-      setTrafficMode(false);
       if (onToggleTraffic) await onToggleTraffic(activeDay, false);
     } else {
       setShowTrafficModal(true);
@@ -425,7 +419,6 @@ export default function ItineraryPanel({
 
   const handleKeepOriginalTraffic = async () => {
     setShowTrafficModal(false);
-    setTrafficMode(true);
     if (onToggleTraffic) await onToggleTraffic(activeDay, true);
   };
 
@@ -434,7 +427,6 @@ export default function ItineraryPanel({
     const target =
       dayItems.find((it) => !it.visited && it.order_index >= 3) ||
       [...dayItems].reverse().find((it) => !it.visited);
-    setTrafficMode(true);
     if (onToggleTraffic) {
       await onToggleTraffic(
         activeDay,
@@ -941,8 +933,9 @@ export default function ItineraryPanel({
             </button>
             <button
               type="button"
+              disabled={!budgetCandidateStop}
               onClick={handleConfirmBudgetOptimization}
-              className="btn-primary !px-4 !py-2 text-xs"
+              className="btn-primary !px-4 !py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{lang === 'vi' ? 'Áp dụng đổi điểm' : 'Apply swap'}</span>
@@ -951,40 +944,44 @@ export default function ItineraryPanel({
         }
       >
         <div className="space-y-3 text-xs text-slate-600">
-          <p className="leading-relaxed">
-            {lang === 'vi'
-              ? 'Đổi điểm ăn uống giá cao nhất trong ngày sang quán đặc sản bình dân tương đương:'
-              : 'Swap the priciest meal stop for a well-rated local spot:'}
-          </p>
+          {budgetCandidateStop ? (
+            <>
+              <p className="leading-relaxed">
+                {lang === 'vi'
+                  ? 'Đổi điểm ăn uống giá cao nhất trong ngày sang quán đặc sản bình dân tương đương:'
+                  : 'Swap the priciest meal stop for a well-rated local spot:'}
+              </p>
 
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
-              <span className="font-semibold text-slate-700 line-through">
-                {budgetCandidateStop
-                  ? `${budgetCandidateStop.place_name} (${formatVnd(budgetCandidateStop.estimated_cost, lang)})`
-                  : lang === 'vi'
-                    ? 'Tất cả điểm trong ngày đã check-in'
-                    : 'All stops checked in'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
-              <span className="font-semibold text-emerald-800">
-                {lang === 'vi' ? 'Thay bằng' : 'Replace with'}
-              </span>
-              <span className="font-bold text-emerald-900">
-                {BUDGET_REPLACEMENT.place_name} ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
-              <span>{lang === 'vi' ? 'Tiết kiệm' : 'Savings'}</span>
-              <span>
-                {budgetCandidateStop && Number(budgetCandidateStop.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost
-                  ? `-${formatVnd(Number(budgetCandidateStop.estimated_cost) - BUDGET_REPLACEMENT.estimated_cost, lang)}`
-                  : '-40.000 đ'}
-              </span>
-            </div>
-          </div>
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
+                  <span className="font-semibold text-slate-700 line-through">
+                    {budgetCandidateStop.place_name} ({formatVnd(budgetCandidateStop.estimated_cost, lang)})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
+                  <span className="font-semibold text-emerald-800">
+                    {lang === 'vi' ? 'Thay bằng' : 'Replace with'}
+                  </span>
+                  <span className="font-bold text-emerald-900">
+                    {BUDGET_REPLACEMENT.place_name} ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
+                  <span>{lang === 'vi' ? 'Tiết kiệm' : 'Savings'}</span>
+                  <span>
+                    {Number(budgetCandidateStop.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost
+                      ? `-${formatVnd(Number(budgetCandidateStop.estimated_cost) - BUDGET_REPLACEMENT.estimated_cost, lang)}`
+                      : '0 đ'}
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-medium text-amber-950">
+              {t('itinerary.budget.allVisitedDay')}
+            </p>
+          )}
         </div>
       </Modal>
 

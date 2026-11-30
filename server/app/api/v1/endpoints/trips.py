@@ -68,7 +68,30 @@ def _public_items(items: list[dict]) -> list[dict]:
             return [clean(item) for item in value]
         return value
 
-    return [clean(item) for item in items]
+    result = []
+    for item in items:
+        cleaned = clean(item)
+        if isinstance(cleaned, dict):
+            cleaned["visited"] = False
+        result.append(cleaned)
+    return result
+
+
+def _clone_items(items: list[dict]) -> list[dict]:
+    """Reset per-stop execution state (visited & check-in media/notes) when cloning."""
+    cloned = []
+    for item in items:
+        if not isinstance(item, dict):
+            cloned.append(item)
+            continue
+        copy_item = {
+            key: value
+            for key, value in item.items()
+            if "checkin" not in key.lower()
+        }
+        copy_item["visited"] = False
+        cloned.append(copy_item)
+    return cloned
 
 
 def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
@@ -381,19 +404,7 @@ def _ensure_visited_items_locked(
             continue
         key = (old_item.get("day_number"), old_item.get("order_index"))
         new_item = incoming_by_key.get(key)
-        if new_item is None or not new_item.get("visited"):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="ITEM_VISITED_LOCKED",
-            )
-        if (
-            new_item.get("place_id") != old_item.get("place_id")
-            or new_item.get("place_name") != old_item.get("place_name")
-            or bool(new_item.get("is_accepted")) != bool(old_item.get("is_accepted"))
-            or (new_item.get("transit_info") or {}) != (old_item.get("transit_info") or {})
-            or new_item.get("checkin_photo") != old_item.get("checkin_photo")
-            or new_item.get("checkin_note") != old_item.get("checkin_note")
-        ):
+        if new_item is None or not new_item.get("visited") or new_item != old_item:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="ITEM_VISITED_LOCKED",
@@ -523,7 +534,7 @@ async def clone_trip(
         preferences=source.preferences,
         special_notes=source.special_notes,
         status="completed",
-        itinerary_json=source.itinerary_json,
+        itinerary_json=json.dumps(_clone_items(_parse_items(source))),
         cover_photo=source.cover_photo,
         cover_place_name=source.cover_place_name,
     )

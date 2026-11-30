@@ -35,7 +35,8 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
   const errorText = (field) => (errors?.[field] ? t(`form.validation.${errors[field]}`) : '');
   const mustVisit = form.must_visit || [];
   const atLimit = mustVisit.length >= MAX_MUST_VISIT;
-  const dayHoursError = errorText('day_start') || errorText('day_end') || errorText('day_schedules');
+  const globalHoursError = errorText('day_start') || errorText('day_end');
+  const daySchedulesError = errorText('day_schedules');
   const daySchedules = Array.isArray(form.day_schedules) ? form.day_schedules : [];
   const hasConfiguredHours = Boolean(form.day_start || form.day_end || daySchedules.length > 0);
 
@@ -427,7 +428,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                   value={form.day_start}
                   onChange={(event) => onPatch({ day_start: event.target.value })}
                   aria-invalid={Boolean(errors?.day_start) || undefined}
-                  aria-describedby={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
+                  aria-describedby={globalHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
                   className={cn('input', errors?.day_start && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
                 />
               </div>
@@ -441,14 +442,14 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                   value={form.day_end}
                   onChange={(event) => onPatch({ day_end: event.target.value })}
                   aria-invalid={Boolean(errors?.day_end) || undefined}
-                  aria-describedby={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
+                  aria-describedby={globalHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
                   className={cn('input', errors?.day_end && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
                 />
               </div>
             </div>
-            <FieldError id="trip-day-hours-error" message={dayHoursError} />
+            <FieldError id="trip-day-hours-error" message={globalHoursError} />
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-              {!dayHoursError && (
+              {!globalHoursError && (
                 <p id="trip-day-hours-hint" className="text-xs text-slate-600">
                   {t('form.dayHoursHint')}
                 </p>
@@ -471,7 +472,9 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                   <p className="text-xs font-semibold text-slate-800">
                     {t('form.dayHoursByDayTitle')}
                   </p>
-                  <p className="text-[11px] text-slate-500">{t('form.dayHoursByDayHint')}</p>
+                  <p id="trip-day-schedules-hint" className="text-[11px] text-slate-500">
+                    {t('form.dayHoursByDayHint')}
+                  </p>
                 </div>
                 <div className="space-y-2">
                   {Array.from({ length: form.days }, (_, idx) => idx + 1).map((dayNum) => {
@@ -488,18 +491,28 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                           id={`trip-day-${dayNum}-start`}
                           type="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayStartLabel')}`}
+                          aria-invalid={Boolean(daySchedulesError) || undefined}
+                          aria-describedby={daySchedulesError ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
                           value={entry?.day_start || ''}
                           onChange={(event) => updateDayWindow(dayNum, 'day_start', event.target.value)}
-                          className="input !w-auto min-w-[7.5rem] !py-1.5 text-xs"
+                          className={cn(
+                            'input !w-auto min-w-[7.5rem] !py-1.5 text-xs',
+                            daySchedulesError && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                          )}
                         />
                         <span className="text-xs text-slate-400">–</span>
                         <input
                           id={`trip-day-${dayNum}-end`}
                           type="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayEndLabel')}`}
+                          aria-invalid={Boolean(daySchedulesError) || undefined}
+                          aria-describedby={daySchedulesError ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
                           value={entry?.day_end || ''}
                           onChange={(event) => updateDayWindow(dayNum, 'day_end', event.target.value)}
-                          className="input !w-auto min-w-[7.5rem] !py-1.5 text-xs"
+                          className={cn(
+                            'input !w-auto min-w-[7.5rem] !py-1.5 text-xs',
+                            daySchedulesError && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                          )}
                         />
                         {entry ? (
                           <button
@@ -519,6 +532,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                     );
                   })}
                 </div>
+                <FieldError id="trip-day-schedules-error" message={daySchedulesError} />
               </div>
             )}
           </fieldset>

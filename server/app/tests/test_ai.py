@@ -1408,3 +1408,28 @@ async def test_fallback_itinerary_honors_per_day_schedules_and_group_cars() -> N
     assert leg2 is not None
     assert leg2.cars_needed == 2
     assert leg2.estimated_fare_vnd >= 64000
+
+
+def test_apply_constraints_unions_day_schedules_with_global_window() -> None:
+    from app.schemas.ai import PlaceResponse, TripConceptRequest
+    from app.services.gemini_service import GeminiService
+
+    places = [
+        PlaceResponse.model_validate(
+            _sample_place("morning-cafe", "Quận 1", "cafe", opening_hours=["07:00 - 15:00"])
+        ),
+        PlaceResponse.model_validate(
+            _sample_place("night-spot", "Quận 1", "food", opening_hours=["18:00 - 23:30"])
+        ),
+    ]
+    req = TripConceptRequest.model_validate(
+        _concept_payload(
+            days=2,
+            day_start="08:00",
+            day_end="18:00",
+            day_schedules=[{"day_number": 1, "day_start": "16:00", "day_end": "23:30"}],
+        )
+    )
+    filtered = GeminiService._apply_constraints(places, req, min_count=0)
+    filtered_ids = {p.place_id for p in filtered}
+    assert filtered_ids == {"morning-cafe", "night-spot"}

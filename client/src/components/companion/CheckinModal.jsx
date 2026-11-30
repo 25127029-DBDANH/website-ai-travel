@@ -4,17 +4,28 @@ import {
   Upload,
   X
 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 
 export default function CheckinModal({ stop, readOnly = false, onConfirm, onClose }) {
   const { lang, t } = useI18n();
+  const titleId = useId();
   const [photoData, setPhotoData] = useState(stop?.checkin_photo || null);
   const [note, setNote] = useState(stop?.checkin_note || '');
   const [saving, setSaving] = useState(false);
 
+  const panelRef = useRef(null);
+  const closeBtnRef = useRef(null);
   const cameraInputRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  useFocusTrap({
+    active: Boolean(stop),
+    containerRef: panelRef,
+    onClose,
+    initialFocusRef: closeBtnRef
+  });
 
   const handleFileChange = (e) => {
     if (readOnly) return;
@@ -39,16 +50,27 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 animate-fade-in">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-soft animate-scale-up">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 animate-fade-in"
+    >
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-soft outline-none animate-scale-up"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-100 text-emerald-700 font-extrabold">
-              <Camera className="h-4 w-4" />
+              <Camera className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
-              <h4 className="font-display text-base font-extrabold text-slate-900">
+              <h4 id={titleId} className="font-display text-base font-extrabold text-slate-900">
                 {lang === 'vi' ? 'Chụp ảnh check-in' : 'Photo check-in'}
               </h4>
               <p className="text-[11px] font-semibold text-slate-500">
@@ -57,12 +79,13 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
             </div>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
             className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-slate-500 hover:text-slate-700"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
