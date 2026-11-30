@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import AsyncIterator
+from pathlib import Path
+from types import ModuleType
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +19,14 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
+
+
+@pytest.fixture
+def excel_tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    pytest.importorskip("openpyxl", reason="The Excel export tests require openpyxl.")
+    pytest.importorskip("PIL", reason="The Excel export tests require Pillow for workbook images.")
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[2] / "scripts/place_crawl"))
+    return importlib.import_module("export_review_excel")
 
 
 @pytest.fixture(autouse=True)
