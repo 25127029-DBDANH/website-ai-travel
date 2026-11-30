@@ -772,6 +772,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: Too Many Requests (TRANSIT_RATE_LIMITED)
   /api/v1/transit/adapt:
     post:
       tags:
@@ -797,6 +799,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: Too Many Requests (TRANSIT_RATE_LIMITED)
   /:
     get:
       summary: Root

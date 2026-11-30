@@ -5,13 +5,17 @@ Author  : Đàng Minh Hạo (Backend Developer — Routing & Adaptive)
 
 from __future__ import annotations
 
+import math
+import re
+import unicodedata
 from datetime import time
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.rate_limit import check_transit_rate_limit
 from app.db.models import Place
 from app.db.session import get_db
 from app.schemas.transit import (
@@ -29,7 +33,10 @@ from app.services.contingency_service import (
     is_rush_hour,
 )
 from app.utils.transit_calculator import (
+    FARE_RULES,
+    WALK_THRESHOLD_KM,
     VehicleFare,
+    calculate_single_fare,
     calculate_transit,
     estimate_ride_fares,
     haversine_km,
@@ -45,6 +52,19 @@ _PROVIDER_META: tuple[tuple[str, str], ...] = (
     ("be", "Be"),
 )
 
+# Nhóm category tương thích để tránh thay điểm ngoài trời (Công viên/Phố đi bộ) thành Tiệm ăn
+_COMPATIBLE_CATEGORIES: dict[str, set[str]] = {
+    "sightseeing": {"sightseeing", "attraction", "culture"},
+    "attraction": {"attraction", "culture", "sightseeing"},
+    "culture": {"culture", "attraction", "sightseeing"},
+    "park": {"attraction", "culture", "entertainment"},
+    "nature": {"attraction", "culture", "entertainment"},
+    "food": {"food"},
+    "cafe": {"cafe"},
+    "shopping": {"shopping"},
+    "entertainment": {"entertainment", "attraction", "culture"},
+}
+
 
 def _parse_time_str(value: str | None) -> time | None:
     if not value:
@@ -58,6 +78,38 @@ def _parse_time_str(value: str | None) -> time | None:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Định dạng giờ không hợp lệ (HH:MM): {value}",
         ) from exc
+
+
+def _normalize_place_name(name: str | None) -> str:
+    """Normalize Vietnamese place name (strip parenthetical suffixes and accents) for dedup."""
+    if not name:
+        return ""
+    stripped = re.sub(r"\([^)]*\)", "", str(name))
+    stripped = stripped.replace("đ", "d").replace("Đ", "d")
+    decomposed = unicodedata.normalize("NFKD", stripped)
+    ascii_only = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"\s+", " ", ascii_only).strip().lower()
+
+
+def _is_place_used(
+    candidate: Place,
+    used_ids: set[str],
+    used_norm_names: set[str],
+) -> bool:
+    if candidate.id in used_ids:
+        return True
+    for raw_name in (candidate.name, getattr(candidate, "name_vi", None)):
+        norm = _normalize_place_name(raw_name)
+        if not norm:
+            continue
+        if norm in used_norm_names:
+            return True
+        if len(norm) >= 5 and any(
+            (len(existing) >= 5 and (norm in existing or existing in norm))
+            for existing in used_norm_names
+        ):
+            return True
+    return False
 
 
 def _format_transit_label(
@@ -132,26 +184,49 @@ def _pick_same_district_indoor(
     district: str | None,
     category: str | None,
     used_ids: set[str],
-    used_names: set[str],
+    used_norm_names: set[str],
 ) -> Place | None:
-    """Pick an unused indoor place in the SAME district, preferring the same category."""
+    """Pick an unused indoor place in the SAME district with compatible category."""
     if not district:
         return None
     candidates = candidates_by_district.get(district, [])
-    unused = [p for p in candidates if p.id not in used_ids and p.name not in used_names]
+    unused = [p for p in candidates if not _is_place_used(p, used_ids, used_norm_names)]
     if not unused:
         return None
 
     if category:
         norm_cat = category.strip().lower()
-        same_cat = next(
+        exact_match = next(
             (p for p in unused if (p.category or "").strip().lower() == norm_cat),
             None,
         )
-        if same_cat is not None:
-            return same_cat
+        if exact_match is not None:
+            return exact_match
+
+        allowed = _COMPATIBLE_CATEGORIES.get(norm_cat, {norm_cat})
+        compatible_match = next(
+            (p for p in unused if (p.category or "").strip().lower() in allowed),
+            None,
+        )
+        return compatible_match
 
     return unused[0]
+
+
+def _recalculate_non_rain_fare(transit: dict[str, Any], default_mode: str) -> int:
+    """Recalculate non-rain fare from distance_km for legacy stops missing original_fare_vnd."""
+    raw_dist = transit.get("distance_km")
+    dist_km = float(raw_dist) if raw_dist is not None else None
+    if default_mode == "walk" or (dist_km is not None and dist_km <= WALK_THRESHOLD_KM):
+        return 0
+    if dist_km is None or dist_km < 0:
+        return 18000
+    if default_mode == "grab_bike":
+        return calculate_single_fare(FARE_RULES[0], dist_km)
+    if default_mode == "grab_car":
+        return calculate_single_fare(FARE_RULES[1], dist_km)
+    raw_fare = 18000 + max(0.0, dist_km - 2.0) * 5500
+    return int(math.ceil(raw_fare / 5000.0) * 5000)
 
 
 def _sync_transit_label(transit: dict[str, Any]) -> None:
@@ -159,9 +234,12 @@ def _sync_transit_label(transit: dict[str, Any]) -> None:
     if "label" not in transit and "distance_km" not in transit:
         return
     mode = str(transit.get("mode") or "ride")
-    distance_km = float(transit.get("distance_km") or 0.0)
-    duration_min = int(transit.get("duration_min") or 0)
-    fare_vnd = int(transit.get("estimated_fare_vnd") or 0)
+    raw_dist = transit.get("distance_km")
+    raw_dur = transit.get("duration_min")
+    raw_fare = transit.get("estimated_fare_vnd")
+    distance_km = float(raw_dist) if raw_dist is not None else 0.0
+    duration_min = int(raw_dur) if raw_dur is not None else 0
+    fare_vnd = int(raw_fare) if raw_fare is not None else 0
     transit["label"] = _format_transit_label(mode, distance_km, duration_min, fare_vnd)
 
 
@@ -179,16 +257,18 @@ def _apply_transit_flags(
     if not is_raining and transit.get("is_rain_mode"):
         original_mode = transit.pop("original_mode", None)
         original_fare = transit.pop("original_fare_vnd", None)
-        transit["mode"] = original_mode or default_transport_mode
+        restored_mode = str(original_mode or default_transport_mode)
+        transit["mode"] = restored_mode
         if original_fare is not None:
             transit["estimated_fare_vnd"] = int(original_fare)
+        else:
+            transit["estimated_fare_vnd"] = _recalculate_non_rain_fare(transit, restored_mode)
         transit["is_rain_mode"] = False
 
     if not rush_active and transit.get("is_rush_hour"):
-        transit["duration_min"] = max(
-            0,
-            int(transit.get("duration_min", 20)) - RUSH_HOUR_BUFFER_MINUTES,
-        )
+        raw_dur = transit.get("duration_min")
+        cur_dur = int(raw_dur) if raw_dur is not None else RUSH_HOUR_BUFFER_MINUTES
+        transit["duration_min"] = max(0, cur_dur - RUSH_HOUR_BUFFER_MINUTES)
         transit["is_rush_hour"] = False
 
     if is_raining or rush_active:
@@ -207,8 +287,14 @@ def _apply_transit_flags(
     response_model=TransitEstimateResponse,
     summary="Ước tính quãng đường, thời gian và cước 3 hãng xe (Grab / Xanh SM / Be)",
 )
-async def estimate_transit(payload: TransitEstimateRequest) -> TransitEstimateResponse:
+async def estimate_transit(
+    payload: TransitEstimateRequest,
+    request: Request,
+) -> TransitEstimateResponse:
     """Estimate Haversine/road distance, duration, and estimated 3-provider fares in HCMC."""
+    client_ip = request.client.host if request.client else "unknown"
+    check_transit_rate_limit(client_ip)
+
     parsed_time = _parse_time_str(payload.current_time)
     rush_active = bool(parsed_time is not None and is_rush_hour(parsed_time))
 
@@ -264,15 +350,19 @@ async def estimate_transit(payload: TransitEstimateRequest) -> TransitEstimateRe
 )
 async def adapt_itinerary(
     payload: TransitAdaptRequest,
+    request: Request,
     db: DBSession,
 ) -> TransitAdaptResponse:
     """
     Adapt itinerary stops for rain and rush-hour conditions:
-    - Rain: swap outdoor stops to same-district indoor places (same category preferred)
+    - Rain: swap outdoor stops to same-district indoor places (compatible category only)
       from `places` DB, recalculate affected transit legs, and switch transit to `grab_car`.
     - Rush hour: add +20 minutes buffer to travel duration when `is_traffic` is True
       or `current_time` falls in [17:00, 19:00), and keep `label` synchronized.
     """
+    client_ip = request.client.host if request.client else "unknown"
+    check_transit_rate_limit(client_ip)
+
     parsed_time = _parse_time_str(payload.current_time)
     rush_active = bool(
         payload.is_traffic or (parsed_time is not None and is_rush_hour(parsed_time))
@@ -281,7 +371,9 @@ async def adapt_itinerary(
 
     raw_items = [item.model_dump() for item in payload.items]
     used_ids: set[str] = {str(it["place_id"]) for it in raw_items if it.get("place_id")}
-    used_names: set[str] = {str(it["place_name"]) for it in raw_items if it.get("place_name")}
+    used_norm_names: set[str] = {
+        norm for it in raw_items if (norm := _normalize_place_name(it.get("place_name")))
+    }
 
     target_districts: set[str] = set()
     if payload.is_raining and payload.replace_outdoor:
@@ -321,12 +413,15 @@ async def adapt_itinerary(
                 item_copy.get("district"),
                 item_copy.get("category"),
                 used_ids,
-                used_names,
+                used_norm_names,
             )
             if replacement is not None:
                 original_name = str(item_copy.get("place_name") or "Điểm ngoài trời")
                 used_ids.add(replacement.id)
-                used_names.add(replacement.name)
+                for r_name in (replacement.name, getattr(replacement, "name_vi", None)):
+                    norm_r = _normalize_place_name(r_name)
+                    if norm_r:
+                        used_norm_names.add(norm_r)
                 item_copy.update(
                     {
                         "place_id": replacement.id,

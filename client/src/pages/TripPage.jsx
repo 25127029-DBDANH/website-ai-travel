@@ -167,9 +167,9 @@ export default function TripPage() {
   };
 
   // Kịch bản Trời mưa
-  const handleToggleRain = async (day, enable) => {
+  const handleToggleRain = async (day, enable, options = {}) => {
     try {
-      const res = await api.applyRainMode(id, day, enable);
+      const res = await api.applyRainMode(id, day, enable, options);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
@@ -182,8 +182,10 @@ export default function TripPage() {
           : 'Rain mode disabled.',
         tone: 'success'
       });
+      return true;
     } catch (err) {
       console.error(err);
+      return false;
     }
   };
 
@@ -203,8 +205,10 @@ export default function TripPage() {
           : 'Rush hour mode disabled.',
         tone: 'success'
       });
+      return true;
     } catch (err) {
       console.error(err);
+      return false;
     }
   };
 

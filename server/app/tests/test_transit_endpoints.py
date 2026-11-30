@@ -374,3 +374,207 @@ async def test_adapt_itinerary_traffic_applies_even_with_offpeak_current_time(
     assert off_resp.json()["items"][0]["transit_info"]["duration_min"] == 15
     assert "15 min ride" in off_resp.json()["items"][0]["transit_info"]["label"]
     assert off_resp.json()["items"][0]["transit_info"]["is_rush_hour"] is False
+
+
+@pytest.mark.integration
+async def test_adapt_replace_outdoor_false_and_nullable_fields_safe(
+    client: AsyncClient,
+    test_database: tuple[Any, async_sessionmaker[AsyncSession]],
+) -> None:
+    """
+    - `replace_outdoor: false` keeps outdoor stops unchanged even with indoor DB candidates.
+    - `duration_min: None` and `estimated_fare_vnd: None` return 200 (never 500 TypeError).
+    """
+    _, session_factory = test_database
+    async with session_factory() as session:
+        session.add(
+            Place(
+                id="q1-indoor-museum",
+                name="Bảo tàng TP.HCM",
+                address="65 Lý Tự Trọng, Quận 1",
+                district="Quận 1",
+                latitude=10.7760,
+                longitude=106.6996,
+                category="culture",
+                is_indoor=True,
+                entry_fee_vnd=30000,
+                average_rating=4.6,
+                is_active=True,
+            )
+        )
+        await session.commit()
+
+    resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": True,
+            "is_traffic": True,
+            "replace_outdoor": False,
+            "items": [
+                {
+                    "day_number": 1,
+                    "order_index": 1,
+                    "place_name": "Nhà thờ Đức Bà",
+                    "district": "Quận 1",
+                    "category": "culture",
+                    "is_indoor": False,
+                    "transit_info": {
+                        "mode": "grab_bike",
+                        "distance_km": 1.0,
+                        "duration_min": None,
+                        "estimated_fare_vnd": None,
+                        "label": "🚕 10 min ride",
+                        "is_rain_mode": False,
+                        "is_rush_hour": False,
+                    },
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data["replaced_stops"]) == 0
+    item = data["items"][0]
+    assert item["place_name"] == "Nhà thờ Đức Bà"
+    assert item["transit_info"]["is_rain_mode"] is True
+    assert item["transit_info"]["is_rush_hour"] is True
+    assert item["transit_info"]["duration_min"] == 35
+    assert item["transit_info"]["estimated_fare_vnd"] == 35000
+
+
+@pytest.mark.integration
+async def test_adapt_dedups_normalized_names_and_rejects_incompatible_category(
+    client: AsyncClient,
+    test_database: tuple[Any, async_sessionmaker[AsyncSession]],
+) -> None:
+    """
+    - Stops already present under slight naming variations (e.g., parenthetical suffix)
+      must NOT be picked as rain replacements.
+    - An outdoor `park` stop is NOT replaced by an indoor `food` shop when no compatible
+      indoor category exists in that district.
+    """
+    _, session_factory = test_database
+    async with session_factory() as session:
+        session.add_all(
+            [
+                Place(
+                    id="q1-dinh-doc-lap",
+                    name="Dinh Độc Lập",
+                    address="135 Nam Kỳ Khởi Nghĩa, Quận 1",
+                    district="Quận 1",
+                    latitude=10.7770,
+                    longitude=106.6953,
+                    category="culture",
+                    is_indoor=True,
+                    entry_fee_vnd=65000,
+                    average_rating=4.9,
+                    is_active=True,
+                ),
+                Place(
+                    id="q1-food-shop",
+                    name="Quán Phở Quận 1",
+                    address="10 Pasteur, Quận 1",
+                    district="Quận 1",
+                    latitude=10.7750,
+                    longitude=106.7010,
+                    category="food",
+                    is_indoor=True,
+                    entry_fee_vnd=60000,
+                    average_rating=4.8,
+                    is_active=True,
+                ),
+            ]
+        )
+        await session.commit()
+
+    resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": True,
+            "replace_outdoor": True,
+            "items": [
+                {
+                    "day_number": 1,
+                    "order_index": 1,
+                    "place_name": "Dinh Độc Lập (Hội trường Thống Nhất)",
+                    "district": "Quận 1",
+                    "category": "culture",
+                    "is_indoor": True,
+                },
+                {
+                    "day_number": 1,
+                    "order_index": 2,
+                    "place_name": "Công viên Tao Đàn",
+                    "district": "Quận 1",
+                    "category": "park",
+                    "is_indoor": False,
+                },
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    # Neither Dinh Độc Lập (duplicate) nor Quán Phở (food != park) should be picked
+    assert len(data["replaced_stops"]) == 0
+    assert data["items"][1]["place_name"] == "Công viên Tao Đàn"
+
+
+@pytest.mark.integration
+async def test_adapt_legacy_rain_off_recalculates_fare_without_original_fare(
+    client: AsyncClient,
+) -> None:
+    """Turning off rain on legacy stops without `original_fare_vnd` recalculates fare."""
+    resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": False,
+            "default_transport_mode": "grab_bike",
+            "items": [
+                {
+                    "day_number": 1,
+                    "order_index": 1,
+                    "place_name": "Chợ Bến Thành",
+                    "district": "Quận 1",
+                    "is_indoor": True,
+                    "transit_info": {
+                        "mode": "grab_car",
+                        "distance_km": 1.5,
+                        "duration_min": 8,
+                        "estimated_fare_vnd": 35000,
+                        "label": "🚕 8 min ride (~₫35,000)",
+                        "is_rain_mode": True,
+                        "is_rush_hour": False,
+                    },
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    transit = resp.json()["items"][0]["transit_info"]
+    assert transit["is_rain_mode"] is False
+    assert transit["mode"] == "grab_bike"
+    assert transit["estimated_fare_vnd"] == 13800
+    assert "13,800" in transit["label"]
+
+
+@pytest.mark.integration
+async def test_transit_endpoints_enforce_rate_limit(client: AsyncClient) -> None:
+    """Requests exceeding TRANSIT_MAX_REQUESTS within the sliding window return 429."""
+    from app.core.rate_limit import TRANSIT_MAX_REQUESTS
+
+    payload = {
+        "origin_lat": 10.7769,
+        "origin_lng": 106.6953,
+        "dest_lat": 10.7798,
+        "dest_lng": 106.6990,
+    }
+    for _ in range(TRANSIT_MAX_REQUESTS):
+        ok_resp = await client.post("/api/v1/transit/estimate", json=payload)
+        assert ok_resp.status_code == 200
+
+    blocked = await client.post("/api/v1/transit/estimate", json=payload)
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"] == "TRANSIT_RATE_LIMITED"

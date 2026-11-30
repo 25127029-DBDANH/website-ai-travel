@@ -114,7 +114,8 @@ def adapt_transit_info(
         A new adapted transit_info dictionary.
     """
     adapted = dict(transit_info)
-    original_duration = int(adapted.get("duration_min", 15))
+    raw_duration = adapted.get("duration_min")
+    original_duration = int(raw_duration) if raw_duration is not None else 15
 
     # Rush-hour buffer
     if current_time is not None and is_rush_hour(current_time):
@@ -128,7 +129,8 @@ def adapt_transit_info(
     if is_raining:
         # Idempotent: lưu giá & mode gốc trước khi chuyển sang xe có mái che + nhân 1.5x
         if not adapted.get("is_rain_mode", False):
-            original_fare = int(adapted.get("estimated_fare_vnd", 20000))
+            raw_fare = adapted.get("estimated_fare_vnd")
+            original_fare = int(raw_fare) if raw_fare is not None else 20000
             adapted["original_fare_vnd"] = original_fare
             adapted["original_mode"] = str(adapted.get("mode") or "grab_bike")
             adapted["estimated_fare_vnd"] = max(35000, round(original_fare * 1.5))

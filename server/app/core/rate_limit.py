@@ -1,4 +1,5 @@
 """In-memory sliding windows for login failures and password recovery requests."""
+
 from __future__ import annotations
 
 import time
@@ -8,13 +9,15 @@ from fastapi import HTTPException, status
 
 MAX_FAILED_ATTEMPTS = 5
 WINDOW_SECONDS = 15 * 60
+TRANSIT_MAX_REQUESTS = 60
+TRANSIT_WINDOW_SECONDS = 60
 
 Key = tuple[str, ...]
 _attempts: OrderedDict[Key, deque[float]] = OrderedDict()
 
 
-def _count(key: Key, now: float) -> int:
-    cutoff = now - WINDOW_SECONDS
+def _count(key: Key, now: float, window_seconds: int = WINDOW_SECONDS) -> int:
+    cutoff = now - window_seconds
     # Keys are ordered by last insertion. Drop old identities even if they never return.
     while _attempts and next(iter(_attempts.values()))[-1] <= cutoff:
         _attempts.popitem(last=False)
@@ -73,6 +76,15 @@ def release_attempt(scope: str, identity: str, ip: str, stamp: float) -> None:
             timestamps.remove(stamp)
             if not timestamps:
                 del _attempts[key]
+
+
+def check_transit_rate_limit(client_ip: str) -> None:
+    """Apply per-IP sliding-window rate limit on public /transit/* endpoints."""
+    key = ("transit", client_ip)
+    now = time.monotonic()
+    if _count(key, now, TRANSIT_WINDOW_SECONDS) >= TRANSIT_MAX_REQUESTS:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "TRANSIT_RATE_LIMITED")
+    _record(key, now)
 
 
 def reset() -> None:

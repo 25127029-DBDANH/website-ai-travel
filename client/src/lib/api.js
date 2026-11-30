@@ -1729,6 +1729,131 @@ function triggerBrowserIcsDownload(icsText, tripId) {
   URL.revokeObjectURL(url);
 }
 
+function calcHaversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (Number(deg) * Math.PI) / 180;
+  const dLat = toRad(Number(lat2) - Number(lat1));
+  const dLng = toRad(Number(lng2) - Number(lng1));
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+function resolveHcmcPoint(point) {
+  if (!point || typeof point !== 'object') return null;
+  const lat = Number(point.latitude ?? point.lat);
+  const lng = Number(point.longitude ?? point.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < 10.35 || lat > 11.2 || lng < 106.35 || lng > 107.05) return null;
+  return { lat, lng };
+}
+
+function formatTransitLabel(transit) {
+  if (!transit || typeof transit !== 'object') return undefined;
+  const mode = String(transit.mode || 'ride');
+  const distKm = Number(transit.distance_km || 0);
+  const durMin = Math.max(0, Math.round(Number(transit.duration_min || 0)));
+  const fare = Math.max(0, Math.round(Number(transit.estimated_fare_vnd || 0)));
+  if (mode === 'walk') {
+    return `🚶 ${durMin} min walk (${Math.round(distKm * 1000)}m)`;
+  }
+  return `🚕 ${durMin} min ride (~₫${fare.toLocaleString('en-US')})`;
+}
+
+function estimateNonRainFareFromDistance(distanceKm, mode) {
+  const dist = Number(distanceKm);
+  if (mode === 'walk' || (Number.isFinite(dist) && dist <= 0.8)) return 0;
+  if (!Number.isFinite(dist) || dist < 0) return 18000;
+  if (mode === 'grab_bike') {
+    return Math.max(13800, Math.round(13800 + Math.max(0, dist - 2) * 4800));
+  }
+  if (mode === 'grab_car') {
+    return Math.max(29000, Math.round(29000 + Math.max(0, dist - 2) * 11000));
+  }
+  return Math.ceil((18000 + Math.max(0, dist - 2) * 5500) / 5000) * 5000;
+}
+
+function mergeAdaptedDayItems(allItems, dayNumber, adaptedDayItems) {
+  const queue = Array.isArray(adaptedDayItems) ? [...adaptedDayItems] : [];
+  const merged = allItems.map((it) => {
+    if (it.day_number !== dayNumber) return it;
+    return queue.length > 0 ? queue.shift() : it;
+  });
+  return queue.length > 0 ? [...merged, ...queue] : merged;
+}
+
+async function recomputeLegTransit(prevStop, currStop, existingTransit) {
+  if (!existingTransit && !prevStop) return existingTransit;
+  const p1 = resolveHcmcPoint(prevStop);
+  const p2 = resolveHcmcPoint(currStop);
+  if (!p1 || !p2) return existingTransit;
+
+  let baseLeg = null;
+  if (isBackendEnabled() && typeof api.estimateTransit === 'function') {
+    try {
+      const est = await api.estimateTransit({
+        originLat: p1.lat,
+        originLng: p1.lng,
+        destLat: p2.lat,
+        destLng: p2.lng,
+        isRaining: Boolean(existingTransit?.is_rain_mode)
+      });
+      if (est && Number.isFinite(Number(est.distance_km))) {
+        baseLeg = {
+          mode: est.mode || 'ride',
+          distance_km: est.distance_km,
+          duration_min: est.duration_min,
+          estimated_fare_vnd: est.estimated_fare_vnd,
+          label: est.label
+        };
+      }
+    } catch {
+      // Fallback to local Haversine computation below
+    }
+  }
+
+  if (!baseLeg) {
+    const roadKm = Math.round(calcHaversineKm(p1.lat, p1.lng, p2.lat, p2.lng) * 1.3 * 100) / 100;
+    if (roadKm <= 0.8) {
+      const walkMin = Math.max(2, Math.round((roadKm / 5) * 60));
+      baseLeg = {
+        mode: 'walk',
+        distance_km: roadKm,
+        duration_min: walkMin,
+        estimated_fare_vnd: 0
+      };
+    } else {
+      const rideMin = Math.max(5, Math.round((roadKm / 20) * 60));
+      const fare = Math.ceil((18000 + Math.max(0, roadKm - 2) * 5500) / 5000) * 5000;
+      baseLeg = {
+        mode: 'ride',
+        distance_km: roadKm,
+        duration_min: rideMin,
+        estimated_fare_vnd: fare
+      };
+    }
+  }
+
+  const nextTransit = {
+    ...(existingTransit || {}),
+    ...baseLeg,
+    is_rain_mode: Boolean(existingTransit?.is_rain_mode),
+    is_rush_hour: Boolean(existingTransit?.is_rush_hour)
+  };
+  if (nextTransit.is_rush_hour) {
+    nextTransit.duration_min = Number(nextTransit.duration_min || 0) + 20;
+  }
+  if (nextTransit.is_rain_mode) {
+    const origFare = Number(nextTransit.estimated_fare_vnd || 0);
+    nextTransit.original_fare_vnd = origFare;
+    nextTransit.original_mode = baseLeg.mode;
+    nextTransit.mode = 'grab_car';
+    nextTransit.estimated_fare_vnd = Math.max(35000, Math.round(origFare * 1.5));
+  }
+  nextTransit.label = formatTransitLabel(nextTransit);
+  return nextTransit;
+}
+
 let matchCountUnsupported = false;
 
 export function resetMatchCountSupport() {
@@ -2275,7 +2400,7 @@ export const api = {
     return [...sameCat, ...sameDist, ...others].slice(0, 4);
   },
 
-  // Đổi địa điểm trực tiếp trên giao diện
+  // Đổi địa điểm trực tiếp trên giao diện (tự động tính lại chặng transit bị ảnh hưởng)
   swapPlace: async (tripId, dayNumber, orderIndex, replacement) => {
     const data = await getBackendTrip(tripId);
     const items = data.itinerary_items || [];
@@ -2297,6 +2422,25 @@ export const api = {
       visited: original.visited || false,
       is_accepted: original.is_accepted || false
     };
+
+    const prevStop = targetIdx > 0 ? items[targetIdx - 1] : null;
+    if (prevStop && prevStop.day_number === items[targetIdx].day_number) {
+      items[targetIdx].transit_info = await recomputeLegTransit(
+        prevStop,
+        items[targetIdx],
+        items[targetIdx].transit_info
+      );
+    }
+
+    const nextStop = targetIdx + 1 < items.length ? items[targetIdx + 1] : null;
+    if (nextStop && nextStop.day_number === items[targetIdx].day_number && nextStop.transit_info) {
+      nextStop.transit_info = await recomputeLegTransit(
+        items[targetIdx],
+        nextStop,
+        nextStop.transit_info
+      );
+    }
+
     return saveBackendItems(tripId, items);
   },
 
@@ -2354,13 +2498,7 @@ export const api = {
       });
     }
 
-    const toRad = (deg) => (Number(deg) * Math.PI) / 180;
-    const dLat = toRad(Number(destLat) - Number(originLat));
-    const dLng = toRad(Number(destLng) - Number(originLng));
-    const a =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(toRad(originLat)) * Math.cos(toRad(destLat)) * Math.sin(dLng / 2) ** 2;
-    const straightKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+    const straightKm = calcHaversineKm(originLat, originLng, destLat, destLng);
     const roadKm = Math.round(straightKm * 1.3 * 100) / 100;
     const durationMin =
       roadKm <= 0.8
@@ -2436,27 +2574,27 @@ export const api = {
   },
 
   // Áp dụng Kịch bản Trời mưa (Rain Mode) cho 1 ngày
-  applyRainMode: async (tripId, dayNumber, enableRain) => {
+  applyRainMode: async (tripId, dayNumber, enableRain, { replaceOutdoor = false } = {}) => {
     const data = await getBackendTrip(tripId);
     const trip = data.trip;
     let items = data.itinerary_items || [];
     const targetDay = Number(dayNumber);
+    const dayItems = items.filter((it) => it.day_number === targetDay);
 
     if (isBackendEnabled()) {
-      const hasRushHour = items.some(
-        (it) => it.day_number === targetDay && it.transit_info?.is_rush_hour
-      );
+      const hasRushHour = dayItems.some((it) => it.transit_info?.is_rush_hour);
       try {
         const adapted = await api.adaptTransit({
-          items,
+          items: dayItems,
           dayNumber: targetDay,
           isRaining: Boolean(enableRain),
           isTraffic: hasRushHour,
-          replaceOutdoor: Boolean(enableRain),
+          replaceOutdoor: Boolean(enableRain && replaceOutdoor),
           defaultTransportMode: trip?.transport_mode || 'grab_bike'
         });
         if (Array.isArray(adapted?.items)) {
-          return saveBackendItems(tripId, adapted.items);
+          const merged = mergeAdaptedDayItems(items, targetDay, adapted.items);
+          return saveBackendItems(tripId, merged);
         }
       } catch {
         // Fallback to local rule adjustment if backend adapt endpoint fails
@@ -2471,7 +2609,7 @@ export const api = {
         // Đổi transit sang xe ô tô GrabCar có mái che (lưu giá gốc để khôi phục chính xác)
         if (updated.transit_info) {
           const baseFare = Number(updated.transit_info.estimated_fare_vnd ?? 18000);
-          updated.transit_info = updated.transit_info.is_rain_mode
+          const nextTransit = updated.transit_info.is_rain_mode
             ? { ...updated.transit_info, mode: 'grab_car', is_rain_mode: true }
             : {
                 ...updated.transit_info,
@@ -2481,23 +2619,33 @@ export const api = {
                 is_rain_mode: true,
                 estimated_fare_vnd: Math.max(35000, Math.round(baseFare * 1.5))
               };
+          if (nextTransit.label != null || nextTransit.distance_km != null) {
+            nextTransit.label = formatTransitLabel(nextTransit);
+          }
+          updated.transit_info = nextTransit;
         }
         return updated;
       }
       if (item.transit_info && item.transit_info.is_rain_mode) {
         const { original_fare_vnd: origFare, original_mode: origMode, ...restTransit } =
           item.transit_info;
+        const restoredMode = origMode || trip?.transport_mode || 'grab_bike';
+        const restoredFare =
+          origFare != null
+            ? Number(origFare)
+            : estimateNonRainFareFromDistance(restTransit.distance_km, restoredMode);
+        const nextTransit = {
+          ...restTransit,
+          mode: restoredMode,
+          is_rain_mode: false,
+          estimated_fare_vnd: restoredFare
+        };
+        if (nextTransit.label != null || nextTransit.distance_km != null) {
+          nextTransit.label = formatTransitLabel(nextTransit);
+        }
         return {
           ...item,
-          transit_info: {
-            ...restTransit,
-            mode: origMode || trip?.transport_mode || 'grab_bike',
-            is_rain_mode: false,
-            estimated_fare_vnd:
-              origFare != null
-                ? Number(origFare)
-                : Number(item.transit_info.estimated_fare_vnd ?? 0)
-          }
+          transit_info: nextTransit
         };
       }
       return item;
@@ -2512,14 +2660,13 @@ export const api = {
     const trip = data.trip;
     let items = data.itinerary_items || [];
     const targetDay = Number(dayNumber);
+    const dayItems = items.filter((it) => it.day_number === targetDay);
 
     if (isBackendEnabled()) {
-      const hasRainMode = items.some(
-        (it) => it.day_number === targetDay && it.transit_info?.is_rain_mode
-      );
+      const hasRainMode = dayItems.some((it) => it.transit_info?.is_rain_mode);
       try {
         const adapted = await api.adaptTransit({
-          items,
+          items: dayItems,
           dayNumber: targetDay,
           isRaining: hasRainMode,
           isTraffic: Boolean(enableTraffic),
@@ -2527,7 +2674,8 @@ export const api = {
           defaultTransportMode: trip?.transport_mode || 'grab_bike'
         });
         if (Array.isArray(adapted?.items)) {
-          return saveBackendItems(tripId, adapted.items);
+          const merged = mergeAdaptedDayItems(items, targetDay, adapted.items);
+          return saveBackendItems(tripId, merged);
         }
       } catch {
         // Fallback to local rule adjustment if backend adapt endpoint fails
@@ -2538,24 +2686,31 @@ export const api = {
       if (item.day_number !== targetDay) return item;
 
       if (enableTraffic && item.transit_info && !item.transit_info.is_rush_hour) {
-        // Tăng thêm 20 phút kẹt xe vào thời gian di chuyển
+        const nextTransit = {
+          ...item.transit_info,
+          duration_min: Number(item.transit_info.duration_min || 0) + 20,
+          is_rush_hour: true
+        };
+        if (nextTransit.label != null || nextTransit.distance_km != null) {
+          nextTransit.label = formatTransitLabel(nextTransit);
+        }
         return {
           ...item,
-          transit_info: {
-            ...item.transit_info,
-            duration_min: item.transit_info.duration_min + 20,
-            is_rush_hour: true
-          }
+          transit_info: nextTransit
         };
       }
       if (!enableTraffic && item.transit_info?.is_rush_hour) {
+        const nextTransit = {
+          ...item.transit_info,
+          duration_min: Math.max(0, Number(item.transit_info.duration_min || 0) - 20),
+          is_rush_hour: false
+        };
+        if (nextTransit.label != null || nextTransit.distance_km != null) {
+          nextTransit.label = formatTransitLabel(nextTransit);
+        }
         return {
           ...item,
-          transit_info: {
-            ...item.transit_info,
-            duration_min: Math.max(0, item.transit_info.duration_min - 20),
-            is_rush_hour: false
-          }
+          transit_info: nextTransit
         };
       }
       return item;

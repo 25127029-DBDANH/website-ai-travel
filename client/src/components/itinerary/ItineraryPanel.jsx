@@ -15,7 +15,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { DEMO } from '../../demo.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { downloadIcsFile } from '../../lib/api.js';
+import { api, downloadIcsFile, isBackendEnabled } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
@@ -133,6 +133,33 @@ const BUDGET_REPLACEMENT = {
 
 const ROUTE_EASE = [0.23, 1, 0.32, 1];
 
+function normalizeCandidateName(name) {
+  return String(name || '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function approxRoadMeters(fromStop, toStop) {
+  const lat1 = Number(fromStop?.latitude);
+  const lng1 = Number(fromStop?.longitude);
+  const lat2 = Number(toStop?.latitude);
+  const lng2 = Number(toStop?.longitude);
+  if (!Number.isFinite(lat1) || !Number.isFinite(lng1) || !Number.isFinite(lat2) || !Number.isFinite(lng2)) {
+    return null;
+  }
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a))) * 1.3;
+  return Math.max(50, Math.round(km * 1000));
+}
+
 const ROUTE_LINE = {
   hidden: { scaleY: 0 },
   visible: { scaleY: 1, transition: { duration: 0.55, ease: ROUTE_EASE } }
@@ -187,31 +214,47 @@ export default function ItineraryPanel({
   const openPlace = useOpenPlace();
   const { syncStopItems } = usePlaceDrawer();
   const adaptiveStorageKey = trip?.id ? `saigon-guide-adaptive-${trip.id}` : null;
-  const readAdaptiveState = useCallback(() => {
-    if (adaptiveStorageKey && typeof window !== 'undefined') {
-      try {
-        const raw = window.localStorage.getItem(adaptiveStorageKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          return {
-            rainMode: Boolean(parsed?.rainMode),
-            trafficMode: Boolean(parsed?.trafficMode)
-          };
+  const readAdaptiveDayState = useCallback(
+    (day, dayStops) => {
+      const dayKey = String(day);
+      if (adaptiveStorageKey && typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(adaptiveStorageKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const hasRainEntry =
+              parsed?.rainDays && Object.prototype.hasOwnProperty.call(parsed.rainDays, dayKey);
+            const hasTrafficEntry =
+              parsed?.trafficDays &&
+              Object.prototype.hasOwnProperty.call(parsed.trafficDays, dayKey);
+            if (hasRainEntry || hasTrafficEntry) {
+              return {
+                rainMode: hasRainEntry
+                  ? Boolean(parsed.rainDays[dayKey])
+                  : dayStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
+                trafficMode: hasTrafficEntry
+                  ? Boolean(parsed.trafficDays[dayKey])
+                  : dayStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
+              };
+            }
+          }
+        } catch {
+          // Ignore storage errors
         }
-      } catch {
-        // Ignore storage errors
       }
-    }
-    return {
-      rainMode: items.some((it) => Boolean(it.transit_info?.is_rain_mode)),
-      trafficMode: items.some((it) => Boolean(it.transit_info?.is_rush_hour))
-    };
-  }, [adaptiveStorageKey, items]);
+      return {
+        rainMode: dayStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
+        trafficMode: dayStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
+      };
+    },
+    [adaptiveStorageKey]
+  );
 
   const [focusRequest, setFocusRequest] = useState(null);
-  const [rainMode, setRainMode] = useState(() => readAdaptiveState().rainMode);
-  const [trafficMode, setTrafficMode] = useState(() => readAdaptiveState().trafficMode);
+  const [rainMode, setRainMode] = useState(false);
+  const [trafficMode, setTrafficMode] = useState(false);
   const [showRainModal, setShowRainModal] = useState(false);
+  const [rainAlternatives, setRainAlternatives] = useState([]);
   const [showTrafficModal, setShowTrafficModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
@@ -331,13 +374,16 @@ export default function ItineraryPanel({
   }, [dayItems, memberCount]);
 
   const saveAdaptiveState = useCallback(
-    (nextRain, nextTraffic) => {
+    (day, nextRain, nextTraffic) => {
       if (!adaptiveStorageKey || typeof window === 'undefined') return;
+      const dayKey = String(day);
       try {
-        window.localStorage.setItem(
-          adaptiveStorageKey,
-          JSON.stringify({ rainMode: Boolean(nextRain), trafficMode: Boolean(nextTraffic) })
-        );
+        const existing = JSON.parse(window.localStorage.getItem(adaptiveStorageKey) || '{}');
+        const next = {
+          rainDays: { ...(existing?.rainDays || {}), [dayKey]: Boolean(nextRain) },
+          trafficDays: { ...(existing?.trafficDays || {}), [dayKey]: Boolean(nextTraffic) }
+        };
+        window.localStorage.setItem(adaptiveStorageKey, JSON.stringify(next));
       } catch {
         // Ignore storage errors
       }
@@ -346,26 +392,96 @@ export default function ItineraryPanel({
   );
 
   useEffect(() => {
-    const stored = readAdaptiveState();
+    const stored = readAdaptiveDayState(activeDay, dayItems);
     setRainMode(stored.rainMode);
     setTrafficMode(stored.trafficMode);
-  }, [adaptiveStorageKey]);
+  }, [activeDay, dayItems, readAdaptiveDayState]);
 
-  const handleToggleRainMode = () => {
+  useEffect(() => {
+    if (!showRainModal) return;
+    const targetOutdoor = dayItems.find((it) => !it.is_indoor) || null;
+    const usedIds = new Set(items.map((it) => String(it.place_id || '')).filter(Boolean));
+    const usedNames = new Set(items.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
+    const fallbackList = NEARBY_RAIN_ALTERNATIVES.filter(
+      (alt) => !usedIds.has(alt.place_id) && !usedNames.has(normalizeCandidateName(alt.place_name))
+    );
+
+    if (!isBackendEnabled() || !targetOutdoor || typeof api.searchPlaces !== 'function') {
+      setRainAlternatives(fallbackList);
+      return;
+    }
+
+    let cancelled = false;
+    api
+      .searchPlaces({ district: targetOutdoor.district || '', limit: 20 })
+      .then((res) => {
+        if (cancelled) return;
+        const results = Array.isArray(res?.results) ? res.results : [];
+        const dynamic = results
+          .filter((p) => {
+            if (!p || !p.is_indoor) return false;
+            const pid = String(p.id || p.place_id || '');
+            const pname = normalizeCandidateName(p.name_vi || p.name || p.place_name);
+            if (pid && usedIds.has(pid)) return false;
+            if (pname && usedNames.has(pname)) return false;
+            return true;
+          })
+          .slice(0, 3)
+          .map((p) => {
+            const meters = approxRoadMeters(targetOutdoor, p);
+            return {
+              place_id: String(p.id || p.place_id),
+              place_name: p.name_vi || p.name,
+              category: p.category || 'sightseeing',
+              description: p.description || '',
+              address: p.address || '',
+              district: p.district || targetOutdoor.district || 'Quận 1',
+              latitude: p.latitude,
+              longitude: p.longitude,
+              estimated_cost: Number(p.entry_fee_vnd || 0),
+              editorial_score: p.average_rating ?? 4.5,
+              photo_url: p.photo_url || null,
+              is_indoor: true,
+              distance_note:
+                meters != null
+                  ? lang === 'vi'
+                    ? `Cách ${meters}m · Trong nhà`
+                    : `${meters}m away · Indoor`
+                  : lang === 'vi'
+                  ? 'Cùng quận · Trong nhà'
+                  : 'Same district · Indoor'
+            };
+          });
+        setRainAlternatives(dynamic.length > 0 ? dynamic : fallbackList);
+      })
+      .catch(() => {
+        if (!cancelled) setRainAlternatives(fallbackList);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showRainModal, dayItems, items, lang]);
+
+  const handleToggleRainMode = async () => {
     if (rainMode) {
-      setRainMode(false);
-      saveAdaptiveState(false, trafficMode);
-      if (onToggleRain) onToggleRain(activeDay, false);
+      const ok = onToggleRain ? await onToggleRain(activeDay, false, { replaceOutdoor: false }) : true;
+      if (ok !== false) {
+        setRainMode(false);
+        saveAdaptiveState(activeDay, false, trafficMode);
+      }
     } else {
       setShowRainModal(true);
     }
   };
 
-  const handleKeepOriginalRain = () => {
+  const handleKeepOriginalRain = async () => {
     setShowRainModal(false);
-    setRainMode(true);
-    saveAdaptiveState(true, trafficMode);
-    if (onToggleRain) onToggleRain(activeDay, true);
+    const ok = onToggleRain ? await onToggleRain(activeDay, true, { replaceOutdoor: false }) : true;
+    if (ok !== false) {
+      setRainMode(true);
+      saveAdaptiveState(activeDay, true, trafficMode);
+    }
   };
 
   const handleSelectRainAlternative = async (alt) => {
@@ -374,28 +490,32 @@ export default function ItineraryPanel({
     if (targetOutdoor && onSwap) {
       await onSwap(targetOutdoor, alt);
     }
-    setRainMode(true);
-    saveAdaptiveState(true, trafficMode);
-    if (onToggleRain) {
-      await onToggleRain(activeDay, true);
+    const ok = onToggleRain ? await onToggleRain(activeDay, true, { replaceOutdoor: false }) : true;
+    if (ok !== false) {
+      setRainMode(true);
+      saveAdaptiveState(activeDay, true, trafficMode);
     }
   };
 
-  const handleToggleTrafficMode = () => {
+  const handleToggleTrafficMode = async () => {
     if (trafficMode) {
-      setTrafficMode(false);
-      saveAdaptiveState(rainMode, false);
-      if (onToggleTraffic) onToggleTraffic(activeDay, false);
+      const ok = onToggleTraffic ? await onToggleTraffic(activeDay, false) : true;
+      if (ok !== false) {
+        setTrafficMode(false);
+        saveAdaptiveState(activeDay, rainMode, false);
+      }
     } else {
       setShowTrafficModal(true);
     }
   };
 
-  const handleKeepOriginalTraffic = () => {
+  const handleKeepOriginalTraffic = async () => {
     setShowTrafficModal(false);
-    setTrafficMode(true);
-    saveAdaptiveState(rainMode, true);
-    if (onToggleTraffic) onToggleTraffic(activeDay, true);
+    const ok = onToggleTraffic ? await onToggleTraffic(activeDay, true) : true;
+    if (ok !== false) {
+      setTrafficMode(true);
+      saveAdaptiveState(activeDay, rainMode, true);
+    }
   };
 
   const handleSelectRushAlternative = (alt) => {
@@ -785,7 +905,7 @@ export default function ItineraryPanel({
             <p className="text-xs font-bold text-slate-700">
               {lang === 'vi' ? 'Đổi sang điểm trong nhà gần đây' : 'Swap to a nearby indoor spot'}
             </p>
-            {NEARBY_RAIN_ALTERNATIVES.map((alt) => (
+            {rainAlternatives.map((alt) => (
               <button
                 key={alt.place_id}
                 type="button"
