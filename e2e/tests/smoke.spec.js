@@ -16,11 +16,17 @@ test.describe('Smoke checks', () => {
 
     await page.goto('/', { waitUntil: 'load' });
 
+    const initialScrollY = await page.evaluate(() => Math.round(window.scrollY));
+    expect(initialScrollY, 'Landing page should stay at top on initial load').toBe(0);
+
     await expect(
-      page.getByRole('heading', { level: 1, name: /Plan Ho Chi Minh City/i })
+      page.getByRole('heading', { level: 1, name: /SAIGON/i })
     ).toBeVisible();
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Plan your Ho Chi Minh City trip' })
+      page.getByRole('heading', { level: 2, name: /One day of eating/i })
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'How many days are you in Saigon?' })
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'My Trips' })).toBeVisible();

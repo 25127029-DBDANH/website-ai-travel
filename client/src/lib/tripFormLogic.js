@@ -22,6 +22,7 @@ import {
 
 export { AI_TRANSPORT_MODE, CATALOG_DISTRICTS, PLACES_PER_DAY_BY_PACE };
 
+export const HERO_DAY_OPTIONS = [1, 2, 3, 4, 5];
 export const BUDGET_PER_PERSON_PER_DAY = [500_000, 1_000_000, 2_000_000];
 export const DEFAULT_BUDGET_PER_PERSON_PER_DAY = 1_000_000;
 export const FORM_DIETARY = ['vegetarian', 'vegan', 'no_seafood', 'no_spicy', 'nut_allergy'];
@@ -304,6 +305,27 @@ export function budgetPresetPatch(current, perPersonPerDay) {
   return {
     budget_preset: perPersonPerDay,
     budget: budgetPresetTotal(perPersonPerDay, current.days || 1, current.group_size || 1)
+  };
+}
+
+export function applyHeroQuickPrefill(currentForm, { days, budgetPerPersonPerDay } = {}) {
+  const base = migrateLegacyForm(currentForm || defaultTripForm());
+  const parsedDays = Number(days);
+  const safeDays =
+    Number.isFinite(parsedDays) && parsedDays >= 1
+      ? Math.min(14, Math.max(1, Math.round(parsedDays)))
+      : base.days || 3;
+  const parsedTier = Number(budgetPerPersonPerDay);
+  const tier = BUDGET_PER_PERSON_PER_DAY.includes(parsedTier)
+    ? parsedTier
+    : (base.budget_preset ?? DEFAULT_BUDGET_PER_PERSON_PER_DAY);
+  const groupSize = Math.max(1, Math.round(Number(base.group_size) || 1));
+
+  return {
+    ...base,
+    days: safeDays,
+    budget_preset: tier,
+    budget: budgetPresetTotal(tier, safeDays, groupSize)
   };
 }
 

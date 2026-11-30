@@ -10,9 +10,9 @@ import { translateApiError } from '../lib/errors.js';
 import { formatVnd } from '../lib/format.js';
 import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
-  applyParsedToForm, applyTripTemplate, buildAiRequest, buildTripCreatePayload, canUseLocalItineraryFallback,
-  defaultTripForm, describeFilledFields, districtFromStartLocation, makeFallbackConcept, missingParsedLabels,
-  sanitizeInterests, validateTripForm
+  applyHeroQuickPrefill, applyParsedToForm, applyTripTemplate, buildAiRequest, buildTripCreatePayload,
+  canUseLocalItineraryFallback, defaultTripForm, describeFilledFields, districtFromStartLocation,
+  makeFallbackConcept, missingParsedLabels, sanitizeInterests, validateTripForm
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
@@ -33,7 +33,7 @@ import WizardProgress from './tripForm/WizardProgress.jsx';
 
 const LAST_STEP_INDEX = WIZARD_STEPS.length - 1;
 
-export default function TripForm() {
+export default function TripForm({ heroPrefill = null, focusTrigger = 0 } = {}) {
   const { lang, t } = useI18n();
   const { loading } = useAuth();
   const navigate = useNavigate();
@@ -63,8 +63,13 @@ export default function TripForm() {
 
   const sentenceRef = useRef(null);
   const stepHeadingRef = useRef(null);
-  const didMountRef = useRef(false);
+  const prevStepRef = useRef(step);
   const skipHeadingFocusRef = useRef(false);
+  const prevFocusTriggerRef = useRef(focusTrigger);
+  const prevPrefillNonceRef = useRef(0);
+  const latestPrefillCtxRef = useRef({ form, t, lang, sentence });
+  latestPrefillCtxRef.current = { form, t, lang, sentence };
+  const [prefillKey, setPrefillKey] = useState(0);
 
   const isIntro = step === INTRO_STEP;
   const currentIndex = isIntro ? -1 : stepIndexOf(step);
@@ -74,13 +79,102 @@ export default function TripForm() {
     return () => clearTimeout(timer);
   }, [form, step, sentence]);
 
-  // Đổi bước → đưa focus về tiêu đề bước (trừ khi đang focus ô lỗi).
+  // Đổi bước thật sự → đưa focus về tiêu đề bước (không tự focus khi mount trong StrictMode).
   useEffect(() => {
-    if (!didMountRef.current) { didMountRef.current = true; return undefined; }
+    if (prevStepRef.current === step) return undefined;
+    prevStepRef.current = step;
     if (skipHeadingFocusRef.current) { skipHeadingFocusRef.current = false; return undefined; }
     const raf = requestAnimationFrame(() => stepHeadingRef.current?.focus({ preventScroll: false }));
     return () => cancelAnimationFrame(raf);
   }, [step]);
+
+  // Chờ cuộn mượt kết thúc (scrollend + idle fallback) rồi mới focus tiêu đề bước để không giật cuộn.
+  const focusPlanAfterScroll = useCallback((isReduced) => {
+    if (typeof window === 'undefined') return () => {};
+    let done = false;
+    let idleTimer = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(idleTimer);
+      clearTimeout(capTimer);
+      window.removeEventListener('scrollend', finish);
+      window.removeEventListener('scroll', onScroll);
+      const planEl = document.getElementById('plan');
+      if (planEl) {
+        const expectedTop = parseFloat(getComputedStyle(planEl).scrollMarginTop) || 68;
+        if (Math.abs(planEl.getBoundingClientRect().top - expectedTop) > 16) {
+          planEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+      }
+      stepHeadingRef.current?.focus({ preventScroll: true });
+    };
+    const onScroll = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(finish, 140);
+    };
+    if (isReduced) {
+      const immediate = setTimeout(finish, 20);
+      return () => clearTimeout(immediate);
+    }
+    window.addEventListener('scrollend', finish, { once: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    idleTimer = setTimeout(finish, 180);
+    const capTimer = setTimeout(finish, 1100);
+    return () => {
+      done = true;
+      clearTimeout(idleTimer);
+      clearTimeout(capTimer);
+      window.removeEventListener('scrollend', finish);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  // Chỉ focus tiêu đề khi người dùng chủ động nhảy tới #plan (hash #plan hoặc bấm nút nhảy).
+  useEffect(() => {
+    if (!focusTrigger || prevFocusTriggerRef.current === focusTrigger) return undefined;
+    prevFocusTriggerRef.current = focusTrigger;
+    return focusPlanAfterScroll(reducedMotion);
+  }, [focusTrigger, reducedMotion, focusPlanAfterScroll]);
+
+  // Nhận số ngày + mức tiêu/ngày từ mini-form hero mà không phá luồng 4 bước.
+  useEffect(() => {
+    if (!heroPrefill?.nonce || prevPrefillNonceRef.current === heroPrefill.nonce) return undefined;
+    prevPrefillNonceRef.current = heroPrefill.nonce;
+    const { form: curForm, t: curT, lang: curLang, sentence: curSentence } = latestPrefillCtxRef.current;
+    const prefilled = applyHeroQuickPrefill(curForm, heroPrefill);
+    const adjusted = autoAdjustments(curForm, prefilled);
+    setForm(adjusted.form);
+    setBudgetDraft(null);
+    setFieldErrors({});
+    setFormError('');
+    setQuickFillError('');
+    setHighlighted(new Set(['days', 'budget']));
+    setParseSummary({
+      count: 2,
+      badges: describeFilledFields(['days', 'budget'], adjusted.form, curT, formatVnd, curLang),
+      missing: []
+    });
+    setPrefillKey((cur) => cur + 1);
+    skipHeadingFocusRef.current = true;
+    setStep('when_where');
+    setMaxStepIndex((cur) => Math.max(cur, stepIndexOf('vibe')));
+    writeSessionDraft({ form: adjusted.form, step: 'when_where', sentence: curSentence });
+
+    let cancelWait = () => {};
+    const raf = requestAnimationFrame(() => {
+      document.getElementById('plan')?.scrollIntoView({
+        behavior: reducedMotion ? 'auto' : 'smooth',
+        block: 'start'
+      });
+      cancelWait = focusPlanAfterScroll(reducedMotion);
+    });
+
+    return () => {
+      cancelAnimationFrame(raf);
+      cancelWait();
+    };
+  }, [heroPrefill, reducedMotion, focusPlanAfterScroll]);
 
   // Bộ đếm "Có N địa điểm hợp gu" (T-045). Debounce 400 ms; null/404/lỗi → ẩn.
   const interestsKey = sanitizeInterests(form.interests).join(',');
@@ -353,7 +447,7 @@ export default function TripForm() {
                   onSentenceChange={(val) => { setSentence(val); if (quickFillError) setQuickFillError(''); }}
                   onQuickFill={handleQuickFill} sentenceRef={sentenceRef} />
               )}
-              {step === 'when_where' && <StepWhenWhere {...sharedStepProps} />}
+              {step === 'when_where' && <StepWhenWhere key={prefillKey} {...sharedStepProps} />}
               {step === 'who' && <StepWho {...sharedStepProps} />}
               {step === 'vibe' && (
                 <StepVibe {...sharedStepProps} lang={lang} budgetDraft={budgetDraft} onBudgetDraftChange={setBudgetDraft} />
