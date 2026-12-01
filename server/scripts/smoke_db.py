@@ -22,7 +22,7 @@ if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
 from app.db.hcmc_data import seed_places  # noqa: E402
-from app.db.models import Place, Trip, User  # noqa: E402
+from app.db.models import Notification, NotificationRead, Place, Trip, User  # noqa: E402
 from app.db.session import AsyncSessionLocal, create_tables, engine  # noqa: E402
 from app.utils.time import utc_now  # noqa: E402
 
@@ -43,6 +43,9 @@ async def main() -> None:
 
         user_id = None
         trip_id = None
+        notif_id = None
+        broadcast_id = None
+        notif_read_id = None
         try:
             async with AsyncSessionLocal() as session:
                 user = User(
@@ -56,19 +59,67 @@ async def main() -> None:
                 trip = Trip(
                     user_id=user.id,
                     title="Postgres smoke trip",
+                    travel_date="2026-12-01",
                 )
                 session.add(trip)
                 await session.flush()
                 trip_id = trip.id
+
+                notif = Notification(
+                    user_id=user.id,
+                    recipient_key=f"user:{user.id}",
+                    audience="user",
+                    type="trip_created",
+                    title="Smoke notification",
+                    body="Postgres smoke notification body",
+                    link=f"/trip/{trip.id}",
+                    meta="{}",
+                    created_at=utc_now(),
+                    dedupe_key=f"smoke:{trip.id}",
+                )
+                broadcast = Notification(
+                    recipient_key="broadcast",
+                    audience="broadcast",
+                    type="system_broadcast",
+                    title="Smoke broadcast",
+                    body="Postgres smoke broadcast body",
+                    meta="{}",
+                    created_at=utc_now(),
+                    dedupe_key=f"smoke_broadcast:{uuid4().hex[:12]}",
+                )
+                session.add_all([notif, broadcast])
+                await session.flush()
+                notif_id = notif.id
+                broadcast_id = broadcast.id
+
+                notif_read = NotificationRead(
+                    notification_id=broadcast.id,
+                    recipient_key=f"user:{user.id}",
+                    read_at=utc_now(),
+                )
+                session.add(notif_read)
+                await session.flush()
+                notif_read_id = notif_read.id
                 await session.commit()
 
                 trip.updated_at = utc_now()
                 user.updated_at = utc_now()
+                notif.read_at = utc_now()
+                notif_read.read_at = utc_now()
                 await session.commit()
 
-            print("Postgres smoke: user/trip insert+update OK")
+            print("Postgres smoke: user/trip/notification insert+update OK")
         finally:
             async with AsyncSessionLocal() as session:
+                if notif_read_id is not None:
+                    row = await session.get(NotificationRead, notif_read_id)
+                    if row is not None:
+                        await session.delete(row)
+                for nid in (notif_id, broadcast_id):
+                    if nid is not None:
+                        row = await session.get(Notification, nid)
+                        if row is not None:
+                            await session.delete(row)
                 if trip_id is not None:
                     trip = await session.get(Trip, trip_id)
                     if trip is not None:
@@ -86,9 +137,19 @@ async def main() -> None:
             remaining_users = await session.scalar(
                 select(func.count()).select_from(User).where(User.id == user_id)
             )
-        if remaining_trips or remaining_users:
-            raise SystemExit("Postgres smoke cleanup failed for User/Trip rows.")
-        print("Postgres smoke: user/trip delete+cleanup OK")
+            remaining_notifs = await session.scalar(
+                select(func.count())
+                .select_from(Notification)
+                .where(Notification.id.in_([nid for nid in (notif_id, broadcast_id) if nid]))
+            )
+            remaining_reads = await session.scalar(
+                select(func.count())
+                .select_from(NotificationRead)
+                .where(NotificationRead.id == notif_read_id)
+            )
+        if remaining_trips or remaining_users or remaining_notifs or remaining_reads:
+            raise SystemExit("Postgres smoke cleanup failed for User/Trip/Notification rows.")
+        print("Postgres smoke: user/trip/notification delete+cleanup OK")
     finally:
         await engine.dispose()
 

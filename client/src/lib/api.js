@@ -68,7 +68,11 @@ async function request(method, path, body) {
   const headers = { 'Content-Type': 'application/json' };
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (path.startsWith('/api/v1/trips') || path.startsWith('/api/v1/auth/')) {
+  if (
+    path.startsWith('/api/v1/trips') ||
+    path.startsWith('/api/v1/auth/') ||
+    path.startsWith('/api/v1/notifications')
+  ) {
     headers['x-session-id'] = getSessionId();
   }
 
@@ -2078,6 +2082,7 @@ export const api = {
       end_time: payload.end_time || '21:30',
       start_location: payload.start_location || 'Quận 1, TP. Hồ Chí Minh',
       preferences: payload.preferences || ['food', 'culture'],
+      travel_date: payload.travel_date || null, // T-079: live reminders anchor to this date
       itinerary_items: items,
     };
 
@@ -2204,6 +2209,32 @@ export const api = {
       return api.duplicateTrip(shared.trip.id);
     }
     return request('POST', `/api/v1/trips/shared/${token}/clone`);
+  },
+
+  // =====================================================================
+  // NOTIFICATIONS (T-069a contract). Offline mode has no server feed.
+  // =====================================================================
+  listNotifications: async ({ limit = 30, offset = 0 } = {}) => {
+    if (!isBackendEnabled()) {
+      return { items: [], total: 0, unread_count: 0, limit, offset, has_more: false };
+    }
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return request('GET', `/api/v1/notifications?${query}`);
+  },
+
+  markNotificationRead: async (id) => {
+    if (!isBackendEnabled()) return { id, is_read: true, unread_count: 0 };
+    return request('POST', `/api/v1/notifications/${encodeURIComponent(id)}/read`);
+  },
+
+  markAllNotificationsRead: async () => {
+    if (!isBackendEnabled()) return { updated: 0, unread_count: 0 };
+    return request('POST', '/api/v1/notifications/read-all');
+  },
+
+  getSystemStatus: async () => {
+    if (!isBackendEnabled()) return null;
+    return request('GET', '/api/v1/system/status');
   },
 
   // =====================================================================

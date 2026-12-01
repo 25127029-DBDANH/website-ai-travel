@@ -12,7 +12,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel
@@ -31,11 +31,13 @@ from app.schemas.ai import (
     TripGenerationResponse,
 )
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
+from app.utils.time import utc_now
 from app.utils.transit_calculator import estimate_ride_fares, haversine_km
 
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
 ResponseSource = Literal["gemini", "fallback"]
+AiStatusState = Literal["ok", "degraded", "quota"]
 
 SYSTEM_INSTRUCTION = """You are HCMC Travel Expert, a professional and warm local travel planner
 specializing in Ho Chi Minh City, Vietnam. Give realistic, concise recommendations.
@@ -318,8 +320,7 @@ def _resolve_timeout_seconds(timeout_seconds: float | None) -> float:
                 value = float(raw)
             except ValueError:
                 logger.warning(
-                    "Invalid GEMINI_TIMEOUT_SECONDS=%r; falling back to %.0fs.",
-                    raw,
+                    "Invalid GEMINI_TIMEOUT_SECONDS. Using %.0fs.",
                     _DEFAULT_TIMEOUT_SECONDS,
                 )
                 value = _DEFAULT_TIMEOUT_SECONDS
@@ -378,10 +379,50 @@ class GeminiService:
         self._request_times: deque[float] = deque()
         self._quota_open_until = 0.0
         self._rate_lock = asyncio.Lock()
+        if self._client is not None:
+            self._status_state: AiStatusState = "ok"
+            self._last_error_kind: str = "none"
+        else:
+            self._status_state = "degraded"
+            self._last_error_kind = "not_configured"
+        self._status_since: datetime = utc_now()
         if client is None and not api_key:
             logger.warning(
                 "GEMINI_API_KEY is not configured; AI requests will use local fallback responses."
             )
+
+    def get_status(self) -> dict[str, Any]:
+        """Return sanitized AI health status without raw error text or secrets."""
+        return {
+            "state": self._status_state,
+            "since": self._status_since,
+            "last_error_kind": self._last_error_kind,
+        }
+
+    def _record_status(self, state: AiStatusState, error_kind: str) -> None:
+        if time.monotonic() < self._quota_open_until:
+            state, error_kind = "quota", "quota_exceeded"
+        if state != self._status_state:
+            self._status_state = state
+            self._status_since = utc_now()
+        self._last_error_kind = error_kind
+
+    @classmethod
+    def _classify_error(cls, error: Exception) -> tuple[AiStatusState, str]:
+        status_code = cls._error_status_code(error)
+        error_name = type(error).__name__
+        if status_code == 429 or error_name in {"ResourceExhausted", "TooManyRequests"}:
+            message = str(error).casefold()
+            if "quota" in message or "perday" in message:
+                return "quota", "quota_exceeded"
+            return "quota", "rate_limited"
+        if cls._is_timeout_error(error):
+            return "degraded", "timeout"
+        if status_code is not None and 500 <= status_code < 600:
+            return "degraded", "service_unavailable"
+        if isinstance(error, ValueError):
+            return "degraded", "invalid_response"
+        return "degraded", "service_unavailable"
 
     async def suggest_concept(
         self,
@@ -506,7 +547,11 @@ class GeminiService:
         prompt: str,
         response_model: type[ModelT],
     ) -> ModelT | None:
-        if self._client is None or self._quota_circuit_open():
+        if self._client is None:
+            self._record_status("degraded", "not_configured")
+            return None
+        if self._quota_circuit_open():
+            self._record_status("quota", "quota_exceeded")
             return None
 
         loop = asyncio.get_running_loop()
@@ -524,9 +569,11 @@ class GeminiService:
                     try:
                         async with self._semaphore:
                             if not await self._wait_for_rate_slot():
+                                self._record_status("quota", "quota_exceeded")
                                 return None
                             timeout = min(self.timeout_seconds, deadline - loop.time())
                             if timeout <= 0:
+                                self._record_status("degraded", "timeout")
                                 return None
                             if self._use_async_sdk:
                                 call = self._client.aio.models.generate_content(
@@ -550,14 +597,15 @@ class GeminiService:
                             response = await asyncio.wait_for(call, timeout)
                         if not response.text:
                             raise ValueError("Gemini returned an empty structured response.")
-                        return _validate_json(response_model, response.text)
+                        parsed = _validate_json(response_model, response.text)
+                        self._record_status("ok", "none")
+                        return parsed
                     except Exception as error:
-                        rate_limited = self._error_status_code(error) == 429 or (
-                            type(error).__name__ in {"ResourceExhausted", "TooManyRequests"}
-                        )
+                        state, error_kind = self._classify_error(error)
+                        self._record_status(state, error_kind)
+                        rate_limited = state == "quota"
                         if rate_limited:
-                            message = str(error).casefold()
-                            if "quota" in message or "perday" in message:
+                            if error_kind == "quota_exceeded":
                                 self._quota_open_until = time.monotonic() + 60.0
                                 logger.warning(
                                     "Gemini quota exhausted (%s); using local fallback.",
@@ -578,12 +626,14 @@ class GeminiService:
                             delay = min(delay, 0.2, self.timeout_seconds * 0.2)
                         logger.warning(
                             "Gemini transient error (%s), retrying %d/%d.",
-                            type(error).__name__,
+                            error_kind,
                             attempt,
                             attempt_limit - 1,
                         )
                         await asyncio.sleep(delay)
         except Exception as error:
+            state, error_kind = self._classify_error(error)
+            self._record_status(state, error_kind)
             # Provider errors may echo user data or credentials.
             logger.warning(
                 "Gemini request failed (%s); using local fallback.",
@@ -607,7 +657,8 @@ class GeminiService:
     @classmethod
     def _safe_error_message(cls, error: Exception) -> str:
         # Provider text can contain credentials, so only log diagnostic metadata.
-        return f"{type(error).__name__}, status={cls._error_status_code(error) or 'unknown'}"
+        _, kind = cls._classify_error(error)
+        return f"{kind}, status={cls._error_status_code(error) or 'unknown'}"
 
     def _quota_circuit_open(self) -> bool:
         if time.monotonic() < self._quota_open_until:

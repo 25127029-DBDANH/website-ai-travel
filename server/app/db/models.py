@@ -5,7 +5,8 @@ Authors :
   - Ngô Tấn Đạt (Database & Data Engineer): Place, PlaceCache
 
 Tables created by Base.metadata.create_all():
-  users, password_reset_tokens, trips, places, places_cache
+  users, password_reset_tokens, trips, places, places_cache,
+  notifications, notification_reads
 """
 
 from __future__ import annotations
@@ -22,9 +23,11 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
     false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -122,6 +125,8 @@ class Trip(Base):
     share_token = Column(String(64), unique=True, nullable=True, index=True)
     cover_photo = Column(Text, nullable=True)
     cover_place_name = Column(String(200), nullable=True)
+    travel_date = Column(String(10), nullable=True, index=True)
+    ai_source = Column(Text, nullable=True)
     itinerary_json = Column(Text, nullable=False, default="[]")
     created_at = Column(DateTime, nullable=False, default=utc_now)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
@@ -305,3 +310,51 @@ class PlaceCache(Base):
             return json.loads(self.data_json)
         except (json.JSONDecodeError, TypeError):
             return {}
+
+
+# ---------------------------------------------------------------------------
+# TABLE: notifications & notification_reads
+# ---------------------------------------------------------------------------
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint("audience IN ('user', 'broadcast')", name="ck_notifications_audience"),
+        UniqueConstraint("recipient_key", "dedupe_key", name="uq_notifications_recipient_dedupe"),
+        Index("ix_notifications_recipient_created", "recipient_key", "created_at"),
+        Index("ix_notifications_audience_created", "audience", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    user_id = Column(String(32), nullable=True, index=True)
+    session_id = Column(String(36), nullable=True, index=True)
+    recipient_key = Column(String(80), nullable=False, index=True)
+    audience = Column(String(16), nullable=False, default="user")
+    type = Column(String(48), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=False)
+    link = Column(String(500), nullable=True)
+    meta = Column(Text, nullable=False, default="{}")
+    read_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utc_now, index=True)
+    dedupe_key = Column(String(160), nullable=True)
+
+
+class NotificationRead(Base):
+    __tablename__ = "notification_reads"
+    __table_args__ = (
+        UniqueConstraint(
+            "notification_id",
+            "recipient_key",
+            name="uq_notification_reads_notif_recipient",
+        ),
+    )
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    notification_id = Column(
+        String(32),
+        ForeignKey("notifications.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    recipient_key = Column(String(80), nullable=False, index=True)
+    read_at = Column(DateTime, nullable=False, default=utc_now)
