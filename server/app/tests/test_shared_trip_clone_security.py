@@ -34,15 +34,11 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
             ],
         },
     )
-    shared = await authenticated_client.post(
-        f"/api/v1/trips/{owner_trip['id']}/share"
-    )
+    shared = await authenticated_client.post(f"/api/v1/trips/{owner_trip['id']}/share")
     assert shared.status_code == 200, shared.text
     share_token = shared.json()["token"]
 
-    public_view = await authenticated_client.get(
-        f"/api/v1/trips/shared/{share_token}"
-    )
+    public_view = await authenticated_client.get(f"/api/v1/trips/shared/{share_token}")
     assert public_view.status_code == 200, public_view.text
     public_body = public_view.json()
     public_trip = public_body["trip"]
@@ -63,9 +59,7 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
         },
     )
     assert second_account.status_code == 201, second_account.text
-    clone_headers = {
-        "Authorization": f"Bearer {second_account.json()['token']}"
-    }
+    clone_headers = {"Authorization": f"Bearer {second_account.json()['token']}"}
     cloned = await authenticated_client.post(
         f"/api/v1/trips/shared/{share_token}/clone",
         headers=clone_headers,
