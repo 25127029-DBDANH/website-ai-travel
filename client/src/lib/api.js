@@ -1777,7 +1777,9 @@ function mergeAdaptedDayItems(allItems, dayNumber, adaptedDayItems) {
   const queue = Array.isArray(adaptedDayItems) ? [...adaptedDayItems] : [];
   const merged = allItems.map((it) => {
     if (it.day_number !== dayNumber) return it;
-    return queue.length > 0 ? queue.shift() : it;
+    const nextItem = queue.length > 0 ? queue.shift() : null;
+    if (it.visited) return it;
+    return nextItem ?? it;
   });
   return queue.length > 0 ? [...merged, ...queue] : merged;
 }
@@ -2586,15 +2588,19 @@ export const api = {
   },
 
   // Áp dụng Kịch bản Trời mưa (Rain Mode) cho 1 ngày
-  applyRainMode: async (tripId, dayNumber, enableRain, { replaceOutdoor = false } = {}) => {
+  applyRainMode: async (tripId, dayNumber, enableRain, { replaceOutdoor = false, isTraffic } = {}) => {
     const data = await getBackendTrip(tripId);
     const trip = data.trip;
     let items = data.itinerary_items || [];
     const targetDay = Number(dayNumber);
     const dayItems = items.filter((it) => it.day_number === targetDay);
+    const unvisitedDayItems = dayItems.filter((it) => !it.visited);
 
     if (isBackendEnabled()) {
-      const hasRushHour = dayItems.some((it) => it.transit_info?.is_rush_hour);
+      const hasRushHour =
+        typeof isTraffic === 'boolean'
+          ? isTraffic
+          : unvisitedDayItems.some((it) => it.transit_info?.is_rush_hour);
       try {
         const adapted = await api.adaptTransit({
           items: dayItems,
@@ -2667,15 +2673,19 @@ export const api = {
   },
 
   // Áp dụng Kịch bản Giờ cao điểm (Rush-Hour Mode) cho 1 ngày
-  applyTrafficMode: async (tripId, dayNumber, enableTraffic) => {
+  applyTrafficMode: async (tripId, dayNumber, enableTraffic, { isRaining } = {}) => {
     const data = await getBackendTrip(tripId);
     const trip = data.trip;
     let items = data.itinerary_items || [];
     const targetDay = Number(dayNumber);
     const dayItems = items.filter((it) => it.day_number === targetDay);
+    const unvisitedDayItems = dayItems.filter((it) => !it.visited);
 
     if (isBackendEnabled()) {
-      const hasRainMode = dayItems.some((it) => it.transit_info?.is_rain_mode);
+      const hasRainMode =
+        typeof isRaining === 'boolean'
+          ? isRaining
+          : unvisitedDayItems.some((it) => it.transit_info?.is_rain_mode);
       try {
         const adapted = await api.adaptTransit({
           items: dayItems,
@@ -2732,19 +2742,79 @@ export const api = {
   },
 
   // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách 20% (Hoán đổi quán đặc sản bình dân thật sự)
-  optimizeBudget: async (tripId) => {
+  optimizeBudget: async (tripId, dayNumber = null) => {
     const data = await getBackendTrip(tripId);
-    const items = data.itinerary_items || [];
+    const items = (data.itinerary_items || []).map((it) => ({ ...it }));
+    const targetDay = dayNumber != null ? Number(dayNumber) : null;
 
-    // Tìm điểm ăn uống có chi phí cao nhất để đổi sang quán đặc sản Michelin bình dân
-    const expensiveFood = items.find((it) => it.estimated_cost >= 80000 && it.category === 'food') || items[2];
-    if (expensiveFood) {
-      expensiveFood.place_id = 'p-com-tam-ba-ghien';
-      expensiveFood.place_name = 'Cơm Tấm Ba Ghiền';
-      expensiveFood.estimated_cost = 55000;
-      expensiveFood.description = 'Quán cơm tấm sườn nướng than hoa trứ danh Sài Gòn đạt chứng nhận Michelin Bib Gourmand giá bình dân.';
-      expensiveFood.address = '84 Đặng Văn Ngữ, Phường 10, Phú Nhuận';
-      expensiveFood.district = 'Phú Nhuận';
+    const candidateIndices = items
+      .map((it, idx) => ({ it, idx }))
+      .filter(({ it }) => !it.visited && (targetDay == null || it.day_number === targetDay));
+
+    if (candidateIndices.length === 0) {
+      throw new ApiError(
+        'Điểm dừng đã check-in không thể thay đổi.',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
+    }
+
+    // Tìm điểm ăn uống chi phí cao chưa check-in để đổi sang quán đặc sản Michelin bình dân
+    const picked =
+      candidateIndices.find(
+        ({ it }) =>
+          Number(it.estimated_cost || 0) >= 80000 &&
+          it.category === 'food' &&
+          it.place_id !== 'p-com-tam-ba-ghien'
+      ) ||
+      candidateIndices.find(
+        ({ it }) =>
+          Number(it.estimated_cost || 0) >= 80000 &&
+          it.place_id !== 'p-com-tam-ba-ghien'
+      ) ||
+      candidateIndices[candidateIndices.length - 1];
+
+    const targetIdx = picked.idx;
+    const original = items[targetIdx];
+    items[targetIdx] = {
+      ...original,
+      place_id: 'p-com-tam-ba-ghien',
+      place_name: 'Cơm Tấm Ba Ghiền',
+      category: 'food',
+      estimated_cost: 55000,
+      editorial_score: 4.7,
+      is_indoor: true,
+      is_lunch: true,
+      visited: false,
+      description:
+        'Quán cơm tấm sườn nướng than hoa trứ danh Sài Gòn đạt chứng nhận Michelin Bib Gourmand giá bình dân.',
+      address: '84 Đặng Văn Ngữ, Phường 10, Phú Nhuận',
+      district: 'Phú Nhuận',
+      latitude: 10.7925,
+      longitude: 106.671
+    };
+
+    const prevStop = targetIdx > 0 ? items[targetIdx - 1] : null;
+    if (prevStop && prevStop.day_number === items[targetIdx].day_number) {
+      items[targetIdx].transit_info = await recomputeLegTransit(
+        prevStop,
+        items[targetIdx],
+        items[targetIdx].transit_info
+      );
+    }
+
+    const nextStop = targetIdx + 1 < items.length ? items[targetIdx + 1] : null;
+    if (
+      nextStop &&
+      !nextStop.visited &&
+      nextStop.day_number === items[targetIdx].day_number &&
+      nextStop.transit_info
+    ) {
+      nextStop.transit_info = await recomputeLegTransit(
+        items[targetIdx],
+        nextStop,
+        nextStop.transit_info
+      );
     }
 
     return saveBackendItems(tripId, items);

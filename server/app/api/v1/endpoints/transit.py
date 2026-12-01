@@ -308,7 +308,11 @@ async def estimate_transit(
         payload.dest_lat,
         payload.dest_lng,
     )
-    assert summary is not None
+    if summary is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Tọa độ điểm xuất phát hoặc điểm đến không hợp lệ.",
+        )
 
     mode = str(summary["mode"])
     road_km = float(summary["distance_km"])
@@ -369,7 +373,13 @@ async def adapt_itinerary(
     )
     effective_time = time(17, 30) if rush_active else parsed_time
 
-    raw_items = [item.model_dump() for item in payload.items]
+    raw_items: list[dict[str, Any]] = []
+    for item in payload.items:
+        is_target_day = payload.day_number is None or item.day_number == payload.day_number
+        if not is_target_day or item.visited:
+            raw_items.append(item.model_dump(exclude_unset=True))
+        else:
+            raw_items.append(item.model_dump())
     used_ids: set[str] = {str(it["place_id"]) for it in raw_items if it.get("place_id")}
     used_norm_names: set[str] = {
         norm for it in raw_items if (norm := _normalize_place_name(it.get("place_name")))

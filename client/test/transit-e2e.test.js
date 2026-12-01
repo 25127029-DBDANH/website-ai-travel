@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const storage = new Map();
@@ -14,6 +15,8 @@ globalThis.window = {
 };
 
 const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
+const { translations } = await import('../src/i18n/translations.js');
+const { translateApiError } = await import('../src/lib/errors.js');
 
 async function seedMockTrip(tripId, items) {
   storage.clear();
@@ -358,4 +361,241 @@ test('offline applyRainMode and applyTrafficMode preserve visited stops and thei
     setUseBackend(true);
     storage.clear();
   }
+});
+
+test('applyTrafficMode ignores visited stop rain history, honors explicit flags, and preserves original visited stop on PUT', async () => {
+  const realFetch = globalThis.fetch;
+  const originalVisitedStop = {
+    day_number: 1,
+    order_index: 1,
+    place_id: 'p-visited-rain',
+    place_name: 'Công viên 23/9',
+    latitude: 10.769,
+    longitude: 106.693,
+    is_indoor: false,
+    visited: true,
+    transit_info: {
+      mode: 'grab_car',
+      distance_km: 1.4,
+      duration_min: 9,
+      estimated_fare_vnd: 35000,
+      is_rain_mode: true,
+      is_rush_hour: false
+    }
+  };
+  const openStop = {
+    day_number: 1,
+    order_index: 2,
+    place_id: 'p-open-museum',
+    place_name: 'Bảo tàng Thành phố',
+    latitude: 10.776,
+    longitude: 106.6997,
+    is_indoor: true,
+    visited: false,
+    transit_info: {
+      mode: 'grab_bike',
+      distance_km: 1.5,
+      duration_min: 10,
+      estimated_fare_vnd: 14000,
+      is_rain_mode: false,
+      is_rush_hour: false
+    }
+  };
+
+  let persistedItems = [originalVisitedStop, openStop];
+  const adaptPayloads = [];
+  const putPayloads = [];
+
+  setUseBackend(true);
+  globalThis.fetch = async (url, init = {}) => {
+    const parsedBody = init.body ? JSON.parse(init.body) : null;
+    if (String(url).includes('/api/v1/trips/trip-visited-merge') && (init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          trip: { id: 'trip-visited-merge', days: 1, transport_mode: 'grab_bike' },
+          itinerary_items: persistedItems
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/adapt')) {
+      adaptPayloads.push(parsedBody);
+      // Simulate server or stale adapter adding extra default keys or altering index 0
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          items: [
+            {
+              ...originalVisitedStop,
+              address: null,
+              photo_url: null,
+              place_name: 'SHOULD_BE_IGNORED',
+              transit_info: { ...originalVisitedStop.transit_info, mode: 'walk' }
+            },
+            {
+              ...openStop,
+              transit_info: {
+                ...openStop.transit_info,
+                is_rain_mode: parsedBody.is_raining,
+                is_rush_hour: parsedBody.is_traffic,
+                duration_min: parsedBody.is_traffic ? 30 : 10
+              }
+            }
+          ]
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/trips/trip-visited-merge') && init.method === 'PUT') {
+      putPayloads.push(parsedBody);
+      persistedItems = parsedBody.itinerary_items;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'trip-visited-merge',
+          days: 1,
+          itinerary_items: persistedItems
+        })
+      };
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  try {
+    await api.applyTrafficMode('trip-visited-merge', 1, true);
+    assert.equal(adaptPayloads.length, 1);
+    assert.equal(adaptPayloads[0].is_raining, false, 'Must not inherit is_rain_mode from visited stop');
+    assert.equal(adaptPayloads[0].is_traffic, true);
+
+    assert.equal(putPayloads.length, 1);
+    assert.deepEqual(
+      putPayloads[0].itinerary_items[0],
+      originalVisitedStop,
+      'Visited stop must be preserved byte-for-byte with zero injected fields on PUT'
+    );
+    assert.equal(putPayloads[0].itinerary_items[1].transit_info.is_rush_hour, true);
+
+    await api.applyRainMode('trip-visited-merge', 1, true, {
+      replaceOutdoor: false,
+      isTraffic: false
+    });
+    assert.equal(adaptPayloads[1].is_raining, true);
+    assert.equal(adaptPayloads[1].is_traffic, false, 'Explicit isTraffic: false must override open-stop rush flag');
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(true);
+  }
+});
+
+test('optimizeBudget only swaps unvisited stop on target day, recomputes transit, and throws 409 when locked', async () => {
+  await seedMockTrip('mock-trip-budget', [
+    {
+      day_number: 1,
+      order_index: 1,
+      place_id: 'p-d1-expensive',
+      place_name: 'Nhà hàng Đắt Đỏ Ngày 1',
+      category: 'food',
+      estimated_cost: 300000,
+      latitude: 10.772,
+      longitude: 106.698,
+      visited: false
+    },
+    {
+      day_number: 2,
+      order_index: 1,
+      place_id: 'p-d2-visited-food',
+      place_name: 'Quán Đã Check-in Ngày 2',
+      category: 'food',
+      estimated_cost: 250000,
+      latitude: 10.775,
+      longitude: 106.7,
+      visited: true,
+      transit_info: {
+        mode: 'grab_bike',
+        distance_km: 1.0,
+        duration_min: 7,
+        estimated_fare_vnd: 13800
+      }
+    },
+    {
+      day_number: 2,
+      order_index: 2,
+      place_id: 'p-d2-open-food',
+      place_name: 'Phở Hòa Pasteur',
+      category: 'food',
+      estimated_cost: 95000,
+      latitude: 10.785,
+      longitude: 106.69,
+      visited: false,
+      transit_info: {
+        mode: 'grab_bike',
+        distance_km: 1.5,
+        duration_min: 8,
+        estimated_fare_vnd: 13800
+      }
+    }
+  ]);
+
+  try {
+    const res = await api.optimizeBudget('mock-trip-budget', 2);
+    assert.equal(res.items[0].place_id, 'p-d1-expensive', 'Day 1 must remain untouched');
+    assert.equal(res.items[1].place_id, 'p-d2-visited-food', 'Visited stop on Day 2 must remain untouched');
+    assert.equal(res.items[2].place_id, 'p-com-tam-ba-ghien');
+    assert.equal(res.items[2].visited, false);
+    assert.ok(res.items[2].transit_info.distance_km > 2.0, 'Transit to swapped spot must be recalculated');
+
+    // Lock all stops on Day 2 and verify 409 ITEM_VISITED_LOCKED
+    await seedMockTrip('mock-trip-budget-locked', [
+      {
+        day_number: 2,
+        order_index: 1,
+        place_id: 'p-d2-locked',
+        place_name: 'Điểm Đã Đến',
+        category: 'food',
+        estimated_cost: 120000,
+        visited: true
+      }
+    ]);
+    await assert.rejects(
+      () => api.optimizeBudget('mock-trip-budget-locked', 2),
+      (err) => err instanceof ApiError && err.status === 409 && err.code === 'ITEM_VISITED_LOCKED'
+    );
+  } finally {
+    setUseBackend(true);
+    storage.clear();
+  }
+});
+
+test('translateApiError resolves ITEM_VISITED_LOCKED and TRANSIT_RATE_LIMITED in vi and en', () => {
+  for (const lang of ['vi', 'en']) {
+    const t = (key) => translations[lang][key] ?? key;
+    for (const code of ['ITEM_VISITED_LOCKED', 'TRANSIT_RATE_LIMITED']) {
+      const msg = translateApiError(t, new ApiError('err', code, 400));
+      assert.ok(msg && msg !== translations[lang]['error.default'], `${lang} missing translation for ${code}`);
+    }
+  }
+});
+
+test('source scan: RidePickerModal exposes loading/error/unavailable live status and ItineraryPanel avoids double budget write', () => {
+  const rideSrc = readFileSync(
+    new URL('../src/components/common/RidePickerModal.jsx', import.meta.url),
+    'utf8'
+  );
+  assert.ok(rideSrc.includes('aria-live="polite"'), 'RidePickerModal estimate region must use aria-live="polite"');
+  assert.ok(rideSrc.includes("t('ride.estimateLoading')"));
+  assert.ok(rideSrc.includes("t('ride.estimateError')"));
+  assert.ok(rideSrc.includes("t('ride.estimateUnavailable')"));
+
+  const panelSrc = readFileSync(
+    new URL('../src/components/itinerary/ItineraryPanel.jsx', import.meta.url),
+    'utf8'
+  );
+  const budgetMatch = panelSrc.match(/const handleConfirmBudgetOptimization[\s\S]{0,360}/);
+  assert.ok(budgetMatch, 'handleConfirmBudgetOptimization must exist');
+  assert.ok(
+    budgetMatch[0].includes('else if (onSwap)'),
+    'handleConfirmBudgetOptimization must use a single write path (onOptimizeBudget else if onSwap)'
+  );
 });

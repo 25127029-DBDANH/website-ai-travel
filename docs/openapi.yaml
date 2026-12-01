@@ -774,6 +774,11 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
         '429':
           description: Too Many Requests (TRANSIT_RATE_LIMITED)
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
   /api/v1/transit/adapt:
     post:
       tags:
@@ -801,6 +806,11 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
         '429':
           description: Too Many Requests (TRANSIT_RATE_LIMITED)
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
   /:
     get:
       summary: Root

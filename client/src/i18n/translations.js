@@ -813,8 +813,13 @@ export const translations = {
     'ride.appStore': 'App Store',
     'ride.googlePlay': 'Google Play',
     'ride.googleMapsDirections': 'Google Maps directions',
+    'ride.estimateLoading': 'Estimating fare & route...',
+    'ride.estimateError': 'Could not load fare estimate right now. You can still open the ride app directly.',
+    'ride.estimateUnavailable': 'No origin stop coordinates to estimate fare for this leg.',
 
     'error.RATE_LIMITED': "You're moving fast! Please wait a minute and try again.",
+    'error.TRANSIT_RATE_LIMITED': 'Too many fare estimation requests. Please wait a minute and try again.',
+    'error.ITEM_VISITED_LOCKED': 'Checked-in stops cannot be swapped or changed.',
     'error.AUTH_RATE_LIMITED': 'Too many attempts. Please wait 15 minutes and try again.',
     'error.AI_RATE_LIMITED': 'The AI is taking a short break. Please wait a minute and try again.',
     'error.GEMINI_BUDGET_EXHAUSTED':
@@ -1679,8 +1684,13 @@ export const translations = {
     'ride.appStore': 'App Store',
     'ride.googlePlay': 'Google Play',
     'ride.googleMapsDirections': 'Chỉ đường Google Maps',
+    'ride.estimateLoading': 'Đang ước tính quãng đường & giá cước...',
+    'ride.estimateError': 'Chưa lấy được giá ước tính lúc này. Bạn vẫn có thể mở thẳng ứng dụng gọi xe.',
+    'ride.estimateUnavailable': 'Chưa có tọa độ chặng trước nên chưa ước tính giá cho chặng này.',
 
     'error.RATE_LIMITED': 'Bạn thao tác hơi nhanh! Vui lòng chờ một phút rồi thử lại.',
+    'error.TRANSIT_RATE_LIMITED': 'Bạn ước tính cước quá nhanh! Vui lòng chờ một phút rồi thử lại.',
+    'error.ITEM_VISITED_LOCKED': 'Điểm dừng đã check-in không thể thay đổi.',
     'error.AUTH_RATE_LIMITED': 'Bạn đã thử quá nhiều lần. Vui lòng chờ 15 phút rồi thử lại.',
     'error.AI_RATE_LIMITED': 'AI đang nghỉ một chút. Vui lòng chờ một phút rồi thử lại.',
     'error.GEMINI_BUDGET_EXHAUSTED':

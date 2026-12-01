@@ -217,6 +217,7 @@ export default function ItineraryPanel({
   const readAdaptiveDayState = useCallback(
     (day, dayStops) => {
       const dayKey = String(day);
+      const activeStops = dayStops.filter((it) => !it.visited);
       if (adaptiveStorageKey && typeof window !== 'undefined') {
         try {
           const raw = window.localStorage.getItem(adaptiveStorageKey);
@@ -231,10 +232,10 @@ export default function ItineraryPanel({
               return {
                 rainMode: hasRainEntry
                   ? Boolean(parsed.rainDays[dayKey])
-                  : dayStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
+                  : activeStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
                 trafficMode: hasTrafficEntry
                   ? Boolean(parsed.trafficDays[dayKey])
-                  : dayStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
+                  : activeStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
               };
             }
           }
@@ -243,8 +244,8 @@ export default function ItineraryPanel({
         }
       }
       return {
-        rainMode: dayStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
-        trafficMode: dayStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
+        rainMode: activeStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
+        trafficMode: activeStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
       };
     },
     [adaptiveStorageKey]
@@ -402,6 +403,36 @@ export default function ItineraryPanel({
     [dayItems]
   );
 
+  const rushTargetStop = useMemo(() => {
+    const unvisited = dayItems.filter((it) => !it.visited);
+    return unvisited.find((it) => it.order_index >= 3) || unvisited[unvisited.length - 1] || null;
+  }, [dayItems]);
+
+  const rushAlternatives = useMemo(() => {
+    const usedIds = new Set(items.map((it) => String(it.place_id || '')).filter(Boolean));
+    const usedNames = new Set(items.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
+    return NEARBY_RUSH_ALTERNATIVES.filter(
+      (alt) => !usedIds.has(alt.place_id) && !usedNames.has(normalizeCandidateName(alt.place_name))
+    );
+  }, [items]);
+
+  const budgetTargetStop = useMemo(() => {
+    const unvisited = dayItems.filter((it) => !it.visited);
+    return (
+      unvisited.find(
+        (it) =>
+          Number(it.estimated_cost || 0) >= 80000 &&
+          it.category === 'food' &&
+          it.place_id !== 'p-com-tam-ba-ghien'
+      ) ||
+      unvisited.find(
+        (it) => Number(it.estimated_cost || 0) >= 80000 && it.place_id !== 'p-com-tam-ba-ghien'
+      ) ||
+      unvisited[unvisited.length - 1] ||
+      null
+    );
+  }, [dayItems]);
+
   useEffect(() => {
     if (!showRainModal) return;
     if (!rainTargetStop) {
@@ -473,7 +504,9 @@ export default function ItineraryPanel({
 
   const handleToggleRainMode = async () => {
     if (rainMode) {
-      const ok = onToggleRain ? await onToggleRain(activeDay, false, { replaceOutdoor: false }) : true;
+      const ok = onToggleRain
+        ? await onToggleRain(activeDay, false, { replaceOutdoor: false, isTraffic: trafficMode })
+        : true;
       if (ok !== false) {
         setRainMode(false);
         saveAdaptiveState(activeDay, false, trafficMode);
@@ -485,7 +518,9 @@ export default function ItineraryPanel({
 
   const handleKeepOriginalRain = async () => {
     setShowRainModal(false);
-    const ok = onToggleRain ? await onToggleRain(activeDay, true, { replaceOutdoor: false }) : true;
+    const ok = onToggleRain
+      ? await onToggleRain(activeDay, true, { replaceOutdoor: false, isTraffic: trafficMode })
+      : true;
     if (ok !== false) {
       setRainMode(true);
       saveAdaptiveState(activeDay, true, trafficMode);
@@ -497,7 +532,9 @@ export default function ItineraryPanel({
     if (rainTargetStop && onSwap) {
       await onSwap(rainTargetStop, alt);
     }
-    const ok = onToggleRain ? await onToggleRain(activeDay, true, { replaceOutdoor: false }) : true;
+    const ok = onToggleRain
+      ? await onToggleRain(activeDay, true, { replaceOutdoor: false, isTraffic: trafficMode })
+      : true;
     if (ok !== false) {
       setRainMode(true);
       saveAdaptiveState(activeDay, true, trafficMode);
@@ -506,7 +543,9 @@ export default function ItineraryPanel({
 
   const handleToggleTrafficMode = async () => {
     if (trafficMode) {
-      const ok = onToggleTraffic ? await onToggleTraffic(activeDay, false) : true;
+      const ok = onToggleTraffic
+        ? await onToggleTraffic(activeDay, false, { isRaining: rainMode })
+        : true;
       if (ok !== false) {
         setTrafficMode(false);
         saveAdaptiveState(activeDay, rainMode, false);
@@ -518,19 +557,19 @@ export default function ItineraryPanel({
 
   const handleKeepOriginalTraffic = async () => {
     setShowTrafficModal(false);
-    const ok = onToggleTraffic ? await onToggleTraffic(activeDay, true) : true;
+    const ok = onToggleTraffic
+      ? await onToggleTraffic(activeDay, true, { isRaining: rainMode })
+      : true;
     if (ok !== false) {
       setTrafficMode(true);
       saveAdaptiveState(activeDay, rainMode, true);
     }
   };
 
-  const handleSelectRushAlternative = (alt) => {
+  const handleSelectRushAlternative = async (alt) => {
     setShowTrafficModal(false);
-    const unvisited = dayItems.filter((it) => !it.visited);
-    const target = unvisited.find((it) => it.order_index >= 3) || unvisited[unvisited.length - 1];
-    if (target && onSwap) {
-      onSwap(target, alt);
+    if (rushTargetStop && onSwap) {
+      await onSwap(rushTargetStop, alt);
     }
   };
 
@@ -538,15 +577,13 @@ export default function ItineraryPanel({
     setShowBudgetModal(true);
   };
 
-  const handleConfirmBudgetOptimization = () => {
+  const handleConfirmBudgetOptimization = async () => {
     setShowBudgetModal(false);
-    const unvisited = dayItems.filter((it) => !it.visited);
-    const target = unvisited.find((it) => it.estimated_cost >= 80000) || unvisited[unvisited.length - 1];
-    if (target && onSwap) {
-      onSwap(target, BUDGET_REPLACEMENT);
-    }
+    if (!budgetTargetStop) return;
     if (onOptimizeBudget) {
-      onOptimizeBudget();
+      await onOptimizeBudget(activeDay);
+    } else if (onSwap) {
+      await onSwap(budgetTargetStop, BUDGET_REPLACEMENT);
     }
   };
 
@@ -976,32 +1013,40 @@ export default function ItineraryPanel({
             </p>
           </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-700">
-              {lang === 'vi' ? 'Đổi sang điểm gần hơn (< 800m)' : 'Swap to a closer spot (< 800m)'}
-            </p>
-            {NEARBY_RUSH_ALTERNATIVES.map((alt) => (
-              <button
-                key={alt.place_id}
-                type="button"
-                onClick={() => handleSelectRushAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-slate-900">
-                    {alt.place_name}{' '}
-                    <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                    {alt.address} · {alt.distance_note}
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
-                  {formatVnd(alt.estimated_cost, lang)}
-                </span>
-              </button>
-            ))}
-          </div>
+          {rushTargetStop && rushAlternatives.length > 0 ? (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-700">
+                {lang === 'vi' ? 'Đổi sang điểm gần hơn (< 800m)' : 'Swap to a closer spot (< 800m)'}
+              </p>
+              {rushAlternatives.map((alt) => (
+                <button
+                  key={alt.place_id}
+                  type="button"
+                  onClick={() => handleSelectRushAlternative(alt)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-slate-900">
+                      {alt.place_name}{' '}
+                      <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                      {alt.address} · {alt.distance_note}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
+                    {formatVnd(alt.estimated_cost, lang)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+              {lang === 'vi'
+                ? 'Không còn điểm chưa check-in phù hợp để đổi. Bạn có thể cộng thêm 20 phút dự phòng.'
+                : 'No unvisited stops available to swap. You can keep the route with a 20-minute buffer.'}
+            </div>
+          )}
 
           <div className="border-t border-slate-100 pt-3">
             <button
@@ -1037,8 +1082,9 @@ export default function ItineraryPanel({
             </button>
             <button
               type="button"
+              disabled={!budgetTargetStop}
               onClick={handleConfirmBudgetOptimization}
-              className="btn-primary !px-4 !py-2 text-xs"
+              className="btn-primary !px-4 !py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{lang === 'vi' ? 'Áp dụng đổi điểm' : 'Apply swap'}</span>
@@ -1047,30 +1093,46 @@ export default function ItineraryPanel({
         }
       >
         <div className="space-y-3 text-xs text-slate-600">
-          <p className="leading-relaxed">
-            {lang === 'vi'
-              ? 'Đổi điểm ăn uống giá cao nhất trong ngày sang quán đặc sản bình dân tương đương:'
-              : 'Swap the priciest meal stop for a well-rated local spot:'}
-          </p>
+          {budgetTargetStop ? (
+            <>
+              <p className="leading-relaxed">
+                {lang === 'vi'
+                  ? 'Đổi điểm chi phí cao chưa check-in trong ngày sang quán đặc sản bình dân tương đương:'
+                  : 'Swap an unvisited stop today for a well-rated local spot:'}
+              </p>
 
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
-              <span className="font-semibold text-slate-700 line-through">
-                Phở Hòa Pasteur (95.000 đ)
-              </span>
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
+                  <span className="font-semibold text-slate-700 line-through">
+                    {budgetTargetStop.place_name} ({formatVnd(budgetTargetStop.estimated_cost || 0, lang)})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
+                  <span className="font-semibold text-emerald-800">
+                    {lang === 'vi' ? 'Thay bằng' : 'Replace with'}
+                  </span>
+                  <span className="font-bold text-emerald-900">
+                    Cơm Tấm Ba Ghiền ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
+                  </span>
+                </div>
+                {Number(budgetTargetStop.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost ? (
+                  <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
+                    <span>{lang === 'vi' ? 'Tiết kiệm' : 'Savings'}</span>
+                    <span>
+                      -{formatVnd(Number(budgetTargetStop.estimated_cost) - BUDGET_REPLACEMENT.estimated_cost, lang)}
+                    </span>
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-700">
+              {lang === 'vi'
+                ? 'Tất cả điểm dừng trong ngày đã được check-in nên không thể đổi.'
+                : 'All stops today have already been checked in and cannot be swapped.'}
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
-              <span className="font-semibold text-emerald-800">
-                {lang === 'vi' ? 'Thay bằng' : 'Replace with'}
-              </span>
-              <span className="font-bold text-emerald-900">Cơm Tấm Ba Ghiền (55.000 đ)</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
-              <span>{lang === 'vi' ? 'Tiết kiệm' : 'Savings'}</span>
-              <span>-40.000 đ</span>
-            </div>
-          </div>
+          )}
         </div>
       </Modal>
 

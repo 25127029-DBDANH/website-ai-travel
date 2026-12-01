@@ -6,6 +6,7 @@ Author  : Đàng Minh Hạo (Backend Developer — Routing & Adaptive)
 from __future__ import annotations
 
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from httpx import AsyncClient
@@ -563,7 +564,7 @@ async def test_adapt_legacy_rain_off_recalculates_fare_without_original_fare(
 @pytest.mark.integration
 async def test_transit_endpoints_enforce_rate_limit(client: AsyncClient) -> None:
     """Requests exceeding TRANSIT_MAX_REQUESTS within the sliding window return 429."""
-    from app.core.rate_limit import TRANSIT_MAX_REQUESTS
+    from app.core.rate_limit import TRANSIT_MAX_REQUESTS, TRANSIT_WINDOW_SECONDS
 
     payload = {
         "origin_lat": 10.7769,
@@ -578,13 +579,66 @@ async def test_transit_endpoints_enforce_rate_limit(client: AsyncClient) -> None
     blocked = await client.post("/api/v1/transit/estimate", json=payload)
     assert blocked.status_code == 429
     assert blocked.json()["detail"] == "TRANSIT_RATE_LIMITED"
+    assert "retry-after" in blocked.headers
+    retry_after = int(blocked.headers["retry-after"])
+    assert 1 <= retry_after <= TRANSIT_WINDOW_SECONDS
+
+
+@pytest.mark.integration
+async def test_transit_rate_limit_does_not_clear_login_failures(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Calling /transit/* after 60s must never evict active 15-minute login failure tracking."""
+    from app.core import rate_limit
+
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={"username": "transit_isolation_user", "password": "SaigonTrip!2026"},
+    )
+    assert reg.status_code == 201
+
+    now = 1_000.0
+    monkeypatch.setattr(rate_limit, "time", MagicMock(monotonic=lambda: now))
+
+    for _ in range(4):
+        failed = await client.post(
+            "/api/v1/auth/login",
+            json={"username": "transit_isolation_user", "password": "WrongPassword99"},
+        )
+        assert failed.status_code == 401
+
+    now += 61.0
+    transit_resp = await client.post(
+        "/api/v1/transit/estimate",
+        json={
+            "origin_lat": 10.7769,
+            "origin_lng": 106.6953,
+            "dest_lat": 10.7798,
+            "dest_lng": 106.6990,
+        },
+    )
+    assert transit_resp.status_code == 200
+
+    fifth_fail = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "transit_isolation_user", "password": "WrongPassword99"},
+    )
+    assert fifth_fail.status_code == 401
+
+    blocked = await client.post(
+        "/api/v1/auth/login",
+        json={"username": "transit_isolation_user", "password": "SaigonTrip!2026"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.json()["detail"] == "AUTH_RATE_LIMITED"
 
 
 @pytest.mark.integration
 async def test_adapt_preserves_visited_stop_and_its_transit_history(
     client: AsyncClient,
 ) -> None:
-    """Visited stops keep both their place and historical transit_info under rain/rush."""
+    """Visited stops keep exact payload and transit_info under rain/rush without extra keys."""
     original_visited_transit = {
         "mode": "grab_bike",
         "distance_km": 1.2,
@@ -593,6 +647,16 @@ async def test_adapt_preserves_visited_stop_and_its_transit_history(
         "label": "🚕 10 min ride (~₫20,000)",
         "is_rain_mode": False,
         "is_rush_hour": False,
+    }
+    original_visited_item = {
+        "day_number": 1,
+        "order_index": 1,
+        "place_name": "Công viên Tao Đàn",
+        "district": "Quận 1",
+        "category": "park",
+        "is_indoor": False,
+        "visited": True,
+        "transit_info": original_visited_transit,
     }
     resp = await client.post(
         "/api/v1/transit/adapt",
@@ -603,16 +667,7 @@ async def test_adapt_preserves_visited_stop_and_its_transit_history(
             "replace_outdoor": True,
             "default_transport_mode": "grab_bike",
             "items": [
-                {
-                    "day_number": 1,
-                    "order_index": 1,
-                    "place_name": "Công viên Tao Đàn",
-                    "district": "Quận 1",
-                    "category": "park",
-                    "is_indoor": False,
-                    "visited": True,
-                    "transit_info": original_visited_transit,
-                },
+                original_visited_item,
                 {
                     "day_number": 1,
                     "order_index": 2,
@@ -636,10 +691,90 @@ async def test_adapt_preserves_visited_stop_and_its_transit_history(
     )
     assert resp.status_code == 200
     items = resp.json()["items"]
-    assert items[0]["place_name"] == "Công viên Tao Đàn"
-    for key, expected in original_visited_transit.items():
-        assert items[0]["transit_info"][key] == expected
+    assert items[0] == original_visited_item
     assert items[1]["transit_info"]["is_rain_mode"] is True
     assert items[1]["transit_info"]["is_rush_hour"] is True
     assert items[1]["transit_info"]["mode"] == "grab_car"
     assert items[1]["transit_info"]["duration_min"] == 28
+
+
+@pytest.mark.integration
+async def test_adapt_then_put_trip_preserves_visited_stop_without_extra_fields(
+    client: AsyncClient,
+) -> None:
+    """Adapt followed by PUT /trips/{id} keeps the visited item dict byte-for-byte identical."""
+    headers = {"x-session-id": "00000000-0000-4000-8000-000000000035"}
+    visited_stop = {
+        "day_number": 1,
+        "order_index": 1,
+        "place_id": "p-tao-dan",
+        "place_name": "Công viên Tao Đàn",
+        "district": "Quận 1",
+        "category": "park",
+        "is_indoor": False,
+        "visited": True,
+        "transit_info": {
+            "mode": "grab_bike",
+            "distance_km": 1.2,
+            "duration_min": 10,
+            "estimated_fare_vnd": 20000,
+            "label": "🚕 10 min ride (~₫20,000)",
+        },
+    }
+    unvisited_stop = {
+        "day_number": 1,
+        "order_index": 2,
+        "place_id": "p-ben-thanh",
+        "place_name": "Chợ Bến Thành",
+        "district": "Quận 1",
+        "category": "shopping",
+        "is_indoor": True,
+        "visited": False,
+        "transit_info": {
+            "mode": "grab_bike",
+            "distance_km": 1.5,
+            "duration_min": 8,
+            "estimated_fare_vnd": 14000,
+            "label": "🚕 8 min ride (~₫14,000)",
+        },
+    }
+
+    create_resp = await client.post(
+        "/api/v1/trips/",
+        headers=headers,
+        json={
+            "title": "Adapt Put Isolation Trip",
+            "days": 1,
+            "itinerary_items": [visited_stop, unvisited_stop],
+        },
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    trip_id = create_resp.json()["id"]
+
+    adapt_resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": True,
+            "is_traffic": True,
+            "replace_outdoor": True,
+            "default_transport_mode": "grab_bike",
+            "items": [visited_stop, unvisited_stop],
+        },
+    )
+    assert adapt_resp.status_code == 200
+    adapted_items = adapt_resp.json()["items"]
+    assert adapted_items[0] == visited_stop
+
+    put_resp = await client.put(
+        f"/api/v1/trips/{trip_id}",
+        headers=headers,
+        json={"itinerary_items": adapted_items},
+    )
+    assert put_resp.status_code == 200, put_resp.text
+
+    get_resp = await client.get(f"/api/v1/trips/{trip_id}", headers=headers)
+    assert get_resp.status_code == 200
+    persisted = get_resp.json()["itinerary_items"]
+    assert persisted[0] == visited_stop
+    assert persisted[1]["transit_info"]["is_rain_mode"] is True

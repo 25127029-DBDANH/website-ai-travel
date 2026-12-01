@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, MapPin, Smartphone, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Loader2, MapPin, Smartphone, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
@@ -84,9 +84,11 @@ export default function RidePickerModal({
     );
   }, [platformOverride]);
 
-  const stopKey = `${stop?.place_id || stop?.place_name || ''}-${stop?.address || ''}`;
-  const originKey = `${originStop?.place_id || originStop?.place_name || ''}-${originStop?.latitude ?? ''},${originStop?.longitude ?? ''}`;
+  const stopKey = `${stop?.place_id || stop?.place_name || ''}-${stop?.address || ''}-${stop?.latitude ?? stop?.lat ?? ''},${stop?.longitude ?? stop?.lng ?? ''}`;
+  const originKey = `${originStop?.place_id || originStop?.place_name || ''}-${originStop?.latitude ?? originStop?.lat ?? ''},${originStop?.longitude ?? originStop?.lng ?? ''}`;
   const active = Boolean(isOpen && stop);
+  const isRaining = Boolean(stop?.transit_info?.is_rain_mode);
+  const backendEnabled = isBackendEnabled();
 
   useEffect(() => {
     setCopyState('idle');
@@ -125,7 +127,7 @@ export default function RidePickerModal({
         originLng: originCoords.lng,
         destLat: destCoords.lat,
         destLng: destCoords.lng,
-        isRaining: Boolean(stop.transit_info?.is_rain_mode)
+        isRaining
       })
       .then((res) => {
         if (cancelled) return;
@@ -142,7 +144,7 @@ export default function RidePickerModal({
     return () => {
       cancelled = true;
     };
-  }, [active, stopKey, originKey, isBackendEnabled()]);
+  }, [active, stopKey, originKey, isRaining, backendEnabled]);
 
   useFocusTrap({
     active,
@@ -263,16 +265,34 @@ export default function RidePickerModal({
             </div>
           </div>
 
-          {hasEstimate ? (
-            <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-semibold text-slate-700">
-              <span className="tabular-nums">
-                {t('ride.tripEstimateMeta', { km: distanceKm, min: estimatedMin })}
-              </span>
-              <span className="font-mono font-bold text-emerald-700 tabular-nums">
-                {lang === 'vi' ? `Giá ước tính: ~${formattedFare}` : t('ride.estimatedFare', { fare: formattedFare })}
-              </span>
-            </div>
-          ) : null}
+          <div aria-live="polite" aria-atomic="true">
+            {hasEstimate ? (
+              <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-semibold text-slate-700">
+                <span className="tabular-nums">
+                  {t('ride.tripEstimateMeta', { km: distanceKm, min: estimatedMin })}
+                </span>
+                <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                  {lang === 'vi' ? `Giá ước tính: ~${formattedFare}` : t('ride.estimatedFare', { fare: formattedFare })}
+                </span>
+              </div>
+            ) : estimateState.status === 'loading' ? (
+              <div
+                role="status"
+                className="mt-2.5 flex items-center gap-1.5 border-t border-slate-200 pt-2 text-xs font-medium text-slate-600"
+              >
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600" aria-hidden="true" />
+                <span>{t('ride.estimateLoading')}</span>
+              </div>
+            ) : estimateState.status === 'error' ? (
+              <p className="mt-2.5 border-t border-slate-200 pt-2 text-xs font-medium text-amber-800">
+                {t('ride.estimateError')}
+              </p>
+            ) : estimateState.status === 'unavailable' ? (
+              <p className="mt-2.5 border-t border-slate-200 pt-2 text-xs text-slate-600">
+                {t('ride.estimateUnavailable')}
+              </p>
+            ) : null}
+          </div>
         </div>
 
         {/* Toast sao chép thành công */}

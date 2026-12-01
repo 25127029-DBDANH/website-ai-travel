@@ -184,15 +184,15 @@ export default function TripPage() {
       });
       return true;
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
       return false;
     }
   };
 
   // Kịch bản Giờ cao điểm
-  const handleToggleTraffic = async (day, enable) => {
+  const handleToggleTraffic = async (day, enable, options = {}) => {
     try {
-      const res = await api.applyTrafficMode(id, day, enable);
+      const res = await api.applyTrafficMode(id, day, enable, options);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
@@ -207,26 +207,26 @@ export default function TripPage() {
       });
       return true;
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
       return false;
     }
   };
 
   // Tinh chỉnh AI: Giảm 20% chi phí
-  const handleOptimizeBudget = async () => {
+  const handleOptimizeBudget = async (day = activeDay) => {
     try {
-      const res = await api.optimizeBudget(id);
+      const res = await api.optimizeBudget(id, day);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
         message:
           lang === 'vi'
-            ? 'Đã đổi sang Cơm Tấm Ba Ghiền (55.000 đ), tiết kiệm 40.000 đ.'
-            : 'Budget optimized.',
+            ? 'Đã đổi sang Cơm Tấm Ba Ghiền (55.000 đ) để tối ưu ngân sách.'
+            : 'Budget optimized with Cơm Tấm Ba Ghiền.',
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
