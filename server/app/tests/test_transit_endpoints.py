@@ -783,11 +783,32 @@ async def test_adapt_then_put_trip_preserves_visited_stop_without_extra_fields(
 @pytest.mark.integration
 async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
     client: AsyncClient,
+    test_database: tuple[Any, async_sessionmaker[AsyncSession]],
 ) -> None:
-    """Visited items preserve raw JSON types (e.g. stringified coords/fare) across adapt -> PUT."""
+    """Legacy visited records (is_indoor=None, estimated_cost='', day_number='1') work with
+    replace_outdoor=True and recalculate next leg from string coordinates without mutation."""
+    _, session_factory = test_database
+    async with session_factory() as session:
+        session.add(
+            Place(
+                id="q1-legacy-indoor-swap",
+                name="Bảo tàng Thành phố",
+                address="65 Lý Tự Trọng, Quận 1",
+                district="Quận 1",
+                latitude=10.7760,
+                longitude=106.6997,
+                category="culture",
+                is_indoor=True,
+                entry_fee_vnd=30000,
+                average_rating=4.7,
+                is_active=True,
+            )
+        )
+        await session.commit()
+
     headers = {"x-session-id": "00000000-0000-4000-8000-000000000036"}
     legacy_visited_stop = {
-        "day_number": 1,
+        "day_number": "1",
         "order_index": 1,
         "place_id": "p-legacy-tao-dan",
         "place_name": "Công viên Tao Đàn",
@@ -795,8 +816,8 @@ async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
         "category": "park",
         "latitude": "10.7745",
         "longitude": "106.6922",
-        "estimated_cost": "50000",
-        "is_indoor": False,
+        "estimated_cost": "",
+        "is_indoor": None,
         "visited": True,
         "transit_info": {
             "mode": "grab_bike",
@@ -806,21 +827,23 @@ async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
             "label": "🚕 10 min ride (~₫20,000)",
         },
     }
-    unvisited_stop = {
+    outdoor_stop_next = {
         "day_number": 1,
         "order_index": 2,
-        "place_id": "p-ben-thanh",
-        "place_name": "Chợ Bến Thành",
+        "place_id": "p-outdoor-239",
+        "place_name": "Công viên 23/9",
         "district": "Quận 1",
-        "category": "shopping",
-        "is_indoor": True,
+        "category": "park",
+        "latitude": 10.7690,
+        "longitude": 106.6930,
+        "is_indoor": False,
         "visited": False,
         "transit_info": {
             "mode": "grab_bike",
-            "distance_km": 1.5,
-            "duration_min": 8,
-            "estimated_fare_vnd": 14000,
-            "label": "🚕 8 min ride (~₫14,000)",
+            "distance_km": 0.6,
+            "duration_min": 5,
+            "estimated_fare_vnd": 0,
+            "label": "🚶 5 min walk (600m)",
         },
     }
 
@@ -830,7 +853,7 @@ async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
         json={
             "title": "Legacy Type Preservation Trip",
             "days": 1,
-            "itinerary_items": [legacy_visited_stop, unvisited_stop],
+            "itinerary_items": [legacy_visited_stop, outdoor_stop_next],
         },
     )
     assert create_resp.status_code == 201, create_resp.text
@@ -844,15 +867,28 @@ async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
             "is_traffic": True,
             "replace_outdoor": True,
             "default_transport_mode": "grab_bike",
-            "items": [legacy_visited_stop, unvisited_stop],
+            "items": [legacy_visited_stop, outdoor_stop_next],
         },
     )
-    assert adapt_resp.status_code == 200
-    adapted_items = adapt_resp.json()["items"]
+    assert adapt_resp.status_code == 200, adapt_resp.text
+    adapt_data = adapt_resp.json()
+    adapted_items = adapt_data["items"]
+
+    # Visited legacy stop is untouched (including None, '', and string types)
     assert adapted_items[0] == legacy_visited_stop
+    assert adapted_items[0]["is_indoor"] is None
+    assert adapted_items[0]["estimated_cost"] == ""
+    assert adapted_items[0]["day_number"] == "1"
     assert isinstance(adapted_items[0]["latitude"], str)
-    assert isinstance(adapted_items[0]["estimated_cost"], str)
     assert isinstance(adapted_items[0]["transit_info"]["duration_min"], str)
+
+    # Next outdoor stop walked replace_outdoor=True and recalculated distance from Stop 1
+    assert len(adapt_data["replaced_stops"]) == 1
+    assert adapted_items[1]["place_id"] == "q1-legacy-indoor-swap"
+    assert adapted_items[1]["is_indoor"] is True
+    assert adapted_items[1]["transit_info"]["distance_km"] > 0.8
+    assert adapted_items[1]["transit_info"]["is_rain_mode"] is True
+    assert adapted_items[1]["transit_info"]["is_rush_hour"] is True
 
     put_resp = await client.put(
         f"/api/v1/trips/{trip_id}",
@@ -865,6 +901,7 @@ async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
     assert get_resp.status_code == 200
     persisted = get_resp.json()["itinerary_items"]
     assert persisted[0] == legacy_visited_stop
-    assert isinstance(persisted[0]["latitude"], str)
-    assert isinstance(persisted[0]["estimated_cost"], str)
-    assert isinstance(persisted[0]["transit_info"]["duration_min"], str)
+    assert persisted[0]["is_indoor"] is None
+    assert persisted[0]["estimated_cost"] == ""
+    assert persisted[0]["day_number"] == "1"
+    assert persisted[1]["place_id"] == "q1-legacy-indoor-swap"

@@ -81,6 +81,31 @@ def _parse_time_str(value: str | None) -> time | None:
         ) from exc
 
 
+def _coerce_day_number(value: Any) -> int | None:
+    """Parse an int or numeric string day_number without mutating the source dict."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip():
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
+    return None
+
+
+def _coerce_float(value: Any) -> float | None:
+    """Parse a finite int/float/numeric-string coordinate without mutating source dicts."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
 def _normalize_place_name(name: str | None) -> str:
     """Normalize Vietnamese place name (strip parenthetical suffixes and accents) for dedup."""
     if not name:
@@ -403,7 +428,10 @@ async def adapt_itinerary(
     target_districts: set[str] = set()
     if payload.is_raining and payload.replace_outdoor:
         for it in raw_items:
-            is_target_day = payload.day_number is None or it.get("day_number") == payload.day_number
+            is_target_day = (
+                payload.day_number is None
+                or _coerce_day_number(it.get("day_number")) == payload.day_number
+            )
             if (
                 is_target_day
                 and not it.get("is_indoor", False)
@@ -421,7 +449,8 @@ async def adapt_itinerary(
 
     for idx, item_copy in enumerate(raw_items):
         is_target_day = (
-            payload.day_number is None or item_copy.get("day_number") == payload.day_number
+            payload.day_number is None
+            or _coerce_day_number(item_copy.get("day_number")) == payload.day_number
         )
         if not is_target_day:
             adapted_items.append(item_copy)
@@ -481,7 +510,8 @@ async def adapt_itinerary(
     # Recalculate transit_info for replaced legs and apply rain/rush flags uniformly
     for idx, item_copy in enumerate(adapted_items):
         is_target_day = (
-            payload.day_number is None or item_copy.get("day_number") == payload.day_number
+            payload.day_number is None
+            or _coerce_day_number(item_copy.get("day_number")) == payload.day_number
         )
         if not is_target_day or item_copy.get("visited"):
             continue
@@ -493,13 +523,15 @@ async def adapt_itinerary(
         leg_affected = idx in replaced_indices or (idx - 1) in replaced_indices
         if leg_affected and idx > 0:
             prev_item = adapted_items[idx - 1]
-            same_day = prev_item.get("day_number") == item_copy.get("day_number")
+            same_day = _coerce_day_number(prev_item.get("day_number")) == _coerce_day_number(
+                item_copy.get("day_number")
+            )
             if same_day:
                 recalc = calculate_transit(
-                    prev_item.get("latitude"),
-                    prev_item.get("longitude"),
-                    item_copy.get("latitude"),
-                    item_copy.get("longitude"),
+                    _coerce_float(prev_item.get("latitude")),
+                    _coerce_float(prev_item.get("longitude")),
+                    _coerce_float(item_copy.get("latitude")),
+                    _coerce_float(item_copy.get("longitude")),
                 )
                 if recalc is not None:
                     transit_dict = {

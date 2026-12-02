@@ -5,6 +5,10 @@
 
 export const BUDGET_REPLACEMENT_COST = 55000;
 export const BUDGET_REPLACEMENT_PLACE_ID = 'p-com-tam-ba-ghien';
+export const BUDGET_REPLACEMENT_LOCATION = {
+  latitude: 10.7925,
+  longitude: 106.671
+};
 
 export function normalizeCandidateName(name) {
   return String(name || '')
@@ -25,7 +29,8 @@ export function normalizeDistrict(district) {
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()
-    .replace(/^(district|quan|q\.?)\s+/, 'quan ');
+    .replace(/^(?:district|quan|q\.?)\s*(?=\d)/, 'quan ')
+    .replace(/^(?:district|q\.)\s+/, 'quan ');
 }
 
 export function approxRoadMeters(fromStop, toStop) {
@@ -155,16 +160,124 @@ export function filterRushAlternatives(allItems = [], candidates = []) {
   );
 }
 
+export function effectiveLegFare(transitInfo, memberCount = 1) {
+  if (!transitInfo || typeof transitInfo !== 'object') return 0;
+  const fare = Number(transitInfo.estimated_fare_vnd || 0);
+  if (!Number.isFinite(fare) || fare <= 0) return 0;
+  const members = Math.max(1, Number(memberCount || 1));
+  return transitInfo.mode === 'grab_bike' ? fare * members : fare;
+}
+
+function estimateSegmentFareVnd(
+  fromStop,
+  toStop,
+  existingTransit,
+  { memberCount = 1, defaultTransportMode = 'grab_bike' } = {}
+) {
+  if (!fromStop || !toStop) return 0;
+  const meters = approxRoadMeters(fromStop, toStop);
+  if (meters == null) return effectiveLegFare(existingTransit, memberCount);
+
+  const roadKm = Math.round((meters / 1000) * 100) / 100;
+  const members = Math.max(1, Number(memberCount || 1));
+  let mode;
+  let baseFare;
+  if (roadKm <= 0.8) {
+    mode = 'walk';
+    baseFare = 0;
+  } else if (defaultTransportMode === 'grab_bike') {
+    mode = 'grab_bike';
+    baseFare = Math.max(13800, Math.round(13800 + Math.max(0, roadKm - 2) * 4800));
+  } else if (defaultTransportMode === 'grab_car') {
+    mode = 'grab_car';
+    baseFare = Math.max(29000, Math.round(29000 + Math.max(0, roadKm - 2) * 11000));
+  } else {
+    mode = 'ride';
+    baseFare = Math.ceil((18000 + Math.max(0, roadKm - 2) * 5500) / 5000) * 5000;
+  }
+
+  if (existingTransit?.is_rain_mode) {
+    const rainFare = Math.max(35000, Math.round(baseFare * 1.5));
+    return rainFare;
+  }
+  return mode === 'grab_bike' ? baseFare * members : baseFare;
+}
+
+export function estimateBudgetSwapImpact(
+  sortedDayItems,
+  targetIndex,
+  {
+    replacementCost = BUDGET_REPLACEMENT_COST,
+    replacementLocation = BUDGET_REPLACEMENT_LOCATION,
+    memberCount = 1,
+    defaultTransportMode = 'grab_bike'
+  } = {}
+) {
+  const list = Array.isArray(sortedDayItems) ? sortedDayItems : [];
+  const target = list[targetIndex];
+  if (!target) {
+    return { currentTotal: 0, newTotal: 0, netSavings: 0 };
+  }
+
+  const members = Math.max(1, Number(memberCount || 1));
+  const prevStop = targetIndex > 0 ? list[targetIndex - 1] : null;
+  const nextStop = targetIndex + 1 < list.length ? list[targetIndex + 1] : null;
+  const checkNext = Boolean(nextStop && !nextStop.visited && nextStop.transit_info);
+
+  const currentActivity = Number(target.estimated_cost || 0) * members;
+  const currentInFare = effectiveLegFare(target.transit_info, members);
+  const currentOutFare = checkNext ? effectiveLegFare(nextStop.transit_info, members) : 0;
+  const currentTotal = currentActivity + currentInFare + currentOutFare;
+
+  const newActivity = Number(replacementCost || 0) * members;
+  const replacedStop = { ...target, ...replacementLocation };
+  const newInFare =
+    prevStop && (target.transit_info || prevStop)
+      ? estimateSegmentFareVnd(prevStop, replacedStop, target.transit_info, {
+          memberCount: members,
+          defaultTransportMode
+        })
+      : currentInFare;
+  const newOutFare = checkNext
+    ? estimateSegmentFareVnd(replacedStop, nextStop, nextStop.transit_info, {
+        memberCount: members,
+        defaultTransportMode
+      })
+    : 0;
+  const newTotal = newActivity + newInFare + newOutFare;
+
+  return {
+    currentTotal,
+    newTotal,
+    netSavings: currentTotal - newTotal
+  };
+}
+
 export function selectBudgetTargetStop(
   dayItems,
-  { replacementCost = BUDGET_REPLACEMENT_COST, replacementId = BUDGET_REPLACEMENT_PLACE_ID } = {}
+  {
+    replacementCost = BUDGET_REPLACEMENT_COST,
+    replacementId = BUDGET_REPLACEMENT_PLACE_ID,
+    replacementLocation = BUDGET_REPLACEMENT_LOCATION,
+    memberCount = 1,
+    defaultTransportMode = 'grab_bike'
+  } = {}
 ) {
-  const eligible = sortDayStops(dayItems).filter(
-    (it) =>
-      !it.visited &&
-      it.place_id !== replacementId &&
-      Number(it.estimated_cost || 0) > replacementCost
-  );
+  const sorted = sortDayStops(dayItems);
+  const eligible = [];
+  for (let i = 0; i < sorted.length; i += 1) {
+    const it = sorted[i];
+    if (it.visited || it.place_id === replacementId) continue;
+    const impact = estimateBudgetSwapImpact(sorted, i, {
+      replacementCost,
+      replacementLocation,
+      memberCount,
+      defaultTransportMode
+    });
+    if (impact.netSavings > 0) {
+      eligible.push(it);
+    }
+  }
   if (eligible.length === 0) return null;
 
   return (

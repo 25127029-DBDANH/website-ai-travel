@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.utils.transit_calculator import VehicleFare
 
@@ -106,6 +106,11 @@ class AdaptTransitInfo(BaseModel):
     is_rush_hour: bool = Field(default=False, description="Trạng thái chế độ giờ cao điểm")
     label: str | None = Field(default=None, description="Nhãn hiển thị chặng di chuyển")
 
+    @field_validator("is_rain_mode", "is_rush_hour", mode="before")
+    @classmethod
+    def _coerce_null_bool(cls, value: Any) -> Any:
+        return False if value is None else value
+
 
 class AdaptItineraryItem(BaseModel):
     """Typed itinerary stop accepted by POST /api/v1/transit/adapt."""
@@ -125,6 +130,25 @@ class AdaptItineraryItem(BaseModel):
     visited: bool = False
     estimated_cost: int | None = Field(default=None, ge=0)
     transit_info: AdaptTransitInfo | None = None
+
+    @field_validator("is_indoor", "visited", mode="before")
+    @classmethod
+    def _coerce_null_bool(cls, value: Any) -> Any:
+        return False if value is None else value
+
+    @field_validator(
+        "day_number",
+        "order_index",
+        "estimated_cost",
+        "latitude",
+        "longitude",
+        mode="before",
+    )
+    @classmethod
+    def _coerce_blank_str_to_none(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
 
 
 class TransitAdaptRequest(BaseModel):

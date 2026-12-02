@@ -6,6 +6,7 @@ import {
   CloudRain,
   Copy,
   ExternalLink,
+  Loader2,
   Share2,
   SlidersHorizontal,
   Zap
@@ -20,10 +21,12 @@ import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import {
   buildRainAlternatives,
+  estimateBudgetSwapImpact,
   filterRushAlternatives,
   selectBudgetTargetStop,
   selectRainTargetStop,
-  selectRushTargetStop
+  selectRushTargetStop,
+  sortDayStops
 } from '../../lib/itineraryAdaptive.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import Modal from '../Modal.jsx';
@@ -236,6 +239,7 @@ export default function ItineraryPanel({
   const [trafficMode, setTrafficMode] = useState(false);
   const [showRainModal, setShowRainModal] = useState(false);
   const [rainAlternatives, setRainAlternatives] = useState([]);
+  const [rainAlternativesLoading, setRainAlternativesLoading] = useState(false);
   const [showTrafficModal, setShowTrafficModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
@@ -387,12 +391,31 @@ export default function ItineraryPanel({
     [items]
   );
 
-  const budgetTargetStop = useMemo(() => selectBudgetTargetStop(dayItems), [dayItems]);
+  const budgetOptions = useMemo(
+    () => ({
+      memberCount,
+      defaultTransportMode: trip?.transport_mode || 'grab_bike'
+    }),
+    [memberCount, trip?.transport_mode]
+  );
+
+  const budgetTargetStop = useMemo(
+    () => selectBudgetTargetStop(dayItems, budgetOptions),
+    [dayItems, budgetOptions]
+  );
+
+  const budgetSwapImpact = useMemo(() => {
+    if (!budgetTargetStop) return null;
+    const sorted = sortDayStops(dayItems);
+    const idx = sorted.indexOf(budgetTargetStop);
+    if (idx === -1) return null;
+    return estimateBudgetSwapImpact(sorted, idx, budgetOptions);
+  }, [dayItems, budgetTargetStop, budgetOptions]);
 
   useEffect(() => {
-    if (!showRainModal) return;
-    if (!rainTargetStop) {
+    if (!showRainModal || !rainTargetStop) {
       setRainAlternatives([]);
+      setRainAlternativesLoading(false);
       return;
     }
 
@@ -405,11 +428,14 @@ export default function ItineraryPanel({
     });
 
     if (!isBackendEnabled() || typeof api.searchPlaces !== 'function') {
+      setRainAlternativesLoading(false);
       setRainAlternatives(offlineFallback);
       return;
     }
 
     let cancelled = false;
+    setRainAlternatives([]);
+    setRainAlternativesLoading(true);
     api
       .searchPlaces({ district: rainTargetStop.district || '', limit: 20 })
       .then((res) => {
@@ -424,9 +450,13 @@ export default function ItineraryPanel({
             lang
           })
         );
+        setRainAlternativesLoading(false);
       })
       .catch(() => {
-        if (!cancelled) setRainAlternatives(offlineFallback);
+        if (!cancelled) {
+          setRainAlternatives(offlineFallback);
+          setRainAlternativesLoading(false);
+        }
       });
 
     return () => {
@@ -879,7 +909,20 @@ export default function ItineraryPanel({
             )}
           </div>
 
-          {rainTargetStop && rainAlternatives.length > 0 && (
+          {rainTargetStop && rainAlternativesLoading ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600"
+            >
+              <Loader2 className="h-4 w-4 animate-spin text-brand-600" aria-hidden="true" />
+              <span>
+                {lang === 'vi'
+                  ? 'Đang tìm điểm trong nhà cùng quận...'
+                  : 'Finding indoor spots in the same district...'}
+              </span>
+            </div>
+          ) : rainTargetStop && rainAlternatives.length > 0 ? (
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-700">
                 {lang === 'vi' ? 'Đổi sang điểm trong nhà gần đây' : 'Swap to a nearby indoor spot'}
@@ -906,7 +949,7 @@ export default function ItineraryPanel({
                 </button>
               ))}
             </div>
-          )}
+          ) : null}
 
           <div className="border-t border-slate-100 pt-3">
             <button
@@ -1048,25 +1091,29 @@ export default function ItineraryPanel({
                     Cơm Tấm Ba Ghiền ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
                   </span>
                 </div>
-                {Number(budgetTargetStop.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost ? (
+                {budgetSwapImpact && budgetSwapImpact.netSavings > 0 ? (
                   <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
-                    <span>{lang === 'vi' ? 'Tiết kiệm' : 'Savings'}</span>
                     <span>
-                      -{formatVnd(Number(budgetTargetStop.estimated_cost) - BUDGET_REPLACEMENT.estimated_cost, lang)}
+                      {lang === 'vi' ? 'Tiết kiệm dự kiến (vé + xe)' : 'Est. net savings (ticket + ride)'}
                     </span>
+                    <span>-{formatVnd(budgetSwapImpact.netSavings, lang)}</span>
                   </div>
                 ) : null}
               </div>
             </>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-700">
-              {dayItems.every((it) => it.visited)
+              {dayItems.length === 0
+                ? lang === 'vi'
+                  ? 'Ngày này chưa có điểm dừng để tối ưu chi phí.'
+                  : 'No stops scheduled for this day yet.'
+                : dayItems.length > 0 && dayItems.every((it) => it.visited)
                 ? lang === 'vi'
                   ? 'Tất cả điểm dừng trong ngày đã được check-in nên không thể đổi.'
                   : 'All stops today have already been checked in and cannot be swapped.'
                 : lang === 'vi'
-                ? 'Không có điểm chưa check-in nào có chi phí cao hơn 55.000 đ để tiết kiệm thêm.'
-                : 'No unvisited stop costs more than 55,000 VND to save further.'}
+                ? 'Không có điểm chưa check-in nào giúp giảm tổng chi phí (vé + di chuyển) khi đổi sang Cơm Tấm Ba Ghiền (55.000 đ).'
+                : 'No unvisited stop reduces total cost (tickets + transit) when swapped to Cơm Tấm Ba Ghiền (55,000 VND).'}
             </div>
           )}
         </div>

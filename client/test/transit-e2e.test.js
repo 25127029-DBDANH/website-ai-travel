@@ -17,6 +17,8 @@ globalThis.window = {
 const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
 const {
   buildRainAlternatives,
+  estimateBudgetSwapImpact,
+  normalizeDistrict,
   selectBudgetTargetStop,
   selectRainTargetStop
 } = await import('../src/lib/itineraryAdaptive.js');
@@ -976,4 +978,131 @@ test('translateApiError resolves ITEM_VISITED_LOCKED, TRANSIT_RATE_LIMITED, and 
       assert.ok(msg && msg !== translations[lang]['error.default'], `${lang} missing translation for ${code}`);
     }
   }
+});
+
+test('normalizeDistrict matches Q.3, Q3, District 3, and Quận 3', () => {
+  for (const variant of ['Quận 3', 'Q3', 'Q.3', 'Q. 3', 'District 3']) {
+    assert.equal(normalizeDistrict(variant), 'quan 3');
+  }
+  assert.equal(normalizeDistrict('Q. Bình Thạnh'), 'quan binh thanh');
+  assert.equal(normalizeDistrict('Quận Bình Thạnh'), 'quan binh thanh');
+});
+
+test('optimizeBudget rejects swap that increases total cost (ticket + transit) from Q1 walk to Phu Nhuan ride', async () => {
+  const realFetch = globalThis.fetch;
+  const q1DayStops = [
+    {
+      day_number: 1,
+      order_index: 1,
+      place_id: 'p-q1-start',
+      place_name: 'Nhà thờ Đức Bà',
+      district: 'Quận 1',
+      latitude: 10.7797,
+      longitude: 106.699,
+      estimated_cost: 0,
+      visited: false
+    },
+    {
+      day_number: 1,
+      order_index: 2,
+      place_id: 'p-q1-60k',
+      place_name: 'Quán Q1 Giá 60k',
+      category: 'food',
+      district: 'Quận 1',
+      latitude: 10.777,
+      longitude: 106.698,
+      estimated_cost: 60000,
+      visited: false,
+      transit_info: {
+        mode: 'walk',
+        distance_km: 0.4,
+        duration_min: 5,
+        estimated_fare_vnd: 0
+      }
+    },
+    {
+      day_number: 1,
+      order_index: 3,
+      place_id: 'p-q1-next',
+      place_name: 'Dinh Độc Lập',
+      district: 'Quận 1',
+      latitude: 10.7769,
+      longitude: 106.6956,
+      estimated_cost: 0,
+      visited: false,
+      transit_info: {
+        mode: 'walk',
+        distance_km: 0.3,
+        duration_min: 4,
+        estimated_fare_vnd: 0
+      }
+    }
+  ];
+
+  // Net savings must be negative (60k + 0 + 0 = 60k vs 55k + Phú Nhuận rides > 100k)
+  const impact = estimateBudgetSwapImpact(q1DayStops, 1, { memberCount: 1, defaultTransportMode: 'grab_bike' });
+  assert.ok(impact.netSavings < 0, `Expected net increase in cost, got netSavings=${impact.netSavings}`);
+  assert.equal(
+    selectBudgetTargetStop(q1DayStops, { memberCount: 1, defaultTransportMode: 'grab_bike' }),
+    null
+  );
+
+  // Even when called directly via API gateway with explicit targetOrderIndex=2, backend/local recompute blocks PUT
+  let putCalled = false;
+  setUseBackend(true);
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).includes('/api/v1/trips/trip-q1-walk-trap') && (init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          trip: { id: 'trip-q1-walk-trap', days: 1, member_count: 1, transport_mode: 'grab_bike' },
+          itinerary_items: q1DayStops
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/estimate')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          mode: 'grab_bike',
+          distance_km: 4.5,
+          duration_min: 15,
+          estimated_fare_vnd: 26000,
+          label: '🚕 15 min ride (~₫26,000)'
+        })
+      };
+    }
+    if (init.method === 'PUT') {
+      putCalled = true;
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  try {
+    await assert.rejects(
+      () => api.optimizeBudget('trip-q1-walk-trap', 1, 2),
+      (err) => err instanceof ApiError && err.status === 409 && err.code === 'BUDGET_NO_SAVINGS'
+    );
+    assert.equal(putCalled, false, 'PUT must not be called when net swap cost increases');
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(true);
+  }
+});
+
+test('source scan: ItineraryPanel resets stale rainAlternatives while loading and guards empty day', () => {
+  const panelSrc = readFileSync(
+    new URL('../src/components/itinerary/ItineraryPanel.jsx', import.meta.url),
+    'utf8'
+  );
+  assert.ok(
+    /setRainAlternatives\(\[\]\);\s*setRainAlternativesLoading\(true\);\s*api\s*\.searchPlaces/.test(panelSrc),
+    'ItineraryPanel must clear rainAlternatives and set loading state before calling api.searchPlaces'
+  );
+  assert.ok(
+    panelSrc.includes('dayItems.length > 0 && dayItems.every((it) => it.visited)'),
+    'ItineraryPanel must guard [].every with dayItems.length > 0'
+  );
 });

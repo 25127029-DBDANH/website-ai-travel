@@ -2,6 +2,7 @@
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
+import { effectiveLegFare, estimateBudgetSwapImpact } from './itineraryAdaptive.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
 
@@ -2780,11 +2781,13 @@ export const api = {
     return saveBackendItems(tripId, items);
   },
 
-  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách 20% (Hoán đổi quán đặc sản bình dân thật sự)
+  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách (tổng chi phí vé + di chuyển)
   optimizeBudget: async (tripId, dayNumber = null, targetOrderIndex = null) => {
     const data = await getBackendTrip(tripId);
     const items = (data.itinerary_items || []).map((it) => ({ ...it }));
     const targetDay = dayNumber != null ? Number(dayNumber) : null;
+    const memberCount = Math.max(1, Number(data.trip?.member_count || 1));
+    const defaultTransportMode = data.trip?.transport_mode || 'grab_bike';
 
     const dayEntries = items
       .map((it, idx) => ({ it, idx }))
@@ -2809,13 +2812,6 @@ export const api = {
           409
         );
       }
-      if (Number(picked.it.estimated_cost || 0) <= 55000) {
-        throw new ApiError(
-          'Phương án thay thế không rẻ hơn điểm hiện tại.',
-          'BUDGET_NO_SAVINGS',
-          409
-        );
-      }
     } else {
       const unvisited = dayEntries.filter(({ it }) => !it.visited);
       if (unvisited.length === 0) {
@@ -2825,12 +2821,24 @@ export const api = {
           409
         );
       }
-      const eligible = unvisited.filter(
-        ({ it }) => it.place_id !== 'p-com-tam-ba-ghien' && Number(it.estimated_cost || 0) > 55000
-      );
+      const eligible = [];
+      for (const entry of dayEntries) {
+        if (entry.it.visited || entry.it.place_id === 'p-com-tam-ba-ghien') continue;
+        const sameDayStops = dayEntries
+          .filter((e) => e.it.day_number === entry.it.day_number)
+          .map((e) => e.it);
+        const posInDay = sameDayStops.indexOf(entry.it);
+        const impact = estimateBudgetSwapImpact(sameDayStops, posInDay, {
+          memberCount,
+          defaultTransportMode
+        });
+        if (impact.netSavings > 0) {
+          eligible.push(entry);
+        }
+      }
       if (eligible.length === 0) {
         throw new ApiError(
-          'Không có điểm chưa check-in nào có chi phí cao hơn 55.000 đ để tiết kiệm thêm.',
+          'Không có điểm chưa check-in nào giúp giảm tổng chi phí (vé + di chuyển).',
           'BUDGET_NO_SAVINGS',
           409
         );
@@ -2846,7 +2854,15 @@ export const api = {
 
     const targetIdx = picked.idx;
     const original = items[targetIdx];
-    items[targetIdx] = {
+    const { prevStop, nextStop } = findDayAdjacentStops(items, targetIdx);
+    const checkNext = Boolean(nextStop && !nextStop.visited && nextStop.transit_info);
+
+    const beforeTotal =
+      Number(original.estimated_cost || 0) * memberCount +
+      effectiveLegFare(original.transit_info, memberCount) +
+      (checkNext ? effectiveLegFare(nextStop.transit_info, memberCount) : 0);
+
+    const replacedStop = {
       ...original,
       place_id: 'p-com-tam-ba-ghien',
       place_name: 'Cơm Tấm Ba Ghiền',
@@ -2864,21 +2880,34 @@ export const api = {
       longitude: 106.671
     };
 
-    const { prevStop, nextStop } = findDayAdjacentStops(items, targetIdx);
     if (prevStop) {
-      items[targetIdx].transit_info = await recomputeLegTransit(
+      replacedStop.transit_info = await recomputeLegTransit(
         prevStop,
-        items[targetIdx],
-        items[targetIdx].transit_info
+        replacedStop,
+        replacedStop.transit_info
       );
     }
 
-    if (nextStop && !nextStop.visited && nextStop.transit_info) {
-      nextStop.transit_info = await recomputeLegTransit(
-        items[targetIdx],
-        nextStop,
-        nextStop.transit_info
+    const nextTransitAfter = checkNext
+      ? await recomputeLegTransit(replacedStop, nextStop, nextStop.transit_info)
+      : nextStop?.transit_info;
+
+    const afterTotal =
+      55000 * memberCount +
+      effectiveLegFare(replacedStop.transit_info, memberCount) +
+      (checkNext ? effectiveLegFare(nextTransitAfter, memberCount) : 0);
+
+    if (afterTotal >= beforeTotal) {
+      throw new ApiError(
+        'Đổi điểm này không giúp giảm tổng chi phí (vé + di chuyển).',
+        'BUDGET_NO_SAVINGS',
+        409
       );
+    }
+
+    items[targetIdx] = replacedStop;
+    if (checkNext) {
+      nextStop.transit_info = nextTransitAfter;
     }
 
     return saveBackendItems(tripId, items);
