@@ -14,6 +14,7 @@ import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl } from '../../lib/externalApp
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import CheckinModal from './CheckinModal.jsx';
+import CompanionAlerts from './CompanionAlerts.jsx';
 
 export default function LiveCompanionView({
   trip,
@@ -142,6 +143,8 @@ export default function LiveCompanionView({
           />
         </div>
       </div>
+
+      <CompanionAlerts dayItems={dayItems} travelDate={trip?.travel_date} dayNumber={activeDay} onToggleVisited={onToggleVisited} />
 
       {/* THẺ ĐIỂM ĐẾN TIẾP THEO */}
       {nextStop && (

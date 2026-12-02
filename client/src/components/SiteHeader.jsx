@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext.jsx';
 import { cn } from '../lib/cn.js';
 import Logo from './Logo.jsx';
 import LanguageToggle from './LanguageToggle.jsx';
+import NotificationBell from './NotificationBell.jsx';
 
 export default function SiteHeader() {
   const { t } = useI18n();
@@ -54,6 +55,7 @@ export default function SiteHeader() {
         )}
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+          <NotificationBell />
           {!loading && user ? (
             <div className="flex items-center gap-1">
               <Link
