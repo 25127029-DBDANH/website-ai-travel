@@ -373,6 +373,15 @@ export function clearSessionDraft() {
 export function focusFirstErrorField(errors) {
   const match = ERROR_ELEMENT_IDS.find(([key]) => errors?.[key]);
   if (match && typeof document !== 'undefined') {
-    requestAnimationFrame(() => document.getElementById(match[1])?.focus());
+    requestAnimationFrame(() => {
+      if (match[0] === 'day_schedules') {
+        const invalidEl =
+          document.querySelector('[id^="trip-day-"][aria-invalid="true"]') ||
+          document.getElementById(match[1]);
+        invalidEl?.focus();
+        return;
+      }
+      document.getElementById(match[1])?.focus();
+    });
   }
 }

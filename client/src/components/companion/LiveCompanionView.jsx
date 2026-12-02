@@ -14,6 +14,7 @@ import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl } from '../../lib/externalApp
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import CheckinModal from './CheckinModal.jsx';
+import CompanionAlerts from './CompanionAlerts.jsx';
 
 export default function LiveCompanionView({
   trip,
@@ -33,7 +34,7 @@ export default function LiveCompanionView({
   const dayItems = useMemo(() => {
     return items
       .filter((it) => it.day_number === activeDay)
-      .sort((a, b) => a.order_index - b.order_index);
+      .toSorted((a, b) => a.order_index - b.order_index);
   }, [items, activeDay]);
 
   // Tìm điểm tiếp theo chưa được check-in
@@ -68,10 +69,13 @@ export default function LiveCompanionView({
     });
   };
 
-  const handleConfirmCheckin = (data) => {
-    if (!checkinModalStop || checkinModalStop.visited || !onSaveCheckin) return;
-    onSaveCheckin(checkinModalStop, data);
-    setCheckinModalStop(null);
+  const handleConfirmCheckin = async (data) => {
+    if (!checkinModalStop || checkinModalStop.visited || !onSaveCheckin) return false;
+    const ok = await onSaveCheckin(checkinModalStop, data);
+    if (ok !== false) {
+      setCheckinModalStop(null);
+    }
+    return ok;
   };
 
   return (
@@ -103,7 +107,7 @@ export default function LiveCompanionView({
                 aria-pressed={activeDay === day}
                 onClick={() => onSelectDay(day)}
                 className={cn(
-                  'min-h-8 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
+                  'min-h-11 sm:min-h-8 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
                   activeDay === day
                     ? 'bg-emerald-700 text-white'
                     : 'border border-emerald-200 bg-white text-slate-700 hover:bg-emerald-100/60'
@@ -118,7 +122,7 @@ export default function LiveCompanionView({
             <button
               type="button"
               onClick={onFinishTrip}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.97]"
+              className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.97]"
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{lang === 'vi' ? 'Hoàn thành chuyến đi' : 'Finish trip'}</span>
@@ -153,6 +157,8 @@ export default function LiveCompanionView({
           />
         </div>
       </div>
+
+      <CompanionAlerts dayItems={dayItems} travelDate={trip?.travel_date} dayNumber={activeDay} onToggleVisited={onToggleVisited} />
 
       {/* THẺ ĐIỂM ĐẾN TIẾP THEO */}
       {nextStop && (
@@ -251,7 +257,7 @@ export default function LiveCompanionView({
                   href={getStopDirectionsUrl(nextStop) || 'https://www.google.com/maps'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
+                  className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
                 >
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-white p-0.5">
                     <img
@@ -269,7 +275,7 @@ export default function LiveCompanionView({
                   <button
                     type="button"
                     onClick={() => setRidePickerStop(nextStop)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.98]"
+                    className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.98]"
                     title={lang === 'vi' ? 'Chọn ứng dụng đặt xe: Grab, Xanh SM hoặc Be' : 'Choose ride app: Grab, Xanh SM or Be'}
                   >
                     <Bike className="h-4 w-4" aria-hidden="true" />
@@ -279,7 +285,7 @@ export default function LiveCompanionView({
 
                 {/* NÚT CHỤP ẢNH CHECK-IN (nếu đã đến và chưa có ảnh thì khóa nút chỉnh sửa) */}
                 {nextStop?.visited && !nextStop?.checkin_photo ? (
-                  <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800">
+                  <span className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800">
                     <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                     <span>{t('itinerary.card.visitedLocked')}</span>
                   </span>
@@ -287,7 +293,7 @@ export default function LiveCompanionView({
                   <button
                     type="button"
                     onClick={() => setCheckinModalStop(nextStop)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
+                    className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
                   >
                     <Camera className="h-4 w-4 text-brand-600" aria-hidden="true" />
                     <span>
@@ -346,7 +352,7 @@ export default function LiveCompanionView({
                       if (!isDone && onToggleVisited) onToggleVisited(item);
                     }}
                     className={cn(
-                      'grid h-8 w-8 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors',
+                      'grid h-11 w-11 sm:h-8 sm:w-8 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors',
                       isDone
                         ? 'cursor-default bg-emerald-700 text-white'
                         : isNext
@@ -402,7 +408,7 @@ export default function LiveCompanionView({
                     href={getStopDirectionsUrl(item) || 'https://www.google.com/maps'}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-brand-300 hover:bg-brand-50"
+                    className="grid h-11 w-11 sm:h-8 sm:w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-brand-300 hover:bg-brand-50"
                     title={t('ride.googleMapsDirections')}
                     aria-label={`${t('ride.googleMapsDirections')}: ${item.place_name}`}
                   >
@@ -419,7 +425,7 @@ export default function LiveCompanionView({
                     <button
                       type="button"
                       onClick={() => setRidePickerStop(item)}
-                      className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                      className="grid h-11 w-11 sm:h-8 sm:w-8 place-items-center rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
                       title={lang === 'vi' ? 'Đặt xe (Grab / Xanh SM / Be)' : 'Book ride (Grab / Xanh SM / Be)'}
                       aria-label={
                         lang === 'vi'
@@ -432,7 +438,7 @@ export default function LiveCompanionView({
                   ) : null}
 
                   {isDone && !item.checkin_photo ? (
-                    <span className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-100 px-2.5 py-1.5 text-xs font-bold text-emerald-800 sm:px-3">
+                    <span className="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-100 px-2.5 py-1.5 text-xs font-bold text-emerald-800 sm:px-3">
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{lang === 'vi' ? 'Đã đến' : 'Visited'}</span>
                     </span>
@@ -441,7 +447,7 @@ export default function LiveCompanionView({
                       type="button"
                       onClick={() => setCheckinModalStop(item)}
                       className={cn(
-                        'inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors sm:px-3',
+                        'inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors sm:px-3',
                         item.checkin_photo
                           ? 'border border-emerald-300 bg-emerald-100 text-emerald-800'
                           : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'

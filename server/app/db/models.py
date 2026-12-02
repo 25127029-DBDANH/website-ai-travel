@@ -5,8 +5,10 @@ Authors :
   - Ngô Tấn Đạt (Database & Data Engineer): Place, PlaceCache
 
 Tables created by Base.metadata.create_all():
-  users, password_reset_tokens, trips, places, places_cache
+  users, password_reset_tokens, trips, places, places_cache,
+  notifications, notification_reads
 """
+
 from __future__ import annotations
 
 import json
@@ -21,9 +23,11 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
+    UniqueConstraint,
     false,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -121,6 +125,8 @@ class Trip(Base):
     share_token = Column(String(64), unique=True, nullable=True, index=True)
     cover_photo = Column(Text, nullable=True)
     cover_place_name = Column(String(200), nullable=True)
+    travel_date = Column(String(10), nullable=True, index=True)
+    ai_source = Column(Text, nullable=True)
     itinerary_json = Column(Text, nullable=False, default="[]")
     created_at = Column(DateTime, nullable=False, default=utc_now)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
@@ -140,11 +146,13 @@ class Place(Base):
       is_indoor  : True → indoor (museum, mall, restaurant…)
                    False → outdoor (park, street, landmark…)
     """
+
     __tablename__ = "places"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     name_vi: Mapped[str | None] = mapped_column(String(200))
+    name_en: Mapped[str | None] = mapped_column(String(200))
     address: Mapped[str] = mapped_column(Text, nullable=False)
     district: Mapped[str] = mapped_column(String(60), nullable=False, index=True)
     latitude: Mapped[float] = mapped_column(Float, nullable=False)
@@ -153,11 +161,18 @@ class Place(Base):
     is_indoor: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
     open_time: Mapped[str | None] = mapped_column(String(10))
     close_time: Mapped[str | None] = mapped_column(String(10))
+    hours_text: Mapped[str | None] = mapped_column(Text)
     entry_fee_vnd: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     average_rating: Mapped[float | None] = mapped_column(Float)
     google_place_id: Mapped[str | None] = mapped_column(String(100))
     photo_url: Mapped[str | None] = mapped_column(Text)
     photo_is_generic: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    photo_source_url: Mapped[str | None] = mapped_column(Text)
+    photos: Mapped[str | None] = mapped_column(Text, default="[]")
+    price_tier: Mapped[str | None] = mapped_column(String(16))
+    price_text: Mapped[str | None] = mapped_column(Text)
+    verified_at: Mapped[str | None] = mapped_column(String(10))
     description: Mapped[str | None] = mapped_column(Text)
     tags: Mapped[str] = mapped_column(Text, default="[]")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -170,11 +185,69 @@ class Place(Base):
         except (json.JSONDecodeError, TypeError):
             return []
 
+    def photos_list(self) -> list[dict[str, str | None]]:
+        """Deserialise the JSON photos array with backward compatibility for legacy single photo."""
+        items: list[dict[str, str | None]] = []
+        raw_photos = self.photos
+        if isinstance(raw_photos, str) and raw_photos.strip():
+            try:
+                parsed = json.loads(raw_photos)
+            except (json.JSONDecodeError, TypeError):
+                parsed = []
+            if isinstance(parsed, list):
+                for entry in parsed:
+                    if not isinstance(entry, dict):
+                        continue
+                    raw_url = entry.get("url")
+                    if not isinstance(raw_url, str) or not raw_url.strip():
+                        continue
+                    raw_source = entry.get("source")
+                    source = (
+                        raw_source.strip()
+                        if isinstance(raw_source, str) and raw_source.strip()
+                        else "Google Maps"
+                    )
+                    raw_source_url = entry.get("source_url")
+                    source_url = (
+                        raw_source_url.strip()
+                        if isinstance(raw_source_url, str) and raw_source_url.strip()
+                        else None
+                    )
+                    items.append(
+                        {
+                            "url": raw_url.strip(),
+                            "source": source,
+                            "source_url": source_url,
+                        }
+                    )
+
+        if items:
+            return items
+
+        if (
+            isinstance(self.photo_url, str)
+            and self.photo_url.strip()
+            and isinstance(self.photo_source_url, str)
+            and self.photo_source_url.strip()
+        ):
+            return [
+                {
+                    "url": self.photo_url.strip(),
+                    "source": "Google Maps",
+                    "source_url": self.photo_source_url.strip(),
+                }
+            ]
+
+        return []
+
     def to_dict(self) -> dict:
+        photos_items = self.photos_list()
+        photo = photos_items[0] if photos_items else None
         return {
             "id": self.id,
             "name": self.name,
             "name_vi": self.name_vi,
+            "name_en": self.name_en or self.name,
             "address": self.address,
             "district": self.district,
             "latitude": self.latitude,
@@ -183,11 +256,18 @@ class Place(Base):
             "is_indoor": self.is_indoor,
             "open_time": self.open_time,
             "close_time": self.close_time,
+            "opening_hours": (self.hours_text or "").splitlines(),
             "entry_fee_vnd": self.entry_fee_vnd,
+            "price_tier": self.price_tier,
+            "price_text": self.price_text,
             "average_rating": self.average_rating,
             "google_place_id": self.google_place_id,
             "photo_url": self.photo_url,
             "photo_is_generic": self.photo_is_generic,
+            "source_url": self.source_url,
+            "verified_at": self.verified_at,
+            "photo": photo,
+            "photos": photos_items,
             "description": self.description,
             "tags": self.tags_list(),
             "is_active": self.is_active,
@@ -196,6 +276,7 @@ class Place(Base):
 
 # ---------------------------------------------------------------------------
 # TABLE: places_cache  (Ngô Tấn Đạt — 7-day TTL Cache)
+# Không còn dùng từ #59, giữ bảng để tương thích DB cũ
 # ---------------------------------------------------------------------------
 class PlaceCache(Base):
     __tablename__ = "places_cache"
@@ -229,3 +310,51 @@ class PlaceCache(Base):
             return json.loads(self.data_json)
         except (json.JSONDecodeError, TypeError):
             return {}
+
+
+# ---------------------------------------------------------------------------
+# TABLE: notifications & notification_reads
+# ---------------------------------------------------------------------------
+class Notification(Base):
+    __tablename__ = "notifications"
+    __table_args__ = (
+        CheckConstraint("audience IN ('user', 'broadcast')", name="ck_notifications_audience"),
+        UniqueConstraint("recipient_key", "dedupe_key", name="uq_notifications_recipient_dedupe"),
+        Index("ix_notifications_recipient_created", "recipient_key", "created_at"),
+        Index("ix_notifications_audience_created", "audience", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    user_id = Column(String(32), nullable=True, index=True)
+    session_id = Column(String(36), nullable=True, index=True)
+    recipient_key = Column(String(80), nullable=False, index=True)
+    audience = Column(String(16), nullable=False, default="user")
+    type = Column(String(48), nullable=False, index=True)
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=False)
+    link = Column(String(500), nullable=True)
+    meta = Column(Text, nullable=False, default="{}")
+    read_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=utc_now, index=True)
+    dedupe_key = Column(String(160), nullable=True)
+
+
+class NotificationRead(Base):
+    __tablename__ = "notification_reads"
+    __table_args__ = (
+        UniqueConstraint(
+            "notification_id",
+            "recipient_key",
+            name="uq_notification_reads_notif_recipient",
+        ),
+    )
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    notification_id = Column(
+        String(32),
+        ForeignKey("notifications.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    recipient_key = Column(String(80), nullable=False, index=True)
+    read_at = Column(DateTime, nullable=False, default=utc_now)

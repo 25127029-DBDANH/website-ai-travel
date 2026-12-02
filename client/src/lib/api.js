@@ -8,7 +8,8 @@ import { generateMockRecoveryCode } from './recoveryCode.js';
 import {
   estimateRoadDistanceKm,
   recalculateDayTransits,
-  resolvePointCoords
+  resolvePointCoords,
+  WALK_THRESHOLD_KM
 } from './transitPricing.js';
 
 const RAW_API_BASE = (import.meta.env?.VITE_API_BASE || 'http://localhost:8000').replace(/\/$/, '');
@@ -44,6 +45,39 @@ export class ApiError extends Error {
   }
 }
 
+export function parseErrorDetail(detail, fallbackMessage = 'Request failed', fallbackCode = 'default') {
+  if (typeof detail === 'string' && detail.trim()) {
+    return { message: detail, code: detail };
+  }
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((entry) => {
+        if (typeof entry === 'string') return entry;
+        if (!entry || typeof entry !== 'object') return String(entry || '');
+        const msg = entry.msg || entry.message || '';
+        const locParts = Array.isArray(entry.loc)
+          ? entry.loc.filter((part) => part !== 'body')
+          : [];
+        const field = locParts.length ? String(locParts[locParts.length - 1]) : '';
+        if (field && msg) return `${field}: ${msg}`;
+        return msg || JSON.stringify(entry);
+      })
+      .filter(Boolean);
+    return {
+      message: messages.join('; ') || fallbackMessage,
+      code: 'VALIDATION_ERROR'
+    };
+  }
+  if (detail && typeof detail === 'object') {
+    const msg = detail.message || detail.detail;
+    return {
+      message: typeof msg === 'string' && msg.trim() ? msg : JSON.stringify(detail),
+      code: detail.code || fallbackCode
+    };
+  }
+  return { message: fallbackMessage, code: fallbackCode };
+}
+
 async function postAiRequest(path, payload) {
   let response;
   try {
@@ -61,8 +95,8 @@ async function postAiRequest(path, payload) {
 
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = typeof result.detail === 'string' ? result.detail : 'Yêu cầu AI không thành công.';
-    throw new ApiError(detail, 'AI_REQUEST_FAILED', response.status);
+    const parsed = parseErrorDetail(result.detail, 'Yêu cầu AI không thành công.', 'AI_REQUEST_FAILED');
+    throw new ApiError(parsed.message, parsed.code === 'VALIDATION_ERROR' ? 'VALIDATION_ERROR' : 'AI_REQUEST_FAILED', response.status);
   }
   return result;
 }
@@ -74,7 +108,11 @@ async function request(method, path, body) {
   const headers = { 'Content-Type': 'application/json' };
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (path.startsWith('/api/v1/trips') || path.startsWith('/api/v1/auth/')) {
+  if (
+    path.startsWith('/api/v1/trips') ||
+    path.startsWith('/api/v1/auth/') ||
+    path.startsWith('/api/v1/notifications')
+  ) {
     headers['x-session-id'] = getSessionId();
   }
 
@@ -97,16 +135,15 @@ async function request(method, path, body) {
       }
     }
     const data = await res.json().catch(() => ({}));
-    throw new ApiError(
-      data.detail || 'Unauthorized',
-      data.detail || (token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED'),
-      401
-    );
+    const fallbackAuthCode = token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
+    const parsed = parseErrorDetail(data.detail, 'Unauthorized', fallbackAuthCode);
+    throw new ApiError(parsed.message, parsed.code, 401);
   }
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new ApiError(data.detail || 'Request failed', data.detail || 'default', res.status);
+    const parsed = parseErrorDetail(data.detail, 'Request failed', 'default');
+    throw new ApiError(parsed.message, parsed.code, res.status);
   }
 
   return res.json();
@@ -1631,6 +1668,16 @@ async function updateBackendItem(tripId, dayNumber, orderIndex, updates) {
   return cacheBackendItems(tripId, result.items || []);
 }
 
+function stripCheckinFields(item) {
+  const next = { ...item, visited: false };
+  for (const key of Object.keys(next)) {
+    if (key.toLowerCase().includes('checkin')) {
+      delete next[key];
+    }
+  }
+  return next;
+}
+
 function replaceStopAt(items, dayNumber, orderIndex, replacement, { keepName = null } = {}) {
   const targetIdx = items.findIndex(
     (it) => it.day_number === Number(dayNumber) && it.order_index === Number(orderIndex)
@@ -2111,6 +2158,7 @@ export const api = {
       end_time: payload.end_time || '21:30',
       start_location: payload.start_location || 'Quận 1, TP. Hồ Chí Minh',
       preferences: payload.preferences || ['food', 'culture'],
+      travel_date: payload.travel_date || null, // T-079: live reminders anchor to this date
       itinerary_items: items,
     };
 
@@ -2187,14 +2235,9 @@ export const api = {
         created_at: new Date().toISOString(),
         is_shared: false,
       };
-      const clonedItems = (entry.items || []).map((it) => {
-        const next = { ...it, visited: false };
-        delete next.checkin_photo;
-        delete next.checkin_note;
-        return next;
-      });
+      const clonedItems = (entry.items || []).map(stripCheckinFields);
       cacheBackendTrip(clonedTrip, clonedItems);
-      return { new_trip_id: newId, trip: clonedTrip };
+      return { id: newId, new_trip_id: newId, trip: clonedTrip };
     }
     return request('POST', `/api/v1/trips/${id}/clone`);
   },
@@ -2232,12 +2275,7 @@ export const api = {
       const state = readState();
       const tripId = state.shares?.[token] || (String(token).startsWith('share-') ? String(token).slice(6) : 'demo');
       const local = getLocalTripData(tripId);
-      const publicItems = (local.itinerary_items || []).map((it) => {
-        const next = { ...it, visited: false };
-        delete next.checkin_photo;
-        delete next.checkin_note;
-        return next;
-      });
+      const publicItems = (local.itinerary_items || []).map(stripCheckinFields);
       return { ...local, itinerary_items: publicItems };
     }
     return request('GET', `/api/v1/trips/shared/${token}`);
@@ -2249,6 +2287,32 @@ export const api = {
       return api.duplicateTrip(shared.trip.id);
     }
     return request('POST', `/api/v1/trips/shared/${token}/clone`);
+  },
+
+  // =====================================================================
+  // NOTIFICATIONS (T-069a contract). Offline mode has no server feed.
+  // =====================================================================
+  listNotifications: async ({ limit = 30, offset = 0 } = {}) => {
+    if (!isBackendEnabled()) {
+      return { items: [], total: 0, unread_count: 0, limit, offset, has_more: false };
+    }
+    const query = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    return request('GET', `/api/v1/notifications?${query}`);
+  },
+
+  markNotificationRead: async (id) => {
+    if (!isBackendEnabled()) return { id, is_read: true, unread_count: 0 };
+    return request('POST', `/api/v1/notifications/${encodeURIComponent(id)}/read`);
+  },
+
+  markAllNotificationsRead: async () => {
+    if (!isBackendEnabled()) return { updated: 0, unread_count: 0 };
+    return request('POST', '/api/v1/notifications/read-all');
+  },
+
+  getSystemStatus: async () => {
+    if (!isBackendEnabled()) return null;
+    return request('GET', '/api/v1/system/status');
   },
 
   // =====================================================================
@@ -2446,6 +2510,15 @@ export const api = {
     const targetDay = Number(dayNumber);
     let items = [...(data.itinerary_items || [])];
 
+    const hasUnvisitedDayStop = items.some((it) => it.day_number === targetDay && !it.visited);
+    if (!hasUnvisitedDayStop) {
+      throw new ApiError(
+        'All stops in this day are already checked in and locked',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
+    }
+
     if (enableRain && replacementSwap?.target && replacementSwap?.replacement) {
       items = replaceStopAt(
         items,
@@ -2453,6 +2526,14 @@ export const api = {
         replacementSwap.target.order_index,
         replacementSwap.replacement
       );
+    }
+
+    const daySorted = items
+      .filter((it) => it.day_number === targetDay)
+      .toSorted((a, b) => Number(a.order_index) - Number(b.order_index));
+    const prevStopByOrder = new Map();
+    for (let i = 1; i < daySorted.length; i += 1) {
+      prevStopByOrder.set(daySorted[i].order_index, daySorted[i - 1]);
     }
 
     items = items.map((item) => {
@@ -2465,18 +2546,46 @@ export const api = {
             previous_mode: item.transit_info.is_rain_mode
               ? item.transit_info.previous_mode
               : item.transit_info.mode || trip.transport_mode || 'grab_bike',
+            previous_distance_km: item.transit_info.is_rain_mode
+              ? item.transit_info.previous_distance_km
+              : (item.transit_info.distance_km ?? null),
             mode: 'grab_car',
             is_rain_mode: true
           }
         };
       }
       if (item.transit_info.is_rain_mode) {
-        const { previous_mode: prevMode, ...restTransit } = item.transit_info;
+        const {
+          previous_mode: prevMode,
+          previous_distance_km: prevDistKm,
+          ...restTransit
+        } = item.transit_info;
+        let restoredMode = prevMode || trip.transport_mode || 'grab_bike';
+        if (restoredMode === 'walk') {
+          const prevStop = prevStopByOrder.get(item.order_index);
+          const prevCoords = resolvePointCoords(prevStop);
+          const currCoords = resolvePointCoords(item);
+          const legDistKm =
+            prevCoords && currCoords
+              ? estimateRoadDistanceKm(prevCoords.lat, prevCoords.lng, currCoords.lat, currCoords.lng)
+              : Number(item.transit_info.distance_km) || 0;
+          const grewPastWalk =
+            prevDistKm != null &&
+            Number(prevDistKm) <= WALK_THRESHOLD_KM &&
+            legDistKm >= WALK_THRESHOLD_KM &&
+            legDistKm > Number(prevDistKm) + 0.25;
+          if (legDistKm > 1.0 || grewPastWalk) {
+            restoredMode =
+              trip.transport_mode && trip.transport_mode !== 'walk'
+                ? trip.transport_mode
+                : 'grab_bike';
+          }
+        }
         return {
           ...item,
           transit_info: {
             ...restTransit,
-            mode: prevMode || trip.transport_mode || 'grab_bike',
+            mode: restoredMode,
             is_rain_mode: false
           }
         };
@@ -2497,6 +2606,15 @@ export const api = {
     const trip = data.trip || {};
     const targetDay = Number(dayNumber);
     let items = [...(data.itinerary_items || [])];
+
+    const hasUnvisitedDayStop = items.some((it) => it.day_number === targetDay && !it.visited);
+    if (!hasUnvisitedDayStop) {
+      throw new ApiError(
+        'All stops in this day are already checked in and locked',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
+    }
 
     if (enableTraffic && replacementSwap?.target && replacementSwap?.replacement) {
       items = replaceStopAt(
@@ -2540,10 +2658,10 @@ export const api = {
     }
 
     const targetStop =
-      [...candidatePool]
+      candidatePool
         .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
-        .sort((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
-      [...candidatePool].sort((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0];
+        .toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
+      candidatePool.toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0];
 
     const budgetCatalogSpot =
       PLACES.find((p) => p.place_id === 'p-com-tam-ba-ghien') || {

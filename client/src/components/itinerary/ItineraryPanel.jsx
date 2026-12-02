@@ -42,7 +42,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 30000,
     editorial_score: 4.8,
     is_indoor: true,
-    distance_note: 'Cách 450m · Trong nhà'
+    distance_note: 'Cách 450m · Trong nhà',
+    distance_note_en: '450m away · Indoor'
   },
   {
     place_id: 'p-dinh-doc-lap-indoor',
@@ -56,7 +57,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 65000,
     editorial_score: 4.8,
     is_indoor: true,
-    distance_note: 'Cách 600m · Có mái che'
+    distance_note: 'Cách 600m · Có mái che',
+    distance_note_en: '600m away · Covered'
   },
   {
     place_id: 'p-saigon-centre-takashimaya',
@@ -70,7 +72,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 80000,
     editorial_score: 4.7,
     is_indoor: true,
-    distance_note: 'Cách 500m · Máy lạnh'
+    distance_note: 'Cách 500m · Máy lạnh',
+    distance_note_en: '500m away · Air-conditioned'
   }
 ];
 
@@ -86,7 +89,8 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.698,
     estimated_cost: 95000,
     editorial_score: 4.6,
-    distance_note: 'Cách 500m · Đi bộ 6 phút'
+    distance_note: 'Cách 500m · Đi bộ 6 phút',
+    distance_note_en: '500m away · 6 min walk'
   },
   {
     place_id: 'p-quan-bui',
@@ -99,7 +103,8 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.704,
     estimated_cost: 90000,
     editorial_score: 4.5,
-    distance_note: 'Cách 750m · Gần bờ sông'
+    distance_note: 'Cách 750m · Gần bờ sông',
+    distance_note_en: '750m away · Riverside'
   },
   {
     place_id: 'p-bep-me-in',
@@ -112,9 +117,24 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.697,
     estimated_cost: 85000,
     editorial_score: 4.7,
-    distance_note: 'Cách 600m · Đi bộ 7 phút'
+    distance_note: 'Cách 600m · Đi bộ 7 phút',
+    distance_note_en: '600m away · 7 min walk'
   }
 ];
+
+function formatAltDistanceNote(alt, lang) {
+  if (alt?.distance_km != null && Number.isFinite(Number(alt.distance_km))) {
+    const distKm = Number(alt.distance_km);
+    const distText =
+      distKm < 1 ? `${Math.max(50, Math.round(distKm * 1000))}m` : `${distKm.toFixed(1)} km`;
+    return lang === 'vi' ? `Cách ~${distText} · Trong nhà` : `~${distText} away · Indoor`;
+  }
+  if (lang === 'en') {
+    if (alt?.distance_note_en) return alt.distance_note_en;
+    if (alt?.district) return `${alt.district} · Indoor`;
+  }
+  return alt?.distance_note || '';
+}
 
 const BUDGET_REPLACEMENT = {
   place_id: 'p-com-tam-ba-ghien',
@@ -246,6 +266,10 @@ export default function ItineraryPanel({
   const dayCount = Number(trip?.days) || 1;
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
 
+  const allDayVisited = useMemo(
+    () => dayItems.length > 0 && dayItems.every((it) => it.visited),
+    [dayItems]
+  );
   const targetOutdoor = useMemo(
     () => dayItems.find((it) => !it.visited && !it.is_indoor) || null,
     [dayItems]
@@ -257,10 +281,10 @@ export default function ItineraryPanel({
   const budgetCandidateStop = useMemo(() => {
     const unvisited = dayItems.filter((it) => !it.visited);
     return (
-      [...unvisited]
+      unvisited
         .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
-        .sort((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
-      [...unvisited].sort((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
+        .toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
+      unvisited.toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
       null
     );
   }, [dayItems]);
@@ -394,11 +418,13 @@ export default function ItineraryPanel({
   };
 
   const handleKeepOriginalRain = async () => {
+    if (allDayVisited) return;
     setShowRainModal(false);
     if (onToggleRain) await onToggleRain(activeDay, true);
   };
 
   const handleSelectRainAlternative = async (alt) => {
+    if (allDayVisited) return;
     setShowRainModal(false);
     if (onToggleRain) {
       await onToggleRain(
@@ -418,15 +444,17 @@ export default function ItineraryPanel({
   };
 
   const handleKeepOriginalTraffic = async () => {
+    if (allDayVisited) return;
     setShowTrafficModal(false);
     if (onToggleTraffic) await onToggleTraffic(activeDay, true);
   };
 
   const handleSelectRushAlternative = async (alt) => {
+    if (allDayVisited) return;
     setShowTrafficModal(false);
     const target =
       dayItems.find((it) => !it.visited && it.order_index >= 3) ||
-      [...dayItems].reverse().find((it) => !it.visited);
+      dayItems.findLast((it) => !it.visited);
     if (onToggleTraffic) {
       await onToggleTraffic(
         activeDay,
@@ -780,7 +808,9 @@ export default function ItineraryPanel({
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
-            {targetOutdoor ? (
+            {allDayVisited ? (
+              <p className="font-semibold">{t('itinerary.budget.allVisitedDay')}</p>
+            ) : targetOutdoor ? (
               <p>
                 {lang === 'vi' ? 'Điểm ngoài trời bị ảnh hưởng: ' : 'Outdoor stop affected: '}
                 <strong className="font-bold">{targetOutdoor.place_name}</strong>
@@ -823,7 +853,7 @@ export default function ItineraryPanel({
                         <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                        {alt.address} · {alt.distance_note}
+                        {alt.address} · {formatAltDistanceNote(alt, lang)}
                       </p>
                     </div>
                     <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
@@ -838,8 +868,9 @@ export default function ItineraryPanel({
           <div className="border-t border-slate-100 pt-3">
             <button
               type="button"
+              disabled={allDayVisited}
               onClick={handleKeepOriginalRain}
-              className="btn-primary w-full !py-2.5 text-xs"
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CloudRain className="h-4 w-4" aria-hidden="true" />
               <span>
@@ -870,6 +901,11 @@ export default function ItineraryPanel({
                 ? 'Di chuyển liên quận khung 17h–19h thường chậm thêm 20–30 phút.'
                 : 'Cross-district travel during 17:00–19:00 adds 20–30 minutes.'}
             </p>
+            {allDayVisited ? (
+              <p className="mt-2 font-semibold text-amber-950">
+                {t('itinerary.budget.allVisitedDay')}
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
@@ -880,8 +916,9 @@ export default function ItineraryPanel({
               <button
                 key={alt.place_id}
                 type="button"
+                disabled={allDayVisited}
                 onClick={() => handleSelectRushAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-bold text-slate-900">
@@ -889,7 +926,7 @@ export default function ItineraryPanel({
                     <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                    {alt.address} · {alt.distance_note}
+                    {alt.address} · {formatAltDistanceNote(alt, lang)}
                   </p>
                 </div>
                 <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
@@ -902,8 +939,9 @@ export default function ItineraryPanel({
           <div className="border-t border-slate-100 pt-3">
             <button
               type="button"
+              disabled={allDayVisited}
               onClick={handleKeepOriginalTraffic}
-              className="btn-primary w-full !py-2.5 text-xs"
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
               <span>

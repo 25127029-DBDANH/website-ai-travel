@@ -12,7 +12,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Sequence
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel
@@ -31,6 +31,7 @@ from app.schemas.ai import (
     TripGenerationResponse,
 )
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
+from app.utils.time import utc_now
 from app.utils.transit_calculator import (
     cars_needed_for_group,
     estimate_ride_fares,
@@ -40,6 +41,7 @@ from app.utils.transit_calculator import (
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
 ResponseSource = Literal["gemini", "fallback"]
+AiStatusState = Literal["ok", "degraded", "quota"]
 
 SYSTEM_INSTRUCTION = """You are HCMC Travel Expert, a professional and warm local travel planner
 specializing in Ho Chi Minh City, Vietnam. Give realistic, concise recommendations.
@@ -176,6 +178,25 @@ def _is_open_during_window(
     start = 0 if window_start is None else window_start
     end = 24 * 60 if window_end is None else window_end
     return any(start < close_min and open_min < end for open_min, close_min in intervals)
+
+
+def _is_ready_during_slot(
+    place: PlaceResponse,
+    slot_start: int | None,
+    slot_end: int | None,
+) -> bool:
+    """True when the venue is open near arrival and covers at least half the slot."""
+    if slot_start is None or slot_end is None:
+        return True
+    intervals = _parse_opening_intervals(place.opening_hours)
+    if not intervals:
+        return True
+    min_overlap = min(60, max(1, (slot_end - slot_start) // 2))
+    return any(
+        open_min <= slot_start + 15
+        and (min(close_min, slot_end) - max(open_min, slot_start)) >= min_overlap
+        for open_min, close_min in intervals
+    )
 
 
 def _format_hhmm(total_minutes: int) -> str:
@@ -373,8 +394,7 @@ def _resolve_timeout_seconds(timeout_seconds: float | None) -> float:
                 value = float(raw)
             except ValueError:
                 logger.warning(
-                    "Invalid GEMINI_TIMEOUT_SECONDS=%r; falling back to %.0fs.",
-                    raw,
+                    "Invalid GEMINI_TIMEOUT_SECONDS. Using %.0fs.",
                     _DEFAULT_TIMEOUT_SECONDS,
                 )
                 value = _DEFAULT_TIMEOUT_SECONDS
@@ -433,10 +453,50 @@ class GeminiService:
         self._request_times: deque[float] = deque()
         self._quota_open_until = 0.0
         self._rate_lock = asyncio.Lock()
+        if self._client is not None:
+            self._status_state: AiStatusState = "ok"
+            self._last_error_kind: str = "none"
+        else:
+            self._status_state = "degraded"
+            self._last_error_kind = "not_configured"
+        self._status_since: datetime = utc_now()
         if client is None and not api_key:
             logger.warning(
                 "GEMINI_API_KEY is not configured; AI requests will use local fallback responses."
             )
+
+    def get_status(self) -> dict[str, Any]:
+        """Return sanitized AI health status without raw error text or secrets."""
+        return {
+            "state": self._status_state,
+            "since": self._status_since,
+            "last_error_kind": self._last_error_kind,
+        }
+
+    def _record_status(self, state: AiStatusState, error_kind: str) -> None:
+        if time.monotonic() < self._quota_open_until:
+            state, error_kind = "quota", "quota_exceeded"
+        if state != self._status_state:
+            self._status_state = state
+            self._status_since = utc_now()
+        self._last_error_kind = error_kind
+
+    @classmethod
+    def _classify_error(cls, error: Exception) -> tuple[AiStatusState, str]:
+        status_code = cls._error_status_code(error)
+        error_name = type(error).__name__
+        if status_code == 429 or error_name in {"ResourceExhausted", "TooManyRequests"}:
+            message = str(error).casefold()
+            if "quota" in message or "perday" in message:
+                return "quota", "quota_exceeded"
+            return "quota", "rate_limited"
+        if cls._is_timeout_error(error):
+            return "degraded", "timeout"
+        if status_code is not None and 500 <= status_code < 600:
+            return "degraded", "service_unavailable"
+        if isinstance(error, ValueError):
+            return "degraded", "invalid_response"
+        return "degraded", "service_unavailable"
 
     async def suggest_concept(
         self,
@@ -563,7 +623,11 @@ class GeminiService:
         prompt: str,
         response_model: type[ModelT],
     ) -> ModelT | None:
-        if self._client is None or self._quota_circuit_open():
+        if self._client is None:
+            self._record_status("degraded", "not_configured")
+            return None
+        if self._quota_circuit_open():
+            self._record_status("quota", "quota_exceeded")
             return None
 
         loop = asyncio.get_running_loop()
@@ -581,9 +645,11 @@ class GeminiService:
                     try:
                         async with self._semaphore:
                             if not await self._wait_for_rate_slot():
+                                self._record_status("quota", "quota_exceeded")
                                 return None
                             timeout = min(self.timeout_seconds, deadline - loop.time())
                             if timeout <= 0:
+                                self._record_status("degraded", "timeout")
                                 return None
                             if self._use_async_sdk:
                                 call = self._client.aio.models.generate_content(
@@ -607,14 +673,15 @@ class GeminiService:
                             response = await asyncio.wait_for(call, timeout)
                         if not response.text:
                             raise ValueError("Gemini returned an empty structured response.")
-                        return _validate_json(response_model, response.text)
+                        parsed = _validate_json(response_model, response.text)
+                        self._record_status("ok", "none")
+                        return parsed
                     except Exception as error:
-                        rate_limited = self._error_status_code(error) == 429 or (
-                            type(error).__name__ in {"ResourceExhausted", "TooManyRequests"}
-                        )
+                        state, error_kind = self._classify_error(error)
+                        self._record_status(state, error_kind)
+                        rate_limited = state == "quota"
                         if rate_limited:
-                            message = str(error).casefold()
-                            if "quota" in message or "perday" in message:
+                            if error_kind == "quota_exceeded":
                                 self._quota_open_until = time.monotonic() + 60.0
                                 logger.warning(
                                     "Gemini quota exhausted (%s); using local fallback.",
@@ -635,12 +702,14 @@ class GeminiService:
                             delay = min(delay, 0.2, self.timeout_seconds * 0.2)
                         logger.warning(
                             "Gemini transient error (%s), retrying %d/%d.",
-                            type(error).__name__,
+                            error_kind,
                             attempt,
                             attempt_limit - 1,
                         )
                         await asyncio.sleep(delay)
         except Exception as error:
+            state, error_kind = self._classify_error(error)
+            self._record_status(state, error_kind)
             # Provider errors may echo user data or credentials.
             logger.warning(
                 "Gemini request failed (%s); using local fallback.",
@@ -664,7 +733,8 @@ class GeminiService:
     @classmethod
     def _safe_error_message(cls, error: Exception) -> str:
         # Provider text can contain credentials, so only log diagnostic metadata.
-        return f"{type(error).__name__}, status={cls._error_status_code(error) or 'unknown'}"
+        _, kind = cls._classify_error(error)
+        return f"{kind}, status={cls._error_status_code(error) or 'unknown'}"
 
     def _quota_circuit_open(self) -> bool:
         if time.monotonic() < self._quota_open_until:
@@ -1016,28 +1086,97 @@ class GeminiService:
                 place.estimated_cost,
             ),
         )
+        slots_by_day = {
+            day: _build_day_time_slots(
+                request.places_per_day, *_resolve_day_window(request, day)
+            )
+            for day in range(1, request.days + 1)
+        }
+        day_windows_min = {
+            day: tuple(_parse_hhmm(part) for part in _resolve_day_window(request, day))
+            for day in range(1, request.days + 1)
+        }
+        future_slots_by_day = {
+            day: [
+                (_parse_hhmm(start), _parse_hhmm(end))
+                for future_day in range(day + 1, request.days + 1)
+                for start, end in slots_by_day[future_day]
+            ]
+            for day in range(1, request.days + 1)
+        }
+
         total_slots = request.days * request.places_per_day
         selected: list[PlaceResponse] = []
         used_place_ids: set[str] = set()
-        for _day in range(request.days):
+        for day_number in range(1, request.days + 1):
             day_places: list[PlaceResponse] = []
+            day_start_min, day_end_min = day_windows_min[day_number]
+            later_day_slots = future_slots_by_day[day_number]
             for order_index in range(1, request.places_per_day + 1):
-                candidates = [
+                slot_start_str, slot_end_str = slots_by_day[day_number][order_index - 1]
+                slot_start_min = _parse_hhmm(slot_start_str)
+                slot_end_min = _parse_hhmm(slot_end_str)
+
+                all_candidates = [
                     place for place in ordered_places if place.place_id not in used_place_ids
                 ]
+                slot_ready = [
+                    place
+                    for place in all_candidates
+                    if _is_ready_during_slot(place, slot_start_min, slot_end_min)
+                ]
+                slot_open = [
+                    place
+                    for place in all_candidates
+                    if _is_open_during_window(place, slot_start_min, slot_end_min)
+                ]
+                day_open = (
+                    [
+                        place
+                        for place in all_candidates
+                        if _is_open_during_window(place, day_start_min, day_end_min)
+                    ]
+                    if (day_start_min is not None or day_end_min is not None)
+                    else all_candidates
+                )
+                candidates = slot_ready or slot_open or day_open or all_candidates
+                if later_day_slots and len(candidates) > 1:
+                    # Prefer stops that only fit today so all-day stops stay available later.
+                    candidates = sorted(
+                        candidates,
+                        key=lambda place: (
+                            place.place_id not in must_visit_rank,
+                            any(
+                                _is_ready_during_slot(place, f_start, f_end)
+                                for f_start, f_end in later_day_slots
+                            ),
+                        ),
+                    )
+
                 remaining_slots_after = total_slots - len(selected) - len(day_places) - 1
-                remaining_must_visits = [
+                remaining_must_visits_open = [
                     place for place in candidates if place.place_id in must_visit_rank
+                ]
+                remaining_must_visits_all = [
+                    place for place in all_candidates if place.place_id in must_visit_rank
                 ]
                 if order_index == 3:
                     must_visit_food = next(
-                        (place for place in remaining_must_visits if place.category == "food"),
+                        (
+                            place
+                            for place in remaining_must_visits_open
+                            if place.category == "food"
+                        ),
                         None,
                     )
                     if must_visit_food is not None:
                         place = must_visit_food
-                    elif len(remaining_must_visits) > remaining_slots_after:
-                        place = remaining_must_visits[0]
+                    elif len(remaining_must_visits_all) > remaining_slots_after:
+                        place = (
+                            remaining_must_visits_open[0]
+                            if remaining_must_visits_open
+                            else remaining_must_visits_all[0]
+                        )
                     else:
                         food = next(
                             (place for place in candidates if place.category == "food"), None
@@ -1053,12 +1192,6 @@ class GeminiService:
                 day_places.append(place)
             selected.extend(day_places)
 
-        slots_by_day = {
-            day: _build_day_time_slots(
-                request.places_per_day, *_resolve_day_window(request, day)
-            )
-            for day in range(1, request.days + 1)
-        }
         items: list[ItineraryItemResponse] = []
         for index, place in enumerate(selected):
             day_number = index // request.places_per_day + 1

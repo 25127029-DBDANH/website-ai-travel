@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { _resetBodyScrollLockForTests, lockBodyScroll } from '../src/hooks/useFocusTrap.js';
 
 const readSrc = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 
@@ -76,4 +77,39 @@ test('TripMap escapes popup HTML and keeps onOpenDetail out of marker-rebuild ef
     false,
     'onOpenDetail in marker-rebuild deps tears down markers on parent re-renders'
   );
+});
+
+test('lockBodyScroll ref-counts nested overlays without sticking overflow: hidden', () => {
+  _resetBodyScrollLockForTests();
+  const fakeDoc = { body: { style: { overflow: 'auto' } } };
+
+  const releaseDrawer = lockBodyScroll(fakeDoc);
+  assert.equal(fakeDoc.body.style.overflow, 'hidden');
+
+  const releaseModal = lockBodyScroll(fakeDoc);
+  assert.equal(fakeDoc.body.style.overflow, 'hidden');
+
+  // Out-of-order release: closing drawer first keeps scroll locked until modal also closes
+  releaseDrawer();
+  assert.equal(fakeDoc.body.style.overflow, 'hidden');
+
+  releaseModal();
+  assert.equal(fakeDoc.body.style.overflow, 'auto');
+});
+
+test('PlaceDrawer closes before confirm-visited modal and CheckinModal/ItineraryPanel enforce review guards', () => {
+  const drawer = readSrc('components/place/PlaceDrawer.jsx');
+  assert.match(drawer, /onClick=\{\(\)\s*=>\s*\{\s*onClose\(\);\s*actions\.onToggleVisited\(stop\);/s);
+
+  const checkin = readSrc('components/companion/CheckinModal.jsx');
+  assert.ok(checkin.includes('max-h-[90dvh]'));
+  assert.ok(checkin.includes('overflow-y-auto'));
+  assert.ok(checkin.includes('htmlFor={noteInputId}'));
+  assert.ok(checkin.includes('ALLOWED_IMAGE_TYPES'));
+  assert.ok(checkin.includes('MAX_PHOTO_BYTES'));
+  assert.ok(checkin.includes("e.target.value = ''"));
+
+  const panel = readSrc('components/itinerary/ItineraryPanel.jsx');
+  assert.ok(panel.includes('allDayVisited'));
+  assert.ok(panel.includes('disabled={allDayVisited}'));
 });

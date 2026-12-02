@@ -7,7 +7,16 @@ from sqlalchemy import MetaData, inspect
 from sqlalchemy.ext.asyncio import AsyncEngine
 from sqlalchemy.schema import CreateIndex, CreateTable
 
+from app.db.migrations import COLUMN_MIGRATIONS
 from app.db.models import Trip
+
+_TRIP_COLUMNS = {name: ddl for table, name, ddl in COLUMN_MIGRATIONS if table == "trips"}
+
+
+async def _add_missing_trip_columns(connection, columns) -> None:
+    for name, ddl in _TRIP_COLUMNS.items():
+        if name not in columns:
+            await connection.exec_driver_sql(f"ALTER TABLE trips ADD COLUMN {name} {ddl}")
 
 
 async def upgrade_trip_ownership_schema(engine: AsyncEngine) -> None:
@@ -45,6 +54,7 @@ async def _upgrade_sqlite(connection) -> None:
         return
     existing_columns, needs_rebuild = schema
     if not needs_rebuild:
+        await _add_missing_trip_columns(connection, existing_columns)
         await _ensure_sqlite_indexes(connection)
         return
 
@@ -52,8 +62,9 @@ async def _upgrade_sqlite(connection) -> None:
     metadata = MetaData()
     temp_table = Trip.__table__.to_metadata(metadata, name=temp_name)
     temp_table.indexes.clear()
+    optional_new_columns = {"session_id", *_TRIP_COLUMNS}
     for column in Trip.__table__.columns:
-        if column.name not in existing_columns and column.name != "session_id":
+        if column.name not in existing_columns and column.name not in optional_new_columns:
             raise RuntimeError(
                 f"Cannot migrate trips: existing database is missing {column.name!r}."
             )
@@ -98,6 +109,7 @@ async def _upgrade_postgresql(connection) -> None:
         await connection.exec_driver_sql(
             "ALTER TABLE trips ADD COLUMN session_id VARCHAR(36) NULL"
         )
+    await _add_missing_trip_columns(connection, columns)
     if columns["user_id"]["nullable"] is False:
         await connection.exec_driver_sql(
             "ALTER TABLE trips ALTER COLUMN user_id DROP NOT NULL"

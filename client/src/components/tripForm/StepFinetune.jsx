@@ -6,6 +6,7 @@ import {
   dayHoursSummaryText,
   derivePace,
   FORM_DIETARY,
+  getInvalidScheduleDays,
   MAX_AVOID_DISTRICTS,
   MAX_MUST_VISIT,
   toggleListValue
@@ -38,6 +39,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
   const globalHoursError = errorText('day_start') || errorText('day_end');
   const daySchedulesError = errorText('day_schedules');
   const daySchedules = Array.isArray(form.day_schedules) ? form.day_schedules : [];
+  const invalidScheduleDays = getInvalidScheduleDays(daySchedules, form.days);
   const hasConfiguredHours = Boolean(form.day_start || form.day_end || daySchedules.length > 0);
 
   const isOpen = (id) => {
@@ -479,6 +481,9 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                 <div className="space-y-2">
                   {Array.from({ length: form.days }, (_, idx) => idx + 1).map((dayNum) => {
                     const entry = daySchedules.find((item) => item.day_number === dayNum);
+                    const dayErr = invalidScheduleDays[dayNum] || null;
+                    const startInvalid = Boolean(dayErr?.day_start);
+                    const endInvalid = Boolean(dayErr?.day_end);
                     return (
                       <div
                         key={dayNum}
@@ -491,13 +496,13 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                           id={`trip-day-${dayNum}-start`}
                           type="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayStartLabel')}`}
-                          aria-invalid={Boolean(daySchedulesError) || undefined}
-                          aria-describedby={daySchedulesError ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
+                          aria-invalid={startInvalid || undefined}
+                          aria-describedby={startInvalid ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
                           value={entry?.day_start || ''}
                           onChange={(event) => updateDayWindow(dayNum, 'day_start', event.target.value)}
                           className={cn(
-                            'input !w-auto min-w-[7.5rem] !py-1.5 text-xs',
-                            daySchedulesError && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                            'input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs',
+                            startInvalid && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
                           )}
                         />
                         <span className="text-xs text-slate-400">–</span>
@@ -505,20 +510,20 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                           id={`trip-day-${dayNum}-end`}
                           type="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayEndLabel')}`}
-                          aria-invalid={Boolean(daySchedulesError) || undefined}
-                          aria-describedby={daySchedulesError ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
+                          aria-invalid={endInvalid || undefined}
+                          aria-describedby={endInvalid ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
                           value={entry?.day_end || ''}
                           onChange={(event) => updateDayWindow(dayNum, 'day_end', event.target.value)}
                           className={cn(
-                            'input !w-auto min-w-[7.5rem] !py-1.5 text-xs',
-                            daySchedulesError && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                            'input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs',
+                            endInvalid && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
                           )}
                         />
                         {entry ? (
                           <button
                             type="button"
                             onClick={() => clearDayWindow(dayNum)}
-                            className="inline-flex min-h-7 items-center gap-0.5 rounded-lg px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
+                            className="inline-flex min-h-11 sm:min-h-8 items-center gap-0.5 rounded-lg px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
                           >
                             <X className="h-3 w-3" aria-hidden="true" />
                             <span>{t('form.dayHoursFlexibleDay')}</span>

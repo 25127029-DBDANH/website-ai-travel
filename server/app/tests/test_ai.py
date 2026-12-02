@@ -927,10 +927,10 @@ def test_shortlist_places_keeps_must_visit_categories_and_approved_districts() -
     from app.services.gemini_service import _shortlist_places
 
     catalog = _load_real_hcmc_catalog()
-    q7_must = next(p for p in catalog if p.district == "Quận 7")
+    outside_q1 = next(p for p in catalog if p.district == "Quận 5")
     concept = ConceptResponse(
         summary="Chỉ đi Quận 1",
-        highlights=[q7_must.place_name],
+        highlights=[outside_q1.place_name],
         recommended_districts=["Quận 1"],
         route_overview="Quận 1",
         confirmation_question="OK?",
@@ -942,7 +942,7 @@ def test_shortlist_places_keeps_must_visit_categories_and_approved_districts() -
                 places_per_day=4,
                 districts=["Quận 1", "Quận 3"],
                 preferences=["food"],
-                must_visit_ids=[q7_must.place_id],
+                must_visit_ids=[outside_q1.place_id],
             ),
             "approved_concept": concept.model_dump(),
         }
@@ -952,12 +952,12 @@ def test_shortlist_places_keeps_must_visit_categories_and_approved_districts() -
     shortlisted_ids = {p.place_id for p in shortlisted}
     categories = {p.category for p in shortlisted}
 
-    assert q7_must.place_id in shortlisted_ids
+    assert outside_q1.place_id in shortlisted_ids
     assert len(shortlisted) >= gen_req.days * gen_req.places_per_day
     assert len(shortlisted) <= 40
     assert "food" in categories
     assert "sightseeing" in categories
-    assert all(p.district == "Quận 1" or p.place_id == q7_must.place_id for p in shortlisted)
+    assert all(p.district == "Quận 1" or p.place_id == outside_q1.place_id for p in shortlisted)
 
     # When approved district has fewer stops than days * places_per_day, relax to full catalog.
     sparse_places = [
@@ -1433,3 +1433,106 @@ def test_apply_constraints_unions_day_schedules_with_global_window() -> None:
     filtered = GeminiService._apply_constraints(places, req, min_count=0)
     filtered_ids = {p.place_id for p in filtered}
     assert filtered_ids == {"morning-cafe", "night-spot"}
+
+
+@pytest.mark.asyncio
+async def test_trip_concept_schema_validates_one_sided_day_windows(
+    ai_client: AsyncClient,
+) -> None:
+    from app.schemas.ai import TripConceptRequest
+
+    valid_morning = TripConceptRequest.model_validate(_concept_payload(day_start="09:00"))
+    assert valid_morning.day_start == "09:00"
+    assert valid_morning.day_end is None
+
+    valid_evening_end = TripConceptRequest.model_validate(_concept_payload(day_end="22:00"))
+    assert valid_evening_end.day_end == "22:00"
+
+    with pytest.raises(ValidationError):
+        TripConceptRequest.model_validate(_concept_payload(day_start="21:00"))
+
+    with pytest.raises(ValidationError):
+        TripConceptRequest.model_validate(_concept_payload(day_end="03:00"))
+
+    resp = await ai_client.post(
+        "/api/v1/ai/concept",
+        json=_concept_payload(day_start="21:00"),
+    )
+    assert resp.status_code == 422, resp.text
+
+
+@pytest.mark.asyncio
+async def test_fallback_itinerary_excludes_night_only_venues_from_daytime_slots() -> None:
+    from app.schemas.ai import PlaceResponse, TripConceptRequest, TripGenerationRequest
+    from app.services.gemini_service import GeminiService
+
+    places = [
+        PlaceResponse.model_validate(
+            {
+                **_sample_place(
+                    "rooftop-bar",
+                    "Quận 1",
+                    "nightlife",
+                    place_name="Rooftop Bar",
+                    opening_hours=["17:00 - 23:30"],
+                ),
+                "estimated_cost": 120_000,
+            }
+        ),
+        PlaceResponse.model_validate(
+            {
+                **_sample_place(
+                    "oc-nuong",
+                    "Quận 1",
+                    "food",
+                    place_name="Ốc Nướng",
+                    opening_hours=["16:00 - 23:00"],
+                ),
+                "estimated_cost": 90_000,
+            }
+        ),
+        *(
+            PlaceResponse.model_validate(
+                {
+                    **_sample_place(
+                        f"day-{i}",
+                        "Quận 1",
+                        "food" if i % 3 == 0 else "cafe" if i % 2 == 0 else "sightseeing",
+                        place_name=f"Day Venue {i}",
+                        opening_hours=["08:00 - 21:00"],
+                    ),
+                    "estimated_cost": 30_000 + i * 5000,
+                }
+            )
+            for i in range(1, 9)
+        ),
+    ]
+    req_payload = _concept_payload(
+        days=3,
+        places_per_day=3,
+        day_start="08:00",
+        day_end="17:00",
+        day_schedules=[
+            {"day_number": 1, "day_start": "16:00", "day_end": "23:00"},
+            {"day_number": 2, "day_start": "09:30", "day_end": "14:30"},
+        ],
+    )
+    service = GeminiService(api_key=None)
+    concept = await service.suggest_concept(
+        TripConceptRequest.model_validate(req_payload),
+        places,
+    )
+    gen_req = TripGenerationRequest.model_validate(
+        {**req_payload, "approved_concept": concept.model_dump()}
+    )
+    generated = await service.generate_itinerary(gen_req, places)
+
+    day2_and_day3_ids = {
+        item.place_id for item in generated.itinerary_items if item.day_number in (2, 3)
+    }
+    assert "rooftop-bar" not in day2_and_day3_ids
+    assert "oc-nuong" not in day2_and_day3_ids
+    day3_items = [item for item in generated.itinerary_items if item.day_number == 3]
+    assert len(day3_items) == 3
+    assert day3_items[0].start_time == "08:00"
+    assert day3_items[-1].end_time <= "17:00"

@@ -8,11 +8,16 @@ import { useId, useRef, useState } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
+const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+
 export default function CheckinModal({ stop, readOnly = false, onConfirm, onClose }) {
   const { lang, t } = useI18n();
   const titleId = useId();
+  const noteInputId = useId();
   const [photoData, setPhotoData] = useState(stop?.checkin_photo || null);
   const [note, setNote] = useState(stop?.checkin_note || '');
+  const [fileError, setFileError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const panelRef = useRef(null);
@@ -28,25 +33,42 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
   });
 
   const handleFileChange = (e) => {
-    if (readOnly) return;
     const file = e.target.files?.[0];
-    if (!file) return;
+    // Reset input value so picking the same file again still fires onChange.
+    e.target.value = '';
+    if (readOnly || !file) return;
 
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      setFileError(t('checkin.invalidType'));
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setFileError(t('checkin.fileTooLarge'));
+      return;
+    }
+
+    setFileError('');
     const reader = new FileReader();
     reader.onload = (event) => {
       setPhotoData(event.target.result);
     };
+    reader.onerror = () => {
+      setFileError(t('checkin.invalidType'));
+    };
     reader.readAsDataURL(file);
   };
 
-  const handleSave = () => {
-    if (readOnly) return;
+  const handleSave = async () => {
+    if (readOnly || saving || !onConfirm) return;
     setSaving(true);
-    onConfirm({
-      photoUrl: photoData,
-      note: note.trim()
-    });
-    setSaving(false);
+    try {
+      await onConfirm({
+        photoUrl: photoData,
+        note: note.trim()
+      });
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -61,7 +83,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
         ref={panelRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 shadow-soft outline-none animate-scale-up"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-white p-5 shadow-soft outline-none animate-scale-up"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -83,7 +105,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
             type="button"
             onClick={onClose}
             aria-label={t('common.close')}
-            className="grid h-8 w-8 place-items-center rounded-full bg-slate-100 text-slate-500 hover:text-slate-700"
+            className="grid h-11 w-11 sm:h-9 sm:w-9 place-items-center rounded-full bg-slate-100 text-slate-500 hover:text-slate-700"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -95,7 +117,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
             <div className="relative overflow-hidden rounded-2xl border border-emerald-300 bg-slate-100">
               <img
                 src={photoData}
-                alt="Ảnh check-in"
+                alt={t('checkin.photoAlt')}
                 className="max-h-60 w-full object-cover"
               />
               {!readOnly ? (
@@ -131,7 +153,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   <input
                     ref={cameraInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     capture="environment"
                     onChange={handleFileChange}
                     className="hidden"
@@ -139,7 +161,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   <button
                     type="button"
                     onClick={() => cameraInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 active:scale-[0.98]"
+                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 active:scale-[0.98]"
                   >
                     <Camera className="h-3.5 w-3.5" />
                     <span>{lang === 'vi' ? 'Chụp bằng máy ảnh' : 'Take with camera'}</span>
@@ -149,14 +171,14 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     onChange={handleFileChange}
                     className="hidden"
                   />
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-[0.98]"
+                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-[0.98]"
                   >
                     <Upload className="h-3.5 w-3.5 text-slate-500" />
                     <span>{lang === 'vi' ? 'Tải ảnh từ máy' : 'Upload from device'}</span>
@@ -166,9 +188,15 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
             </div>
           )}
 
+          {fileError ? (
+            <p role="alert" className="text-xs font-semibold text-rose-700">
+              {fileError}
+            </p>
+          ) : null}
+
           {/* Ô nhập cảm nghĩ nhanh */}
           <div>
-            <label className="label">
+            <label htmlFor={noteInputId} className="label">
               {lang === 'vi' ? 'Ghi chú tại điểm dừng (tùy chọn)' : 'Stop note (optional)'}
             </label>
             {readOnly ? (
@@ -177,11 +205,12 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
               </p>
             ) : (
               <input
+                id={noteInputId}
                 type="text"
                 placeholder={lang === 'vi' ? 'VD: Đông khách tầm 12h, phần ăn vừa miệng' : 'e.g. Busy around noon, good iced coffee'}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                className="input text-xs"
+                className="input text-base sm:text-xs"
                 maxLength={200}
               />
             )}

@@ -112,6 +112,14 @@ class TripConceptRequest(BaseModel):
             end_min = _parse_hhmm_minutes(self.day_end)
             if end_min - start_min < _MIN_DAY_WINDOW_MINUTES:
                 raise ValueError("day_end must be at least 4 hours after day_start.")
+        elif self.day_start is not None:
+            start_min = _parse_hhmm_minutes(self.day_start)
+            if 24 * 60 - start_min < _MIN_DAY_WINDOW_MINUTES:
+                raise ValueError("day_start leaves less than 4 hours before midnight.")
+        elif self.day_end is not None:
+            end_min = _parse_hhmm_minutes(self.day_end)
+            if end_min < _MIN_DAY_WINDOW_MINUTES:
+                raise ValueError("day_end must allow at least a 4-hour window.")
         seen_days: set[int] = set()
         for entry in self.day_schedules:
             if entry.day_number > self.days:

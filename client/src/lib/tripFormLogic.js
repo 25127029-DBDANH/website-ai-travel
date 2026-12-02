@@ -511,7 +511,19 @@ export function normalizeDaySchedules(daySchedules, days = 14) {
     if (!dayStart && !dayEnd) continue;
     byDay.set(dayNumber, { day_number: dayNumber, day_start: dayStart, day_end: dayEnd });
   }
-  return [...byDay.values()].sort((a, b) => a.day_number - b.day_number);
+  return [...byDay.values()].toSorted((a, b) => a.day_number - b.day_number);
+}
+
+export function getInvalidScheduleDays(daySchedules, days = 14) {
+  const entries = normalizeDaySchedules(daySchedules, days);
+  const invalid = {};
+  for (const entry of entries) {
+    const err = validateDayHours(entry.day_start, entry.day_end);
+    if (Object.keys(err).length > 0) {
+      invalid[entry.day_number] = err;
+    }
+  }
+  return invalid;
 }
 
 export function validateDaySchedules(daySchedules, days = 14) {

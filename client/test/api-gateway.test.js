@@ -10,7 +10,7 @@ globalThis.localStorage = {
   clear: () => store.clear(),
 };
 
-const { api, USE_BACKEND, isBackendEnabled, setUseBackend } = await import('../src/lib/api.js');
+const { api, ApiError, USE_BACKEND, isBackendEnabled, setUseBackend } = await import('../src/lib/api.js');
 
 test('API Gateway defaults to VITE_USE_BACKEND = true and can toggle to Mock Data mode', async () => {
   assert.equal(USE_BACKEND, true);
@@ -196,9 +196,16 @@ test('api swapPlace, applyRainMode, and visited lock behave atomically in mock m
     // Duplicate trip in mock mode resets visited=false and strips private check-in metadata
     await api.saveCheckin(created.id, 1, 2, { photoUrl: '/private.jpg', note: 'Secret' });
     const cloned = await api.duplicateTrip(created.id);
-    const clonedData = await api.getTrip(cloned.new_trip_id);
+    assert.equal(cloned.id, cloned.trip.id);
+    assert.equal(cloned.new_trip_id, cloned.id);
+    const clonedData = await api.getTrip(cloned.id);
     assert.equal(clonedData.itinerary_items.every((it) => it.visited === false), true);
-    assert.equal(clonedData.itinerary_items.every((it) => !it.checkin_photo && !it.checkin_note), true);
+    assert.equal(
+      clonedData.itinerary_items.every(
+        (it) => !it.checkin_photo && !it.checkin_note && !it.checkin_time
+      ),
+      true
+    );
   } finally {
     setUseBackend(null);
   }
@@ -334,6 +341,118 @@ test('getIndoorAlternatives reads name_vi, average_rating, entry_fee_vnd, passes
     assert.equal(alts[0].editorial_score, 4.7);
   } finally {
     globalThis.fetch = realFetch;
+    setUseBackend(null);
+  }
+});
+
+test('request() parses FastAPI 422 array detail without [object Object] and assigns VALIDATION_ERROR', async () => {
+  const realFetch = globalThis.fetch;
+  setUseBackend(true);
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 422,
+    json: async () => ({
+      detail: [
+        {
+          loc: ['body', 'itinerary_items', 0, 'estimated_cost'],
+          msg: 'Input should be a valid integer',
+          type: 'int_parsing'
+        }
+      ]
+    })
+  });
+
+  try {
+    await assert.rejects(
+      () => api.updateTrip('trip-422', { title: 'Test' }),
+      (err) => {
+        assert.ok(err instanceof ApiError);
+        assert.equal(err.status, 422);
+        assert.equal(err.code, 'VALIDATION_ERROR');
+        assert.equal(err.message.includes('[object Object]'), false);
+        assert.ok(err.message.includes('estimated_cost'));
+        assert.ok(err.message.includes('Input should be a valid integer'));
+        return true;
+      }
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(null);
+  }
+});
+
+test('applyRainMode switches far walk stops away from walk on disable and rejects 409 when all stops visited', async () => {
+  setUseBackend(false);
+  try {
+    const trip = await api.createTrip({
+      title: 'Far Swap Walk Test',
+      days: 1,
+      budget: 2000000,
+      member_count: 1,
+      transport_mode: 'walk',
+      itinerary_items: [
+        {
+          day_number: 1,
+          order_index: 1,
+          place_id: 'd1-1',
+          place_name: 'Cafe Q1',
+          district: 'Quận 1',
+          category: 'cafe',
+          latitude: 10.775,
+          longitude: 106.7,
+          estimated_cost: 50000,
+          is_indoor: true,
+          visited: false
+        },
+        {
+          day_number: 1,
+          order_index: 2,
+          place_id: 'd1-2',
+          place_name: 'Phố đi bộ Nguyễn Huệ',
+          district: 'Quận 1',
+          category: 'sightseeing',
+          latitude: 10.7745,
+          longitude: 106.7015,
+          estimated_cost: 0,
+          is_indoor: false,
+          visited: false,
+          transit_info: { mode: 'walk', distance_km: 0.25, estimated_fare_vnd: 0 }
+        }
+      ]
+    });
+
+    // Enable rain and swap stop 2 far away (> 0.5km walk threshold)
+    await api.applyRainMode(trip.id, 1, true, {
+      target: trip.itinerary_items[1],
+      replacement: {
+        place_id: 'p-far',
+        place_name: 'Công viên Hoàng Văn Thụ',
+        district: 'Tân Bình',
+        latitude: 10.8005,
+        longitude: 106.663,
+        estimated_cost: 0,
+        is_indoor: true
+      }
+    });
+
+    // Turning rain OFF must NOT restore walk across > 4km leg
+    const afterDry = await api.applyRainMode(trip.id, 1, false);
+    const farLeg = afterDry.items.find((it) => it.order_index === 2).transit_info;
+    assert.notEqual(farLeg.mode, 'walk');
+    assert.equal(farLeg.mode, 'grab_bike');
+
+    // Mark all stops visited -> applyRainMode & applyTrafficMode must both throw ITEM_VISITED_LOCKED (409)
+    await api.toggleVisited(trip.id, 1, 1);
+    await api.toggleVisited(trip.id, 1, 2);
+    await assert.rejects(
+      () => api.applyRainMode(trip.id, 1, true),
+      (err) => err.code === 'ITEM_VISITED_LOCKED' && err.status === 409
+    );
+    await assert.rejects(
+      () => api.applyTrafficMode(trip.id, 1, true),
+      (err) => err.code === 'ITEM_VISITED_LOCKED' && err.status === 409
+    );
+  } finally {
     setUseBackend(null);
   }
 });

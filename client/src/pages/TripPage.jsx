@@ -293,8 +293,10 @@ export default function TripPage() {
             : `Saved check-in photo for ${item.place_name}.`,
         tone: 'success'
       });
+      return true;
     } catch (err) {
       setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
+      return false;
     }
   };
 

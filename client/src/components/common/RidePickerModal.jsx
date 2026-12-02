@@ -309,7 +309,7 @@ export default function RidePickerModal({
               aria-label={t('ride.manualCopyLabel')}
               onFocus={(e) => e.target.select()}
               onClick={(e) => e.target.select()}
-              className="mt-1.5 w-full select-all rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-sans text-xs font-medium text-slate-900 outline-none focus:border-brand-500"
+              className="mt-1.5 w-full select-all rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-sans text-base sm:text-xs font-medium text-slate-900 outline-none focus:border-brand-500"
             />
           </div>
         ) : null}
@@ -328,7 +328,11 @@ export default function RidePickerModal({
                 ? fareInfo.totalCarFareVnd
                 : fareInfo.bikeFareVnd
               : null;
-            const primaryLabel = fareInfo ? (preferCar ? fareInfo.carType : fareInfo.bikeType) : null;
+            const rawPrimaryLabel = fareInfo ? (preferCar ? fareInfo.carType : fareInfo.bikeType) : null;
+            const primaryLabel =
+              app.id === 'xanhsm' && rawPrimaryLabel
+                ? t(preferCar ? 'ride.vehicleType.xanhsm_car' : 'ride.vehicleType.xanhsm_bike')
+                : rawPrimaryLabel;
             const isCheapest = fareInfo
               ? preferCar
                 ? fareInfo.isCheapestCar

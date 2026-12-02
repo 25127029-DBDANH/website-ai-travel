@@ -1,121 +1,24 @@
 """
-places_service.py — Business logic for searching, filtering, and caching HCMC places.
+places_service.py — Business logic for searching and filtering the local HCMC catalog.
 Author  : Ngô Tấn Đạt (Member 3 — Places & Interactive Map)
 
 Key features:
   - 100% SQLAlchemy ORM (compatible with SQLite dev & PostgreSQL/Supabase prod).
   - Search places by keyword, district, category, indoor/outdoor.
   - Safe distance calculation with Haversine formula + numerical clamping [-1, 1].
-  - 7-day TTL cache for external Google Places API responses (bảng places_cache).
-  - Security: Google API key is never exposed to the client; photos served via proxy.
 """
 from __future__ import annotations
 
-import json
-import logging
 import math
-import os
-from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
-import httpx
 from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Place, PlaceCache
+from app.db.models import Place
 from app.services.interests import INTEREST_DEFINITIONS, matches_any, remember_catalog_fields
-from app.utils.time import utc_now
 
-logger = logging.getLogger(__name__)
-
-GOOGLE_PLACES_API_KEY: str = os.getenv("GOOGLE_PLACES_API_KEY", "")
-GOOGLE_PLACES_BASE_URL: str = "https://places.googleapis.com/v1"
-CACHE_TTL_DAYS: int = 7
-
-# ---------------------------------------------------------------------------
-# Helper: Google Places API (New) with 7-day TTL DB cache
-# ---------------------------------------------------------------------------
-async def _fetch_google_place_details(
-    db: AsyncSession | None,
-    google_place_id: str,
-) -> dict[str, Any] | None:
-    """
-    Fetches live Google Places details with a 7-day TTL database cache layer.
-
-    Flow:
-      1. Check `places_cache` table in DB: return cached data if fresh (cache HIT).
-      2. If cache miss / expired: call Google Places API (New).
-      3. If call succeeds: cache result in DB with 7-day TTL.
-      4. If call fails or API key missing: fallback to expired cache if present, else None.
-    """
-    cache_entry: PlaceCache | None = None
-
-    # Step 1: Check cache in database if session is provided
-    if db is not None:
-        try:
-            stmt = select(PlaceCache).where(PlaceCache.place_id == google_place_id)
-            res = await db.execute(stmt)
-            cache_entry = res.scalar_one_or_none()
-            if cache_entry and not cache_entry.is_expired():
-                logger.info("Places cache HIT for %s", google_place_id)
-                return cache_entry.to_data()
-        except Exception as exc:
-            logger.warning("Error reading places_cache for %s: %s", google_place_id, exc)
-
-    # If no API key configured, return expired cache or None
-    if not GOOGLE_PLACES_API_KEY:
-        return cache_entry.to_data() if cache_entry else None
-
-    # Step 2: Call Google Places API (New)
-    url = f"{GOOGLE_PLACES_BASE_URL}/places/{google_place_id}"
-    headers = {
-        "X-Goog-Api-Key": GOOGLE_PLACES_API_KEY,
-        "X-Goog-FieldMask": (
-            "id,displayName,rating,userRatingCount,"
-            "currentOpeningHours,photos,priceLevel"
-        ),
-    }
-
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(url, headers=headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                # Step 3: Save or update cache in database
-                if db is not None:
-                    try:
-                        now = utc_now()
-                        if cache_entry:
-                            cache_entry.data_json = json.dumps(data, ensure_ascii=False)
-                            cache_entry.cached_at = now
-                            cache_entry.expires_at = now + timedelta(days=CACHE_TTL_DAYS)
-                        else:
-                            new_entry = PlaceCache.create_entry(
-                                place_id=google_place_id,
-                                data=data,
-                                ttl_days=CACHE_TTL_DAYS,
-                            )
-                            db.add(new_entry)
-                        await db.commit()
-                    except Exception as save_exc:
-                        logger.warning(
-                            "Error saving places_cache for %s: %s", google_place_id, save_exc
-                        )
-                return data
-    except Exception as exc:
-        logger.warning("Google Places API error for %s: %s", google_place_id, exc)
-
-    # Step 4: Fallback to expired cache if available
-    if cache_entry:
-        return cache_entry.to_data()
-
-    return None
-
-
-# ---------------------------------------------------------------------------
-# Core Service Functions (100% SQLAlchemy ORM)
-# ---------------------------------------------------------------------------
 
 def _apply_place_filters(
     stmt: Select[Any],
@@ -134,6 +37,7 @@ def _apply_place_filters(
             or_(
                 Place.name.ilike(term),
                 Place.name_vi.ilike(term),
+                Place.name_en.ilike(term),
                 Place.address.ilike(term),
                 Place.tags.ilike(term),
                 Place.description.ilike(term),
@@ -289,45 +193,12 @@ async def search_places_with_count(
 async def get_place_by_id(
     db: AsyncSession,
     place_id: str | UUID,
-    *,
-    enrich_from_google: bool = True,
 ) -> dict[str, Any] | None:
-    """
-    Fetch a single place by ID with optional Google Places API enrichment & 7-day TTL cache.
-
-    Args:
-        db                 : async SQLAlchemy session.
-        place_id           : UUID / string ID of the place.
-        enrich_from_google : when True, attempts Google Places API enrichment.
-
-    Returns:
-        Place dict or None if not found.
-    """
+    """Return an active place from the local catalog by ID."""
     stmt = select(Place).where(Place.id == str(place_id), Place.is_active.is_(True))
     result = await db.execute(stmt)
     place_obj = result.scalar_one_or_none()
-    if not place_obj:
-        return None
-
-    place = place_obj.to_dict()
-
-    # Live enrichment from Google Places (New) with 7-day DB cache
-    if enrich_from_google and place.get("google_place_id"):
-        google_data = await _fetch_google_place_details(db, place["google_place_id"])
-        if google_data:
-            live_rating = google_data.get("rating")
-            if live_rating is not None:
-                place["average_rating"] = float(live_rating)
-
-            # [Security] Store only the backend proxy URL — never embed the Google API key!
-            photos = google_data.get("photos", [])
-            if photos and (not place.get("photo_url") or place.get("photo_is_generic")):
-                photo_name = photos[0].get("name", "")
-                if photo_name:
-                    place["photo_url"] = f"/api/v1/places/photo?name={photo_name}"
-                    place["photo_is_generic"] = False
-
-    return place
+    return place_obj.to_dict() if place_obj is not None else None
 
 
 # ---------------------------------------------------------------------------
