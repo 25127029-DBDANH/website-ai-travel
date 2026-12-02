@@ -4,8 +4,10 @@
 
 @layer base {
   :root {
+    --vehicle-swap-duration: 180ms;
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+    interpolate-size: allow-keywords;
   }
 
   html {
@@ -14,18 +16,18 @@
   }
 
   body {
-    @apply bg-slate-50 font-sans text-slate-900 antialiased;
+    @apply bg-vn-paper font-sans text-vn-ink antialiased;
     min-height: 100vh;
     min-height: 100dvh;
     -webkit-tap-highlight-color: transparent;
   }
 
   ::selection {
-    @apply bg-brand-200 text-brand-900;
+    @apply bg-vn-lacquer-soft/50 text-vn-ink;
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-brand-500 ring-offset-2 ring-offset-white;
+    @apply outline-none ring-2 ring-vn-lacquer ring-offset-2 ring-offset-vn-paper-hi;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -49,51 +51,51 @@
   }
 
   .btn-primary {
-    @apply btn bg-brand-600 text-white shadow-sm hover:bg-brand-700;
+    @apply btn bg-vn-lacquer text-white shadow-[0_1px_0_#8E2A20,0_6px_16px_-10px_rgba(142,42,32,0.45)] hover:bg-vn-lacquer-hover;
   }
 
   .btn-secondary {
-    @apply btn border border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50;
+    @apply btn border border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-ink-2 hover:bg-vn-paper;
   }
 
   .btn-ghost {
-    @apply btn text-slate-600 hover:bg-slate-100 hover:text-slate-900;
+    @apply btn text-vn-ink-2 hover:bg-vn-paper-2 hover:text-vn-ink;
   }
 
   .card {
-    @apply rounded-2xl border border-slate-200 bg-white;
+    @apply rounded-2xl border border-vn-rule bg-vn-paper-hi;
   }
 
   .page-hero {
-    @apply relative overflow-hidden rounded-2xl bg-brand-700 p-5 sm:p-6;
+    @apply relative overflow-hidden rounded-2xl border border-vn-ink bg-vn-ink p-5 text-vn-paper-hi sm:p-6;
   }
 
   .label {
-    @apply mb-1.5 block text-sm font-semibold text-slate-700;
+    @apply mb-1.5 block text-sm font-semibold text-vn-ink-2;
   }
 
   .input {
-    @apply w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900 placeholder:text-slate-500 transition-[border-color,box-shadow,background-color] duration-200 ease-out-strong focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100 sm:text-sm;
+    @apply w-full rounded-xl border border-vn-rule bg-vn-paper-hi px-4 py-3 text-base text-vn-ink placeholder:text-vn-muted transition-[border-color,box-shadow,background-color] duration-200 ease-out-strong focus:border-vn-lacquer focus:outline-none focus:ring-4 focus:ring-vn-lacquer-soft/40 sm:text-sm;
   }
 
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition-[transform,color,border-color,background-color] duration-200 ease-out-strong hover:border-brand-300 hover:text-brand-700 active:scale-[0.98] active:duration-[160ms];
+    @apply inline-flex items-center gap-1.5 rounded-full border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 transition-[transform,color,border-color,background-color] duration-200 ease-out-strong hover:border-vn-lacquer-soft hover:text-vn-lacquer-deep active:scale-[0.98] active:duration-[160ms];
   }
 
   .chip-active {
-    @apply border-brand-600 bg-brand-600 text-white hover:border-brand-600 hover:text-white;
+    @apply border-vn-lacquer bg-vn-lacquer text-white hover:border-vn-lacquer-hover hover:bg-vn-lacquer-hover hover:text-white;
   }
 
   .control-pill {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 transition-[transform,color,border-color,background-color,box-shadow] duration-200 ease-out-strong hover:border-brand-300 hover:text-brand-700 active:scale-[0.97] active:duration-[160ms];
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-vn-rule bg-vn-paper-hi px-2.5 py-1.5 text-xs font-bold text-vn-ink-2 transition-[transform,color,border-color,background-color,box-shadow] duration-200 ease-out-strong hover:border-vn-ink-2 hover:text-vn-ink active:scale-[0.97] active:duration-[160ms];
   }
 
   .control-pill-active {
-    @apply border-brand-300 bg-brand-50 text-brand-700 hover:border-brand-300 hover:text-brand-700;
+    @apply border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep hover:border-vn-lacquer hover:text-vn-lacquer-deep;
   }
 
   .icon-btn {
-    @apply inline-grid place-items-center rounded-full border border-slate-200 bg-white p-1.5 text-slate-500 transition-[transform,color,border-color,background-color] duration-200 ease-out-strong hover:border-slate-300 hover:text-slate-900 active:scale-[0.97] active:duration-[160ms] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-grid place-items-center rounded-full border border-vn-rule bg-vn-paper-hi p-1.5 text-vn-ink-2 transition-[transform,color,border-color,background-color] duration-200 ease-out-strong hover:border-vn-ink-2 hover:text-vn-ink active:scale-[0.97] active:duration-[160ms] disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   @media (pointer: coarse) {
@@ -113,12 +115,12 @@
   }
 
   .section-eyebrow {
-    @apply inline-flex items-center gap-2 rounded-full border border-brand-100 bg-brand-50 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-brand-700;
+    @apply inline-flex items-center gap-2 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-vn-lacquer-deep;
   }
 
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: rgb(203 213 225) transparent;
+    scrollbar-color: #c7baa4 transparent;
   }
 
   .scrollbar-thin::-webkit-scrollbar {
@@ -127,7 +129,7 @@
   }
 
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    @apply rounded-full bg-slate-300;
+    @apply rounded-full bg-vn-rule;
   }
 
   .scrollbar-thin::-webkit-scrollbar-track {
@@ -144,11 +146,11 @@
   }
 
   .trip-map-pin {
-    @apply grid h-7 w-7 place-items-center rounded-full border-2 border-white bg-slate-900 text-[11px] font-extrabold leading-none text-white shadow-md transition-[transform,background-color] duration-200 ease-out-strong;
+    @apply grid h-7 w-7 place-items-center rounded-full border-2 border-vn-paper-hi bg-vn-ink text-[11px] font-extrabold leading-none text-vn-paper-hi shadow-md transition-[transform,background-color] duration-200 ease-out-strong;
   }
 
   .trip-map-pin--active {
-    @apply bg-brand-600 ring-4 ring-brand-200;
+    @apply bg-vn-lacquer ring-4 ring-vn-lacquer-soft/70;
     transform: scale(1.18);
     animation: pin-pulse 1.6s ease-out infinite;
   }
@@ -157,12 +159,12 @@
 @layer utilities {
   /* Ảnh chụp skyline + lớp phủ màu đặc (không gradient) để chữ tối đọc được. */
   .bg-mesh {
-    background: #f8fafc url('/images/background.png') center / cover no-repeat;
-    box-shadow: inset 0 0 0 100vmax rgba(248, 250, 252, 0.72);
+    background: #F4EEE2 url('/images/background.png') center / cover no-repeat;
+    box-shadow: inset 0 0 0 100vmax rgba(244, 238, 226, 0.78);
   }
 
   .plan-background {
-    background: #0f172a url('/images/plan_bg.jpg') center / cover no-repeat;
+    background: #1D1915 url('/images/plan_bg.jpg') center / cover no-repeat;
   }
 
   .text-balance {
@@ -170,7 +172,7 @@
   }
 
   .vn-pattern {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%232563eb' stroke-opacity='0.08'%3E%3Ccircle cx='60' cy='60' r='52'/%3E%3Ccircle cx='60' cy='60' r='42'/%3E%3Ccircle cx='60' cy='60' r='30'/%3E%3Ccircle cx='60' cy='60' r='16'/%3E%3Cpath d='M60 24 L66 54 L96 60 L66 66 L60 96 L54 66 L24 60 L54 54 Z'/%3E%3C/g%3E%3Cg fill='%232563eb' fill-opacity='0.1'%3E%3Ccircle cx='60' cy='8' r='2.4'/%3E%3Ccircle cx='100.7' cy='36.5' r='2.4'/%3E%3Ccircle cx='100.7' cy='83.5' r='2.4'/%3E%3Ccircle cx='60' cy='112' r='2.4'/%3E%3Ccircle cx='19.3' cy='83.5' r='2.4'/%3E%3Ccircle cx='19.3' cy='36.5' r='2.4'/%3E%3C/g%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23C0392B' stroke-opacity='0.08'%3E%3Ccircle cx='60' cy='60' r='52'/%3E%3Ccircle cx='60' cy='60' r='42'/%3E%3Ccircle cx='60' cy='60' r='30'/%3E%3Ccircle cx='60' cy='60' r='16'/%3E%3Cpath d='M60 24 L66 54 L96 60 L66 66 L60 96 L54 66 L24 60 L54 54 Z'/%3E%3C/g%3E%3Cg fill='%23C0392B' fill-opacity='0.1'%3E%3Ccircle cx='60' cy='8' r='2.4'/%3E%3Ccircle cx='100.7' cy='36.5' r='2.4'/%3E%3Ccircle cx='100.7' cy='83.5' r='2.4'/%3E%3Ccircle cx='60' cy='112' r='2.4'/%3E%3Ccircle cx='19.3' cy='83.5' r='2.4'/%3E%3Ccircle cx='19.3' cy='36.5' r='2.4'/%3E%3C/g%3E%3C/svg%3E");
     background-size: 120px 120px;
   }
 
@@ -187,10 +189,10 @@
 
 @keyframes pin-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.45);
+    box-shadow: 0 0 0 0 rgba(192, 57, 43, 0.45);
   }
   100% {
-    box-shadow: 0 0 0 12px rgba(37, 99, 235, 0);
+    box-shadow: 0 0 0 12px rgba(192, 57, 43, 0);
   }
 }
 
@@ -264,18 +266,14 @@
 @media (prefers-reduced-motion: reduce) {
   .route-draw,
   .trip-map-pin--active,
-  .bike-idle,
-  .pin-active-halo {
+  .pin-active-halo,
+  .saigon-sign.is-lit::after {
     animation: none;
   }
 
   .animate-marquee {
     animation: none;
     transform: none;
-  }
-
-  .pasted-photo {
-    --drift: 0px !important;
   }
 }
 
@@ -490,14 +488,25 @@ details[open] .faq-pm::after {
   transform: rotate(0deg);
 }
 
-@keyframes bike-bob {
-  50% {
-    transform: translateY(-2.5px);
-  }
+/* The approved sprites include transparent padding around the body. */
+.route-vehicle {
+  width: var(--vehicle-width);
+  height: var(--vehicle-height);
+  x: calc(var(--vehicle-width) * -0.5);
+  y: calc(var(--vehicle-height) * -0.5);
 }
-
-.bike-idle {
-  animation: bike-bob 1.4s ease-in-out infinite;
+.route-vehicle--bike { --vehicle-width: 31px; --vehicle-height: 19px; }
+.route-vehicle--car { --vehicle-width: 63px; --vehicle-height: 34px; }
+@media (max-width: 820px) {
+  .route-vehicle--bike { --vehicle-width: 24px; --vehicle-height: 15px; }
+  .route-vehicle--car { --vehicle-width: 50px; --vehicle-height: 27px; }
+}
+@keyframes route-vehicle-appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-vehicle-swap { animation: route-vehicle-appear var(--vehicle-swap-duration) var(--ease-out-strong); }
 }
 
 @keyframes pin-halo {
@@ -515,6 +524,11 @@ details[open] .faq-pm::after {
   transform-box: fill-box;
   transform-origin: center;
   animation: pin-halo 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.day-route-leaflet.leaflet-container {
+  background: #eee9df;
+  isolation: isolate;
 }
 
 /* ---------- Nền ảnh sắc nét TP.HCM cho các khu vực L2 (không blur, không backdrop-filter toàn khu) ---------- */
@@ -547,7 +561,7 @@ details[open] .faq-pm::after {
     url('/images/landing/hero-skyline-day.jpg') type('image/jpeg')
   );
   background-position: center 44%;
-  filter: saturate(1.06) contrast(1.02);
+  filter: saturate(1.06) contrast(1.02) blur(var(--landing-bg-blur, 0px));
 }
 
 .landing-backdrop--hero::after {
@@ -585,7 +599,7 @@ details[open] .faq-pm::after {
     url('/images/landing/day-palace.jpg') type('image/jpeg')
   );
   background-position: center 42%;
-  filter: saturate(1.06) contrast(1.02);
+  filter: saturate(1.06) contrast(1.02) blur(var(--landing-bg-blur, 0px));
 }
 
 .landing-backdrop--day::after {
@@ -610,7 +624,7 @@ details[open] .faq-pm::after {
     url('/images/landing/zones-nguyenhue.jpg') type('image/jpeg')
   );
   background-position: center 32%;
-  filter: saturate(1.08) contrast(1.02);
+  filter: saturate(1.08) contrast(1.02) blur(var(--landing-bg-blur, 0px));
 }
 
 .landing-backdrop--zones::after {
@@ -630,7 +644,7 @@ details[open] .faq-pm::after {
     url('/images/landing/faq-notredame.jpg') type('image/jpeg')
   );
   background-position: center 30%;
-  filter: saturate(1.05) contrast(1.02);
+  filter: saturate(1.05) contrast(1.02) blur(var(--landing-bg-blur, 0px));
 }
 
 .landing-backdrop--faq::after {
@@ -642,25 +656,6 @@ details[open] .faq-pm::after {
   );
 }
 
-.landing-backdrop--how::before {
-  background-image: url('/images/landing/how-benthanh.jpg');
-  background-image: image-set(
-    url('/images/landing/how-benthanh.webp') type('image/webp'),
-    url('/images/landing/how-benthanh.jpg') type('image/jpeg')
-  );
-  background-position: center 34%;
-  filter: saturate(1.06) contrast(1.03);
-}
-
-.landing-backdrop--how::after {
-  background: linear-gradient(
-    180deg,
-    rgba(29, 25, 21, 0.16) 0%,
-    rgba(29, 25, 21, 0.12) 48%,
-    rgba(29, 25, 21, 0.28) 100%
-  );
-}
-
 .landing-backdrop--plan::before {
   background-image: url('/images/landing/plan-skyline-night.jpg');
   background-image: image-set(
@@ -668,7 +663,7 @@ details[open] .faq-pm::after {
     url('/images/landing/plan-skyline-night.jpg') type('image/jpeg')
   );
   background-position: center 54%;
-  filter: saturate(1.22) contrast(1.04);
+  filter: saturate(1.22) contrast(1.04) blur(var(--landing-bg-blur, 0px));
 }
 
 .landing-backdrop--plan::after {
@@ -723,15 +718,6 @@ details[open] .faq-pm::after {
     background-position: center 24%;
   }
 
-  .landing-backdrop--how::before {
-    background-image: url('/images/landing/how-benthanh-mobile.jpg');
-    background-image: image-set(
-      url('/images/landing/how-benthanh-mobile.webp') type('image/webp'),
-      url('/images/landing/how-benthanh-mobile.jpg') type('image/jpeg')
-    );
-    background-position: center 38%;
-  }
-
   .landing-backdrop--plan::before {
     background-image: url('/images/landing/plan-skyline-night-mobile.jpg');
     background-image: image-set(
@@ -746,4 +732,90 @@ details[open] .faq-pm::after {
   .landing-backdrop {
     display: none;
   }
+}
+
+@media (min-width: 640px) {
+  .hero-tile-mark {
+    position: absolute;
+    right: 1rem;
+    bottom: 1rem;
+    width: 1.75rem;
+    aspect-ratio: 1;
+    border: 4px double currentColor;
+    color: var(--vn-lacquer, #C0392B);
+    opacity: .35;
+    transform: rotate(45deg);
+    pointer-events: none;
+  }
+}
+
+html[data-font-size="sm"] { font-size: 87.5%; }
+html[data-font-size="lg"] { font-size: 112.5%; }
+html[data-reduced-motion="on"] *, html[data-reduced-motion="on"] *::before,
+html[data-reduced-motion="on"] *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  scroll-behavior: auto !important;
+}
+.landing-backdrop::before {
+  opacity: var(--landing-bg-opacity, 1);
+  transform: scale(var(--landing-bg-scale, 1));
+}
+.quick-trigger, .quick-dialog button, .quick-dialog select {
+  @apply inline-flex items-center justify-center rounded-xl border border-vn-rule bg-vn-paper-hi text-vn-ink;
+  min-width: 44px;
+  min-height: 44px;
+}
+.quick-trigger { border-radius: 50%; }
+.quick-dialog {
+  @apply fixed m-0 overflow-y-auto overscroll-contain rounded-t-2xl bg-vn-paper text-vn-ink shadow-xl;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 82dvh;
+  padding: 0 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.quick-dialog::backdrop { background: rgb(24 20 18 / .35); }
+.quick-dialog header {
+  @apply sticky top-0 z-10 flex items-center justify-between border-b border-vn-rule bg-vn-paper py-2;
+}
+.quick-dialog h2 { @apply font-serif text-xl font-bold; }
+.quick-dialog section { @apply grid gap-3 border-b border-vn-rule py-4; }
+.quick-dialog h3 { @apply font-serif text-lg font-bold text-vn-lacquer-deep; }
+.quick-dialog legend { @apply mb-1; }
+.quick-dialog button, .quick-dialog select { padding: 0.25rem 0.65rem; }
+.quick-dialog select { display: block; width: 100%; }
+.quick-dialog a { @apply inline-flex items-center underline; min-height: 44px; }
+.quick-dialog :focus-visible, .quick-trigger:focus-visible { @apply outline outline-2 outline-vn-lacquer; }
+.quick-dialog button[aria-pressed="true"] { @apply bg-vn-lacquer-deep text-white; }
+.quick-dialog .quick-switch { justify-content: space-between; text-align: start; gap: 1rem; }
+.quick-switch span { @apply font-bold; }
+.quick-choices { @apply flex flex-wrap gap-1; }
+.quick-choices button { flex: 1; }
+.quick-range { @apply grid grid-cols-[1fr_auto]; }
+.quick-range input { grid-column: span 2; width: 100%; min-height: 44px; }
+.quick-dialog p:empty { display: none; }
+@media (max-width: 639px) {
+  .quick-dialog[open] { animation: quick-slide var(--vehicle-swap-duration) var(--ease-out-strong); }
+  @keyframes quick-slide { from { transform: translateY(100%); } }
+}
+@media (max-width: 439px) {
+  .quick-header { gap: 2px; padding-inline: 4px; }
+  .quick-header img[src="/brand/option-1.svg"] { width: clamp(44px, calc(100vw - 308px), 100px); }
+  .quick-header div.flex { column-gap: 2px; }
+}
+@media (min-width: 640px) {
+  .quick-dialog {
+    width: min(25rem, 95vw);
+    inset: var(--trigger-bottom) auto auto clamp(8px, var(--trigger-left), calc(100vw - min(25rem, 95vw) - 8px));
+    border-radius: 1rem;
+  }
+  .quick-dialog::backdrop { background: transparent; }
+}
+.pasted-photo:has(.quick-hero-photo) { overflow: hidden; }
+.quick-hero-photo {
+  opacity: var(--landing-bg-opacity, 1);
+  filter: blur(var(--landing-bg-blur, 0px));
+  transform: scale(var(--landing-bg-scale, 1));
 }

@@ -4,7 +4,6 @@ import test from 'node:test';
 import { translations } from '../src/i18n/translations.js';
 import { parseTripSentence } from '../src/lib/sentenceParser.js';
 import {
-  applyHeroQuickPrefill,
   applyParsedToForm,
   BUDGET_PER_PERSON_PER_DAY,
   budgetPresetPatch,
@@ -16,7 +15,6 @@ import {
   daysPatch,
   defaultTripForm,
   groupSizePatch,
-  HERO_DAY_OPTIONS,
   nextBudget,
   validateTripForm
 } from '../src/lib/tripFormLogic.js';
@@ -315,28 +313,9 @@ test('TripForm i18n keys exist in both vi and en and TripForm uses no decorative
   assert.equal(/bg-gradient-to|linear-gradient|radial-gradient|bg-clip-text/.test(combinedSource), false);
 });
 
-test('applyHeroQuickPrefill fills days and per-person daily budget while preserving 4-step wizard scaling', () => {
-  assert.deepEqual(HERO_DAY_OPTIONS, [1, 2, 3, 4, 5]);
-  const base = defaultTripForm();
-  const filled = applyHeroQuickPrefill(base, { days: 4, budgetPerPersonPerDay: 500_000 });
-  assert.equal(filled.days, 4);
-  assert.equal(filled.budget_preset, 500_000);
-  assert.equal(filled.budget, 2_000_000);
-  assert.equal(validateTripForm(filled, null, NOW).valid, true);
-
-  // Changing companions in Step 2 scales total budget automatically from the hero preset.
-  const asCouple = { ...filled, ...companionsPatch(filled, 'couple') };
-  assert.equal(asCouple.group_size, 2);
-  assert.equal(asCouple.budget, 4_000_000);
-
-  // Clamps out-of-range days and ignores unknown budget tiers gracefully.
-  const clamped = applyHeroQuickPrefill(asCouple, { days: 99, budgetPerPersonPerDay: 999 });
-  assert.equal(clamped.days, 14);
-  assert.equal(clamped.budget_preset, 500_000);
-  assert.equal(clamped.budget, 500_000 * 14 * 2);
-
-  // StrictMode mount guard: TripForm only focuses heading when step changes, never on mount.
+test('TripForm StrictMode mount guard only focuses heading on step change or explicit #plan jump', () => {
   const tripFormSrc = readFileSync(new URL('../src/components/TripForm.jsx', import.meta.url), 'utf8');
   assert.equal(tripFormSrc.includes('didMountRef'), false);
   assert.ok(tripFormSrc.includes('prevStepRef.current === step'));
+  assert.ok(tripFormSrc.includes('focusPlanAfterScroll'));
 });

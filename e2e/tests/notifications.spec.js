@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 
 // T-069d: notification bell (guest), badge after creating a trip, read / read-all,
 // and the full-screen panel on a 390×844 phone viewport.

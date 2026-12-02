@@ -1,6 +1,5 @@
 import { API_BASE, isBackendEnabled, PLACES } from './api.js';
-import { CURATED_TRIPS } from './curatedTrips.js';
-import { CATALOG_DISTRICTS } from './tripOptions.js';
+import snapshot from './catalogSnapshot.json' with { type: 'json' };
 
 const EARTH_RADIUS_KM = 6371.0;
 
@@ -11,74 +10,95 @@ export const BIKE_FARE_RULES = Object.freeze([
   { key: 'BeBike', label: 'BeBike', baseFareVnd: 13000, baseKm: 2.0, perKmVnd: 4500, minFareVnd: 13000 }
 ]);
 
-// Tọa độ + giờ mở cửa đối chiếu từ server/app/db/hcmc_data.py cho 5 điểm của curated-street-food.
-const STREET_FOOD_STOP_SEED = Object.freeze([
+export const CAR_FARE_RULES = Object.freeze([
+  { key: 'GrabCar', label: 'GrabCar', baseFareVnd: 29000, baseKm: 2, perKmVnd: 11000, minFareVnd: 29000 },
+  { key: 'XanhSMTaxi', label: 'Xanh SM Taxi điện', baseFareVnd: 25000, baseKm: 2, perKmVnd: 12500, minFareVnd: 25000 },
+  { key: 'BeCar', label: 'BeCar', baseFareVnd: 27000, baseKm: 2, perKmVnd: 10500, minFareVnd: 27000 }
+]);
+
+// Lịch mẫu 7 điểm thật từ server/app/db/places_catalog.json (C1: Q3 sáng -> Q3 cà phê -> Q5 món Hoa -> Q1 Dinh Độc Lập -> Q10 tối -> Q11 Karaoke Rome -> Q10 hủ tiếu khuya gần karaoke nhất).
+const SAMPLE_DAY_SCHEDULE = Object.freeze([
   {
-    match: 'phan đình phùng',
-    shortVi: 'Cà phê vợt Phan Đình Phùng',
-    shortEn: 'Phan Dinh Phung sock-filter coffee',
-    districtVi: 'Phú Nhuận',
-    districtEn: 'Phu Nhuan',
-    hoursVi: 'mở 24/24',
-    hoursEn: 'open 24/7',
+    time: '07:30',
     dayPart: 'morning',
-    latitude: 10.796,
-    longitude: 106.685
-  },
-  {
-    match: 'phở hòa',
-    shortVi: 'Phở Hòa Pasteur',
-    shortEn: 'Pho Hoa Pasteur',
+    nameVi: 'Bánh Mì Hòa Mã',
+    address: "53 Cao Thắng, Bàn Cờ, Hồ Chí Minh, Vietnam",
+    description: "Tiệm bánh mì chảo lâu đời nhất Sài Gòn từ 1958 — ốp la, pate, chả lụa nóng hổi.",
+    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLf50XV6YTSwpFbKAoZIO2ASKwB9zpUVscRmHpGQvh9qNVv-CNYPFbaAgGBIkZntwbHCoVJTksHYgM-YEDDg3tCLnO7KhFgh-wAJgxH1jJJOZ1eEQwLbcGUcJA7TZsaxDGBl6EPR7EVVGbo=w800-h600-k-no",
+    nameEn: 'Banh Mi Hoa Ma',
     districtVi: 'Quận 3',
-    districtEn: 'District 3',
-    hoursVi: '06:00–23:00',
-    hoursEn: '06:00–23:00',
+    districtEn: 'District 3'
+  },
+  {
+    time: '09:00',
     dayPart: 'morning',
-    photoUrl: '/images/form/interest-street_food.webp',
-    photoWidth: 600,
-    photoHeight: 800,
-    latitude: 10.7871,
-    longitude: 106.6892
+    nameVi: 'Là Việt Coffee Saigon',
+    address: "57A Tú Xương, Xuân Hòa, Hồ Chí Minh, Vietnam",
+    description: "Cafe",
+    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLfLAp8N0Ck0ahu46CSadSHjGR1RlvhXoKUtwGTA2Fg2XvZcoWacfu1-qCmrp-zZaJKwwPL8mSfbddNhIUoIPOXmu34Okjem9H7Wnu345pEGKTCqGzO5AdvFn8dipCSlLys2HVQQRxWNpgs=w800-h600-k-no",
+    nameEn: 'La Viet Coffee Saigon',
+    districtVi: 'Quận 3',
+    districtEn: 'District 3'
   },
   {
-    match: 'ba ghiền',
-    shortVi: 'Cơm tấm Ba Ghiền',
-    shortEn: 'Com Tam Ba Ghien',
-    districtVi: 'Phú Nhuận',
-    districtEn: 'Phu Nhuan',
-    hoursVi: '06:30–21:30',
-    hoursEn: '06:30–21:30',
+    time: '11:30',
     dayPart: 'noon',
-    latitude: 10.7925,
-    longitude: 106.6738
+    nameVi: 'Tiến Phát - Điểm tâm Hồng Kông',
+    address: "18 Đ. Ký Hoà, Chợ Lớn, Hồ Chí Minh, Vietnam",
+    description: "Dim sum restaurant",
+    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLeNcFytFNgCErugL425HNO3aE0LJGSDHCf5N1RHJjuT-OVF5s6tUE2recmmU0z44-EdBsS8DhM10IQ7sY-SI_89oQRl-ZKh5F07-uTQ8zqm75xk8iUtu3kZCFEIdzGJb8Gu5LaD5YqfDgq_=w800-h600-k-no",
+    nameEn: 'Tien Phat Hong Kong Dim Sum',
+    districtVi: 'Quận 5',
+    districtEn: 'District 5'
   },
   {
-    match: 'huỳnh hoa',
-    shortVi: 'Bánh mì Huỳnh Hoa',
-    shortEn: 'Banh Mi Huynh Hoa',
+    time: '14:30',
+    dayPart: 'afternoon',
+    nameVi: 'Dinh Độc Lập',
+    address: "135 Nam Kỳ Khởi Nghĩa, Bến Thành, Hồ Chí Minh, Vietnam",
+    description: "Biểu tượng lịch sử thống nhất đất nước 30/4/1975, kiến trúc độc đáo thập niên 1960.",
+    nameEn: 'Reunification Palace',
     districtVi: 'Quận 1',
     districtEn: 'District 1',
-    hoursVi: '06:00–22:00',
-    hoursEn: '06:00–22:00',
-    dayPart: 'afternoon',
-    latitude: 10.768,
-    longitude: 106.6919
+    photoUrl: '/images/landing/day-palace-mobile.webp',
+    photoWidth: 840,
+    photoHeight: 578
   },
   {
-    match: 'vĩnh khánh',
-    shortVi: 'Phố ốc Vĩnh Khánh',
-    shortEn: 'Vinh Khanh snail street',
-    districtVi: 'Quận 4',
-    districtEn: 'District 4',
-    hoursVi: '16:00–01:00',
-    hoursEn: '16:00–01:00',
+    time: '18:00',
     dayPart: 'evening',
-    latitude: 10.7571,
-    longitude: 106.701
+    nameVi: 'Bánh canh cua Út Lệ',
+    address: "210 Tô Hiến Thành, Cư xá Bắc Hải, Hòa Hưng, Hồ Chí Minh 70000, Vietnam",
+    description: "Noodle shop",
+    photoUrl: "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TjopOxZoyVBQPri2bjYrIwu1ESYRoOZsGV3ohiEc9eDWLvbpwaezWTmNLmrbamizQ3gWBcLELxynuYqTvy4ynYUt3s71FQ-iEIJi2lkNG_z2ND67weKob9qd_LJ0oCZq0llC97HVX1fDw=w800-h600-k-no",
+    nameEn: 'Ut Le Crab Tapioca Noodle Soup',
+    districtVi: 'Quận 10',
+    districtEn: 'District 10'
+  },
+  {
+    time: '20:00',
+    dayPart: 'evening',
+    nameVi: 'Karaoke Rome',
+    address: "Chung cư Phú Thọ - Khu B, Lê Đại Hành, Phú Thọ, Hồ Chí Minh 70000, Vietnam",
+    description: "Karaoke bar",
+    photoUrl: "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TZ_P-hG7kop6Z9-yvgow9FZvRENnppMg62v5_FWEhi22a4D4UxDx8iWvCiGdNpSEMb6bNQ3AprO0h3noSMbDgTl1gpUh7-B15CgRLOieLYNDcwycFwz2yjmnpgi1GftcRzqk8=w800-h600-k-no",
+    nameEn: 'Karaoke Rome',
+    districtVi: 'Quận 11',
+    districtEn: 'District 11'
+  },
+  {
+    time: '22:00',
+    dayPart: 'lateNight',
+    nameVi: 'Hủ tiếu Sườn Sụn Liên',
+    address: "103/13 Hồ Thị Kỷ, Quận 10, Hồ Chí Minh 700000, Vietnam",
+    description: "Bistro",
+    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLdON1bnzaS4dRqV6B0oi9sZDB2sv-7cYSCauKUhj_fK46Nw1Peifl_z7dcBv2mQh4SAgh2biPfgnG8O51oWCx4sTDXoxgLio0EmzcgPg-XfMgqSkZdJ9yjzUCApMus6E9SOPH-5xg=w800-h600-k-no",
+    nameEn: 'Lien Pork Rib Hu Tieu',
+    districtVi: 'Quận 10',
+    districtEn: 'District 10'
   }
 ]);
 
-const FALLBACK_CATALOG_TOTAL = CATALOG_DISTRICTS.reduce((sum, item) => sum + item.count, 0);
 
 export function haversineKm(lat1, lon1, lat2, lon2) {
   if (lat1 === lat2 && lon1 === lon2) return 0;
@@ -92,7 +112,7 @@ export function haversineKm(lat1, lon1, lat2, lon2) {
   return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export function calculateSingleBikeFare(rule, distanceKm) {
+function calculateSingleFare(rule, distanceKm) {
   const safeKm = Math.max(0, Math.round(Number(distanceKm || 0) * 1000) / 1000);
   const raw =
     safeKm <= rule.baseKm
@@ -101,12 +121,18 @@ export function calculateSingleBikeFare(rule, distanceKm) {
   return Math.max(rule.minFareVnd, Math.round(raw));
 }
 
-export function estimateBikeFares(distanceKm) {
-  return BIKE_FARE_RULES.map((rule) => ({
+export { calculateSingleFare as calculateSingleBikeFare };
+
+function estimateFares(distanceKm, rules) {
+  return rules.map((rule) => ({
     key: rule.key,
     label: rule.label,
-    fareVnd: calculateSingleBikeFare(rule, distanceKm)
+    fareVnd: calculateSingleFare(rule, distanceKm)
   }));
+}
+
+export function estimateBikeFares(distanceKm) {
+  return estimateFares(distanceKm, BIKE_FARE_RULES);
 }
 
 export function roundHundredVnd(amount) {
@@ -132,82 +158,143 @@ export function formatLandingKm(km, lang = 'vi') {
   }).format(km);
 }
 
-function findMatchingCatalogCoords(catalogPlaces, keyword) {
-  if (!Array.isArray(catalogPlaces) || !keyword) return null;
-  const needle = keyword.toLocaleLowerCase('vi-VN');
-  const match = catalogPlaces.find((p) => {
-    if (p?.id == null) return false;
-    const label = `${p?.name_vi || ''} ${p?.place_name || ''} ${p?.name || ''}`.toLocaleLowerCase('vi-VN');
-    return label.includes(needle) && Number.isFinite(Number(p?.latitude)) && Number.isFinite(Number(p?.longitude));
-  });
+function parseTimeMinutes(hhmm) {
+  const match = /^(\d{2}):(\d{2})$/.exec(String(hhmm || '').trim());
   if (!match) return null;
-  return { latitude: Number(match.latitude), longitude: Number(match.longitude) };
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+}
+
+export function isVisitWithinOpeningHours(visitTime, openTime, closeTime) {
+  const visitMin = parseTimeMinutes(visitTime);
+  const openMin = parseTimeMinutes(openTime);
+  const closeMin = parseTimeMinutes(closeTime);
+  if (visitMin === null || openMin === null || closeMin === null) return false;
+  if (openTime === '00:00' && closeTime === '23:59') return true;
+  if (closeMin > openMin) {
+    return visitMin >= openMin && visitMin < closeMin;
+  }
+  if (closeMin < openMin) {
+    return visitMin >= openMin || visitMin < closeMin;
+  }
+  return false;
+}
+
+function formatCatalogHours(openTime, closeTime, lang = 'vi') {
+  if (!openTime || !closeTime) return '';
+  if (openTime === '00:00' && closeTime === '23:59') {
+    return lang === 'vi' ? 'mở 24/24' : 'open 24/7';
+  }
+  return `${openTime}–${closeTime}`;
+}
+
+function findMatchingCatalogPlace(catalogPlaces, nameVi, districtVi) {
+  if (!Array.isArray(catalogPlaces) || !nameVi) return null;
+  const target = nameVi.toLocaleLowerCase('vi-VN');
+  return (
+    catalogPlaces.find((p) => {
+      if (!p || typeof p !== 'object') return false;
+      const candidateName = String(p.name_vi || p.place_name || p.name || '')
+        .trim()
+        .toLocaleLowerCase('vi-VN');
+      const candidateDistrict = normalizeDistrictName(p.district);
+      return (
+        candidateName === target &&
+        (!districtVi || candidateDistrict === districtVi) &&
+        Boolean(p.open_time) &&
+        Boolean(p.close_time) &&
+        Number.isFinite(Number(p.latitude)) &&
+        Number.isFinite(Number(p.longitude))
+      );
+    }) || null
+  );
 }
 
 export function buildSampleDayRoute(catalogPlaces = []) {
-  const curated = CURATED_TRIPS.find((trip) => trip.id === 'curated-street-food') || CURATED_TRIPS[0];
-  const rawItems = curated?.items || [];
+  const snapshotPlaces = Array.isArray(snapshot.sampleDayPlaces) ? snapshot.sampleDayPlaces : [];
 
-  let cumFood = 0;
-  let cumBike = 0;
-  let cumKm = 0;
 
-  const stops = STREET_FOOD_STOP_SEED.map((seed, index) => {
-    const curatedItem = rawItems[index] || {};
-    const liveCoords = findMatchingCatalogCoords(catalogPlaces, seed.match);
-    const latitude = liveCoords?.latitude ?? seed.latitude;
-    const longitude = liveCoords?.longitude ?? seed.longitude;
-    const foodCost = Number(curatedItem.estimated_cost ?? 0);
-    const time = curatedItem.time_slot || '08:00';
+  const stops = SAMPLE_DAY_SCHEDULE.map((slot, index) => {
+    const snapRow = snapshotPlaces[index] || {};
+    const liveRow = findMatchingCatalogPlace(catalogPlaces, slot.nameVi, slot.districtVi);
+    const source = { ...snapRow, ...liveRow };
+    const seed = {
+      ...source,
+      name: slot.nameEn,
+      name_vi: slot.nameVi,
+      address: source.address || slot.address,
+      description: source.description || slot.description,
+      photoUrl: source.photo_url || source.photo_urls?.[0] || slot.photoUrl
+    };
+
+    const openTime = source.open_time || '';
+    const closeTime = source.close_time || '';
+    const latitude = Number(source.latitude);
+    const longitude = Number(source.longitude);
+    const foodCost = Number(source.entry_fee_vnd ?? source.estimated_cost ?? 0);
+    const category = String(source.category || 'food').toLowerCase();
 
     return {
+      detail: { id: liveRow?.id ?? liveRow?.place_id, seed },
       index,
-      time,
-      nameVi: seed.shortVi,
-      nameEn: seed.shortEn,
-      districtVi: seed.districtVi,
-      districtEn: seed.districtEn,
-      hoursVi: seed.hoursVi,
-      hoursEn: seed.hoursEn,
-      dayPart: seed.dayPart,
-      photoUrl: seed.photoUrl || null,
-      photoWidth: seed.photoWidth || null,
-      photoHeight: seed.photoHeight || null,
+      time: slot.time,
+      nameVi: slot.nameVi,
+      nameEn: slot.nameEn,
+      districtVi: slot.districtVi,
+      districtEn: slot.districtEn,
+      category,
+      openTime,
+      closeTime,
+      hoursVi: formatCatalogHours(openTime, closeTime, 'vi'),
+      hoursEn: formatCatalogHours(openTime, closeTime, 'en'),
+      dayPart: slot.dayPart,
+      photoUrl: slot.photoUrl || null,
+      photoWidth: slot.photoWidth || null,
+      photoHeight: slot.photoHeight || null,
       foodCost,
       latitude,
       longitude
     };
   }).map((stop, index, arr) => {
-    let legKm = 0;
-    let fares = [];
-    let grabBikeFare = 0;
-    if (index > 0) {
-      const prev = arr[index - 1];
-      legKm = Math.round(haversineKm(prev.latitude, prev.longitude, stop.latitude, stop.longitude) * 100) / 100;
-      fares = estimateBikeFares(legKm);
-      grabBikeFare = fares[0]?.fareVnd || 0;
-    }
-    cumFood += stop.foodCost;
-    cumBike += grabBikeFare;
-    cumKm += legKm;
+    const prev = arr[index - 1];
+    const legKm = prev
+      ? Math.round(haversineKm(prev.latitude, prev.longitude, stop.latitude, stop.longitude) * 100) / 100
+      : 0;
+    return { ...stop, legKm };
+  });
+  return priceSampleDayRoute(stops);
+}
 
+export function priceSampleDayRoute(stops, group = 'bike') {
+  const rules = group === 'car' ? CAR_FARE_RULES : BIKE_FARE_RULES;
+  let cumRide = 0;
+  let cumFood = 0;
+  let cumKm = 0;
+  const pricedStops = stops.map((stop, index) => {
+    const fares = index ? estimateFares(stop.legKm, rules) : [];
+    const rideFare = fares[0]?.fareVnd ?? 0;
+    cumRide += rideFare;
+    cumFood += stop.foodCost;
+    cumKm += stop.legKm;
     return {
       ...stop,
-      legKm,
       fares,
-      grabBikeFare,
+      ...(group === 'bike' && { grabBikeFare: rideFare, cumBike: cumRide }),
+      cumRide,
       cumFood,
-      cumBike,
       cumKm: Math.round(cumKm * 10) / 10,
-      cumTotal: cumFood + cumBike
+      cumTotal: cumFood + cumRide
     };
   });
 
   return {
-    stops,
+    stops: pricedStops,
     foodTotal: cumFood,
-    bikeTotal: cumBike,
-    dayTotal: cumFood + cumBike,
+    ...(group === 'bike' && { bikeTotal: cumRide }),
+    rideTotal: cumRide,
+    dayTotal: cumFood + cumRide,
     totalKm: Math.round(cumKm * 10) / 10
   };
 }
@@ -221,7 +308,7 @@ function normalizeDistrictName(raw) {
 
 export function projectCatalogMap(catalogPlaces = [], stops = []) {
   const sourcePlaces = Array.isArray(catalogPlaces) && catalogPlaces.length > 0 ? catalogPlaces : PLACES;
-  const routeCoords = stops.length > 0 ? stops : STREET_FOOD_STOP_SEED;
+  const routeCoords = stops.length > 0 ? stops : buildSampleDayRoute([]).stops;
 
   const minStopLat = Math.min(...routeCoords.map((s) => s.latitude));
   const maxStopLat = Math.max(...routeCoords.map((s) => s.latitude));
@@ -327,14 +414,19 @@ export function projectCatalogMap(catalogPlaces = [], stops = []) {
   };
 }
 
-function districtEnLabel(district) {
-  const m = district.match(/^Quận\s*(\d+)$/i);
-  if (m) return `DISTRICT ${m[1]}`;
-  return district
+export function formatDistrictLabel(district, lang = 'vi') {
+  if (lang !== 'en') return district;
+  const m = String(district || '').match(/^Quận\s*(\d+)$/i);
+  if (m) return `District ${m[1]}`;
+  return String(district || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/gi, 'd')
-    .toUpperCase();
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D');
+}
+
+function districtEnLabel(district) {
+  return formatDistrictLabel(district, 'en').toUpperCase();
 }
 
 const DISTRICT_ORDER = [
@@ -351,19 +443,16 @@ const DISTRICT_ORDER = [
 ];
 
 export function summarizeCatalogStats(catalogPlaces = [], reportedTotal = null) {
-  const list = Array.isArray(catalogPlaces) && catalogPlaces.length > 0 ? catalogPlaces : PLACES;
-  const totalPlaces =
-    Number.isFinite(Number(reportedTotal)) && Number(reportedTotal) > 0
-      ? Number(reportedTotal)
-      : list.length || FALLBACK_CATALOG_TOTAL;
-
-  const districtSet = new Set();
-  let foodCafeCount = 0;
-  let cheapFoodCount = 0;
+  const list = Array.isArray(catalogPlaces) ? catalogPlaces : [];
+  const offline = list.length === 0 && reportedTotal !== 0;
+  const totalPlaces = offline ? snapshot.total : reportedTotal ?? list.length;
+  const districtCounts = offline ? { ...snapshot.districts } : Object.create(null);
+  let foodCafeCount = offline ? snapshot.categories.food + snapshot.categories.cafe : 0;
+  let cheapFoodCount = offline ? snapshot.cheapFoodCount : 0;
 
   for (const p of list) {
     const d = normalizeDistrictName(p?.district);
-    if (d) districtSet.add(d);
+    if (d) districtCounts[d] = (districtCounts[d] ?? 0) + 1;
     const cat = String(p?.category || '').toLowerCase();
     if (cat === 'food' || cat === 'cafe') {
       foodCafeCount += 1;
@@ -372,7 +461,7 @@ export function summarizeCatalogStats(catalogPlaces = [], reportedTotal = null) 
     }
   }
 
-  const districts = [...districtSet].sort((a, b) => {
+  const districts = Object.keys(districtCounts).sort((a, b) => {
     const ia = DISTRICT_ORDER.indexOf(a);
     const ib = DISTRICT_ORDER.indexOf(b);
     if (ia === -1 && ib === -1) return a.localeCompare(b, 'vi');
@@ -383,58 +472,32 @@ export function summarizeCatalogStats(catalogPlaces = [], reportedTotal = null) 
 
   const hasQ10 = districts.includes('Quận 10');
 
-  const signDistrictsVi = hasQ10
-    ? districts
-        .slice(0, 5)
-        .map((d) => d.replace(/^Quận\s*/i, 'Q.'))
-        .join(' · ')
-    : `Q.1 · Q.3 · Q.4 · Q.5 · ${districts.length || 8} quận`;
-
-  const signDistrictsEn = hasQ10
-    ? districts
-        .slice(0, 5)
-        .map((d) => d.replace(/^Quận\s*/i, 'D.'))
-        .join(' · ')
-    : `D.1 · D.3 · D.4 · D.5 · ${districts.length || 8} areas`;
-
   const footerDistrictsVi = districts.length
     ? districts.map((d, idx) => (idx > 0 && /^Quận\s*\d+$/i.test(d) ? d.replace(/^Quận\s*/i, '') : d)).join(', ')
     : 'Quận 1, 3, 4, 5, 7, Bình Thạnh, Phú Nhuận, Thủ Đức';
 
   const footerDistrictsEn = districts.length
-    ? districts
-        .map((d) => {
-          const m = d.match(/^Quận\s*(\d+)$/i);
-          if (m) return `District ${m[1]}`;
-          return d
-            .normalize('NFD')
-            .replace(/[\u0300-\u036f]/g, '')
-            .replace(/đ/g, 'd')
-            .replace(/Đ/g, 'D');
-        })
-        .join(', ')
+    ? districts.map((d) => formatDistrictLabel(d, 'en')).join(', ')
     : 'Districts 1, 3, 4, 5, 7, Binh Thanh, Phu Nhuan and Thu Duc';
 
-  const safeFoodTotal = foodCafeCount > 0 ? foodCafeCount : 35;
-  const safeCheap = foodCafeCount > 0 ? cheapFoodCount : 33;
+
+
 
   return {
     totalPlaces,
     districts,
     hasQ10,
-    signDistrictsVi,
-    signDistrictsEn,
+    districtCounts,
     footerDistrictsVi,
     footerDistrictsEn,
-    cheapFoodCount: safeCheap,
-    foodCafeCount: safeFoodTotal
+    cheapFoodCount,
+    foodCafeCount
   };
 }
 
 export async function fetchLandingCatalog() {
-  if (!isBackendEnabled()) {
-    return { total: PLACES.length, places: PLACES, source: 'local' };
-  }
+  const fallback = { total: snapshot.total, places: [], source: 'snapshot' };
+  if (!isBackendEnabled()) return fallback;
 
   try {
     const firstRes = await fetch(`${API_BASE}/api/v1/places/search?limit=100&offset=0`);
@@ -442,13 +505,9 @@ export async function fetchLandingCatalog() {
     const firstData = await firstRes.json();
     const total = Number(firstData?.total) || 0;
     const firstRows = Array.isArray(firstData?.results) ? firstData.results : [];
-    if (total <= 0 && firstRows.length === 0) {
-      return { total: PLACES.length || FALLBACK_CATALOG_TOTAL, places: PLACES, source: 'local-fallback' };
-    }
-
-    const maxFetch = Math.min(total, 500);
+    if (!Array.isArray(firstData?.results)) return fallback;
     const extraOffsets = [];
-    for (let offset = 100; offset < maxFetch; offset += 100) {
+    for (let offset = 100; offset < total; offset += 100) {
       extraOffsets.push(offset);
     }
 
@@ -474,16 +533,13 @@ export async function fetchLandingCatalog() {
       combined.push(row);
     }
 
+    if (combined.length < total) return fallback;
     return {
       total: total || combined.length,
-      places: combined.length > 0 ? combined : PLACES,
+      places: combined,
       source: 'api'
     };
   } catch {
-    return {
-      total: PLACES.length || FALLBACK_CATALOG_TOTAL,
-      places: PLACES,
-      source: 'local-fallback'
-    };
+    return fallback;
   }
 }

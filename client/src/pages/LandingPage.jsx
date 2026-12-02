@@ -13,7 +13,6 @@ import { cn } from '../lib/cn.js';
 import { fetchLandingCatalog, summarizeCatalogStats } from '../lib/landingData.js';
 
 const FAQ_NUMBERS = [1, 2, 3, 4, 5];
-const HOW_STEPS = [1, 2, 3];
 
 export default function LandingPage() {
   const { t } = useI18n();
@@ -21,10 +20,9 @@ export default function LandingPage() {
   const reduced = useReducedMotion();
 
   const [catalogState, setCatalogState] = useState(() => ({
-    places: PLACES,
+    places: [],
     total: null
   }));
-  const [heroPrefill, setHeroPrefill] = useState(null);
   const [focusTrigger, setFocusTrigger] = useState(0);
   const [openFaqs, setOpenFaqs] = useState(() => ({ 0: true }));
   const [showMobileBar, setShowMobileBar] = useState(false);
@@ -33,10 +31,11 @@ export default function LandingPage() {
     let cancelled = false;
     fetchLandingCatalog().then((res) => {
       if (cancelled || !res) return;
-      setCatalogState({
-        places: res.places,
-        total: res.total
-      });
+      setCatalogState((prev) =>
+        prev.places === res.places && prev.total === res.total
+          ? prev
+          : { places: res.places, total: res.total }
+      );
     });
     return () => {
       cancelled = true;
@@ -109,32 +108,19 @@ export default function LandingPage() {
     [scrollToPlan]
   );
 
-  const handleHeroQuickSubmit = useCallback(({ days, budgetPerPersonPerDay }) => {
-    setHeroPrefill({
-      nonce: Date.now(),
-      days,
-      budgetPerPersonPerDay
-    });
-  }, []);
-
-  const faqRatioLead =
-    catalogSummary.cheapFoodCount / Math.max(1, catalogSummary.foodCafeCount) >= 0.85
-      ? t('landing.faq.q1.lead90')
-      : t('landing.faq.q1.lead66');
-
   return (
     <div className="min-h-screen bg-vn-paper text-vn-ink selection:bg-vn-lacquer selection:text-white">
       <LandingHeader onJumpPlan={handleJumpPlan} />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <HeroSignboard catalogSummary={catalogSummary} onQuickSubmit={handleHeroQuickSubmit} />
+        <HeroSignboard catalogSummary={catalogSummary} onJumpPlan={handleJumpPlan} />
 
         <DayRouteStory
-          catalogPlaces={catalogState.places}
+          catalogPlaces={catalogState.places.length ? catalogState.places : PLACES}
           totalPlaces={catalogSummary.totalPlaces}
         />
 
-        <ZonesSection hasQ10={catalogSummary.hasQ10} />
+        <ZonesSection catalogSummary={catalogSummary} />
 
         <section
           id="hoi-dap"
@@ -159,9 +145,7 @@ export default function LandingPage() {
                 const answer =
                   qNum === 1
                     ? t('landing.faq.q1.a', {
-                        ratioLead: faqRatioLead,
-                        cheap: catalogSummary.cheapFoodCount,
-                        total: catalogSummary.foodCafeCount
+                        count: catalogSummary.foodCafeCount
                       })
                     : t(`landing.faq.q${qNum}.a`);
 
@@ -177,7 +161,7 @@ export default function LandingPage() {
                     }}
                     className="border-b border-vn-rule last:border-b-0"
                   >
-                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 py-5 font-serif text-[21px] font-normal leading-[1.25] text-vn-ink touch-manipulation select-none sm:text-[24px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
+                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 rounded-lg py-5 font-serif text-[21px] font-normal leading-[1.25] text-vn-ink touch-manipulation select-none sm:text-[24px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
                       <span>{t(`landing.faq.q${qNum}.q`)}</span>
                       <span aria-hidden="true" className="faq-pm" />
                     </summary>
@@ -188,50 +172,6 @@ export default function LandingPage() {
                 );
               })}
             </div>
-          </div>
-        </section>
-
-        <section
-          id="cach-dung"
-          aria-labelledby="how-heading"
-          className="relative isolate scroll-mt-[68px] border-b border-vn-rule bg-vn-ink pb-14 pt-16 sm:pb-20 sm:pt-24 lg:pb-24 lg:pt-24"
-        >
-          <div aria-hidden="true" className="landing-backdrop landing-backdrop--how" />
-          <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-10">
-            <div className="mb-10 sm:mb-20 lg:mb-36">
-              <div className="inline-block rounded-2xl border-2 border-vn-lacquer/80 bg-vn-paper-hi/[0.95] px-5 py-3.5 shadow-[0_18px_38px_-18px_rgba(29,25,21,0.55)] sm:px-6 sm:py-4">
-                <h2
-                  id="how-heading"
-                  className="editorial-h2 text-[clamp(32px,4.4vw,52px)] text-vn-ink"
-                >
-                  {t('how.title')}
-                </h2>
-              </div>
-            </div>
-
-            <ol className="m-0 grid list-none gap-5 p-0 md:grid-cols-3 md:gap-6">
-              {HOW_STEPS.map((step) => (
-                <li
-                  key={step}
-                  className="grid grid-cols-[40px_minmax(0,1fr)] items-start gap-x-3 rounded-2xl border border-vn-rule/90 bg-vn-paper-hi/[0.95] p-5 shadow-[0_20px_44px_-22px_rgba(29,25,21,0.55)] sm:p-6"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="font-serif text-[42px] font-normal leading-[0.88] text-vn-lacquer-deep tabular-nums sm:text-[48px]"
-                  >
-                    {step}
-                  </span>
-                  <div>
-                    <h3 className="m-0 text-[19px] font-bold leading-snug text-vn-ink">
-                      {t(`how.step${step}.title`)}
-                    </h3>
-                    <p className="mt-2 text-[15.5px] leading-[1.6] text-vn-ink-2">
-                      {t(`how.step${step}.desc`)}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
           </div>
         </section>
 
@@ -254,7 +194,7 @@ export default function LandingPage() {
               </p>
             </div>
 
-            <TripForm heroPrefill={heroPrefill} focusTrigger={focusTrigger} />
+            <TripForm focusTrigger={focusTrigger} />
           </div>
         </section>
       </main>

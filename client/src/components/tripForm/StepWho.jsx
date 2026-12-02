@@ -40,21 +40,21 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
                 className={cn(
                   'relative flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-3 text-center transition-colors',
                   selected
-                    ? 'border-brand-500 bg-brand-50 text-brand-700'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-brand-300'
+                    ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-lacquer-deep'
+                    : 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft'
                 )}
               >
                 {selected && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-1.5 top-1.5 grid h-4 w-4 place-items-center rounded-full bg-brand-600 text-white"
+                    className="absolute right-1.5 top-1.5 grid h-4 w-4 place-items-center rounded-full bg-vn-lacquer text-white"
                   >
                     <Check className="h-2.5 w-2.5" strokeWidth={3} />
                   </span>
                 )}
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span className="text-sm font-bold">{t(`form.option.companions.${option}`)}</span>
-                <span className="text-[11px] font-medium leading-snug text-slate-600">
+                <span className="text-[11px] font-medium leading-snug text-vn-ink-2">
                   {t(`form.companion.${option}.desc`)}
                 </span>
               </button>
@@ -72,12 +72,12 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
           <div
             id="trip-group-size"
             aria-labelledby="trip-group-size-label"
-            className="flex min-h-[3.125rem] items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5"
+            className="flex min-h-[3.125rem] items-center justify-between rounded-xl border border-vn-rule bg-vn-paper px-3.5"
           >
-            <span className="font-display text-base font-extrabold tabular-nums text-slate-900">
+            <span className="font-display text-base font-extrabold tabular-nums text-vn-ink">
               {t('form.options.groupCount', { count: form.group_size })}
             </span>
-            <span className="text-xs font-medium text-slate-600">{t('form.options.groupFixed')}</span>
+            <span className="text-xs font-medium text-vn-ink-2">{t('form.options.groupFixed')}</span>
           </div>
         ) : (
           <Stepper
@@ -126,7 +126,7 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
 
       <fieldset className={cn('min-w-0', hl('transport_mode'))}>
         <legend className="label">{t('form.options.transport_mode')}</legend>
-        <p id="trip-transport-hint" className="-mt-0.5 mb-2 text-xs text-slate-600">
+        <p id="trip-transport-hint" className="-mt-0.5 mb-2 text-xs text-vn-ink-2">
           {walkDisabled ? t('form.transportWalkDisabled') : t('form.transport.hint')}
         </p>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -143,15 +143,15 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
                 disabled={disabled}
                 onClick={() => onPatch({ transport_mode: mode, transport_manual: true })}
                 className={cn(
-                  'relative flex min-h-14 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400',
+                  'relative flex min-h-14 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:border-vn-rule disabled:bg-vn-paper disabled:text-vn-muted',
                   selected
-                    ? 'border-brand-500 bg-brand-50 text-brand-700'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-brand-300'
+                    ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-lacquer-deep'
+                    : 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft'
                 )}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1 leading-snug">{t(`form.option.transport_mode.${mode}`)}</span>
-                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-brand-600" strokeWidth={3} aria-hidden="true" />}
+                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-vn-lacquer-deep" strokeWidth={3} aria-hidden="true" />}
                 {suggested === mode && (
                   <span className="absolute -top-2 right-2 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-px text-[10px] font-bold text-emerald-800">
                     {t('form.transport.suggested')}

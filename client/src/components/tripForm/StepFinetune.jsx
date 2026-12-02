@@ -123,7 +123,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
         badge={t('form.step.optional')}
       />
 
-      <div className="rounded-2xl border border-slate-200 bg-white px-3 sm:px-4">
+      <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi px-3 sm:px-4">
         <Accordion
           id="trip-ft-pace"
           title={t('form.finetune.paceSection')}
@@ -145,25 +145,25 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                     className={cn(
                       'flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors',
                       selected
-                        ? 'border-brand-500 bg-brand-50 text-brand-700'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:text-slate-900'
+                        ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-lacquer-deep'
+                        : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:text-vn-ink'
                     )}
                   >
                     <span className="min-w-0 flex-1">{t(`form.option.pace.${option}`)}</span>
-                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-brand-600" strokeWidth={3} aria-hidden="true" />}
+                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-vn-lacquer-deep" strokeWidth={3} aria-hidden="true" />}
                   </button>
                 );
               })}
             </div>
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-vn-ink-2">
                 {form.pace_override ? t('form.finetune.paceCustomHint') : t('form.finetune.paceAutoHint')}
               </p>
               {form.pace_override && (
                 <button
                   type="button"
                   onClick={() => onPatch({ pace_override: null })}
-                  className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                  className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                   {t('form.finetune.paceReset')}
@@ -185,14 +185,14 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
               <label className="label" htmlFor="trip-must-visit">
                 {t('form.mustVisitLabel')}
               </label>
-              <span className="text-xs font-semibold tabular-nums text-slate-500">
+              <span className="text-xs font-semibold tabular-nums text-vn-muted">
                 {t('form.mustVisitCount', { count: mustVisit.length, max: MAX_MUST_VISIT })}
               </span>
             </div>
 
             <div className="relative">
               <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-vn-muted"
                 aria-hidden="true"
               />
               <input
@@ -213,24 +213,24 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                 }
                 aria-invalid={Boolean(errors?.must_visit) || undefined}
                 aria-describedby={errors?.must_visit ? 'trip-must-visit-error' : 'trip-must-visit-hint'}
-                className="input pl-10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+                className="input pl-10 disabled:cursor-not-allowed disabled:bg-vn-paper disabled:text-vn-muted"
               />
               {searching && (
                 <Loader2
-                  className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-brand-600"
+                  className="absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-vn-lacquer-deep"
                   aria-hidden="true"
                 />
               )}
             </div>
             <FieldError id="trip-must-visit-error" message={errorText('must_visit')} />
-            <p id="trip-must-visit-hint" className="mt-1.5 text-xs text-slate-600">
+            <p id="trip-must-visit-hint" className="mt-1.5 text-xs text-vn-ink-2">
               {t('form.mustVisitHint', { max: MAX_MUST_VISIT })}
             </p>
 
             {placeQuery.trim() && (
-              <div className="mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white">
+              <div className="mt-2 overflow-hidden rounded-xl border border-vn-rule bg-vn-paper-hi">
                 {searching ? (
-                  <p role="status" className="px-3.5 py-2.5 text-xs text-slate-600">
+                  <p role="status" className="px-3.5 py-2.5 text-xs text-vn-ink-2">
                     {t('form.mustVisitSearching')}
                   </p>
                 ) : searchError ? (
@@ -238,11 +238,11 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                     {t('form.mustVisitError')}
                   </p>
                 ) : results.length === 0 ? (
-                  <p role="status" className="px-3.5 py-2.5 text-xs text-slate-600">
+                  <p role="status" className="px-3.5 py-2.5 text-xs text-vn-ink-2">
                     {t('form.mustVisitEmpty')}
                   </p>
                 ) : (
-                  <ul className="divide-y divide-slate-100">
+                  <ul className="divide-y divide-vn-rule">
                     {results.map((place) => {
                       const alreadyAdded = mustVisit.some((item) => item.id === place.id);
                       return (
@@ -251,12 +251,12 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                             type="button"
                             disabled={alreadyAdded || atLimit}
                             onClick={() => handleAddPlace(place)}
-                            className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs transition-colors hover:bg-brand-50/70 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs transition-colors hover:bg-vn-lacquer/10 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate font-semibold text-slate-900">{place.name}</span>
+                              <span className="block truncate font-semibold text-vn-ink">{place.name}</span>
                               {place.district && (
-                                <span className="block text-[11px] text-slate-500">{place.district}</span>
+                                <span className="block text-[11px] text-vn-muted">{place.district}</span>
                               )}
                             </span>
                             <span
@@ -264,7 +264,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                                 'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold',
                                 alreadyAdded
                                   ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-brand-50 text-brand-700'
+                                  : 'bg-vn-lacquer/10 text-vn-lacquer-deep'
                               )}
                             >
                               {alreadyAdded ? (
@@ -290,18 +290,18 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                 {mustVisit.map((place) => (
                   <span
                     key={place.id}
-                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 py-1 pl-3 pr-1 text-xs font-semibold text-brand-800"
+                    className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 py-1 pl-3 pr-1 text-xs font-semibold text-vn-ink-2"
                   >
-                    <MapPin className="h-3 w-3 shrink-0 text-brand-600" aria-hidden="true" />
+                    <MapPin className="h-3 w-3 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
                     <span className="min-w-0 truncate" title={place.name}>
                       {place.name}
                     </span>
-                    {place.district && <span className="shrink-0 text-brand-700">· {place.district}</span>}
+                    {place.district && <span className="shrink-0 text-vn-lacquer-deep">· {place.district}</span>}
                     <button
                       type="button"
                       onClick={() => handleRemovePlace(place.id)}
                       aria-label={t('form.mustVisitRemove', { name: place.name })}
-                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-brand-700 transition-colors hover:bg-brand-200/70"
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer-soft/50"
                     >
                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -336,7 +336,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                       'min-h-10 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
                       selected
                         ? 'border-rose-300 bg-rose-50 text-rose-700'
-                        : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                        : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-rule'
                     )}
                   >
                     {name}
@@ -344,7 +344,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                 );
               })}
             </div>
-            <p className="mt-1.5 text-xs text-slate-600">{t('form.options.avoidHint', { max: MAX_AVOID_DISTRICTS })}</p>
+            <p className="mt-1.5 text-xs text-vn-ink-2">{t('form.options.avoidHint', { max: MAX_AVOID_DISTRICTS })}</p>
             {form.avoid_districts.includes('Quận 1') && (
               <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-amber-700">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -384,7 +384,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
             <legend className="sr-only">{t('form.dayHoursLabel')}</legend>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label htmlFor="trip-day-start" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="trip-day-start" className="mb-1 block text-xs font-medium text-vn-ink-2">
                   {t('form.dayStartLabel')}
                 </label>
                 <input
@@ -398,7 +398,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                 />
               </div>
               <div>
-                <label htmlFor="trip-day-end" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="trip-day-end" className="mb-1 block text-xs font-medium text-vn-ink-2">
                   {t('form.dayEndLabel')}
                 </label>
                 <input
@@ -415,7 +415,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
             <FieldError id="trip-day-hours-error" message={dayHoursError} />
             <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
               {!dayHoursError && (
-                <p id="trip-day-hours-hint" className="text-xs text-slate-600">
+                <p id="trip-day-hours-hint" className="text-xs text-vn-ink-2">
                   {t('form.dayHoursHint')}
                 </p>
               )}
@@ -423,7 +423,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                 <button
                   type="button"
                   onClick={() => onPatch({ day_start: '', day_end: '' })}
-                  className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                  className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                   {t('form.dayHoursClear')}

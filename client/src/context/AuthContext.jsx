@@ -11,6 +11,7 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(() => Boolean(getAuthToken()));
   const [isAuthOpen, setAuthOpen] = useState(false);
+  const [authVariant, setAuthVariant] = useState('default');
   const [authMode, setAuthMode] = useState('login');
   const [notice, setNotice] = useState(null);
 
@@ -38,6 +39,7 @@ export function AuthProvider({ children }) {
     const onExpired = () => {
       setUser(null);
       setLoading(false);
+      setAuthVariant('default');
       setAuthMode('login');
       setAuthOpen(true);
       setNotice(t('error.AUTH_TOKEN_EXPIRED'));
@@ -46,7 +48,8 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('hcmc-auth-expired', onExpired);
   }, [t]);
 
-  const openAuth = useCallback((mode = 'login') => {
+  const openAuth = useCallback((mode = 'login', { variant = 'default' } = {}) => {
+    setAuthVariant(variant);
     setAuthMode(mode);
     setAuthOpen(true);
   }, []);
@@ -103,6 +106,7 @@ export function AuthProvider({ children }) {
       loading,
       isAuthOpen,
       authMode,
+      authVariant,
       openAuth,
       closeAuth,
       login,
@@ -118,6 +122,7 @@ export function AuthProvider({ children }) {
       loading,
       isAuthOpen,
       authMode,
+      authVariant,
       openAuth,
       closeAuth,
       login,

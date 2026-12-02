@@ -1,9 +1,11 @@
+import { PreferencesProvider, usePreferences } from './context/PreferencesContext.jsx';
 import Lenis from 'lenis';
 import { MotionConfig, useReducedMotion } from 'motion/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import AuthModal from './components/AuthModal.jsx';
-import { AuthProvider } from './context/AuthContext.jsx';
+import { excludesWelcome, shouldWelcome } from './lib/welcomeAuth.js';
+import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { NotificationProvider } from './context/NotificationContext.jsx';
 import { PlaceDrawerProvider } from './context/PlaceDrawerContext.jsx';
 import { I18nProvider } from './i18n/I18nContext.jsx';
@@ -26,8 +28,38 @@ function RouteEffects() {
   return null;
 }
 
+function WelcomeAuthPrompt() {
+  const { pathname } = useLocation();
+  const { user, loading, isAuthOpen, authVariant, openAuth, closeAuth } = useAuth();
+  const handled = useRef(false);
+
+  useEffect(() => {
+    if (isAuthOpen) {
+      handled.current = true;
+      if (authVariant === 'welcome' && excludesWelcome(pathname)) closeAuth();
+      return;
+    }
+    const state = { pathname, user, loading, isAuthOpen };
+    if (handled.current || !shouldWelcome(state)) return;
+    let timer;
+    const frame = requestAnimationFrame(() => {
+      timer = window.setTimeout(() => {
+        if (shouldWelcome(state)) openAuth('login', { variant: 'welcome' });
+      }, 1000);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [pathname, user, loading, isAuthOpen, authVariant, openAuth, closeAuth]);
+
+  return null;
+}
+
 function SmoothScroll() {
-  const reduced = useReducedMotion();
+  const { prefs } = usePreferences();
+  const systemReduced = useReducedMotion();
+  const reduced = prefs.reducedMotion === 'system' ? systemReduced : prefs.reducedMotion === 'on';
 
   useEffect(() => {
     if (reduced) return undefined;
@@ -51,11 +83,16 @@ function SmoothScroll() {
 }
 
 export default function App() {
+  return <PreferencesProvider><Application /></PreferencesProvider>;
+}
+
+function Application() {
+  const { prefs } = usePreferences();
   return (
     <I18nProvider>
       <AuthProvider>
         <NotificationProvider>
-        <MotionConfig reducedMotion="user">
+        <MotionConfig reducedMotion={prefs.reducedMotion === 'on' ? 'always' : prefs.reducedMotion === 'off' ? 'never' : 'user'}>
           <BrowserRouter>
             <PlaceDrawerProvider>
               <RouteEffects />
@@ -70,6 +107,7 @@ export default function App() {
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="*" element={<NotFoundPage />} />
               </Routes>
+              <WelcomeAuthPrompt />
               <AuthModal />
             </PlaceDrawerProvider>
           </BrowserRouter>

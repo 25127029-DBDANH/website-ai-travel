@@ -25,20 +25,20 @@ export default function PlanLoading() {
     <div
       role="status"
       aria-live="polite"
-      className="mt-4 rounded-2xl border border-slate-200 bg-white px-4 py-5"
+      className="mt-4 rounded-2xl border border-vn-rule bg-vn-paper-hi px-4 py-5"
     >
-      <p className="text-center font-display text-sm font-extrabold text-slate-900">
+      <p className="text-center font-display text-sm font-extrabold text-vn-ink">
         {t('itinerary.generating.title')}
       </p>
 
       <div className="relative mx-auto mt-4 max-w-sm">
         <span
           aria-hidden="true"
-          className="absolute bottom-5 left-[23px] top-5 z-10 w-px bg-slate-200"
+          className="absolute bottom-5 left-[23px] top-5 z-10 w-px bg-vn-rule"
         />
         <span
           aria-hidden="true"
-          className="absolute bottom-5 left-[23px] top-5 z-10 w-px origin-top bg-brand-600 transition-transform duration-700 ease-out-strong"
+          className="absolute bottom-5 left-[23px] top-5 z-10 w-px origin-top bg-vn-lacquer transition-transform duration-700 ease-out-strong"
           style={{ transform: `scaleY(${stage / (STEPS.length - 1)})` }}
         />
         <ol className="relative grid gap-2">
@@ -50,17 +50,17 @@ export default function PlanLoading() {
                 key={key}
                 className={cn(
                   'flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition-[background-color,color] duration-200 ease-out-strong',
-                  done && 'text-slate-500',
-                  active && 'bg-brand-50 text-brand-700',
-                  !done && !active && 'text-slate-500'
+                  done && 'text-vn-muted',
+                  active && 'bg-vn-lacquer/10 text-vn-lacquer-deep',
+                  !done && !active && 'text-vn-muted'
                 )}
               >
                 <span
                   className={cn(
                     'relative z-20 grid h-6 w-6 shrink-0 place-items-center rounded-full border',
-                    done && 'border-emerald-200 bg-emerald-50 text-emerald-700',
-                    active && 'border-brand-300 bg-white text-brand-700',
-                    !done && !active && 'border-slate-200 bg-white text-slate-400'
+                    done && 'border-vn-jade-soft bg-vn-jade-soft/35 text-vn-jade-ink',
+                    active && 'border-vn-lacquer-soft bg-vn-paper-hi text-vn-lacquer-deep',
+                    !done && !active && 'border-vn-rule bg-vn-paper-hi text-vn-muted'
                   )}
                 >
                   {done ? (
@@ -76,7 +76,7 @@ export default function PlanLoading() {
         </ol>
       </div>
 
-      <p className="mt-4 text-center text-xs text-slate-500">
+      <p className="mt-4 text-center text-xs text-vn-muted">
         {t('itinerary.generating.hint')}
       </p>
     </div>

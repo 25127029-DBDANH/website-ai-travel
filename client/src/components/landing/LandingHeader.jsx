@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
+import QuickSettingsMenu from '../QuickSettingsMenu.jsx';
+import NotificationBell from '../NotificationBell.jsx';
 
 export default function LandingHeader({ onJumpPlan }) {
   const { lang, t, toggleLanguage } = useI18n();
@@ -34,36 +36,44 @@ export default function LandingHeader({ onJumpPlan }) {
       >
         {t('landing.nav.skip')}
       </a>
-      <div className="mx-auto flex min-h-[60px] max-w-[1240px] items-center justify-between gap-2 px-4 sm:min-h-[68px] sm:gap-4 sm:px-6 lg:px-10">
+      <div className="quick-header mx-auto flex min-h-[60px] max-w-[1240px] items-center justify-between gap-2 px-3 sm:min-h-[68px] sm:gap-4 sm:px-6 lg:px-10">
         <a
           href="#top"
-          aria-label={t('brand.name')}
-          className="inline-flex min-h-[44px] shrink-0 touch-manipulation select-none items-center font-serif text-[20px] font-bold tracking-tight text-vn-ink sm:text-[23px]"
+          className="inline-flex min-h-[44px] shrink-0 touch-manipulation select-none items-center rounded-sm font-serif text-[18.5px] font-bold tracking-tight text-vn-ink min-[380px]:text-[20px] sm:text-[23px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vn-lacquer"
         >
-          Sài Gòn <b className="ml-1 font-black text-vn-lacquer">Guide</b>
+          <img
+            src="/brand/option-1.svg"
+            alt="Sài Gòn Guide"
+            width="320"
+            height="82"
+            className="h-auto w-[88px] min-[380px]:w-28 sm:w-40"
+          />
         </a>
 
         <nav aria-label={t('landing.nav.main')} className="hidden items-center gap-7 text-[15px] font-medium text-vn-ink lg:flex">
-          <a href="#mot-ngay" className="editorial-link inline-flex min-h-[44px] items-center">
+          <a href="#mot-ngay" className="editorial-link inline-flex min-h-[44px] items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vn-lacquer">
             {t('landing.nav.day')}
           </a>
-          <a href="#khu" className="editorial-link inline-flex min-h-[44px] items-center">
+          <a href="#khu" className="editorial-link inline-flex min-h-[44px] items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vn-lacquer">
             {t('landing.nav.zones')}
           </a>
-          <a href="#hoi-dap" className="editorial-link inline-flex min-h-[44px] items-center">
+          <a href="#hoi-dap" className="editorial-link inline-flex min-h-[44px] items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vn-lacquer">
             {t('landing.nav.faq')}
-          </a>
-          <a href="#cach-dung" className="editorial-link inline-flex min-h-[44px] items-center">
-            {t('landing.nav.how')}
           </a>
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 min-[380px]:gap-1.5 sm:gap-2">
+          <NotificationBell />
+          <QuickSettingsMenu />
           {!loading && user ? (
-            <div className="flex items-center gap-1.5">
-              <Link to="/settings" title={t('auth.settings')} className={cn(pillClass, 'max-w-[116px] sm:max-w-[140px]')}>
-                <UserRound className="h-3.5 w-3.5 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
-                <span className="truncate">{user.display_name || user.username}</span>
+            <div className="flex items-center gap-1 min-[380px]:gap-1.5">
+              <Link
+                to="/settings"
+                title={t('auth.settings')}
+                className={cn(pillClass, 'px-2.5 min-[440px]:max-w-[124px] min-[440px]:px-3 sm:max-w-[140px]')}
+              >
+                <UserRound className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
+                <span className="sr-only truncate min-[440px]:not-sr-only">{user.display_name || user.username}</span>
               </Link>
               <button
                 type="button"
@@ -79,23 +89,21 @@ export default function LandingHeader({ onJumpPlan }) {
             <button
               type="button"
               onClick={() => openAuth('login')}
-              aria-label={t('auth.signIn')}
               title={t('auth.signIn')}
               className={pillClass}
             >
               <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">{t('auth.signIn')}</span>
+              <span className="sr-only sm:not-sr-only">{t('auth.signIn')}</span>
             </button>
           ) : null}
 
           <Link
             to="/trips"
-            aria-label={t('nav.myTrips')}
             title={t('nav.myTrips')}
             className={pillClass}
           >
             <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">{t('nav.myTrips')}</span>
+            <span className="sr-only sm:not-sr-only">{t('nav.myTrips')}</span>
           </Link>
 
           <button

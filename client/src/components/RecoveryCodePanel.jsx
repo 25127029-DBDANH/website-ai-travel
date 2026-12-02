@@ -130,15 +130,15 @@ export default function RecoveryCodePanel({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
+      <div className="rounded-2xl border border-vn-rule bg-vn-paper p-4 text-center">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-vn-muted">
           {t('recovery.panel.codeLabel')}
         </p>
         <p
           ref={codeRef}
           tabIndex={0}
           aria-label={`${t('recovery.panel.codeLabel')}: ${formattedCode}`}
-          className="mt-2 select-all break-words font-mono text-lg font-extrabold tracking-[0.12em] text-slate-900 sm:text-2xl sm:tracking-[0.14em]"
+          className="mt-2 select-all break-words font-mono text-lg font-extrabold tracking-[0.12em] text-vn-ink sm:text-2xl sm:tracking-[0.14em]"
         >
           {formattedCode}
         </p>
@@ -151,7 +151,7 @@ export default function RecoveryCodePanel({
             className="control-pill inline-flex items-center gap-1.5 !px-4 !py-2 text-xs font-bold"
           >
             {copied ? (
-              <Check className="h-3.5 w-3.5 text-brand-700" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 text-vn-jade-ink" aria-hidden="true" />
             ) : (
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             )}
@@ -178,8 +178,8 @@ export default function RecoveryCodePanel({
                   statusTone === 'warning'
                     ? 'text-amber-800'
                     : statusTone === 'success'
-                      ? 'text-brand-700'
-                      : 'text-slate-600'
+                      ? 'text-vn-jade-ink'
+                      : 'text-vn-ink-2'
                 }`
               : 'sr-only'
           }
@@ -190,14 +190,14 @@ export default function RecoveryCodePanel({
 
       <label
         htmlFor={checkboxId}
-        className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50"
+        className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-3 text-xs font-semibold text-vn-ink transition-colors hover:bg-vn-paper"
       >
         <input
           id={checkboxId}
           type="checkbox"
           checked={confirmed}
           onChange={(event) => setConfirmed(event.target.checked)}
-          className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+          className="mt-0.5 h-4 w-4 shrink-0 rounded border-vn-rule accent-vn-lacquer focus:ring-vn-lacquer"
         />
         <span className="leading-snug">{t('recovery.panel.confirmCheckbox')}</span>
       </label>

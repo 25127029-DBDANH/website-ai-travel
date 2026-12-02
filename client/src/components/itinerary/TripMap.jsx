@@ -240,8 +240,8 @@ export default function TripMap({
         : order;
 
       const pinClasses = isVisited
-        ? '!bg-emerald-600 !border-white !text-white ring-2 ring-emerald-300 shadow-md shadow-emerald-500/40'
-        : (isAccepted ? '!bg-emerald-600 !border-white !text-white' : '');
+        ? '!bg-vn-jade-ink !border-vn-paper-hi !text-white ring-2 ring-vn-jade-soft shadow-md'
+        : (isAccepted ? '!bg-vn-jade !border-vn-paper-hi !text-white' : '');
 
       const icon = L.divIcon({
         className: 'trip-map-marker',
@@ -257,15 +257,15 @@ export default function TripMap({
 
       // Popup thông tin nhanh khi click marker
       const costStr = stop.estimated_cost > 0 ? `${Number(stop.estimated_cost).toLocaleString('vi-VN')} đ` : (lang === 'vi' ? 'Miễn phí' : 'Free');
-      const visitedBadge = isVisited ? `<span style="background:#059669;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">Đã đến</span>` : '';
+      const visitedBadge = isVisited ? `<span style="background:#1F5E4D;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">Đã đến</span>` : '';
       const safeName = escapeHtml(stop.place_name);
       const safeDistrict = escapeHtml(stop.district || 'TP.HCM');
       const safeSlot = escapeHtml(stop.time_slot || '');
       const popupHtml = `
         <div style="font-family: inherit; min-width: 170px; padding: 2px;">
-          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">Điểm ${order} · ${safeSlot} ${visitedBadge}</div>
-          <div style="font-size: 13px; font-weight: 800; color: #0f172a; margin: 2px 0 4px;">${safeName}</div>
-          <div style="font-size: 11px; color: #475569;">${safeDistrict} · <strong style="color: #2563eb;">${escapeHtml(costStr)}</strong></div>
+          <div style="font-size: 10px; font-weight: 700; color: #5C5046; text-transform: uppercase;">Điểm ${order} · ${safeSlot} ${visitedBadge}</div>
+          <div style="font-size: 13px; font-weight: 800; color: #1D1915; margin: 2px 0 4px;">${safeName}</div>
+          <div style="font-size: 11px; color: #463C34;">${safeDistrict} · <strong style="color: #8E2A20;">${escapeHtml(costStr)}</strong></div>
         </div>
       `;
       marker.bindPopup(popupHtml);
@@ -294,7 +294,7 @@ export default function TripMap({
         points.map(({ latlng }) => latlng),
         {
           className: trafficMode ? 'route-draw-traffic' : 'route-draw',
-          color: trafficMode ? '#ea580c' : '#2563eb',
+          color: trafficMode ? '#ea580c' : '#C0392B',
           weight: trafficMode ? 5 : 4,
           opacity: 0.9,
           dashArray: trafficMode ? '8, 6' : '6, 8'
@@ -351,20 +351,20 @@ export default function TripMap({
     <section
       ref={sectionRef}
       className={cn(
-        'isolate flex flex-col overflow-hidden bg-white',
-        isPanelMode ? 'h-full w-full' : 'rounded-2xl border border-slate-200/80 shadow-sm',
+        'isolate flex flex-col overflow-hidden bg-vn-map',
+        isPanelMode ? 'h-full w-full' : 'rounded-2xl border border-vn-rule shadow-sm',
         className
       )}
       aria-label={t('itinerary.map.title')}
     >
       {/* Header bản đồ */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-vn-rule bg-vn-paper px-3.5 py-2.5">
         <div className="flex items-center gap-2">
-          <MapIcon className="h-4 w-4 text-brand-600" aria-hidden="true" />
-          <span className="text-xs font-bold text-slate-900">
+          <MapIcon className="h-4 w-4 text-vn-lacquer" aria-hidden="true" />
+          <span className="text-xs font-bold text-vn-ink">
             {lang === 'vi' ? `Bản đồ Ngày ${activeDay}` : `Day ${activeDay} Map`}
           </span>
-          <span className="text-xs tabular-nums text-slate-600">
+          <span className="text-xs tabular-nums text-vn-muted">
             · {points.length} {lang === 'vi' ? 'điểm' : 'stops'}
           </span>
         </div>
@@ -375,7 +375,7 @@ export default function TripMap({
               type="button"
               onClick={handleResetZoom}
               aria-label={lang === 'vi' ? 'Xem toàn bộ các điểm trong ngày' : 'Fit all stops'}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 py-1 text-xs font-semibold text-vn-ink-2 hover:border-vn-ink-2 hover:text-vn-ink"
               title={lang === 'vi' ? 'Xem toàn bộ các điểm trong ngày' : 'Fit all stops'}
             >
               <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -389,7 +389,7 @@ export default function TripMap({
               onClick={() => setCollapsed((value) => !value)}
               aria-expanded={!collapsed}
               aria-label={collapsed ? t('itinerary.map.expand') : t('itinerary.map.collapse')}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
             >
               {collapsed ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />}
             </button>
@@ -400,7 +400,7 @@ export default function TripMap({
       {/* Container Leaflet */}
       {!collapsed &&
         (points.length === 0 ? (
-          <div className="grid flex-1 place-items-center p-6 text-center text-xs text-slate-600">
+          <div className="grid flex-1 place-items-center p-6 text-center text-xs text-vn-muted">
             {t('itinerary.map.empty')}
           </div>
         ) : (
@@ -425,8 +425,8 @@ export default function TripMap({
                 role="status"
                 className="pointer-events-none absolute bottom-2 left-2 z-[1000] max-w-[calc(100%-1rem)]"
               >
-                <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 shadow-sm backdrop-blur-sm">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi/95 px-2.5 py-1.5 text-[11px] font-medium text-vn-ink-2 shadow-sm backdrop-blur-sm">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
                   <span>{t('itinerary.map.tilesUnavailable')}</span>
                 </div>
               </div>

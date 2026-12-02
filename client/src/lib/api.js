@@ -38,22 +38,48 @@ export class ApiError extends Error {
   }
 }
 
-async function postAiRequest(path, payload) {
+function createAbortError() {
+  const err = new ApiError('Request aborted', 'REQUEST_ABORTED', 0);
+  err.name = 'AbortError';
+  return err;
+}
+
+export function isAbortError(error) {
+  return error?.name === 'AbortError' || error?.code === 'REQUEST_ABORTED';
+}
+
+async function postAiRequest(path, payload, { signal } = {}) {
+  if (signal?.aborted) throw createAbortError();
   let response;
   try {
     const headers = { 'Content-Type': 'application/json' };
     const token = getAuthToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    response = await fetch(`${AI_API_BASE}${path}`, {
+    const fetchOptions = {
       method: 'POST',
       headers,
       body: JSON.stringify(payload)
-    });
-  } catch {
+    };
+    if (signal) fetchOptions.signal = signal;
+    response = await fetch(`${AI_API_BASE}${path}`, fetchOptions);
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
     throw new ApiError('Không thể kết nối máy chủ AI. Hãy kiểm tra backend đang chạy.', 'AI_UNAVAILABLE', 0);
   }
 
-  const result = await response.json().catch(() => ({}));
+  if (signal?.aborted) throw createAbortError();
+  let result = {};
+  try {
+    result = await response.json();
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
+    result = {};
+  }
+  if (signal?.aborted) throw createAbortError();
   if (!response.ok) {
     const detail = typeof result.detail === 'string' ? result.detail : 'Yêu cầu AI không thành công.';
     throw new ApiError(detail, 'AI_REQUEST_FAILED', response.status);
@@ -64,7 +90,8 @@ async function postAiRequest(path, payload) {
 // ---------------------------------------------------------------------------
 // HTTP helper — calls real backend with JWT auth
 // ---------------------------------------------------------------------------
-async function request(method, path, body) {
+async function request(method, path, body, { signal } = {}) {
+  if (signal?.aborted) throw createAbortError();
   const headers = { 'Content-Type': 'application/json' };
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -78,14 +105,21 @@ async function request(method, path, body) {
 
   let res;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    const fetchOptions = {
       method,
       headers,
       body: body != null ? JSON.stringify(body) : undefined,
-    });
-  } catch {
+    };
+    if (signal) fetchOptions.signal = signal;
+    res = await fetch(`${API_BASE}${path}`, fetchOptions);
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
     throw new ApiError('Network error', 'NETWORK_ERROR', 0);
   }
+
+  if (signal?.aborted) throw createAbortError();
 
   if (res.status === 401) {
     if (token) {
@@ -107,7 +141,17 @@ async function request(method, path, body) {
     throw new ApiError(data.detail || 'Request failed', data.detail || 'default', res.status);
   }
 
-  return res.json();
+  let data;
+  try {
+    data = await res.json();
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
+    throw err;
+  }
+  if (signal?.aborted) throw createAbortError();
+  return data;
 }
 
 async function requestRecovery(method, path, body) {
@@ -142,7 +186,8 @@ export const PLACES = [
     photo_url: photo('independence-palace.jpg'),
     editorial_score: 4.8,
     is_indoor: true,
-    opening_hours: ['08:00 - 16:30'],
+    // Giờ chính thức (dinhdoclap.gov.vn, tra 01/12/2026), khớp places_catalog.json.
+    opening_hours: ['07:00 - 18:00'],
     suggested_duration: 105
   },
   {
@@ -1930,7 +1975,8 @@ export const api = {
   // =====================================================================
   // AI — FastAPI Gemini AI (Lam) when VITE_USE_BACKEND=true, Mock Data when false
   // =====================================================================
-  suggestTripConcept: async (payload = {}) => {
+  suggestTripConcept: async (payload = {}, { signal } = {}) => {
+    if (signal?.aborted) throw createAbortError();
     if (!isBackendEnabled()) {
       const days = Math.min(14, Math.max(1, Number(payload.days) || 2));
       const budget = Number(payload.budget) || 3000000;
@@ -1949,9 +1995,10 @@ export const api = {
         confirmation_question: 'Bạn có đồng ý với concept lịch trình này không?',
       };
     }
-    return postAiRequest('/ai/concept', payload);
+    return postAiRequest('/ai/concept', payload, { signal });
   },
-  generateAiItinerary: async (payload = {}) => {
+  generateAiItinerary: async (payload = {}, { signal } = {}) => {
+    if (signal?.aborted) throw createAbortError();
     if (!isBackendEnabled()) {
       const days = Math.min(14, Math.max(1, Number(payload.days) || 2));
       const placesPerDay = Math.min(6, Math.max(3, Number(payload.places_per_day) || 4));
@@ -1964,7 +2011,7 @@ export const api = {
       );
       return { itinerary_items: items };
     }
-    return postAiRequest('/ai/generate', payload);
+    return postAiRequest('/ai/generate', payload, { signal });
   },
   suggestPlaceSwaps: async (payload = {}) => {
     if (!isBackendEnabled()) {
@@ -2052,7 +2099,8 @@ export const api = {
   // =====================================================================
   // TRIPS — FastAPI Trips (Khang) when VITE_USE_BACKEND=true, Mock Data when false
   // =====================================================================
-  createTrip: async (payload = {}) => {
+  createTrip: async (payload = {}, { signal } = {}) => {
+    if (signal?.aborted) throw createAbortError();
     const days = Math.min(14, Math.max(1, Number(payload.days) || 3));
     const placesPerDay = Math.min(6, Math.max(3, Number(payload.places_per_day) || 4));
     const seed = Math.floor(Math.random() * PLACES.length);
@@ -2104,7 +2152,7 @@ export const api = {
       return mockTrip;
     }
 
-    const trip = await request('POST', '/api/v1/trips/', body);
+    const trip = await request('POST', '/api/v1/trips/', body, { signal });
     cacheBackendTrip(trip, items);
     return trip;
   },

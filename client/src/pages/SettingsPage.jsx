@@ -31,14 +31,14 @@ function SignInCard() {
   const { openAuth } = useAuth();
 
   return (
-    <div className="mx-auto mt-10 flex max-w-md flex-col items-center rounded-2xl border border-slate-200 bg-white p-8 text-center sm:mt-16">
-      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+    <div className="mx-auto mt-10 flex max-w-md flex-col items-center rounded-2xl border border-vn-rule bg-vn-paper-hi p-8 text-center sm:mt-16">
+      <span className="grid h-14 w-14 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
         <SettingsIcon className="h-7 w-7" />
       </span>
-      <h1 className="mt-5 font-display text-xl font-extrabold text-slate-900">
+      <h1 className="mt-5 font-serif text-xl font-bold text-vn-ink">
         {t('settings.signIn.title')}
       </h1>
-      <p className="mt-2 text-sm leading-relaxed text-slate-500">{t('settings.signIn.body')}</p>
+      <p className="mt-2 text-sm leading-relaxed text-vn-muted">{t('settings.signIn.body')}</p>
       <button type="button" onClick={() => openAuth('register')} className="btn-primary mt-6 text-xs">
         {t('settings.signIn.cta')}
       </button>
@@ -312,7 +312,7 @@ export default function SettingsPage() {
 
   if (DEMO) {
     return (
-      <div className="min-h-screen bg-slate-100/70">
+      <div className="min-h-screen bg-vn-paper">
         <SiteHeader />
         <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
           <div className="page-hero !p-5">
@@ -320,13 +320,13 @@ export default function SettingsPage() {
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">
                 {t('settings.title')}
               </h1>
-              <p className="mt-1 text-sm font-medium text-brand-100">{t('settings.subtitle')}</p>
+              <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle')}</p>
             </div>
           </div>
 
           <div className="mt-4 grid gap-4">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5">
-              <h2 className="font-display text-sm font-extrabold text-slate-900">
+            <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
+              <h2 className="font-display text-sm font-extrabold text-vn-ink">
                 {t('settings.account.title')}
               </h2>
               <div className="mt-3 grid gap-2.5">
@@ -335,7 +335,7 @@ export default function SettingsPage() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5">
+            <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="grid gap-1.5">
                   <span className="label !mb-0">{t('settings.tone')}</span>
@@ -355,11 +355,11 @@ export default function SettingsPage() {
               </button>
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5">
-              <h2 className="font-display text-sm font-extrabold text-slate-900">
+            <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
+              <h2 className="font-display text-sm font-extrabold text-vn-ink">
                 {t('settings.password.title')}
               </h2>
-              <p className="mt-1 text-[11px] text-slate-500">{t('settings.password.body')}</p>
+              <p className="mt-1 text-[11px] text-vn-muted">{t('settings.password.body')}</p>
               <div className="mt-3 grid gap-3">
                 {[
                   t('settings.password.current'),
@@ -377,11 +377,11 @@ export default function SettingsPage() {
               </button>
             </section>
 
-            <section className="rounded-2xl border border-rose-200 bg-white p-5">
+            <section className="rounded-2xl border border-rose-200 bg-vn-paper-hi p-5">
               <h2 className="font-display text-sm font-extrabold text-rose-700">
                 {t('settings.danger.title')}
               </h2>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              <p className="mt-1 text-[11px] leading-relaxed text-vn-muted">
                 {t('settings.danger.body')}
               </p>
               <input disabled className="input mt-3" placeholder={t('settings.danger.confirmLabel')} />
@@ -393,12 +393,12 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100/70">
+    <div className="min-h-screen bg-vn-paper">
       <SiteHeader />
       <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
         {authLoading || (user && loading) ? (
-          <div className="mt-16 flex items-center justify-center gap-2 text-sm font-semibold text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin text-brand-600" />
+          <div className="mt-16 flex items-center justify-center gap-2 text-sm font-semibold text-vn-muted">
+            <Loader2 className="h-5 w-5 animate-spin text-vn-lacquer-deep" />
             {t('common.loading')}
           </div>
         ) : !user ? (
@@ -407,25 +407,25 @@ export default function SettingsPage() {
           <>
             <div className="page-hero !p-5">
               <div>
-                <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">
+                <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-paper-hi">
                   {t('settings.title')}
                 </h1>
-                <p className="mt-1 text-sm font-medium text-brand-100">{t('settings.subtitle')}</p>
+                <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle')}</p>
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-600 font-display text-base font-extrabold text-white">
+            <div className="mt-4 flex items-center gap-3 rounded-2xl border border-vn-rule bg-vn-paper-hi px-4 py-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-vn-lacquer font-display text-base font-extrabold text-white">
                 {(user.display_name || user.username).charAt(0).toUpperCase()}
               </span>
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                <p className="text-[10px] font-bold uppercase tracking-wide text-vn-muted">
                   {t('settings.account.title')}
                 </p>
-                <p className="truncate text-sm font-bold text-slate-900">
+                <p className="truncate text-sm font-bold text-vn-ink">
                   {user.display_name || user.username}
                 </p>
-                <p className="truncate text-[11px] font-medium text-slate-500">
+                <p className="truncate text-[11px] font-medium text-vn-muted">
                   {user.email ? `${user.email} · ` : ''}
                   {user.has_password
                     ? t('settings.account.password')
@@ -436,7 +436,7 @@ export default function SettingsPage() {
 
             <form
               onSubmit={handleSave}
-              className="mt-5 grid gap-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+              className="mt-5 grid gap-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6"
             >
               <label className="grid gap-1.5">
                 <span className="label !mb-0">{t('settings.tone')}</span>
@@ -471,26 +471,26 @@ export default function SettingsPage() {
               </div>
             </form>
 
-            <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <section className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
-                <h2 className="font-display text-base font-extrabold text-slate-900">
+                <h2 className="font-display text-base font-extrabold text-vn-ink">
                   {t('settings.privacy.title')}
                 </h2>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              <p className="mt-2 text-xs leading-relaxed text-vn-ink-2">
                 {t('settings.privacy.body')}
               </p>
             </section>
 
-            <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <section className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <KeyRound className="h-4 w-4" />
                 </span>
-                <h2 className="font-display text-base font-extrabold text-slate-900">
+                <h2 className="font-display text-base font-extrabold text-vn-ink">
                   {t('settings.password.title')}
                 </h2>
               </div>
@@ -521,7 +521,7 @@ export default function SettingsPage() {
                           showPasswords.current ? t('auth.hidePassword') : t('auth.showPassword')
                         }
                         aria-pressed={showPasswords.current}
-                        className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                        className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink-2"
                       >
                         {showPasswords.current ? (
                           <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -559,7 +559,7 @@ export default function SettingsPage() {
                             showPasswords.next ? t('auth.hidePassword') : t('auth.showPassword')
                           }
                           aria-pressed={showPasswords.next}
-                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink-2"
                         >
                           {showPasswords.next ? (
                             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -595,7 +595,7 @@ export default function SettingsPage() {
                             showPasswords.confirm ? t('auth.hidePassword') : t('auth.showPassword')
                           }
                           aria-pressed={showPasswords.confirm}
-                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink-2"
                         >
                           {showPasswords.confirm ? (
                             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -615,7 +615,7 @@ export default function SettingsPage() {
                         key={rule.id}
                         className={cn(
                           'flex items-start gap-1.5 leading-snug transition-colors',
-                          rule.ok ? 'font-medium text-brand-700' : 'text-slate-600'
+                          rule.ok ? 'font-medium text-vn-lacquer-deep' : 'text-vn-ink-2'
                         )}
                       >
                         <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">
@@ -643,33 +643,33 @@ export default function SettingsPage() {
                   </div>
                 </form>
               ) : (
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">
                   {t('settings.password.google')}
                 </p>
               )}
             </section>
 
-            <section className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+            <section className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <Lock className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="font-display text-base font-extrabold text-slate-900">
+                  <h2 className="font-display text-base font-extrabold text-vn-ink">
                     {t('settings.security.title')}
                   </h2>
-                  <p className="text-xs text-slate-600">{t('settings.security.subtitle')}</p>
+                  <p className="text-xs text-vn-ink-2">{t('settings.security.subtitle')}</p>
                 </div>
               </div>
 
               <div className="mt-4 grid gap-5">
                 {/* Recovery code */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                <div className="rounded-xl border border-vn-rule bg-vn-paper p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h3
                         id="settings-recovery-heading"
-                        className="text-sm font-bold text-slate-900"
+                        className="text-sm font-bold text-vn-ink"
                       >
                         {t('settings.security.recovery.title')}
                       </h3>
@@ -678,7 +678,7 @@ export default function SettingsPage() {
                           className={cn(
                             'shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold',
                             user.has_recovery_code
-                              ? 'bg-brand-100 text-brand-800'
+                              ? 'bg-vn-lacquer/15 text-vn-ink-2'
                               : 'bg-amber-100 text-amber-800'
                           )}
                         >
@@ -707,7 +707,7 @@ export default function SettingsPage() {
 
                   {user.has_password ? (
                     <>
-                      <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                      <p className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
                         {typeof user.has_recovery_code === 'boolean'
                           ? t('settings.security.recovery.hint')
                           : t('settings.security.recovery.unknown')}
@@ -718,9 +718,9 @@ export default function SettingsPage() {
                           aria-labelledby="settings-recovery-heading"
                           onSubmit={handleRegenerateRecoveryCode}
                           onKeyDown={blockImeEnter}
-                          className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-white p-3.5"
+                          className="mt-3 grid gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5"
                         >
-                          <p className="text-xs font-medium text-slate-700">
+                          <p className="text-xs font-medium text-vn-ink-2">
                             {t('settings.security.recovery.passwordPrompt')}
                           </p>
                           <div className="grid gap-1.5">
@@ -755,7 +755,7 @@ export default function SettingsPage() {
                                     : t('auth.showPassword')
                                 }
                                 aria-pressed={showRegenPassword}
-                                className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                                className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink-2"
                               >
                                 {showRegenPassword ? (
                                   <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -807,7 +807,7 @@ export default function SettingsPage() {
                       ) : null}
                     </>
                   ) : (
-                    <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
+                    <p className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
                       {t('settings.security.recovery.google')}
                     </p>
                   )}
@@ -815,13 +815,13 @@ export default function SettingsPage() {
 
                 {/* Recovery email (only when email_recovery_enabled) */}
                 {emailRecoveryEnabled ? (
-                  <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                  <div className="min-w-0 rounded-xl border border-vn-rule bg-vn-paper p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
-                        <Mail className="h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+                        <Mail className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
                         <h3
                           id="settings-email-heading"
-                          className="text-sm font-bold text-slate-900"
+                          className="text-sm font-bold text-vn-ink"
                         >
                           {t('settings.security.email.title')}
                         </h3>
@@ -831,7 +831,7 @@ export default function SettingsPage() {
                           className={cn(
                             'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold',
                             user.email_verified || !user.has_password
-                              ? 'bg-brand-100 text-brand-800'
+                              ? 'bg-vn-lacquer/15 text-vn-ink-2'
                               : 'bg-amber-100 text-amber-800'
                           )}
                         >
@@ -848,17 +848,17 @@ export default function SettingsPage() {
                     {!user.has_password ? (
                       <div className="mt-2 grid min-w-0 gap-1">
                         {user.email ? (
-                          <p className="text-sm font-semibold text-slate-900 [overflow-wrap:anywhere]">
+                          <p className="text-sm font-semibold text-vn-ink [overflow-wrap:anywhere]">
                             {user.email}
                           </p>
                         ) : null}
-                        <p className="text-xs text-slate-600">
+                        <p className="text-xs text-vn-ink-2">
                           {t('settings.security.email.googleNote')}
                         </p>
                       </div>
                     ) : (
                       <div className="mt-2.5 grid min-w-0 gap-3">
-                        <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">
+                        <p className="text-xs text-vn-ink-2 [overflow-wrap:anywhere]">
                           {user.email ? user.email : t('settings.security.email.none')}
                         </p>
 
@@ -877,7 +877,7 @@ export default function SettingsPage() {
                               name="email"
                               ref={recoveryEmailRef}
                               type="email"
-                              className="input bg-white"
+                              className="input bg-vn-paper-hi"
                               value={emailInput}
                               onChange={(event) => {
                                 setEmailInput(event.target.value);
@@ -923,7 +923,7 @@ export default function SettingsPage() {
                           <p
                             role="status"
                             aria-live="polite"
-                            className="rounded-xl bg-brand-50 px-3 py-2 text-xs font-medium text-brand-900 [overflow-wrap:anywhere]"
+                            className="rounded-xl bg-vn-lacquer/10 px-3 py-2 text-xs font-medium text-vn-ink [overflow-wrap:anywhere]"
                           >
                             {emailNotice}
                           </p>
@@ -934,7 +934,7 @@ export default function SettingsPage() {
                             aria-labelledby="settings-email-heading"
                             onSubmit={handleVerifyEmail}
                             onKeyDown={blockImeEnter}
-                            className="grid gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+                            className="grid gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
                           >
                             <div className="grid min-w-0 gap-1.5">
                               <label htmlFor="settings-verify-code" className="label !mb-0">
@@ -994,7 +994,7 @@ export default function SettingsPage() {
               </div>
             </section>
 
-            <section className="mt-5 rounded-2xl border border-rose-200 bg-white p-5 sm:p-6">
+            <section className="mt-5 rounded-2xl border border-rose-200 bg-vn-paper-hi p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-rose-50 text-rose-600">
                   <Trash2 className="h-4 w-4" />
@@ -1003,7 +1003,7 @@ export default function SettingsPage() {
                   {t('settings.danger.title')}
                 </h2>
               </div>
-              <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              <p className="mt-2 text-sm leading-relaxed text-vn-muted">
                 {t('settings.danger.body')}
               </p>
               <label className="mt-4 grid gap-1.5">

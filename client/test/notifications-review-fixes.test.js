@@ -348,7 +348,7 @@ test('group headings use useId, the geo toggle exposes aria-pressed, long titles
   const bell = readSrc('components/NotificationBell.jsx');
   assert.equal(bell.includes('`notifications-group-'), false, 'fixed ids collide when two bells render');
   assert.match(bell, /const headingPrefix = useId\(\)/);
-  assert.match(bell, /'block break-words text-sm text-slate-900'/);
+  assert.match(bell, /'block break-words text-sm text-vn-ink'/);
   const alerts = readSrc('components/companion/CompanionAlerts.jsx');
   assert.match(alerts, /aria-pressed=\{geoOn\}/);
   assert.equal(alerts.includes("geoOn ? t('notify.geo.disable')"), false, 'a toggle keeps one name');

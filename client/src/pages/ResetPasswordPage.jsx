@@ -129,19 +129,19 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100/70">
+    <div className="flex min-h-screen flex-col bg-vn-paper">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-4 py-10 sm:px-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-6 sm:p-8">
           {success ? (
             <div className="grid gap-4 text-center" role="status" aria-live="polite">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-vn-jade-soft/40 text-vn-jade-ink">
                 <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </span>
-              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
+              <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-ink">
                 {t('reset.successTitle')}
               </h1>
-              <p className="text-sm leading-relaxed text-slate-600">{t('reset.successBody')}</p>
+              <p className="text-sm leading-relaxed text-vn-ink-2">{t('reset.successBody')}</p>
               <button
                 type="button"
                 onClick={handleOpenSignIn}
@@ -152,13 +152,13 @@ export default function ResetPasswordPage() {
             </div>
           ) : tokenInvalid ? (
             <div className="grid gap-4 text-center" role="alert">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-rose-600">
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-rose-700">
                 <AlertCircle className="h-6 w-6" aria-hidden="true" />
               </span>
-              <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
+              <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-ink">
                 {t('reset.expiredTitle')}
               </h1>
-              <p className="text-sm leading-relaxed text-slate-600">
+              <p className="text-sm leading-relaxed text-vn-ink-2">
                 {error || t('error.AUTH_RESET_TOKEN_INVALID')}
               </p>
               <Link
@@ -171,13 +171,13 @@ export default function ResetPasswordPage() {
           ) : (
             <>
               <div className="text-center">
-                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+                <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <KeyRound className="h-6 w-6" aria-hidden="true" />
                 </span>
-                <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-slate-900">
+                <h1 className="mt-4 font-serif text-2xl font-bold tracking-tight text-vn-ink">
                   {t('reset.title')}
                 </h1>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
                   {t('reset.subtitle')}
                 </p>
               </div>
@@ -216,7 +216,7 @@ export default function ResetPasswordPage() {
                       onClick={() => setShowNewPassword((prev) => !prev)}
                       aria-label={showNewPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                       aria-pressed={showNewPassword}
-                      className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                      className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
                     >
                       {showNewPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -258,7 +258,7 @@ export default function ResetPasswordPage() {
                         showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')
                       }
                       aria-pressed={showConfirmPassword}
-                      className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                      className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
                     >
                       {showConfirmPassword ? (
                         <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -275,7 +275,7 @@ export default function ResetPasswordPage() {
                       key={rule.id}
                       className={cn(
                         'flex items-start gap-1.5 leading-snug transition-colors',
-                        rule.ok ? 'font-medium text-brand-700' : 'text-slate-600'
+                        rule.ok ? 'font-medium text-vn-jade-ink' : 'text-vn-muted'
                       )}
                     >
                       <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">

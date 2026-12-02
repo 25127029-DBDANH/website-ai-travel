@@ -1,72 +1,86 @@
-import { ArrowUpRight, Mail, Phone } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext.jsx';
-import Logo from './Logo.jsx';
 
 export default function SiteFooter() {
-  const { t } = useI18n();
+  const { lang, t, toggleLanguage } = useI18n();
+
+  const linkClass =
+    'editorial-link inline-flex min-h-[44px] min-w-[44px] touch-manipulation select-none items-center gap-1.5 text-[15px] font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F08A7C]';
 
   return (
-    <footer className="border-t border-slate-200 bg-white">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1.2fr_0.8fr_0.8fr_0.9fr] lg:px-8">
+    <footer className="border-t border-vn-paper/15 bg-vn-ink pb-14 pt-12 text-[#E9E1D3] sm:pb-16 sm:pt-14">
+      <div className="mx-auto grid max-w-[1240px] gap-8 px-4 sm:px-6 lg:grid-cols-[2fr_1fr_1fr] lg:items-start lg:gap-12 lg:px-10">
         <div>
-          <Logo />
-          <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-600">{t('footer.note')}</p>
-        </div>
-
-        <div>
-          <p className="text-xs font-bold text-slate-900">{t('brand.tagline')}</p>
-          <div className="mt-4 flex flex-col gap-2.5 text-sm font-semibold text-slate-600">
-            <a
-              href="#how"
-              className="inline-flex items-center gap-1.5 rounded transition-colors duration-200 ease-out-strong hover:text-brand-700"
-            >
-              {t('nav.howItWorks')}
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-            <a
-              href="#features"
-              className="inline-flex items-center gap-1.5 rounded transition-colors duration-200 ease-out-strong hover:text-brand-700"
-            >
-              {t('nav.features')}
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-            <a
-              href="#plan"
-              className="inline-flex items-center gap-1.5 rounded transition-colors duration-200 ease-out-strong hover:text-brand-700"
-            >
-              {t('nav.plan')}
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </a>
-          </div>
-        </div>
-
-        <div>
-          <p className="text-xs font-bold text-slate-900">{t('hero.badge')}</p>
-          <p className="mt-4 text-sm font-medium text-slate-600">{t('footer.rights')}</p>
-          <p className="mt-4 text-xs font-medium text-slate-500">
-            © {new Date().getFullYear()} {t('brand.name')}
+          <Link
+            to="/"
+            className="inline-flex min-h-[44px] items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F08A7C]"
+          >
+            <img
+              src="/brand/option-1.svg"
+              alt={t('brand.name')}
+              width="320"
+              height="82"
+              className="h-auto w-36 sm:w-40"
+            />
+          </Link>
+          <p className="mt-3 max-w-[52ch] text-[15px] leading-[1.65] text-[#CFC5B5]">
+            {t('footer.note')}
           </p>
         </div>
 
+        <nav aria-label={`${t('brand.name')} — Footer`}>
+          <ul className="m-0 list-none p-0">
+            <li>
+              <Link to="/#plan" className={linkClass}>
+                {t('landing.nav.planShort')}
+              </Link>
+            </li>
+            <li>
+              <Link to="/#mot-ngay" className={linkClass}>
+                {t('landing.nav.day')}
+              </Link>
+            </li>
+            <li>
+              <Link to="/#khu" className={linkClass}>
+                {t('landing.nav.zones')}
+              </Link>
+            </li>
+            <li>
+              <Link to="/trips" className={linkClass}>
+                {t('nav.myTrips')}
+              </Link>
+            </li>
+            <li>
+              <button
+                type="button"
+                onClick={toggleLanguage}
+                lang={lang === 'vi' ? 'en' : 'vi'}
+                className={linkClass}
+              >
+                {t('landing.footer.switchLang')}
+              </button>
+            </li>
+          </ul>
+        </nav>
+
         <div>
-          <p className="text-xs font-bold text-slate-900">{t('footer.contact')}</p>
-          <div className="mt-4 flex flex-col gap-2.5 text-sm font-semibold text-slate-600">
-            <a
-              href="mailto:phamgiah602@gmail.com"
-              className="inline-flex items-center gap-1.5 rounded transition-colors duration-200 ease-out-strong hover:text-brand-700"
-            >
-              <Mail className="h-3.5 w-3.5 shrink-0" />
-              group7@gmail.com
+          <h2 className="text-[15px] font-semibold text-white">{t('footer.contact')}</h2>
+          <div className="mt-2.5 flex flex-col items-start gap-1">
+            <a href="mailto:phamgiah602@gmail.com" className={linkClass}>
+              <Mail className="h-4 w-4 shrink-0 text-[#F08A7C]" aria-hidden="true" />
+              <span>group7@gmail.com</span>
             </a>
-            <a
-              href="tel:+840348940290"
-              className="inline-flex items-center gap-1.5 rounded transition-colors duration-200 ease-out-strong hover:text-brand-700"
-            >
-              <Phone className="h-3.5 w-3.5 shrink-0" />
-              (+84) 034xxxxxxx
+            <a href="tel:+840348940290" className={linkClass}>
+              <Phone className="h-4 w-4 shrink-0 text-[#F08A7C]" aria-hidden="true" />
+              <span>(+84) 034xxxxxxx</span>
             </a>
           </div>
         </div>
+
+        <p className="border-t border-vn-paper/20 pt-5 text-sm text-[#CFC5B5] lg:col-span-3">
+          © {new Date().getFullYear()} {t('brand.name')} · {t('footer.rights')}
+        </p>
       </div>
     </footer>
   );

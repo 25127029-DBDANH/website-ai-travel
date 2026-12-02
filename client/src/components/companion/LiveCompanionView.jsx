@@ -96,7 +96,7 @@ export default function LiveCompanionView({
                   'min-h-8 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
                   activeDay === day
                     ? 'bg-emerald-700 text-white'
-                    : 'border border-emerald-200 bg-white text-slate-700 hover:bg-emerald-100/60'
+                    : 'border border-emerald-200 bg-vn-paper-hi text-vn-ink-2 hover:bg-emerald-100/60'
                 )}
               >
                 {formatDayLabel(lang, day)}
@@ -118,12 +118,12 @@ export default function LiveCompanionView({
       </div>
 
       {/* TIẾN TRÌNH TRONG NGÀY */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-4">
-        <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+      <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
+        <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
           <span className="flex items-center gap-1.5">
-            <Compass className="h-4 w-4 text-brand-600" aria-hidden="true" />
+            <Compass className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
             <span>{lang === 'vi' ? `Tiến độ ngày ${activeDay}:` : `Day ${activeDay} progress:`}</span>
-            <span className="tabular-nums text-brand-700">
+            <span className="tabular-nums text-vn-lacquer-deep">
               {visitedCount} / {dayItems.length} {lang === 'vi' ? 'điểm đã ghé' : 'stops visited'}
             </span>
           </span>
@@ -135,10 +135,10 @@ export default function LiveCompanionView({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPercent}
-          className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100"
+          className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-vn-paper-2"
         >
           <div
-            className="h-full w-full origin-left rounded-full bg-brand-600 transition-transform duration-300 ease-out-strong"
+            className="h-full w-full origin-left rounded-full bg-vn-lacquer transition-transform duration-300 ease-out-strong"
             style={{ transform: `scaleX(${progressPercent / 100})` }}
           />
         </div>
@@ -148,21 +148,21 @@ export default function LiveCompanionView({
 
       {/* THẺ ĐIỂM ĐẾN TIẾP THEO */}
       {nextStop && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-          <div className="bg-brand-600 px-5 py-3 text-white">
+        <div className="overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-hi">
+          <div className="bg-vn-lacquer px-5 py-3 text-white">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold">
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                 {lang === 'vi' ? 'Điểm dừng tiếp theo' : 'Next stop'}
               </span>
-              <span className="font-mono text-xs font-bold tabular-nums text-brand-100">
+              <span className="font-mono text-xs font-bold tabular-nums text-[#D8CFC0]">
                 {nextStop.time_slot}
               </span>
             </div>
           </div>
 
           <div className="grid gap-6 p-5 sm:grid-cols-[200px_minmax(0,1fr)] sm:p-6">
-            <div className="relative h-48 w-full overflow-hidden rounded-xl bg-slate-200 sm:h-full">
+            <div className="relative h-48 w-full overflow-hidden rounded-xl bg-vn-paper-2 sm:h-full">
               {showNextPhoto ? (
                 <img
                   src={nextPhotoSrc}
@@ -173,11 +173,11 @@ export default function LiveCompanionView({
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="grid h-full w-full place-items-center bg-slate-100 text-slate-400">
+                <div className="grid h-full w-full place-items-center bg-vn-paper-2 text-vn-muted">
                   <MapPin className="h-8 w-8" aria-hidden="true" />
                 </div>
               )}
-              <span className="absolute bottom-2 left-2 rounded-lg bg-slate-900/85 px-2 py-0.5 text-[10px] font-bold text-white">
+              <span className="absolute bottom-2 left-2 rounded-lg bg-vn-ink/85 px-2 py-0.5 text-[10px] font-bold text-white">
                 {nextStop.district}
               </span>
               {nextStop.checkin_photo && (
@@ -191,7 +191,7 @@ export default function LiveCompanionView({
             <div className="flex min-w-0 flex-col justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="min-w-0 break-words font-display text-xl font-extrabold text-slate-900">
+                  <h4 className="min-w-0 break-words font-display text-xl font-extrabold text-vn-ink">
                     {nextStop.place_name}
                   </h4>
                   {nextStop.is_lunch && (
@@ -201,12 +201,12 @@ export default function LiveCompanionView({
                   )}
                 </div>
 
-                <p className="mt-1 flex items-start gap-1.5 text-xs text-slate-600">
-                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-500" aria-hidden="true" />
+                <p className="mt-1 flex items-start gap-1.5 text-xs text-vn-ink-2">
+                  <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-vn-lacquer" aria-hidden="true" />
                   <span className="min-w-0 break-words">{nextStop.address}</span>
                 </p>
 
-                <p className="mt-3 text-xs leading-relaxed text-slate-700">
+                <p className="mt-3 text-xs leading-relaxed text-vn-ink-2">
                   {nextStop.description}
                 </p>
 
@@ -216,10 +216,10 @@ export default function LiveCompanionView({
                   </div>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-slate-700">
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-vn-ink-2">
                   <span>
                     {lang === 'vi' ? 'Chi phí dự kiến:' : 'Estimated cost:'}{' '}
-                    <strong className="text-brand-700">
+                    <strong className="text-vn-lacquer-deep">
                       {nextStop.estimated_cost > 0
                         ? formatVnd(nextStop.estimated_cost, lang)
                         : lang === 'vi'
@@ -238,14 +238,14 @@ export default function LiveCompanionView({
               </div>
 
               {/* 3 NÚT HÀNH ĐỘNG: CHỈ ĐƯỜNG, ĐẶT XE (GRAB / XANH SM / BE), VÀ CHỤP ẢNH */}
-              <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-slate-100 pt-3">
+              <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-vn-rule pt-3">
                 <a
                   href={getStopDirectionsUrl(nextStop) || 'https://www.google.com/maps'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-bold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 text-xs font-bold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
                 >
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-white p-0.5">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-vn-paper-hi p-0.5">
                     <img
                       src={GOOGLE_MAPS_LOGO}
                       alt=""
@@ -271,9 +271,9 @@ export default function LiveCompanionView({
                 <button
                   type="button"
                   onClick={() => setCheckinModalStop(nextStop)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3.5 py-2.5 text-xs font-bold text-vn-ink-2 hover:bg-vn-lacquer/15 active:scale-[0.98]"
                 >
-                  <Camera className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                  <Camera className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
                   <span>
                     {nextStop.checkin_photo
                       ? lang === 'vi'
@@ -291,8 +291,8 @@ export default function LiveCompanionView({
       )}
 
       {/* DANH SÁCH LỘ TRÌNH CHI TIẾT TRONG NGÀY */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h4 className="font-display text-sm font-extrabold text-slate-900">
+      <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
+        <h4 className="font-display text-sm font-extrabold text-vn-ink">
           {lang === 'vi' ? `Lịch trình ngày ${activeDay}` : `Day ${activeDay} schedule`}
         </h4>
 
@@ -309,8 +309,8 @@ export default function LiveCompanionView({
                   isDone
                     ? 'border-emerald-200 bg-emerald-50/50'
                     : isNext
-                    ? 'border-brand-400 bg-brand-50/50'
-                    : 'border-slate-200 bg-white'
+                    ? 'border-vn-lacquer-soft bg-vn-lacquer/10'
+                    : 'border-vn-rule bg-vn-paper-hi'
                 )}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -332,8 +332,8 @@ export default function LiveCompanionView({
                       isDone
                         ? 'bg-emerald-700 text-white'
                         : isNext
-                        ? 'bg-brand-600 text-white hover:bg-emerald-700'
-                        : 'bg-slate-100 text-slate-700 hover:bg-emerald-100 hover:text-emerald-800'
+                        ? 'bg-vn-lacquer text-white hover:bg-emerald-700'
+                        : 'bg-vn-paper-2 text-vn-ink-2 hover:bg-emerald-100 hover:text-emerald-800'
                     )}
                     title={isDone ? 'Bấm để hủy đánh dấu đã đến' : 'Bấm để đánh dấu đã đến điểm này'}
                   >
@@ -342,7 +342,7 @@ export default function LiveCompanionView({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold tabular-nums text-slate-600">
+                      <span className="font-mono text-xs font-bold tabular-nums text-vn-ink-2">
                         {item.time_slot}
                       </span>
                       {isDone ? (
@@ -350,7 +350,7 @@ export default function LiveCompanionView({
                           {lang === 'vi' ? 'Đã ghé' : 'Visited'}
                         </span>
                       ) : isNext ? (
-                        <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-full bg-vn-lacquer px-2 py-0.5 text-[10px] font-bold text-white">
                           {lang === 'vi' ? 'Tiếp theo' : 'Next'}
                         </span>
                       ) : null}
@@ -363,11 +363,11 @@ export default function LiveCompanionView({
                     </div>
                     <p
                       title={item.place_name}
-                      className={cn('truncate font-display text-sm font-bold', isDone ? 'text-emerald-950' : 'text-slate-900')}
+                      className={cn('truncate font-display text-sm font-bold', isDone ? 'text-emerald-950' : 'text-vn-ink')}
                     >
                       {item.place_name}
                     </p>
-                    <p title={item.address} className="line-clamp-1 text-[11px] text-slate-600">
+                    <p title={item.address} className="line-clamp-1 text-[11px] text-vn-ink-2">
                       {item.address}
                     </p>
                   </div>
@@ -378,7 +378,7 @@ export default function LiveCompanionView({
                     href={getStopDirectionsUrl(item) || 'https://www.google.com/maps'}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:border-brand-300 hover:bg-brand-50"
+                    className="grid h-8 w-8 place-items-center rounded-lg border border-vn-rule bg-vn-paper-hi text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10"
                     title={t('ride.googleMapsDirections')}
                     aria-label={`${t('ride.googleMapsDirections')}: ${item.place_name}`}
                   >
@@ -414,7 +414,7 @@ export default function LiveCompanionView({
                         ? 'border border-emerald-300 bg-emerald-100 text-emerald-800'
                         : isDone
                         ? 'bg-emerald-100 text-emerald-800'
-                        : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        : 'border border-vn-rule bg-vn-paper text-vn-ink-2 hover:bg-vn-paper-2'
                     )}
                   >
                     <Camera className="h-3.5 w-3.5" aria-hidden="true" />
@@ -438,12 +438,12 @@ export default function LiveCompanionView({
       </div>
 
       {/* BANNER HOÀN THÀNH CHUYẾN ĐI */}
-      <div className="flex flex-col gap-4 rounded-2xl bg-slate-900 p-6 text-white sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl bg-vn-ink p-6 text-white sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h4 className="font-display text-lg font-extrabold sm:text-xl">
             {lang === 'vi' ? 'Kết thúc chuyến đi và xem tổng kết' : 'Finish trip and view summary'}
           </h4>
-          <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-300">
+          <p className="mt-1 max-w-xl text-xs leading-relaxed text-vn-rule">
             {lang === 'vi'
               ? 'Xem lại các điểm đã ghé, tổng hợp chi tiêu thực tế so với ngân sách và album ảnh check-in.'
               : 'Review visited stops, actual expenses against your budget, and your check-in photo album.'}
@@ -454,7 +454,7 @@ export default function LiveCompanionView({
           <button
             type="button"
             onClick={onFinishTrip}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-xs font-bold text-slate-900 hover:bg-slate-100 active:scale-[0.97] sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-vn-paper-hi px-5 py-3 text-xs font-bold text-vn-ink hover:bg-vn-paper-2 active:scale-[0.97] sm:text-sm"
           >
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
             <span>{lang === 'vi' ? 'Hoàn thành chuyến đi' : 'Finish trip'}</span>

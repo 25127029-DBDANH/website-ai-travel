@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 
 function makeCredentials() {
   const suffix = `${Date.now().toString(36).slice(-6)}${Math.floor(Math.random() * 1000)

@@ -1,14 +1,93 @@
-import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { motion, useScroll, useTransform } from 'motion/react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { badgeKeys, deckKeys, copyFrame } from '../../i18n/translations.js';
 import { cn } from '../../lib/cn.js';
-import { BUDGET_PER_PERSON_PER_DAY, HERO_DAY_OPTIONS } from '../../lib/tripFormLogic.js';
+import { formatDistrictLabel } from '../../lib/landingData.js';
 
-const BUDGET_LABEL_KEYS = {
-  500_000: 'hero.quick.b500',
-  1_000_000: 'hero.quick.b1000',
-  2_000_000: 'hero.quick.b2000'
-};
+const motionQuery = '(prefers-reduced-motion: reduce)';
+function subscribeMotion(listener) {
+  const query = window.matchMedia(motionQuery);
+  query.addEventListener('change', listener);
+  return () => query.removeEventListener('change', listener);
+}
+const prefersReduced = () => window.matchMedia(motionQuery).matches;
+
+function RotatingBadgeCopy({ keys, step, reduced }) {
+  const { lang, t } = useI18n();
+  const frame = copyFrame(step, keys.length, reduced);
+  const itemRefs = useRef([]);
+  const [width, setWidth] = useState(null);
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const node = itemRefs.current[frame];
+      if (!node) return;
+      const next = Math.ceil(node.getBoundingClientRect().width);
+      if (next > 0) setWidth(next);
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    const activeNode = itemRefs.current[frame];
+    if (ro && activeNode) ro.observe(activeNode);
+    let active = true;
+    document.fonts?.ready?.then(() => {
+      if (active) measure();
+    });
+    return () => {
+      active = false;
+      ro?.disconnect();
+    };
+  }, [frame, lang, keys]);
+
+  return (
+    <>
+      <span className="sr-only">{t(keys[0])}</span>
+      <span
+        aria-hidden="true"
+        style={width != null ? { width: `${width}px` } : undefined}
+        className={cn(
+          'relative inline-block max-w-full overflow-hidden align-middle leading-5',
+          !reduced && 'motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out-strong'
+        )}
+      >
+        <span className="invisible block h-5 select-none">{'\u00A0'}</span>
+        {keys.map((key, index) => (
+          <span
+            key={key}
+            ref={(el) => {
+              itemRefs.current[index] = el;
+            }}
+            className={cn(
+              'whitespace-nowrap leading-5',
+              width != null || index !== frame ? 'absolute left-0 top-0' : 'relative inline-block',
+              !reduced && 'motion-safe:transition-opacity motion-safe:duration-200',
+              index === frame ? 'opacity-100' : 'pointer-events-none select-none opacity-0'
+            )}
+          >
+            {t(key)}
+          </span>
+        ))}
+      </span>
+    </>
+  );
+}
+
+function RotatingCopy({ keys, step, reduced }) {
+  const { t } = useI18n();
+  const frame = copyFrame(step, keys.length, reduced);
+  return <>
+    <span className="sr-only">{t(keys[0])}</span>
+    <span aria-hidden="true" className="grid">
+      {keys.map((key, index) => (
+        <span key={key} className={cn(
+          'col-start-1 row-start-1 motion-safe:transition-opacity motion-safe:duration-200',
+          index === frame ? 'opacity-100' : 'pointer-events-none select-none opacity-0'
+        )}>{t(key)}</span>
+      ))}
+    </span>
+  </>;
+}
 
 const HERO_PHOTOS = [
   {
@@ -17,9 +96,10 @@ const HERO_PHOTOS = [
     width: 800,
     height: 600,
     altKey: 'hero.photo1Alt',
-    eager: true,
+    highPriority: true,
+    lazy: false,
     rotate: '-2.4deg',
-    desktopPos: 'sm:left-[3%] sm:top-0 sm:w-[60%]',
+    desktopPos: 'sm:left-[3%] sm:top-0 sm:w-[58%]',
     aspect: 'aspect-square sm:aspect-[4/3]'
   },
   {
@@ -28,9 +108,10 @@ const HERO_PHOTOS = [
     width: 600,
     height: 800,
     altKey: 'hero.photo2Alt',
-    eager: false,
+    highPriority: false,
+    lazy: false,
     rotate: '2deg',
-    desktopPos: 'sm:right-0 sm:top-[20%] sm:z-[2] sm:w-[44%]',
+    desktopPos: 'sm:right-0 sm:top-[16%] sm:z-[2] sm:w-[43%]',
     aspect: 'aspect-square sm:aspect-[3/4]'
   },
   {
@@ -39,9 +120,10 @@ const HERO_PHOTOS = [
     width: 800,
     height: 800,
     altKey: 'hero.photo3Alt',
-    eager: false,
+    highPriority: false,
+    lazy: true,
     rotate: '1.2deg',
-    desktopPos: 'hidden sm:bottom-[10%] sm:left-0 sm:z-[3] sm:block sm:w-[52%]',
+    desktopPos: 'hidden sm:bottom-[6%] sm:left-0 sm:z-[3] sm:block sm:w-[50%]',
     aspect: 'aspect-square sm:aspect-[5/4]'
   },
   {
@@ -50,25 +132,106 @@ const HERO_PHOTOS = [
     width: 800,
     height: 600,
     altKey: 'hero.photo4Alt',
-    eager: false,
+    highPriority: false,
+    lazy: false,
     rotate: '-1.6deg',
-    desktopPos: 'sm:bottom-0 sm:right-[5%] sm:z-[4] sm:w-[46%]',
+    desktopPos: 'sm:bottom-0 sm:right-[4%] sm:z-[4] sm:w-[45%]',
     aspect: 'aspect-square sm:aspect-[4/3]'
   }
 ];
 
-export default function HeroSignboard({ catalogSummary, onQuickSubmit }) {
+function DistrictPopover({ summary }) {
+  const { t, lang } = useI18n();
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  const openBeforePress = useRef(false);
+  const pointerPress = useRef(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const dismissOutside = (event) => {
+      if (!root.current?.contains(event.target)) setOpen(false);
+    };
+    const dismissEscape = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', dismissOutside);
+    document.addEventListener('keydown', dismissEscape);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside);
+      document.removeEventListener('keydown', dismissEscape);
+    };
+  }, [open]);
+
+  return (
+    <div ref={root} className="relative"
+      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setOpen(true); }}
+      onPointerLeave={(event) => {
+        if (event.pointerType === 'mouse' && !root.current?.querySelector(':focus-visible')) setOpen(false);
+      }}
+      onBlur={(event) => {
+        if (!pointerPress.current && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button type="button" aria-expanded={open} aria-controls="hero-districts"
+        className="min-h-11 rounded-sm px-1 uppercase underline underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer"
+        onFocus={() => { if (!pointerPress.current) setOpen(true); }}
+        onPointerDown={() => { pointerPress.current = true; openBeforePress.current = open; }}
+        onClick={() => {
+          const next = pointerPress.current ? !openBeforePress.current : !open;
+          pointerPress.current = false;
+          setOpen(next);
+        }}
+      >
+        {t('hero.districtCount', { count: summary.districts.length })}
+        <span aria-hidden="true"> ▾</span>
+      </button>
+      <ul id="hero-districts" hidden={!open}
+        onPointerDown={() => { pointerPress.current = true; }}
+        onPointerUp={() => { pointerPress.current = false; }}
+        className="absolute left-0 top-full z-10 m-0 mt-1 w-44 list-none rounded-md border border-vn-rule bg-vn-paper-hi p-3 text-sm font-normal normal-case tracking-normal text-vn-ink shadow-lg before:absolute before:-top-2 before:inset-x-0 before:h-2 before:content-['']"
+      >
+        {summary.districts.map((district) => (
+          <li key={district} className="flex justify-between gap-3 py-1">
+            <span>{formatDistrictLabel(district, lang)}</span>
+            <span className="font-semibold text-vn-lacquer-deep tabular-nums">{summary.districtCounts[district]}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
   const { lang, t } = useI18n();
-  const reduced = useReducedMotion();
+  const reduced = useSyncExternalStore(subscribeMotion, prefersReduced, () => true);
   const heroRef = useRef(null);
-  const [days, setDays] = useState(3);
-  const [budgetTier, setBudgetTier] = useState(1_000_000);
+  const sheenRafRef = useRef(0);
+  const [step, setStep] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [hidden, setHidden] = useState(() => document.hidden);
+  useEffect(() => {
+    const sync = () => setHidden(document.hidden);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, []);
+  useEffect(() => {
+    if (reduced || hovered || focused || hidden || step >= badgeKeys.length) return;
+    const timer = setTimeout(() => setStep(current => current + 1), 5000);
+    return () => clearTimeout(timer);
+  }, [reduced, hovered, focused, hidden, step]);
+
   const [lit, setLit] = useState(false);
 
   useEffect(() => {
     if (reduced) return undefined;
     const timer = setTimeout(() => setLit(true), 420);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(sheenRafRef.current);
+    };
   }, [reduced]);
 
   const { scrollYProgress } = useScroll({
@@ -76,52 +239,55 @@ export default function HeroSignboard({ catalogSummary, onQuickSubmit }) {
     offset: ['start start', 'end start']
   });
 
-  const drift1 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : -26]);
-  const drift2 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : 22]);
-  const drift3 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : -14]);
-  const drift4 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : 30]);
+  const drift1 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : -24]);
+  const drift2 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : 20]);
+  const drift3 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : -12]);
+  const drift4 = useTransform(scrollYProgress, [0, 1], [0, reduced ? 0 : 26]);
   const drifts = [drift1, drift2, drift3, drift4];
 
   const signWord = t('hero.signWord');
-  const districtsLine = lang === 'vi' ? catalogSummary.signDistrictsVi : catalogSummary.signDistrictsEn;
   const formattedTotal = new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US').format(
     catalogSummary.totalPlaces
   );
 
   const replaySheen = () => {
     if (reduced) return;
+    cancelAnimationFrame(sheenRafRef.current);
     setLit(false);
-    requestAnimationFrame(() => setLit(true));
-  };
-
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    onQuickSubmit({ days, budgetPerPersonPerDay: budgetTier });
+    sheenRafRef.current = requestAnimationFrame(() => {
+      sheenRafRef.current = requestAnimationFrame(() => setLit(true));
+    });
   };
 
   return (
     <section
       ref={heroRef}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      }}
       aria-labelledby="hero-heading"
-      className="relative isolate overflow-x-clip border-b border-vn-rule bg-vn-ink py-6 sm:py-12 lg:pb-20 lg:pt-12"
+      className="relative isolate overflow-x-clip border-b border-vn-rule bg-vn-ink py-6 sm:py-10 lg:py-16"
     >
       <div aria-hidden="true" className="landing-backdrop landing-backdrop--hero" />
-      <div className="mx-auto grid max-w-[1240px] items-center gap-8 px-4 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14 lg:px-10">
+      <div className="mx-auto grid max-w-[1240px] items-center gap-6 px-4 sm:gap-8 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14 lg:px-10">
         <div className="min-w-0">
-          <div className="mb-3 inline-flex items-center rounded-full border border-vn-rule/90 bg-vn-paper-hi/[0.95] px-3.5 py-1 shadow-[0_8px_20px_-12px_rgba(29,25,21,0.45)]">
-            <p className="m-0 text-[13.5px] font-semibold text-vn-ink sm:text-[14px]">
-              {t('hero.badge')}
+          <div className="mb-3 inline-flex max-w-full items-center rounded-full border border-vn-rule/90 bg-vn-paper-hi/[0.95] px-3.5 py-1.5 shadow-[0_8px_20px_-12px_rgba(29,25,21,0.45)]">
+            <p className="m-0 max-w-full text-[13.5px] font-semibold leading-5 text-vn-ink sm:text-[14px]">
+              <RotatingBadgeCopy keys={badgeKeys} step={step} reduced={reduced} />
             </p>
           </div>
           <h1 id="hero-heading" className="m-0 font-normal">
             <span
               onPointerEnter={replaySheen}
               className={cn(
-                'saigon-sign block px-4 pb-2.5 pt-3.5 sm:inline-block sm:px-7 sm:pb-3.5 sm:pt-5',
+                'saigon-sign block max-w-full px-4 pb-2.5 pt-3.5 sm:inline-block sm:px-7 sm:pb-3.5 sm:pt-5',
                 lit && !reduced && 'is-lit'
               )}
             >
-              <span className="saigon-sign-word relative block pb-1 text-[clamp(56px,18vw,92px)] sm:text-[clamp(72px,9.2vw,132px)]">
+              <span className="saigon-sign-word relative block pb-1 text-[clamp(54px,17.5vw,92px)] sm:text-[clamp(72px,8.5vw,122px)]">
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 translate-x-[0.035em] translate-y-[0.04em] text-vn-ink select-none"
@@ -130,105 +296,39 @@ export default function HeroSignboard({ catalogSummary, onQuickSubmit }) {
                 </span>
                 <span className="relative text-vn-lacquer">{signWord}</span>
               </span>
-              <span
-                aria-hidden="true"
-                className="mt-2 flex items-center justify-between gap-3 border-t border-vn-lacquer-soft pt-2 text-[11px] font-semibold uppercase tracking-[0.11em] text-vn-lacquer-deep tabular-nums sm:text-[13px] sm:tracking-[0.15em]"
-              >
-                <span className="truncate">{districtsLine}</span>
-                <span className="shrink-0">{t('hero.placesCount', { count: formattedTotal })}</span>
-              </span>
             </span>
           </h1>
-          <p className="sr-only">
-            {districtsLine} · {t('hero.placesCount', { count: formattedTotal })}
-          </p>
+          <div className="relative z-10 mt-2 flex w-fit max-w-full items-center gap-4 rounded-md bg-vn-paper-hi px-3 text-sm font-semibold uppercase text-vn-lacquer-deep tabular-nums">
+            <DistrictPopover summary={catalogSummary} />
+            <span>{t('hero.placesCount', { count: formattedTotal })}</span>
+          </div>
 
-          <div className="mt-5 max-w-[540px] rounded-2xl border border-vn-rule/90 bg-vn-paper-hi/[0.93] p-5 shadow-[0_20px_44px_-22px_rgba(29,25,21,0.5)] sm:mt-6 sm:p-6">
-            <p className="editorial-deck m-0 max-w-[18ch] text-[clamp(26px,6.4vw,40px)] text-vn-ink">
-              {t('hero.deck')}
+          <div className="mt-4 max-w-[540px] rounded-2xl border border-vn-rule/90 bg-vn-paper-hi/[0.94] p-5 shadow-[0_20px_44px_-22px_rgba(29,25,21,0.5)] sm:mt-5 sm:p-6">
+            <p className="editorial-deck m-0 text-[clamp(23px,4vw,30px)] text-vn-ink">
+              <RotatingCopy keys={deckKeys} step={step} reduced={reduced} />
             </p>
 
             <p className="mt-3 max-w-[46ch] text-[16px] leading-[1.6] text-vn-ink-2 sm:text-[17px]">
               {t('hero.subtitle')}
             </p>
 
-            <form onSubmit={handleSubmit} className="mt-5 grid gap-4 sm:mt-6">
-              <fieldset className="m-0 min-w-0 border-0 p-0">
-                <legend className="mb-2 p-0 text-[15px] font-semibold leading-snug text-vn-ink">
-                  {t('hero.quick.daysLegend')}
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  {HERO_DAY_OPTIONS.map((option) => {
-                    const label = option === 5 ? t('hero.quick.day5') : String(option);
-                    const checked = days === option;
-                    return (
-                      <label
-                        key={option}
-                        className="relative inline-flex cursor-pointer touch-manipulation select-none"
-                      >
-                        <input
-                          type="radio"
-                          name="hero_days"
-                          value={option}
-                          checked={checked}
-                          onChange={() => setDays(option)}
-                          className="peer sr-only"
-                        />
-                        <span className="inline-flex min-h-[44px] min-w-[50px] items-center justify-center rounded-full border-[1.5px] border-vn-rule bg-white px-4 text-[15px] font-medium text-vn-ink tabular-nums transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] peer-checked:border-vn-ink peer-checked:bg-vn-ink peer-checked:text-vn-paper-hi peer-focus-visible:outline peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-2 peer-focus-visible:outline-vn-lacquer [@media(hover:hover)_and_(pointer:fine)]:hover:border-vn-ink-2">
-                          {label}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
-
-              <fieldset className="m-0 min-w-0 border-0 p-0">
-                <legend className="mb-2 p-0 text-[15px] font-semibold leading-snug text-vn-ink">
-                  {t('hero.quick.budgetLegend')}
-                </legend>
-                <div className="flex flex-wrap gap-2">
-                  {BUDGET_PER_PERSON_PER_DAY.map((tier) => {
-                    const checked = budgetTier === tier;
-                    return (
-                      <label
-                        key={tier}
-                        className="relative inline-flex cursor-pointer touch-manipulation select-none"
-                      >
-                        <input
-                          type="radio"
-                          name="hero_budget"
-                          value={tier}
-                          checked={checked}
-                          onChange={() => setBudgetTier(tier)}
-                          className="peer sr-only"
-                        />
-                        <span className="inline-flex min-h-[44px] min-w-[56px] items-center justify-center rounded-full border-[1.5px] border-vn-rule bg-white px-4 text-[15px] font-medium text-vn-ink tabular-nums transition-[transform,background-color,border-color,color] duration-150 active:scale-[0.97] peer-checked:border-vn-ink peer-checked:bg-vn-ink peer-checked:text-vn-paper-hi peer-focus-visible:outline peer-focus-visible:outline-[3px] peer-focus-visible:outline-offset-2 peer-focus-visible:outline-vn-lacquer [@media(hover:hover)_and_(pointer:fine)]:hover:border-vn-ink-2">
-                          {t(BUDGET_LABEL_KEYS[tier])}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
-
-              <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2.5">
-                <button type="submit" className="btn-lacquer">
-                  {t('hero.cta')}
-                  <span aria-hidden="true" className="btn-lacquer-arrow">
-                    →
-                  </span>
-                </button>
-                <span className="text-[14.5px] font-medium text-vn-ink">{t('hero.noAccount')}</span>
-              </div>
-            </form>
+            <div className="relative mt-5 flex flex-col items-start gap-2 border-t border-vn-rule/80 pt-4 sm:mt-6 sm:pt-5">
+              <span aria-hidden="true" className="hero-tile-mark" />
+              <a href="#plan" onClick={onJumpPlan} className="btn-lacquer w-full sm:w-auto">
+                {t('hero.cta')}
+                <span aria-hidden="true" className="btn-lacquer-arrow">
+                  →
+                </span>
+              </a>
+              <span className="text-[14.5px] font-medium text-vn-ink">{t('hero.noAccount')}</span>
+            </div>
           </div>
         </div>
 
         <div
           role="group"
           aria-label={t('hero.photosLabel')}
-          className="grid grid-cols-3 gap-2.5 pt-1 sm:relative sm:block sm:h-[520px] sm:max-w-[580px] lg:h-[600px] lg:max-w-none"
+          className="grid grid-cols-3 gap-2.5 pt-0.5 sm:relative sm:block sm:h-[460px] sm:max-w-[560px] lg:h-[500px] lg:max-w-none"
         >
           {HERO_PHOTOS.map((photo, index) => (
             <motion.figure
@@ -245,10 +345,10 @@ export default function HeroSignboard({ catalogSummary, onQuickSubmit }) {
                   alt={t(photo.altKey)}
                   width={photo.width}
                   height={photo.height}
-                  loading={photo.eager ? undefined : 'lazy'}
-                  fetchPriority={photo.eager ? 'high' : undefined}
-                  decoding={photo.eager ? 'sync' : 'async'}
-                  className={cn('block w-full rounded-[2px] object-cover', photo.aspect)}
+                  loading={photo.lazy ? 'lazy' : undefined}
+                  fetchpriority={photo.highPriority ? 'high' : undefined}
+                  decoding={photo.highPriority ? 'sync' : 'async'}
+                  className={cn('quick-hero-photo block w-full rounded-[2px] object-cover', photo.aspect)}
                 />
               </div>
             </motion.figure>
