@@ -132,3 +132,41 @@ test('request sends x-session-id on /api/v1/trips and /api/v1/auth/ but not /api
     setUseBackend(null);
   }
 });
+
+test('T-069b: notification calls send x-session-id for guests; offline mode never fetches', async () => {
+  globalThis.localStorage.clear();
+  const expectedSessionId = getSessionId();
+  const captured = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    captured.push({ url: String(url), method: options.method, headers: options.headers || {} });
+    if (String(url).includes('/system/status')) {
+      return { ok: true, status: 200, json: async () => ({ ai: { state: 'ok', since: null, last_error_kind: 'none' } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ items: [], total: 0, unread_count: 0, limit: 30, offset: 0, has_more: false, updated: 0 }) };
+  };
+  try {
+    setUseBackend(true);
+    await api.listNotifications({ limit: 30 });
+    await api.markNotificationRead('abc/1');
+    await api.markAllNotificationsRead();
+    await api.getSystemStatus();
+    assert.match(captured[0].url, /\/api\/v1\/notifications\?limit=30&offset=0$/);
+    assert.match(captured[1].url, /\/api\/v1\/notifications\/abc%2F1\/read$/);
+    assert.equal(captured[1].method, 'POST');
+    assert.match(captured[2].url, /\/api\/v1\/notifications\/read-all$/);
+    for (const call of captured.slice(0, 3)) {
+      assert.equal(call.headers['x-session-id'], expectedSessionId);
+    }
+    assert.match(captured[3].url, /\/api\/v1\/system\/status$/);
+
+    captured.length = 0;
+    setUseBackend(false);
+    assert.equal((await api.listNotifications()).unread_count, 0);
+    assert.equal(await api.getSystemStatus(), null);
+    assert.equal(captured.length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    setUseBackend(null);
+  }
+});

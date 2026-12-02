@@ -23,6 +23,7 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
             "title": "Private owner trip",
             "budget": 7_500_000,
             "special_notes": "Phòng 402 KS Rex; số điện thoại 0900000000",
+            "travel_date": "2026-12-20",
             "itinerary_items": [
                 {
                     "place_name": "Bảo tàng Thành phố",
@@ -30,6 +31,8 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
                     "expense_amount": 65_000,
                     "checkin_photo": "private-checkin.jpg",
                     "note": "Ghi chú riêng của chủ chuyến",
+                    "visited": True,
+                    "checkin_time": "2026-12-01T10:30:00",
                 }
             ],
         },
@@ -46,10 +49,13 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     assert public_trip["budget"] == 0
     assert public_trip["total_estimated"] == 0
     assert public_trip["special_notes"] is None
+    assert public_trip["travel_date"] is None
     assert public_item["estimated_cost"] == 45_000
     assert "expense_amount" not in public_item
     assert "checkin_photo" not in public_item
+    assert "checkin_time" not in public_item
     assert "note" not in public_item
+    assert public_item["visited"] is False
 
     second_account = await authenticated_client.post(
         "/api/v1/auth/register",
@@ -69,6 +75,7 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     assert clone_trip["budget"] == 0
     assert clone_trip["total_estimated"] > 0
     assert clone_trip["special_notes"] is None
+    assert clone_trip["travel_date"] is None
 
     clone_detail = await authenticated_client.get(
         f"/api/v1/trips/{cloned.json()['id']}",
@@ -83,4 +90,11 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     assert clone_item["estimated_cost"] == 45_000
     assert "expense_amount" not in clone_item
     assert "checkin_photo" not in clone_item
+    assert "checkin_time" not in clone_item
     assert "note" not in clone_item
+    assert clone_item["visited"] is False
+
+    original_detail = await authenticated_client.get(f"/api/v1/trips/{owner_trip['id']}")
+    assert original_detail.status_code == 200, original_detail.text
+    assert original_detail.json()["trip"]["travel_date"] == "2026-12-20"
+    assert original_detail.json()["itinerary_items"][0]["visited"] is True
