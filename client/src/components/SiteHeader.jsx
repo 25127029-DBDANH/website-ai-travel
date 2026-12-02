@@ -1,7 +1,9 @@
-import { ArrowLeft, ArrowRight, Briefcase, LogIn, LogOut, Plus, UserRound } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Briefcase, Crown, LogIn, LogOut, Plus, UserRound } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
+import { getPlanBadgeLabel } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import Logo from './Logo.jsx';
 import LanguageToggle from './LanguageToggle.jsx';
@@ -10,10 +12,13 @@ import NotificationBell from './NotificationBell.jsx';
 export default function SiteHeader() {
   const { t } = useI18n();
   const { user, loading, openAuth, logout } = useAuth();
+  const { plan } = useEntitlements();
   const location = useLocation();
   const isTrip = location.pathname.startsWith('/trip/');
   const isMyTrips = location.pathname === '/trips';
+  const isPricing = location.pathname === '/pricing';
   const isLanding = location.pathname === '/';
+  const planBadge = getPlanBadgeLabel(plan);
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white">
@@ -54,8 +59,29 @@ export default function SiteHeader() {
           </nav>
         )}
 
-        <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
           <NotificationBell />
+          <Link
+            to="/pricing"
+            title={t('nav.pricing')}
+            aria-current={isPricing ? 'page' : undefined}
+            className={cn('control-pill !px-2 sm:!px-2.5', isPricing && 'control-pill-active')}
+          >
+            <Crown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">{t('nav.pricing')}</span>
+            <span
+              className={cn(
+                'rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none',
+                plan === 'pro'
+                  ? 'bg-slate-900 text-white'
+                  : plan === 'plus'
+                    ? 'bg-brand-600 text-white'
+                    : 'bg-slate-100 text-slate-700'
+              )}
+            >
+              {planBadge}
+            </span>
+          </Link>
           {!loading && user ? (
             <div className="flex items-center gap-1">
               <Link

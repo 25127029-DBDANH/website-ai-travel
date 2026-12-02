@@ -47,6 +47,9 @@ INDEX_MIGRATIONS: tuple[tuple[str, str, str, bool], ...] = (
     ("ix_trips_travel_date", "trips", "travel_date", False),
     ("ix_notifications_recipient_created", "notifications", "recipient_key, created_at", False),
     ("ix_notifications_audience_created", "notifications", "audience, created_at", False),
+    ("ix_subscriptions_user_status_expires", "subscriptions", "user_id, status, expires_at", False),
+    ("ix_payments_user_created", "payments", "user_id, created_at", False),
+    ("uq_usage_counters_owner_metric_period", "usage_counters", "owner_key, metric, period", True),
 )
 
 

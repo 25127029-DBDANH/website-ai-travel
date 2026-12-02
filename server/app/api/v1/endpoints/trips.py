@@ -28,6 +28,7 @@ from app.schemas.trip import (
     TripOut,
     TripUpdate,
 )
+from app.services.billing_service import enforce_saved_trips_limit
 from app.services.notification_service import safe_create_notification
 from app.utils.time import utc_now
 
@@ -288,6 +289,7 @@ async def create_trip(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ):
+    await enforce_saved_trips_limit(db, owner)
     await _enforce_guest_trip_limit(owner, db)
 
     items = payload.itinerary_items or []
@@ -498,6 +500,7 @@ async def clone_trip(
     db: AsyncSession = Depends(get_db),
 ):
     source = await _get_owned_trip(trip_id, owner, db)
+    await enforce_saved_trips_limit(db, owner)
     await _enforce_guest_trip_limit(owner, db)
     new_trip = Trip(
         **_owner_fields(owner),
@@ -614,6 +617,7 @@ async def clone_shared_trip(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SHARE_TOKEN_INVALID")
 
     owner = TripOwner(user=user)
+    await enforce_saved_trips_limit(db, owner)
     new_trip = Trip(
         **_owner_fields(owner),
         title=await _next_clone_title(source.title, owner, db),

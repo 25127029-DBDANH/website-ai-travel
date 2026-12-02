@@ -1,0 +1,90 @@
+{
+  "plans": [
+    {
+      "code": "free",
+      "name_vi": "Miễn phí",
+      "name_en": "Free",
+      "tagline_vi": "Trải nghiệm lập lịch AI cơ bản cho chuyến đi ngắn ngày",
+      "tagline_en": "Essential AI itinerary planning for short city trips",
+      "prices": {},
+      "max_members": 1,
+      "limits": {
+        "ai_trips_per_month": 2,
+        "max_days": 2,
+        "swaps_per_trip": 3,
+        "saved_trips": 2
+      },
+      "features": {
+        "adaptive_rain_budget": false,
+        "pdf_export": false,
+        "offline": false,
+        "group_trips": false,
+        "ai_chat_quota": 0,
+        "no_ads": false,
+        "share_without_badge": false
+      }
+    },
+    {
+      "code": "plus",
+      "name_vi": "Plus",
+      "name_en": "Plus",
+      "tagline_vi": "Vé chuyến 30 ngày cho lịch trình trọn vẹn đến 7 ngày",
+      "tagline_en": "30-day trip pass for full itineraries up to 7 days",
+      "prices": {
+        "trip_pass": {
+          "amount_vnd": 49000,
+          "duration_days": 30
+        }
+      },
+      "max_members": 1,
+      "limits": {
+        "ai_trips_per_month": 10,
+        "max_days": 7,
+        "swaps_per_trip": null,
+        "saved_trips": null
+      },
+      "features": {
+        "adaptive_rain_budget": true,
+        "pdf_export": true,
+        "offline": true,
+        "group_trips": false,
+        "ai_chat_quota": 20,
+        "no_ads": true,
+        "share_without_badge": true
+      }
+    },
+    {
+      "code": "pro",
+      "name_vi": "Pro Nhóm",
+      "name_en": "Pro Group",
+      "tagline_vi": "Lập lịch nhóm tối đa 6 người, không giới hạn lưu và đổi điểm",
+      "tagline_en": "Group planning up to 6 members with unlimited saves and swaps",
+      "prices": {
+        "monthly": {
+          "amount_vnd": 99000,
+          "duration_days": 30
+        },
+        "yearly": {
+          "amount_vnd": 799000,
+          "duration_days": 365
+        }
+      },
+      "max_members": 6,
+      "limits": {
+        "ai_trips_per_month": 100,
+        "max_days": 14,
+        "swaps_per_trip": null,
+        "saved_trips": null
+      },
+      "features": {
+        "adaptive_rain_budget": true,
+        "pdf_export": true,
+        "offline": true,
+        "group_trips": true,
+        "ai_chat_quota": null,
+        "no_ads": true,
+        "share_without_badge": true
+      }
+    }
+  ]
+}

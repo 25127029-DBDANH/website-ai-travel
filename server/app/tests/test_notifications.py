@@ -383,8 +383,11 @@ async def test_transfer_drops_guest_duplicates_of_user_notification_and_read(
 # ---------------------------------------------------------------------------
 @pytest.mark.integration
 async def test_trip_created_and_fallback_notifications(
-    client: AsyncClient, trip_payload: dict[str, Any]
+    client: AsyncClient,
+    trip_payload: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     headers = _bearer((await _register(client))["token"])
     normal = await client.post(
         "/api/v1/trips/", json={**trip_payload, "ai_source": "gemini"}, headers=headers
@@ -427,8 +430,11 @@ async def test_guest_trip_creation_notifies_guest_session_only(
 
 @pytest.mark.integration
 async def test_cloning_shared_trip_notifies_owner_without_leaking_cloner(
-    client: AsyncClient, trip_payload: dict[str, Any]
+    client: AsyncClient,
+    trip_payload: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     owner = await _register(client)
     cloner = await _register(client)
     owner_h, cloner_h = _bearer(owner["token"]), _bearer(cloner["token"])
@@ -622,8 +628,11 @@ async def test_upcoming_trip_reminder_uses_vietnam_time_and_is_deduped(
 
 @pytest.mark.integration
 async def test_travel_date_validation_and_round_trip(
-    client: AsyncClient, trip_payload: dict[str, Any]
+    client: AsyncClient,
+    trip_payload: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     guest = _guest()
     for bad in ("2026-13-01", "01/12/2026", "2026-2-3", 20261201):
         response = await client.post(

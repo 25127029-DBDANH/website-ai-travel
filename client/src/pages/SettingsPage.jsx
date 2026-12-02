@@ -1,26 +1,38 @@
 import {
+  ArrowRight,
   CheckCircle2,
+  Crown,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
   Lock,
   Mail,
+  Receipt,
   RefreshCw,
   Settings as SettingsIcon,
   ShieldCheck,
   Trash2
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import GoogleSignInButton from '../components/GoogleSignInButton.jsx';
 import Modal from '../components/Modal.jsx';
 import RecoveryCodePanel from '../components/RecoveryCodePanel.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { DEMO, Black } from '../demo.jsx';
 import { api } from '../lib/api.js';
+import {
+  calcUsagePercent,
+  formatBillingDate,
+  formatPlanPriceVnd,
+  formatUsageText,
+  getPlanDisplayName
+} from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { checkPassword } from '../lib/passwordPolicy.js';
@@ -47,10 +59,22 @@ function SignInCard() {
 }
 
 export default function SettingsPage() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const { user, loading: authLoading, deleteAccount, updateUser } = useAuth();
+  const {
+    plan,
+    plan_name_vi,
+    plan_name_en,
+    subscription,
+    limits,
+    usage,
+    loading: billingLoading,
+    refreshEntitlements
+  } = useEntitlements();
 
   const [settings, setSettings] = useState(null);
+  const [payments, setPayments] = useState([]);
+  const [paymentsLoading, setPaymentsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
@@ -123,13 +147,17 @@ export default function SettingsPage() {
     if (authLoading) return undefined;
     if (!user) {
       setSettings(null);
+      setPayments([]);
+      setPaymentsLoading(false);
       setLoading(false);
       return undefined;
     }
 
     let active = true;
     setLoading(true);
-    api
+    setPaymentsLoading(true);
+
+    const settingsPromise = api
       .getSettings()
       .then((data) => {
         if (active) setSettings(data.settings);
@@ -141,10 +169,25 @@ export default function SettingsPage() {
         if (active) setLoading(false);
       });
 
+    const paymentsPromise = api
+      .getBillingPayments()
+      .then((data) => {
+        if (active) setPayments(Array.isArray(data?.payments) ? data.payments : []);
+      })
+      .catch(() => {
+        if (active) setPayments([]);
+      })
+      .finally(() => {
+        if (active) setPaymentsLoading(false);
+      });
+
+    refreshEntitlements();
+    Promise.allSettled([settingsPromise, paymentsPromise]);
+
     return () => {
       active = false;
     };
-  }, [user, authLoading, t]);
+  }, [user, authLoading, t, refreshEntitlements]);
 
   const update = (patch) => setSettings((current) => ({ ...current, ...patch }));
 
@@ -433,6 +476,179 @@ export default function SettingsPage() {
                 </p>
               </div>
             </div>
+
+            <section
+              aria-labelledby="settings-billing-heading"
+              className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                    <Crown className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2
+                        id="settings-billing-heading"
+                        className="font-display text-base font-extrabold text-slate-900"
+                      >
+                        {t('billing.settings.title')}
+                      </h2>
+                      <span
+                        className={cn(
+                          'rounded-full px-2.5 py-0.5 text-xs font-extrabold',
+                          plan === 'pro'
+                            ? 'bg-slate-900 text-white'
+                            : plan === 'plus'
+                              ? 'bg-brand-600 text-white'
+                              : 'bg-slate-100 text-slate-700'
+                        )}
+                      >
+                        {getPlanDisplayName(plan, lang, { plan_name_vi, plan_name_en })}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {billingLoading
+                        ? t('common.loading')
+                        : subscription?.expires_at
+                          ? t('billing.settings.expiresAt', {
+                              date: formatBillingDate(subscription.expires_at, lang)
+                            })
+                          : t('billing.settings.noExpiry')}
+                    </p>
+                  </div>
+                </div>
+                <Link
+                  to="/pricing"
+                  className="btn-primary min-h-10 !px-4 !py-2 text-xs font-bold"
+                >
+                  <span>{t('billing.settings.viewPlansCta')}</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                {[
+                  {
+                    key: 'ai_trips',
+                    label: t('billing.settings.usageAiTrips'),
+                    used: usage?.ai_trips_per_month ?? 0,
+                    limit: limits?.ai_trips_per_month
+                  },
+                  {
+                    key: 'saved_trips',
+                    label: t('billing.settings.usageSavedTrips'),
+                    used: usage?.saved_trips ?? 0,
+                    limit: limits?.saved_trips
+                  }
+                ].map((meter) => {
+                  const unlimited = meter.limit === null || meter.limit === undefined;
+                  const percent = calcUsagePercent(meter.used, meter.limit);
+                  const ratioText = formatUsageText(
+                    meter.used,
+                    meter.limit,
+                    t('billing.unlimited')
+                  );
+                  return (
+                    <div
+                      key={meter.key}
+                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-700">{meter.label}</span>
+                        <span className="shrink-0 text-xs font-extrabold tabular-nums text-slate-900">
+                          {ratioText}
+                        </span>
+                      </div>
+                      <div
+                        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                        role="progressbar"
+                        aria-label={meter.label}
+                        aria-valuenow={unlimited ? 0 : meter.used}
+                        aria-valuemin={0}
+                        aria-valuemax={unlimited ? undefined : meter.limit}
+                        aria-valuetext={ratioText}
+                      >
+                        <div
+                          className={cn(
+                            'h-full w-full origin-left rounded-full',
+                            unlimited
+                              ? 'bg-emerald-600'
+                              : percent >= 100
+                                ? 'bg-rose-600'
+                                : percent >= 80
+                                  ? 'bg-amber-600'
+                                  : 'bg-brand-600'
+                          )}
+                          style={{
+                            transform: `scaleX(${unlimited ? 0.18 : Math.max(0, percent) / 100})`
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-5 border-t border-slate-100 pt-4">
+                <div className="flex items-center gap-2">
+                  <Receipt className="h-4 w-4 text-slate-500" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {t('billing.settings.historyTitle')}
+                  </h3>
+                </div>
+                {paymentsLoading ? (
+                  <p className="mt-2 text-xs text-slate-600">{t('common.loading')}</p>
+                ) : payments.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-600">
+                    {t('billing.settings.historyEmpty')}
+                  </p>
+                ) : (
+                  <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                    {payments.map((item) => (
+                      <li
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900">
+                            {getPlanDisplayName(item.plan_code, lang)}
+                            <span className="ml-1.5 font-medium text-slate-600">
+                              · {formatBillingDate(item.created_at, lang)}
+                            </span>
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-extrabold tabular-nums text-slate-900">
+                            {formatPlanPriceVnd(item.amount_vnd, lang)}
+                          </span>
+                          <span
+                            className={cn(
+                              'rounded-full px-2 py-0.5 text-[11px] font-bold',
+                              item.status === 'paid'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : item.status === 'failed'
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : 'bg-amber-100 text-amber-900'
+                            )}
+                          >
+                            {t(`billing.status.${item.status}`)}
+                          </span>
+                          {item.status === 'pending' ? (
+                            <Link
+                              to={`/billing/checkout/${item.id}`}
+                              className="font-bold text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                            >
+                              {t('billing.settings.continuePayment')}
+                            </Link>
+                          ) : null}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
 
             <form
               onSubmit={handleSave}

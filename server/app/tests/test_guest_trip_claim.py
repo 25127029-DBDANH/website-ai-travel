@@ -106,8 +106,11 @@ async def test_login_claims_guest_trips_and_returns_them_to_account(
 
 @pytest.mark.integration
 async def test_guest_session_is_limited_to_ten_trips(
-    client: AsyncClient, trip_payload: dict[str, Any]
+    client: AsyncClient,
+    trip_payload: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     headers = {"x-session-id": str(uuid4())}
     for number in range(10):
         response = await client.post(

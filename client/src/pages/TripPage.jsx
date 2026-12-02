@@ -22,8 +22,10 @@ import SaveTripPrompt from '../components/SaveTripPrompt.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, ApiError } from '../lib/api.js';
+import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatVnd } from '../lib/format.js';
@@ -57,6 +59,7 @@ function LoadingState() {
 export default function TripPage() {
   const { id } = useParams();
   const { lang, t } = useI18n();
+  const { refreshEntitlements } = useEntitlements();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -291,9 +294,12 @@ export default function TripPage() {
     setDuplicating(true);
     try {
       const { id: copyId } = await api.duplicateTrip(id);
+      refreshEntitlements();
       navigate(`/trip/${copyId}`);
     } catch (error) {
-      setToast({ message: translateApiError(tRef.current, error), tone: 'error' });
+      if (!isPlanLimitError(error)) {
+        setToast({ message: translateApiError(tRef.current, error), tone: 'error' });
+      }
       setDuplicating(false);
     }
   };

@@ -10,14 +10,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { DEMO, Black } from '../demo.jsx';
 import { api, ApiError } from '../lib/api.js';
+import { isPlanLimitError } from '../lib/billing.js';
 import { translateApiError } from '../lib/errors.js';
 
 export default function SharedTripPage() {
   const { token } = useParams();
   const { t } = useI18n();
+  const { refreshEntitlements } = useEntitlements();
   const navigate = useNavigate();
 
   const [data, setData] = useState(null);
@@ -78,9 +81,12 @@ export default function SharedTripPage() {
     setCopying(true);
     try {
       const { id } = await api.cloneSharedTrip(token);
+      refreshEntitlements();
       navigate(`/trip/${id}`);
     } catch (requestError) {
-      setToast({ message: translateApiError(t, requestError), tone: 'error' });
+      if (!isPlanLimitError(requestError)) {
+        setToast({ message: translateApiError(t, requestError), tone: 'error' });
+      }
       setCopying(false);
     }
   };

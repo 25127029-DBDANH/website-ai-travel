@@ -193,6 +193,7 @@ class SmartSwapRequest(BaseModel):
 
     current_item: ItineraryItemResponse
     reason: str | None = None
+    trip_id: str | None = Field(default=None, max_length=64)
 
 
 class SmartSwapOption(PlaceResponse):

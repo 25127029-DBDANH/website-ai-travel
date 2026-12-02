@@ -663,6 +663,7 @@ export default function ItineraryPanel({
                             />
                             <TimelineItem
                               item={item}
+                              tripId={trip?.id}
                               memberCount={memberCount}
                               onSwap={onSwap}
                               onToggleAccept={onToggleAccept}

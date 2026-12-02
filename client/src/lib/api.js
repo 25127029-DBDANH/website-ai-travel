@@ -2,6 +2,14 @@
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
+import {
+  DEFAULT_PLANS,
+  PLAN_LIMIT_EVENT,
+  clonePlansResponse,
+  defaultFreeEntitlements,
+  generateIdempotencyKey,
+  normalizePlanLimitError
+} from './billing.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
 
@@ -38,10 +46,27 @@ export class ApiError extends Error {
   }
 }
 
+function createPlanLimitApiError(payload) {
+  const planLimit = normalizePlanLimitError(payload);
+  if (!planLimit) return null;
+  const err = new ApiError('Plan limit reached', 'PLAN_LIMIT_REACHED', 402);
+  err.planLimit = planLimit;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    const EventCtor = typeof CustomEvent === 'function' ? CustomEvent : null;
+    if (EventCtor) {
+      window.dispatchEvent(new EventCtor(PLAN_LIMIT_EVENT, { detail: planLimit }));
+    }
+  }
+  return err;
+}
+
 async function postAiRequest(path, payload) {
   let response;
   try {
-    const headers = { 'Content-Type': 'application/json' };
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-session-id': getSessionId()
+    };
     const token = getAuthToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
     response = await fetch(`${AI_API_BASE}${path}`, {
@@ -55,6 +80,10 @@ async function postAiRequest(path, payload) {
 
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 402) {
+      const planErr = createPlanLimitApiError(result);
+      if (planErr) throw planErr;
+    }
     const detail = typeof result.detail === 'string' ? result.detail : 'Yêu cầu AI không thành công.';
     throw new ApiError(detail, 'AI_REQUEST_FAILED', response.status);
   }
@@ -64,16 +93,20 @@ async function postAiRequest(path, payload) {
 // ---------------------------------------------------------------------------
 // HTTP helper — calls real backend with JWT auth
 // ---------------------------------------------------------------------------
-async function request(method, path, body) {
+async function request(method, path, body, extraHeaders = null) {
   const headers = { 'Content-Type': 'application/json' };
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (
     path.startsWith('/api/v1/trips') ||
     path.startsWith('/api/v1/auth/') ||
-    path.startsWith('/api/v1/notifications')
+    path.startsWith('/api/v1/notifications') ||
+    path.startsWith('/api/v1/billing')
   ) {
     headers['x-session-id'] = getSessionId();
+  }
+  if (extraHeaders && typeof extraHeaders === 'object') {
+    Object.assign(headers, extraHeaders);
   }
 
   let res;
@@ -104,6 +137,10 @@ async function request(method, path, body) {
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
+    if (res.status === 402) {
+      const planErr = createPlanLimitApiError(data);
+      if (planErr) throw planErr;
+    }
     throw new ApiError(data.detail || 'Request failed', data.detail || 'default', res.status);
   }
 
@@ -2235,6 +2272,117 @@ export const api = {
   getSystemStatus: async () => {
     if (!isBackendEnabled()) return null;
     return request('GET', '/api/v1/system/status');
+  },
+
+  // =====================================================================
+  // BILLING & SUBSCRIPTIONS (G1 — T-101a/b contract)
+  // =====================================================================
+  getBillingPlans: async () => {
+    if (!isBackendEnabled()) return clonePlansResponse();
+    return request('GET', '/api/v1/billing/plans');
+  },
+
+  getBillingMe: async () => {
+    if (!isBackendEnabled()) return defaultFreeEntitlements();
+    return request('GET', '/api/v1/billing/me');
+  },
+
+  createBillingCheckout: async ({ plan_code, billing, idempotencyKey } = {}) => {
+    const key = idempotencyKey || generateIdempotencyKey();
+    if (!isBackendEnabled()) {
+      const planDef = DEFAULT_PLANS.find((item) => item.code === plan_code);
+      const price = planDef?.prices?.[billing];
+      if (!planDef || !price) {
+        throw new ApiError('Invalid billing plan or cycle', 'BILLING_INVALID_PLAN', 400);
+      }
+      const state = readState();
+      const paymentId = `mock-pay-${Date.now().toString(36)}`;
+      const payment = {
+        id: paymentId,
+        plan_code,
+        plan_name_vi: planDef.name_vi,
+        plan_name_en: planDef.name_en,
+        billing,
+        amount_vnd: price.amount_vnd,
+        duration_days: price.duration_days,
+        provider: 'mock',
+        status: 'pending',
+        provider_ref: `mock_${paymentId}`,
+        checkout_url: `/billing/checkout/${paymentId}`,
+        created_at: new Date().toISOString(),
+        paid_at: null
+      };
+      state.billingPayments = [payment, ...(state.billingPayments || [])];
+      save(state);
+      return {
+        payment_id: payment.id,
+        checkout_url: payment.checkout_url,
+        status: payment.status,
+        plan_code: payment.plan_code,
+        billing: payment.billing,
+        amount_vnd: payment.amount_vnd,
+        provider: payment.provider
+      };
+    }
+    return request(
+      'POST',
+      '/api/v1/billing/checkout',
+      { plan_code, billing },
+      { 'Idempotency-Key': key }
+    );
+  },
+
+  getBillingPayments: async () => {
+    if (!isBackendEnabled()) {
+      const state = readState();
+      const payments = Array.isArray(state.billingPayments) ? state.billingPayments : [];
+      return { payments, total: payments.length };
+    }
+    return request('GET', '/api/v1/billing/payments');
+  },
+
+  getBillingPayment: async (paymentId) => {
+    if (!isBackendEnabled()) {
+      const state = readState();
+      const found = (state.billingPayments || []).find((item) => item.id === paymentId);
+      if (!found) throw new ApiError('Payment not found', 'PAYMENT_NOT_FOUND', 404);
+      return found;
+    }
+    return request('GET', `/api/v1/billing/payments/${encodeURIComponent(paymentId)}`);
+  },
+
+  completeMockPayment: async (paymentId, result) => {
+    if (!isBackendEnabled()) {
+      const state = readState();
+      const list = Array.isArray(state.billingPayments) ? state.billingPayments : [];
+      const target = list.find((item) => item.id === paymentId);
+      if (!target) throw new ApiError('Payment not found', 'PAYMENT_NOT_FOUND', 404);
+      const now = new Date();
+      target.status = result === 'success' ? 'paid' : 'failed';
+      target.paid_at = result === 'success' ? now.toISOString() : null;
+      save(state);
+      const subscription =
+        result === 'success'
+          ? {
+              id: `mock-sub-${Date.now().toString(36)}`,
+              plan_code: target.plan_code,
+              status: 'active',
+              started_at: now.toISOString(),
+              expires_at: new Date(
+                now.getTime() + (target.duration_days || 30) * 86_400_000
+              ).toISOString(),
+              payment_id: target.id
+            }
+          : null;
+      return {
+        payment: target,
+        subscription,
+        plan: result === 'success' ? target.plan_code : 'free'
+      };
+    }
+    return request('POST', `/api/v1/billing/mock/${encodeURIComponent(paymentId)}/complete`, {
+      result
+    });
   },
 
   // =====================================================================

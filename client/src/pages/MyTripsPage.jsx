@@ -21,9 +21,11 @@ import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { DEMO, Black } from '../demo.jsx';
 import { api, assetUrl } from '../lib/api.js';
+import { isPlanLimitError } from '../lib/billing.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatRelativeTime, formatVnd } from '../lib/format.js';
 import { isSkipped, skipForNow } from '../lib/skip.js';
@@ -241,6 +243,7 @@ function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate
 export default function MyTripsPage() {
   const { lang, t } = useI18n();
   const { user, openAuth } = useAuth();
+  const { refreshEntitlements } = useEntitlements();
 
   const [trips, setTrips] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -322,9 +325,12 @@ export default function MyTripsPage() {
     try {
       await api.duplicateTrip(trip.id);
       await loadTrips({ quiet: true });
+      refreshEntitlements();
       setToast({ message: t('myTrips.duplicate.success'), tone: 'success' });
     } catch (requestError) {
-      setToast({ message: translateApiError(t, requestError), tone: 'error' });
+      if (!isPlanLimitError(requestError)) {
+        setToast({ message: translateApiError(t, requestError), tone: 'error' });
+      }
     } finally {
       setBusyId(null);
     }
@@ -336,6 +342,7 @@ export default function MyTripsPage() {
     try {
       await api.deleteTrip(deleteTarget.id);
       setTrips((current) => current.filter((trip) => trip.id !== deleteTarget.id));
+      refreshEntitlements();
       setToast({ message: t('myTrips.delete.success'), tone: 'success' });
       setDeleteTarget(null);
     } catch (requestError) {

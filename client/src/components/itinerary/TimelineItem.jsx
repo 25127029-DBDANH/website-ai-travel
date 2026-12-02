@@ -11,6 +11,7 @@ import {
 import { useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { api, assetUrl } from '../../lib/api.js';
+import { isPlanLimitError } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
 import { googleMapsSearchUrl } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
@@ -20,6 +21,7 @@ import StopSwapModal from './StopSwapModal.jsx';
 
 export default function TimelineItem({
   item,
+  tripId = null,
   memberCount = 1,
   onSwap,
   onToggleAccept,
@@ -56,7 +58,9 @@ export default function TimelineItem({
     setLoadingAlternatives(true);
     setSwapError('');
     try {
+      const resolvedTripId = tripId || item.trip_id || undefined;
       const result = await api.suggestPlaceSwaps({
+        ...(resolvedTripId ? { trip_id: String(resolvedTripId) } : {}),
         current_item: item,
         reason: reason?.trim() || null
       });
@@ -66,12 +70,17 @@ export default function TimelineItem({
       setSelectedReplacement(alts[0] || null);
     } catch (requestError) {
       setSwapSource(null);
-      setSwapError(
-        requestError.message ||
-          (lang === 'vi'
-            ? 'Không tải được gợi ý đổi điểm.'
-            : 'Could not load swap suggestions.')
-      );
+      if (isPlanLimitError(requestError)) {
+        setShowSwapModal(false);
+        setSwapError('');
+      } else {
+        setSwapError(
+          requestError.message ||
+            (lang === 'vi'
+              ? 'Không tải được gợi ý đổi điểm.'
+              : 'Could not load swap suggestions.')
+        );
+      }
     } finally {
       setLoadingAlternatives(false);
     }

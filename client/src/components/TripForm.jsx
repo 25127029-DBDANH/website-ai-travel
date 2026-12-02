@@ -2,9 +2,11 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, assetUrl } from '../lib/api.js';
+import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatVnd } from '../lib/format.js';
@@ -36,6 +38,7 @@ const LAST_STEP_INDEX = WIZARD_STEPS.length - 1;
 export default function TripForm() {
   const { lang, t } = useI18n();
   const { loading } = useAuth();
+  const { refreshEntitlements } = useEntitlements();
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
 
@@ -279,7 +282,11 @@ export default function TripForm() {
       const suggestedConcept = await api.suggestTripConcept(tripRequest);
       setConcept(suggestedConcept);
     } catch (requestError) {
-      if (canUseLocalItineraryFallback(requestError)) {
+      if (isPlanLimitError(requestError)) {
+        setConcept(null);
+        setPendingTrip(null);
+        setFormError('');
+      } else if (canUseLocalItineraryFallback(requestError)) {
         setPendingTrip(tripRequest);
         setConcept(makeFallbackConcept(tripRequest, requestError, formatVnd, lang));
       } else {
@@ -313,11 +320,18 @@ export default function TripForm() {
       setSubmissionStage('save');
       const trip = await api.createTrip(buildTripCreatePayload(pendingTrip, generated, lastParse ? 'sentence' : 'form'));
       clearSessionDraft();
+      refreshEntitlements();
       navigate(`/trip/${trip.id}`, {
         state: { aiConceptSource: concept.source || 'gemini', aiGenerationSource: generated.source || 'gemini' }
       });
     } catch (requestError) {
-      setFormError(formatRequestError(requestError));
+      if (isPlanLimitError(requestError)) {
+        setConcept(null);
+        setPendingTrip(null);
+        setFormError('');
+      } else {
+        setFormError(formatRequestError(requestError));
+      }
     } finally {
       setSubmitting(false);
       setSubmissionStage('');

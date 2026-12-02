@@ -54,7 +54,7 @@ test('getSessionId falls back to an in-memory UUID v4 when localStorage throws',
   }
 });
 
-test('request sends x-session-id on /api/v1/trips and /api/v1/auth/ but not /api/v1/places or AI', async () => {
+test('request sends x-session-id on /api/v1/trips, /api/v1/auth/, /api/v1/billing, and AI endpoints, but not /api/v1/places', async () => {
   globalThis.localStorage.clear();
   setUseBackend(true);
 
@@ -116,12 +116,17 @@ test('request sends x-session-id on /api/v1/trips and /api/v1/auth/ but not /api
     assert.equal(placesCall.headers['x-session-id'], undefined);
     assert.equal('x-session-id' in placesCall.headers, false);
 
-    // 4. AI endpoint via postAiRequest -> NO x-session-id
+    // 4. AI endpoint via postAiRequest -> MUST send x-session-id for guest quota tracking
     await api.suggestTripConcept({ days: 2 });
     const aiCall = captured.at(-1);
     assert.ok(aiCall.url.endsWith('/api/v1/ai/concept'));
-    assert.equal(aiCall.headers['x-session-id'], undefined);
-    assert.equal('x-session-id' in aiCall.headers, false);
+    assert.equal(aiCall.headers['x-session-id'], expectedSessionId);
+
+    // 5. Billing endpoint via request -> MUST send x-session-id
+    await api.getBillingMe();
+    const billingCall = captured.at(-1);
+    assert.ok(billingCall.url.endsWith('/api/v1/billing/me'));
+    assert.equal(billingCall.headers['x-session-id'], expectedSessionId);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalWindow === undefined) {

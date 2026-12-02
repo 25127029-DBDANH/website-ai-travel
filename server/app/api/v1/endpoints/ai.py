@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.core.dependencies import get_optional_user
+from app.db.models import User
 from app.db.session import get_db
 from app.schemas.ai import (
     ConceptResponse,
@@ -16,6 +19,15 @@ from app.schemas.ai import (
     TripConceptRequest,
     TripGenerationRequest,
     TripGenerationResponse,
+)
+from app.services.billing_service import (
+    build_owner_key,
+    check_and_consume,
+    current_month_period,
+    enforce_max_days,
+    get_entitlements,
+    release_usage,
+    resolve_upgrade_plan,
 )
 from app.services.gemini_service import GeminiService, GeminiServiceError
 from app.services.places_service import search_places
@@ -111,7 +123,10 @@ async def suggest_trip_concept(
     payload: TripConceptRequest,
     db: DBSession,
     request: Request,
+    user: User | None = Depends(get_optional_user),
+    session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> ConceptResponse:
+    await enforce_max_days(db, user, session_id, payload.days)
     service = _get_service(request)
     places = await _load_catalog(db)
     try:
@@ -125,13 +140,42 @@ async def generate_trip_itinerary(
     payload: TripGenerationRequest,
     db: DBSession,
     request: Request,
+    user: User | None = Depends(get_optional_user),
+    session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> TripGenerationResponse:
+    entitlements = await enforce_max_days(db, user, session_id, payload.days)
     service = _get_service(request)
     places = await _load_catalog(db)
+
+    consumed = False
+    owner_key = build_owner_key(user, session_id)
+    period = current_month_period()
+    if entitlements is not None:
+        consumed = await check_and_consume(
+            db,
+            owner_key,
+            "ai_trips_per_month",
+            period,
+            entitlements.limits.ai_trips_per_month,
+            plan=entitlements.plan,
+            upgrade_to=resolve_upgrade_plan(entitlements.plan, "ai_trips_per_month"),
+        )
+
     try:
-        return await service.generate_itinerary(payload, places)
+        result = await service.generate_itinerary(payload, places)
     except GeminiServiceError as error:
+        if consumed:
+            await release_usage(db, owner_key, "ai_trips_per_month", period)
         raise _service_unavailable() from error
+    except BaseException:
+        if consumed:
+            await release_usage(db, owner_key, "ai_trips_per_month", period)
+        raise
+
+    if consumed and result.source == "fallback":
+        await release_usage(db, owner_key, "ai_trips_per_month", period)
+
+    return result
 
 
 @router.post("/swap", response_model=SmartSwapResponse, summary="Gợi ý địa điểm thay thế")
@@ -139,10 +183,35 @@ async def suggest_place_swaps(
     payload: SmartSwapRequest,
     db: DBSession,
     request: Request,
+    user: User | None = Depends(get_optional_user),
+    session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> SmartSwapResponse:
     service = _get_service(request)
     places = await _load_catalog(db, district=payload.current_item.district)
+
+    consumed = False
+    owner_key = build_owner_key(user, session_id)
+    trip_id = payload.trip_id.strip() if payload.trip_id and payload.trip_id.strip() else None
+    period = f"trip:{trip_id}" if trip_id else f"month:{current_month_period()}"
+    if settings.BILLING_ENFORCE:
+        entitlements = await get_entitlements(db, user, session_id)
+        consumed = await check_and_consume(
+            db,
+            owner_key,
+            "swaps_per_trip",
+            period,
+            entitlements.limits.swaps_per_trip,
+            plan=entitlements.plan,
+            upgrade_to=resolve_upgrade_plan(entitlements.plan, "swaps_per_trip"),
+        )
+
     try:
         return await service.suggest_swaps(payload, places)
     except GeminiServiceError as error:
+        if consumed:
+            await release_usage(db, owner_key, "swaps_per_trip", period)
         raise _service_unavailable() from error
+    except BaseException:
+        if consumed:
+            await release_usage(db, owner_key, "swaps_per_trip", period)
+        raise

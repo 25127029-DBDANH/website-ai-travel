@@ -1,5 +1,8 @@
-import { Calendar, Check, MapPin, X } from 'lucide-react';
+import { Calendar, Check, Lock, MapPin, X } from 'lucide-react';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useEntitlements } from '../../context/EntitlementsContext.jsx';
+import { isDayLocked, suggestedPlanForDays } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
 import { daysPatch, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
 import { addDateDays, DAY_PRESETS, hcmcDate, STAY_AREAS, stayAreaForLocation } from '../../lib/tripOptions.js';
@@ -11,6 +14,8 @@ const CARD_ON = 'border-brand-500 bg-brand-50 text-slate-900';
 const CARD_OFF = 'border-slate-200 bg-white text-slate-800 hover:border-brand-300';
 
 export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, headingRef }) {
+  const { limits } = useEntitlements();
+  const maxDays = limits?.max_days ?? null;
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
   const errorText = (field) => (errors?.[field] ? t(`form.validation.${errors[field]}`) : '');
 
@@ -19,6 +24,13 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
   const [customStay, setCustomStay] = useState(() => !stayKey);
   const showCustomStay = customStay || !stayKey || Boolean(errors?.start_location);
   const showStepper = customDays || !DAY_PRESETS.includes(form.days) || Boolean(errors?.days);
+  const currentDaysLocked = isDayLocked(form.days, maxDays);
+  const anyPresetLocked = DAY_PRESETS.some((days) => isDayLocked(days, maxDays));
+  const showDayPlanHint = !errors?.days && (currentDaysLocked || anyPresetLocked);
+  const dayPlanHintKey =
+    currentDaysLocked && suggestedPlanForDays(form.days) === 'pro'
+      ? 'billing.form.daysLockedPro'
+      : 'billing.form.daysLockedPlus';
 
   const today = hcmcDate();
   const minDate = addDateDays(today, -1);
@@ -35,6 +47,7 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
         <div role="group" aria-labelledby="trip-days-presets-label" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {DAY_PRESETS.map((days) => {
             const selected = !showStepper && form.days === days;
+            const locked = isDayLocked(days, maxDays);
             return (
               <button
                 key={days}
@@ -44,9 +57,20 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
                   setCustomDays(false);
                   onPatch(daysPatch(form, days));
                 }}
-                className={cn(CARD_BASE, 'items-center justify-center text-sm font-bold', selected ? CARD_ON : CARD_OFF)}
+                className={cn(
+                  CARD_BASE,
+                  'items-center justify-center text-sm font-bold',
+                  selected
+                    ? CARD_ON
+                    : locked
+                      ? 'border-amber-200 bg-amber-50/50 text-slate-800 hover:border-amber-300'
+                      : CARD_OFF
+                )}
               >
-                {t(`form.days.preset${days}`)}
+                {locked ? (
+                  <Lock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                ) : null}
+                <span>{t(`form.days.preset${days}`)}</span>
               </button>
             );
           })}
@@ -70,16 +94,48 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
               value={form.days}
               min={1}
               max={14}
-              label={t('common.days', { count: form.days })}
+              label={
+                currentDaysLocked ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+                    <span>{t('common.days', { count: form.days })}</span>
+                  </span>
+                ) : (
+                  t('common.days', { count: form.days })
+                )
+              }
               decreaseLabel={t('form.daysDecrease')}
               increaseLabel={t('form.daysIncrease')}
               invalid={Boolean(errors?.days)}
-              describedBy={errors?.days ? 'trip-days-error' : form.days > LONG_TRIP_DAYS ? 'trip-days-hint' : undefined}
+              describedBy={
+                errors?.days
+                  ? 'trip-days-error'
+                  : showDayPlanHint
+                    ? 'trip-days-plan-hint'
+                    : form.days > LONG_TRIP_DAYS
+                      ? 'trip-days-hint'
+                      : undefined
+              }
               onChange={(nextDays) => onPatch(daysPatch(form, nextDays))}
             />
           </div>
         )}
         <FieldError id="trip-days-error" message={errorText('days')} />
+        {showDayPlanHint && (
+          <p
+            id="trip-days-plan-hint"
+            className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+          >
+            <Lock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+            <span>{t(dayPlanHintKey)}</span>
+            <Link
+              to="/pricing"
+              className="ml-auto font-bold text-brand-700 underline underline-offset-2 hover:text-brand-800"
+            >
+              {t('billing.paywall.viewPlans')}
+            </Link>
+          </p>
+        )}
         {!errors?.days && form.days > LONG_TRIP_DAYS && (
           <p id="trip-days-hint" className="mt-1.5 text-xs text-amber-700">
             {t('form.daysLongHint')}

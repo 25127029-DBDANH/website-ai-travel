@@ -620,6 +620,7 @@ export function buildTripCreatePayload(aiRequest, generated, source = 'form') {
 }
 
 export function canUseLocalItineraryFallback(error) {
+  if (error?.status === 402 || error?.code === 'PLAN_LIMIT_REACHED') return false;
   return (
     error?.code === 'AI_UNAVAILABLE' ||
     error?.status === 0 ||
