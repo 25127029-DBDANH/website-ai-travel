@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import AuthModal from './components/AuthModal.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
+import { NotificationProvider } from './context/NotificationContext.jsx';
 import { PlaceDrawerProvider } from './context/PlaceDrawerContext.jsx';
 import { I18nProvider } from './i18n/I18nContext.jsx';
 import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx';
@@ -53,6 +54,7 @@ export default function App() {
   return (
     <I18nProvider>
       <AuthProvider>
+        <NotificationProvider>
         <MotionConfig reducedMotion="user">
           <BrowserRouter>
             <PlaceDrawerProvider>
@@ -72,6 +74,7 @@ export default function App() {
             </PlaceDrawerProvider>
           </BrowserRouter>
         </MotionConfig>
+        </NotificationProvider>
       </AuthProvider>
     </I18nProvider>
   );

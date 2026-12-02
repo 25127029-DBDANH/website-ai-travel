@@ -811,6 +811,159 @@ paths:
               description: Seconds to wait before retrying
               schema:
                 type: integer
+  /api/v1/notifications:
+    get:
+      tags:
+      - notifications
+      summary: Danh sách thông báo của người dùng hoặc phiên khách
+      description: Trả thông báo cá nhân và broadcast, mới nhất trước. Xác thực bằng Bearer
+        token hoặc header x-session-id (UUID).
+      operationId: get_notifications_api_v1_notifications_get
+      security:
+      - OAuth2PasswordBearer: []
+      - GuestSession: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Limit
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 1000
+          minimum: 0
+          default: 0
+          title: Offset
+      - name: unread_only
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+          title: Unread Only
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationListOut'
+        '401':
+          description: AUTH_REQUIRED hoặc AUTH_TOKEN_EXPIRED
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/notifications/read-all:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu đã đọc tất cả thông báo
+      operationId: read_all_notifications_api_v1_notifications_read_all_post
+      security:
+      - OAuth2PasswordBearer: []
+      - GuestSession: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationReadAllOut'
+        '401':
+          description: AUTH_REQUIRED hoặc AUTH_TOKEN_EXPIRED
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/notifications/{notification_id}/read:
+    post:
+      tags:
+      - notifications
+      summary: Đánh dấu đã đọc một thông báo
+      description: Trả 404 NOTIFICATION_NOT_FOUND nếu thông báo không tồn tại hoặc thuộc
+        người khác (chống IDOR).
+      operationId: read_notification_api_v1_notifications__notification_id__read_post
+      security:
+      - OAuth2PasswordBearer: []
+      - GuestSession: []
+      parameters:
+      - name: notification_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Notification Id
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationReadOut'
+        '401':
+          description: AUTH_REQUIRED hoặc AUTH_TOKEN_EXPIRED
+        '404':
+          description: NOTIFICATION_NOT_FOUND
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/system/status:
+    get:
+      tags:
+      - system
+      summary: Trạng thái Gemini AI (công khai)
+      description: Chỉ trả enum chuẩn hoá, không bao giờ trả thông điệp lỗi gốc hay khoá API.
+      operationId: get_system_status_api_v1_system_status_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemStatusOut'
   /:
     get:
       summary: Root
@@ -1043,6 +1196,165 @@ components:
       - end_time
       title: ItineraryItemResponse
       description: Một địa điểm đã được xếp vào ngày và khung giờ cụ thể.
+    AiStatusOut:
+      properties:
+        state:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - quota
+          title: State
+        since:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Since
+          examples: ['2026-12-01T17:30:00Z']
+          description: Thời điểm UTC mà trạng thái hiện tại bắt đầu.
+        last_error_kind:
+          type: string
+          title: Last Error Kind
+          description: none, not_configured, quota_exceeded, rate_limited, timeout, service_unavailable,
+            invalid_response.
+      type: object
+      required:
+      - state
+      - last_error_kind
+      title: AiStatusOut
+    NotificationOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        audience:
+          type: string
+          enum:
+          - user
+          - broadcast
+          title: Audience
+        type:
+          type: string
+          title: Type
+        title:
+          type: string
+          title: Title
+        body:
+          type: string
+          title: Body
+        link:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Link
+        meta:
+          additionalProperties: true
+          type: object
+          title: Meta
+        read_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Read At
+          examples: ['2026-12-01T17:30:00Z']
+        is_read:
+          type: boolean
+          title: Is Read
+          description: Trạng thái đã đọc của tài khoản hoặc phiên khách đang gọi.
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          examples: ['2026-12-01T17:30:00Z']
+      type: object
+      required:
+      - id
+      - audience
+      - type
+      - title
+      - body
+      - is_read
+      - created_at
+      title: NotificationOut
+      description: Các mốc thời gian dùng UTC.
+    NotificationListOut:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/NotificationOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        unread_count:
+          type: integer
+          title: Unread Count
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+        has_more:
+          type: boolean
+          title: Has More
+      type: object
+      required:
+      - items
+      - total
+      - unread_count
+      - limit
+      - offset
+      - has_more
+      title: NotificationListOut
+      description: total đếm các thông báo khớp bộ lọc trước khi phân trang. unread_count đếm toàn bộ thông báo chưa đọc của người nhận.
+    NotificationReadAllOut:
+      properties:
+        updated:
+          type: integer
+          title: Updated
+        unread_count:
+          type: integer
+          title: Unread Count
+      type: object
+      required:
+      - updated
+      - unread_count
+      title: NotificationReadAllOut
+    NotificationReadOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        is_read:
+          type: boolean
+          title: Is Read
+        read_at:
+          type: string
+          format: date-time
+          title: Read At
+          examples: ['2026-12-01T17:30:00Z']
+        unread_count:
+          type: integer
+          title: Unread Count
+      type: object
+      required:
+      - id
+      - is_read
+      - read_at
+      - unread_count
+      title: NotificationReadOut
+    SystemStatusOut:
+      properties:
+        ai:
+          $ref: '#/components/schemas/AiStatusOut'
+      type: object
+      required:
+      - ai
+      title: SystemStatusOut
     ShareResponse:
       properties:
         token:
@@ -1323,6 +1635,24 @@ components:
           - type: string
           - type: 'null'
           title: Special Notes
+        travel_date:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Travel Date
+          description: Ngày khởi hành YYYY-MM-DD; chuỗi rỗng được chuẩn hoá thành null.
+        source:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Source
+          description: Nguồn tạo lịch trình (form, ai, fallback...).
+        ai_source:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Source
+          description: Nguồn AI thực tế; 'fallback' khi Gemini quá tải và dùng lịch dự phòng.
         itinerary_items:
           items:
             additionalProperties: true
@@ -1557,6 +1887,18 @@ components:
           - type: string
           - type: 'null'
           title: Special Notes
+        travel_date:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Travel Date
+          description: Ngày khởi hành YYYY-MM-DD (dùng để nhắc trước 1 ngày).
+        ai_source:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Source
+          description: Nguồn AI đã lưu cho chuyến đi, nếu có.
         source:
           type: string
           title: Source
@@ -2069,6 +2411,11 @@ components:
       - summary_message
       title: TransitAdaptResponse
   securitySchemes:
+    GuestSession:
+      type: apiKey
+      in: header
+      name: x-session-id
+      description: UUID của phiên khách.
     OAuth2PasswordBearer:
       type: oauth2
       flows:
