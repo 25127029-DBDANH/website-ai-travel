@@ -12,9 +12,9 @@ import { translateApiError } from '../lib/errors.js';
 import { formatVnd } from '../lib/format.js';
 import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
-  applyParsedToForm, applyTripTemplate, buildAiRequest, buildTripCreatePayload, canUseLocalItineraryFallback,
-  defaultTripForm, describeFilledFields, districtFromStartLocation, makeFallbackConcept, missingParsedLabels,
-  sanitizeInterests, validateTripForm
+  applyParsedToForm, applyTripTemplate, buildAiRequest, createGenerationSession, defaultTripForm,
+  describeFilledFields, districtFromStartLocation, executeApproveConcept, executeConceptRequest,
+  makeFallbackConcept, missingParsedLabels, sanitizeInterests, validateTripForm
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
@@ -22,6 +22,7 @@ import {
   INTRO_STEP, isImeComposing, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep,
   WIZARD_STEPS, writeSessionDraft
 } from '../lib/tripWizardLogic.js';
+import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
 import ConceptDialog from './tripForm/ConceptDialog.jsx';
 import { WizardBanners, WizardFooter } from './tripForm/controls.jsx';
@@ -35,7 +36,7 @@ import WizardProgress from './tripForm/WizardProgress.jsx';
 
 const LAST_STEP_INDEX = WIZARD_STEPS.length - 1;
 
-export default function TripForm() {
+export default function TripForm({ focusTrigger = 0 } = {}) {
   const { lang, t } = useI18n();
   const { loading } = useAuth();
   const { refreshEntitlements } = useEntitlements();
@@ -63,11 +64,16 @@ export default function TripForm() {
   const [pendingTrip, setPendingTrip] = useState(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [matchInfo, setMatchInfo] = useState(null);
+  const [cancelToast, setCancelToast] = useState('');
+  const [cancelFocusTick, setCancelFocusTick] = useState(0);
+  const [generationSession] = useState(() => createGenerationSession());
 
   const sentenceRef = useRef(null);
   const stepHeadingRef = useRef(null);
-  const didMountRef = useRef(false);
+  const submitButtonRef = useRef(null);
+  const prevStepRef = useRef(step);
   const skipHeadingFocusRef = useRef(false);
+  const prevFocusTriggerRef = useRef(focusTrigger);
 
   const isIntro = step === INTRO_STEP;
   const currentIndex = isIntro ? -1 : stepIndexOf(step);
@@ -77,13 +83,73 @@ export default function TripForm() {
     return () => clearTimeout(timer);
   }, [form, step, sentence]);
 
-  // Đổi bước → đưa focus về tiêu đề bước (trừ khi đang focus ô lỗi).
+  useEffect(() => () => {
+    generationSession.cancel();
+  }, [generationSession]);
+
   useEffect(() => {
-    if (!didMountRef.current) { didMountRef.current = true; return undefined; }
+    if (cancelFocusTick === 0 || submitting || concept) return;
+    submitButtonRef.current?.focus();
+  }, [cancelFocusTick, submitting, concept]);
+
+  // Đổi bước thật sự → đưa focus về tiêu đề bước (không tự focus khi mount trong StrictMode).
+  useEffect(() => {
+    if (prevStepRef.current === step) return undefined;
+    prevStepRef.current = step;
     if (skipHeadingFocusRef.current) { skipHeadingFocusRef.current = false; return undefined; }
     const raf = requestAnimationFrame(() => stepHeadingRef.current?.focus({ preventScroll: false }));
     return () => cancelAnimationFrame(raf);
   }, [step]);
+
+  // Chờ cuộn mượt kết thúc (scrollend + idle fallback) rồi mới focus tiêu đề bước để không giật cuộn.
+  const focusPlanAfterScroll = useCallback((isReduced) => {
+    if (typeof window === 'undefined') return () => {};
+    let done = false;
+    let idleTimer = null;
+    let capTimer = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(idleTimer);
+      clearTimeout(capTimer);
+      window.removeEventListener('scrollend', finish);
+      window.removeEventListener('scroll', onScroll);
+      const planEl = document.getElementById('plan');
+      if (planEl) {
+        const expectedTop = parseFloat(getComputedStyle(planEl).scrollMarginTop) || 68;
+        if (Math.abs(planEl.getBoundingClientRect().top - expectedTop) > 16) {
+          planEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+      }
+      stepHeadingRef.current?.focus({ preventScroll: true });
+    };
+    const onScroll = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(finish, 140);
+    };
+    if (isReduced) {
+      const immediate = setTimeout(finish, 20);
+      return () => clearTimeout(immediate);
+    }
+    window.addEventListener('scrollend', finish, { once: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    idleTimer = setTimeout(finish, 180);
+    capTimer = setTimeout(finish, 1100);
+    return () => {
+      done = true;
+      clearTimeout(idleTimer);
+      clearTimeout(capTimer);
+      window.removeEventListener('scrollend', finish);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  // Chỉ focus tiêu đề khi người dùng chủ động nhảy tới #plan (hash #plan hoặc bấm nút nhảy).
+  useEffect(() => {
+    if (!focusTrigger || prevFocusTriggerRef.current === focusTrigger) return undefined;
+    prevFocusTriggerRef.current = focusTrigger;
+    return focusPlanAfterScroll(reducedMotion);
+  }, [focusTrigger, reducedMotion, focusPlanAfterScroll]);
 
   // Bộ đếm "Có N địa điểm hợp gu" (T-045). Debounce 400 ms; null/404/lỗi → ẩn.
   const interestsKey = sanitizeInterests(form.interests).join(',');
@@ -256,12 +322,26 @@ export default function TripForm() {
     return requestError?.message || translateApiError(t, requestError);
   };
 
+  const dismissCancelToast = useCallback(() => setCancelToast(''), []);
+
+  const handleCancelGeneration = useCallback(() => {
+    generationSession.cancel();
+    setSubmitting(false);
+    setSubmissionStage('');
+    setConcept(null);
+    setPendingTrip(null);
+    setFormError('');
+    setCancelToast(t('form.wait.cancelledToast'));
+    setCancelFocusTick((cur) => cur + 1);
+  }, [generationSession, t]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submitting || isIntro) return;
     if (!SUBMIT_STEP_IDS.includes(step)) { handleNext(); return; }
     setFormError('');
     setQuickFillError('');
+    setCancelToast('');
 
     const validation = validateTripForm(form, budgetDraft);
     if (!validation.valid) {
@@ -276,66 +356,69 @@ export default function TripForm() {
     if (DEMO) { clearSessionDraft(); navigate('/trip/demo'); return; }
 
     const tripRequest = buildAiRequest(form);
-    try {
-      setPendingTrip(tripRequest);
-      setSubmissionStage('concept');
-      const suggestedConcept = await api.suggestTripConcept(tripRequest);
-      setConcept(suggestedConcept);
-    } catch (requestError) {
-      if (isPlanLimitError(requestError)) {
-        setConcept(null);
-        setPendingTrip(null);
-        setFormError('');
-      } else if (canUseLocalItineraryFallback(requestError)) {
+    setPendingTrip(tripRequest);
+    setSubmissionStage('concept');
+    await executeConceptRequest({
+      session: generationSession,
+      tripRequest,
+      suggestTripConcept: api.suggestTripConcept,
+      onFallbackConcept: (requestError) => makeFallbackConcept(tripRequest, requestError, formatVnd, lang),
+      onSuccess: (nextConcept) => {
         setPendingTrip(tripRequest);
-        setConcept(makeFallbackConcept(tripRequest, requestError, formatVnd, lang));
-      } else {
-        setFormError(formatRequestError(requestError));
+        setConcept(nextConcept);
+      },
+      onError: (requestError) => {
+        if (isPlanLimitError(requestError)) {
+          setConcept(null);
+          setPendingTrip(null);
+          setFormError('');
+        } else {
+          setFormError(formatRequestError(requestError));
+        }
+      },
+      onFinally: () => {
+        setSubmitting(false);
+        setSubmissionStage('');
       }
-    } finally {
-      setSubmitting(false);
-      setSubmissionStage('');
-    }
+    });
   };
 
   const handleApproveConcept = async () => {
     if (!pendingTrip || !concept || submitting || loading) return;
 
     setFormError('');
+    setCancelToast('');
     setSubmitting(true);
     setSubmissionStage('generate');
-    try {
-      let generated;
-      if (concept.fallback_reason) {
-        generated = { source: 'fallback', itinerary_items: null };
-      } else {
-        try {
-          generated = await api.generateAiItinerary({ ...pendingTrip, approved_concept: concept });
-        } catch (requestError) {
-          if (!canUseLocalItineraryFallback(requestError)) throw requestError;
-          generated = { source: 'fallback', itinerary_items: null };
+    await executeApproveConcept({
+      session: generationSession,
+      pendingTrip,
+      concept,
+      source: lastParse ? 'sentence' : 'form',
+      generateAiItinerary: api.generateAiItinerary,
+      createTrip: api.createTrip,
+      onStageChange: setSubmissionStage,
+      onSuccess: (trip, generated) => {
+        clearSessionDraft();
+        refreshEntitlements();
+        navigate(`/trip/${trip.id}`, {
+          state: { aiConceptSource: concept.source || 'gemini', aiGenerationSource: generated.source || 'gemini' }
+        });
+      },
+      onError: (requestError) => {
+        if (isPlanLimitError(requestError)) {
+          setConcept(null);
+          setPendingTrip(null);
+          setFormError('');
+        } else {
+          setFormError(formatRequestError(requestError));
         }
+      },
+      onFinally: () => {
+        setSubmitting(false);
+        setSubmissionStage('');
       }
-
-      setSubmissionStage('save');
-      const trip = await api.createTrip(buildTripCreatePayload(pendingTrip, generated, lastParse ? 'sentence' : 'form'));
-      clearSessionDraft();
-      refreshEntitlements();
-      navigate(`/trip/${trip.id}`, {
-        state: { aiConceptSource: concept.source || 'gemini', aiGenerationSource: generated.source || 'gemini' }
-      });
-    } catch (requestError) {
-      if (isPlanLimitError(requestError)) {
-        setConcept(null);
-        setPendingTrip(null);
-        setFormError('');
-      } else {
-        setFormError(formatRequestError(requestError));
-      }
-    } finally {
-      setSubmitting(false);
-      setSubmissionStage('');
-    }
+    });
   };
 
   const statuses = stepStatus(form, { budgetDraft });
@@ -347,7 +430,7 @@ export default function TripForm() {
     <>
       <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate aria-busy={submitting} aria-labelledby="plan-heading"
         className={cn('grid gap-4', !isIntro && 'lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start')}>
-        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white shadow-card">
+        <div className="min-w-0 rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
           {!isIntro && (
             <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}
               statuses={statuses} onSelectStep={handleSelectStep} onReset={handleReset} t={t} />
@@ -383,7 +466,8 @@ export default function TripForm() {
 
             {!isIntro && (
               <WizardFooter step={step} currentIndex={currentIndex} submitting={submitting} submissionStage={submissionStage}
-                canSubmit={SUBMIT_STEP_IDS.includes(step)} onBack={handleBack} onNext={handleNext}
+                canSubmit={SUBMIT_STEP_IDS.includes(step)} submitButtonRef={submitButtonRef}
+                onBack={handleBack} onNext={handleNext}
                 onFinetune={() => handleSelectStep('finetune')} t={t}
                 summarySlot={(
                   <TripSummarySheet {...summaryProps} open={summaryOpen}
@@ -397,15 +481,18 @@ export default function TripForm() {
       </form>
 
       {submitting && submissionStage === 'concept' && !concept && (
-        <AiWaitingOverlay stage="concept" images={waitingImages} t={t} />
+        <AiWaitingOverlay stage="concept" images={waitingImages} t={t} onCancel={handleCancelGeneration} />
       )}
 
       {concept && (
         <ConceptDialog concept={concept} submitting={submitting} submissionStage={submissionStage}
           error={formError} lang={lang} t={t} waitingImages={waitingImages}
           onClose={() => { setConcept(null); setPendingTrip(null); setFormError(''); }}
+          onCancel={handleCancelGeneration}
           onApprove={handleApproveConcept} />
       )}
+
+      <Toast message={cancelToast} tone="success" onClose={dismissCancelToast} />
     </>
   );
 }

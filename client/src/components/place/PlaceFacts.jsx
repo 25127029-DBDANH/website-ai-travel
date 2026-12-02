@@ -66,13 +66,13 @@ export default function PlaceFacts({
   return (
     <dl className="grid grid-cols-2 gap-2.5">
       {hasHours ? (
-        <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-            <Clock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+        <div className="col-span-2 rounded-xl border border-vn-rule bg-vn-paper p-3">
+          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+            <Clock className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.hours')}</span>
           </dt>
           <dd className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+            <span className="font-mono text-xs font-bold text-vn-ink tabular-nums">
               {is24h ? '24/7' : `${place.openTime} – ${place.closeTime}`}
             </span>
             {statusLabel ? (
@@ -81,14 +81,14 @@ export default function PlaceFacts({
                   'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
                   status.state === 'open'
                     ? 'bg-emerald-50 text-emerald-700'
-                    : 'bg-slate-200/80 text-slate-700'
+                    : 'bg-vn-paper-2 text-vn-ink-2'
                 )}
               >
                 <span
                   aria-hidden="true"
                   className={cn(
                     'h-1.5 w-1.5 rounded-full',
-                    status.state === 'open' ? 'bg-emerald-600' : 'bg-slate-500'
+                    status.state === 'open' ? 'bg-vn-jade' : 'bg-vn-muted'
                   )}
                 />
                 <span>{statusLabel}</span>
@@ -99,12 +99,12 @@ export default function PlaceFacts({
       ) : null}
 
       {hasPrice ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-            <Wallet className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+        <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
+          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+            <Wallet className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.cost')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-slate-900 tabular-nums">
+          <dd className="mt-1 text-xs font-bold text-vn-ink tabular-nums">
             {effectivePrice > 0 ? (
               <>
                 <span>
@@ -112,7 +112,7 @@ export default function PlaceFacts({
                   {memberCount > 1 ? `/${t('place.fact.perPersonShort')}` : ''}
                 </span>
                 {memberCount > 1 ? (
-                  <span className="mt-0.5 block text-[11px] font-medium text-slate-500">
+                  <span className="mt-0.5 block text-[11px] font-medium text-vn-muted">
                     {t('place.fact.groupCost', {
                       count: memberCount,
                       amount: formatVnd(effectivePrice * memberCount, lang)
@@ -128,36 +128,36 @@ export default function PlaceFacts({
       ) : null}
 
       {hasDuration ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-            <Hourglass className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+        <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
+          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+            <Hourglass className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.duration')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-slate-900">
+          <dd className="mt-1 text-xs font-bold text-vn-ink">
             {formatVisitDuration(place.durationMin, t)}
           </dd>
         </div>
       ) : null}
 
       {hasSetting ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
-            <Compass className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+        <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
+          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+            <Compass className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.setting')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-slate-900">
+          <dd className="mt-1 text-xs font-bold text-vn-ink">
             {place.isIndoor ? t('place.fact.indoor') : t('place.fact.outdoor')}
           </dd>
         </div>
       ) : null}
 
       {hasRating ? (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+        <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
+          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
             <Star className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
             <span>{t('place.fact.rating')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-slate-900 tabular-nums">
+          <dd className="mt-1 text-xs font-bold text-vn-ink tabular-nums">
             {place.rating.toFixed(1)} / 5
           </dd>
         </div>
@@ -167,10 +167,10 @@ export default function PlaceFacts({
         <div
           key={`fact-skeleton-${index}`}
           aria-hidden="true"
-          className="rounded-xl border border-slate-200/70 bg-slate-50/50 p-3"
+          className="rounded-xl border border-vn-rule bg-vn-paper p-3"
         >
-          <div className="h-3 w-16 animate-pulse rounded bg-slate-200" />
-          <div className="mt-2 h-3.5 w-24 animate-pulse rounded bg-slate-200/80" />
+          <div className="h-3 w-16 animate-pulse rounded bg-vn-paper-2" />
+          <div className="mt-2 h-3.5 w-24 animate-pulse rounded bg-vn-paper-2" />
         </div>
       ))}
     </dl>

@@ -439,13 +439,13 @@ export default function ItineraryPanel({
     <>
       <section
         className={cn(
-          'relative flex h-full flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-card',
+          'relative flex h-full flex-col overflow-hidden rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card',
           className
         )}
         aria-label={t('itinerary.title')}
       >
         {/* THANH CÔNG CỤ GỌN: Chọn ngày + Chia sẻ + Xuất lịch + Menu tiện ích */}
-        <header className="relative z-20 shrink-0 border-b border-slate-200/90 bg-white px-3.5 py-2.5 sm:px-5">
+        <header className="relative z-20 shrink-0 border-b border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Chọn ngày */}
             <nav
@@ -466,8 +466,8 @@ export default function ItineraryPanel({
                     className={cn(
                       'min-h-9 shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors active:scale-[0.98]',
                       isActive
-                        ? 'border-brand-600 bg-brand-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                        ? 'border-vn-lacquer bg-vn-lacquer text-white'
+                        : 'border-vn-rule bg-vn-paper text-vn-ink-2 hover:border-vn-ink-2 hover:text-vn-ink'
                     )}
                   >
                     {label}
@@ -475,7 +475,7 @@ export default function ItineraryPanel({
                       aria-hidden="true"
                       className={cn(
                         'ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
-                        isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        isActive ? 'bg-white/20 text-white' : 'bg-vn-paper-2 text-vn-ink-2'
                       )}
                     >
                       {count}
@@ -494,9 +494,9 @@ export default function ItineraryPanel({
                   type="button"
                   onClick={onShare}
                   aria-label={t('trip.actions.share')}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink active:scale-[0.98]"
                 >
-                  <Share2 className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                  <Share2 className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
                   <span className="hidden sm:inline">{t('trip.actions.share')}</span>
                 </button>
               ) : null}
@@ -505,7 +505,7 @@ export default function ItineraryPanel({
                 type="button"
                 onClick={() => setShowCalendarModal(true)}
                 aria-label={t('itinerary.toolbar.exportCalendar')}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 active:scale-[0.98]"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1.5 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/15 active:scale-[0.98]"
               >
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">{t('itinerary.toolbar.exportCalendar')}</span>
@@ -534,10 +534,10 @@ export default function ItineraryPanel({
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-12">
             {/* Bản đồ trong ngày */}
-            <div className="flex h-full min-h-[320px] flex-col overflow-hidden border-b border-slate-200 bg-slate-50/50 md:col-span-5 md:min-h-0 md:border-b-0 md:border-r">
+            <div className="flex h-full min-h-[320px] flex-col overflow-hidden border-b border-vn-rule bg-vn-map md:col-span-5 md:min-h-0 md:border-b-0 md:border-r">
               <Suspense
                 fallback={
-                  <div className="h-full w-full animate-pulse bg-slate-100 p-6 text-xs text-slate-400">
+                  <div className="h-full w-full animate-pulse bg-vn-paper-2 p-6 text-xs text-vn-muted">
                     {lang === 'vi' ? 'Đang tải bản đồ...' : 'Loading map...'}
                   </div>
                 }
@@ -555,7 +555,7 @@ export default function ItineraryPanel({
             </div>
 
             {/* Danh sách điểm dừng */}
-            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white md:col-span-7">
+            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-vn-paper-hi md:col-span-7">
               {/* Tổng ngân sách 1 dòng (bấm để mở chi tiết) */}
               <BudgetOverview
                 budget={budget}
@@ -566,14 +566,14 @@ export default function ItineraryPanel({
               />
 
               {/* Dòng tóm tắt ngày */}
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-2 text-xs">
-                <span className="font-display font-bold text-slate-900">
+              <div className="flex shrink-0 items-center justify-between border-b border-vn-rule/70 px-4 py-2 text-xs">
+                <span className="font-display font-bold text-vn-ink">
                   {formatDayLabel(lang, activeDay)}
-                  <span className="ml-1.5 font-sans font-normal text-slate-500">
+                  <span className="ml-1.5 font-sans font-normal text-vn-muted">
                     · {t('itinerary.stops', { count: dayItems.length })}
                   </span>
                 </span>
-                <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                <span className="text-[11px] font-medium text-vn-muted tabular-nums">
                   {acceptedCount}/{dayItems.length} {lang === 'vi' ? 'đã chốt' : 'confirmed'} ·{' '}
                   {visitedCount}/{dayItems.length} {lang === 'vi' ? 'đã đến' : 'visited'}
                 </span>
@@ -628,13 +628,13 @@ export default function ItineraryPanel({
                     variants={ROUTE_LINE}
                     initial={drawRoute ? 'hidden' : false}
                     animate="visible"
-                    className="absolute bottom-5 left-[15px] top-4 hidden w-px origin-top bg-slate-200 sm:block"
+                    className="absolute bottom-5 left-[15px] top-4 hidden w-px origin-top bg-vn-rule sm:block"
                   />
 
                   {dayItems.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-8 text-center">
-                      <p className="text-xs font-bold text-slate-600">{t('itinerary.noStops')}</p>
-                      <p className="mx-auto mt-1 max-w-xs text-xs text-slate-500">
+                    <div className="rounded-2xl border border-dashed border-vn-rule bg-vn-paper px-4 py-8 text-center">
+                      <p className="text-xs font-bold text-vn-ink-2">{t('itinerary.noStops')}</p>
+                      <p className="mx-auto mt-1 max-w-xs text-xs text-vn-muted">
                         {t('itinerary.noStopsBody')}
                       </p>
                     </div>
@@ -659,7 +659,7 @@ export default function ItineraryPanel({
                           >
                             <span
                               aria-hidden="true"
-                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-white bg-brand-600 sm:block"
+                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi bg-vn-lacquer sm:block"
                             />
                             <TimelineItem
                               item={item}
@@ -723,7 +723,7 @@ export default function ItineraryPanel({
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-700">
+            <p className="text-xs font-bold text-vn-ink-2">
               {lang === 'vi' ? 'Đổi sang điểm trong nhà gần đây' : 'Swap to a nearby indoor spot'}
             </p>
             {NEARBY_RAIN_ALTERNATIVES.map((alt) => (
@@ -731,25 +731,25 @@ export default function ItineraryPanel({
                 key={alt.place_id}
                 type="button"
                 onClick={() => handleSelectRainAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-slate-900">
+                  <p className="truncate text-xs font-bold text-vn-ink">
                     {alt.place_name}{' '}
-                    <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
+                    <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                   </p>
-                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                  <p className="mt-0.5 truncate text-[11px] text-vn-muted">
                     {alt.address} · {alt.distance_note}
                   </p>
                 </div>
-                <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
+                <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
                   {formatVnd(alt.estimated_cost, lang)}
                 </span>
               </button>
             ))}
           </div>
 
-          <div className="border-t border-slate-100 pt-3">
+          <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
               onClick={handleKeepOriginalRain}
@@ -787,7 +787,7 @@ export default function ItineraryPanel({
           </div>
 
           <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-700">
+            <p className="text-xs font-bold text-vn-ink-2">
               {lang === 'vi' ? 'Đổi sang điểm gần hơn (< 800m)' : 'Swap to a closer spot (< 800m)'}
             </p>
             {NEARBY_RUSH_ALTERNATIVES.map((alt) => (
@@ -795,25 +795,25 @@ export default function ItineraryPanel({
                 key={alt.place_id}
                 type="button"
                 onClick={() => handleSelectRushAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-slate-900">
+                  <p className="truncate text-xs font-bold text-vn-ink">
                     {alt.place_name}{' '}
-                    <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
+                    <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                   </p>
-                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                  <p className="mt-0.5 truncate text-[11px] text-vn-muted">
                     {alt.address} · {alt.distance_note}
                   </p>
                 </div>
-                <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
+                <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
                   {formatVnd(alt.estimated_cost, lang)}
                 </span>
               </button>
             ))}
           </div>
 
-          <div className="border-t border-slate-100 pt-3">
+          <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
               onClick={handleKeepOriginalTraffic}
@@ -856,27 +856,27 @@ export default function ItineraryPanel({
           </>
         }
       >
-        <div className="space-y-3 text-xs text-slate-600">
+        <div className="space-y-3 text-xs text-vn-ink-2">
           <p className="leading-relaxed">
             {lang === 'vi'
               ? 'Đổi điểm ăn uống giá cao nhất trong ngày sang quán đặc sản bình dân tương đương:'
               : 'Swap the priciest meal stop for a well-rated local spot:'}
           </p>
 
-          <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <div className="space-y-2 rounded-xl border border-vn-rule bg-vn-paper p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-slate-500">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
-              <span className="font-semibold text-slate-700 line-through">
+              <span className="text-vn-muted">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
+              <span className="font-semibold text-vn-ink-2 line-through">
                 Phở Hòa Pasteur (95.000 đ)
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
-              <span className="font-semibold text-emerald-800">
+            <div className="flex items-center justify-between gap-2 border-t border-vn-rule/80 pt-2">
+              <span className="font-semibold text-vn-jade-ink">
                 {lang === 'vi' ? 'Thay bằng' : 'Replace with'}
               </span>
-              <span className="font-bold text-emerald-900">Cơm Tấm Ba Ghiền (55.000 đ)</span>
+              <span className="font-bold text-vn-ink">Cơm Tấm Ba Ghiền (55.000 đ)</span>
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
+            <div className="flex items-center justify-between gap-2 border-t border-dashed border-vn-jade-soft pt-2 font-bold text-vn-jade-ink">
               <span>{lang === 'vi' ? 'Tiết kiệm' : 'Savings'}</span>
               <span>-40.000 đ</span>
             </div>
@@ -895,21 +895,21 @@ export default function ItineraryPanel({
         className="max-w-md"
       >
         <div className="space-y-4">
-          <p className="text-xs leading-relaxed text-slate-600">
+          <p className="text-xs leading-relaxed text-vn-ink-2">
             {lang === 'vi'
               ? `Xuất ${items.length} điểm trong lịch trình sang ứng dụng Lịch (Google Calendar hoặc Apple Calendar).`
               : `Export all ${items.length} stops to Google Calendar or Apple Calendar.`}
           </p>
 
-          <ul className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-slate-700">
+          <ul className="space-y-1.5 rounded-xl border border-vn-rule/80 bg-vn-paper p-3 text-xs text-vn-ink-2">
             <li className="flex items-center gap-2">
-              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
               <span>
                 {lang === 'vi' ? 'Nhắc trước 30 phút cho mỗi điểm' : '30-minute reminder per stop'}
               </span>
             </li>
             <li className="flex items-center gap-2">
-              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
+              <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
               <span>
                 {lang === 'vi'
                   ? 'Kèm địa chỉ, chi phí dự kiến và ghi chú'
@@ -975,7 +975,7 @@ export default function ItineraryPanel({
         }
       >
         <div className="space-y-2">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-vn-muted">
             {lang === 'vi'
               ? 'Đánh dấu các vật dụng bạn đã chuẩn bị:'
               : 'Check off items as you pack:'}
@@ -989,15 +989,15 @@ export default function ItineraryPanel({
                   className={cn(
                     'flex cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-xs font-medium transition-colors',
                     isChecked
-                      ? 'border-emerald-200 bg-emerald-50/60 text-emerald-900 line-through'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'border-vn-jade-soft bg-vn-jade-soft/25 text-vn-jade-ink line-through'
+                      : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:bg-vn-paper'
                   )}
                 >
                   <input
                     type="checkbox"
                     checked={isChecked}
                     onChange={() => handleToggleCheckItem(item.id)}
-                    className="h-4 w-4 rounded text-brand-600 focus:ring-brand-500"
+                    className="h-4 w-4 rounded accent-vn-lacquer"
                   />
                   <span>{item.text}</span>
                 </label>

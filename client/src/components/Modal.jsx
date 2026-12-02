@@ -17,7 +17,7 @@ export default function Modal({ open, onClose, title, children, footer, classNam
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[80] flex items-end justify-center bg-slate-950/40 backdrop-blur-sm sm:items-center sm:p-6"
+          className="fixed inset-0 z-[80] flex items-end justify-center bg-vn-ink/50 backdrop-blur-sm sm:items-center sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-labelledby={titleId}
@@ -46,19 +46,19 @@ export default function Modal({ open, onClose, title, children, footer, classNam
                 : { type: 'spring', stiffness: 380, damping: 30 }
             }
             className={cn(
-              'relative flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-soft outline-none sm:max-h-[calc(100dvh-3rem)] sm:rounded-3xl',
+              'relative flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-vn-rule bg-vn-paper-hi pb-[env(safe-area-inset-bottom)] shadow-soft outline-none sm:max-h-[calc(100dvh-3rem)] sm:rounded-3xl',
               className
             )}
           >
             <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
-              <h2 id={titleId} className="font-display text-lg font-extrabold text-slate-900">
+              <h2 id={titleId} className="font-display text-lg font-extrabold text-vn-ink">
                 {title}
               </h2>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label={t('common.close')}
-                className="touch-target -mr-1.5 -mt-1.5 grid shrink-0 place-items-center rounded-full p-1.5 text-slate-500 transition-[color,background-color] duration-150 ease-out-strong hover:bg-slate-100 hover:text-slate-700 active:scale-[0.97]"
+                className="touch-target -mr-1.5 -mt-1.5 grid shrink-0 place-items-center rounded-full p-1.5 text-vn-muted transition-[color,background-color] duration-150 ease-out-strong hover:bg-vn-paper-2 hover:text-vn-ink active:scale-[0.97]"
               >
                 <X className="h-4 w-4" />
               </button>

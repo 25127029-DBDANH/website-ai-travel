@@ -7,9 +7,9 @@ import { formatVnd } from '../../lib/format.js';
 const HEALTH = {
   under_budget: {
     labelKey: 'itinerary.budget.health.under',
-    badge: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    bar: 'bg-emerald-500',
-    dot: 'bg-emerald-500'
+    badge: 'border-vn-jade-soft bg-vn-jade-soft/35 text-vn-jade-ink',
+    bar: 'bg-vn-jade',
+    dot: 'bg-vn-jade'
   },
   near_budget: {
     labelKey: 'itinerary.budget.health.near',
@@ -50,7 +50,7 @@ export default function BudgetOverview({
     <section
       aria-label={t('itinerary.budget.title')}
       className={cn(
-        'border-b border-slate-200/80 bg-slate-50/70',
+        'border-b border-vn-rule/80 bg-vn-paper/75',
         className
       )}
     >
@@ -60,16 +60,16 @@ export default function BudgetOverview({
         aria-expanded={expanded}
         aria-controls={detailsId}
         aria-label={expanded ? t('itinerary.budget.hideDetails') : t('itinerary.budget.showDetails')}
-        className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-slate-100/70"
+        className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors hover:bg-vn-paper-2/60"
       >
         <div className="flex min-w-0 items-center gap-2">
-          <Wallet className="h-4 w-4 shrink-0 text-slate-500" aria-hidden="true" />
-          <span className="truncate text-xs text-slate-600">
-            <span className="font-semibold text-slate-900 tabular-nums">
+          <Wallet className="h-4 w-4 shrink-0 text-vn-muted" aria-hidden="true" />
+          <span className="truncate text-xs text-vn-ink-2">
+            <span className="font-semibold text-vn-ink tabular-nums">
               {formatVnd(displayAmount, lang)}
             </span>
             {summary && totalBudget > 0 ? (
-              <span className="ml-1 text-slate-500 tabular-nums">
+              <span className="ml-1 text-vn-muted tabular-nums">
                 / {formatVnd(totalBudget, lang)}
               </span>
             ) : null}
@@ -87,15 +87,15 @@ export default function BudgetOverview({
           ) : null}
         </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-slate-600">
+        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-vn-ink-2">
           {summary ? (
-            <span className={cn('tabular-nums', overBudget ? 'text-rose-600' : 'text-slate-500')}>
+            <span className={cn('tabular-nums', overBudget ? 'text-rose-700' : 'text-vn-muted')}>
               {Math.round(rawPercentage)}%
             </span>
           ) : null}
           <ChevronDown
             className={cn(
-              'h-4 w-4 text-slate-400 transition-transform duration-200 ease-out-strong',
+              'h-4 w-4 text-vn-muted transition-transform duration-200 ease-out-strong',
               expanded && 'rotate-180'
             )}
             aria-hidden="true"
@@ -104,9 +104,9 @@ export default function BudgetOverview({
       </button>
 
       {expanded ? (
-        <div id={detailsId} className="space-y-3 border-t border-slate-200/70 bg-white px-4 py-3">
+        <div id={detailsId} className="space-y-3 border-t border-vn-rule/70 bg-vn-paper-hi px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-700">
+            <span className="font-semibold text-vn-ink-2">
               {summary ? t('itinerary.budget.estimated') : t('itinerary.budget.total')}
               {effectiveMembers > 1 && summary
                 ? ` · ~${formatVnd(
@@ -134,48 +134,48 @@ export default function BudgetOverview({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={summary ? Math.round(percentage) : undefined}
-            className="h-1.5 overflow-hidden rounded-full bg-slate-100"
+            className="h-1.5 overflow-hidden rounded-full bg-vn-paper-2"
           >
             <div
               className={cn(
-                'h-full rounded-full transition-[width] duration-500 ease-out-strong',
-                summary ? health.bar : 'bg-brand-600'
+                'h-full w-full origin-left rounded-full transition-transform duration-500 ease-out-strong',
+                summary ? health.bar : 'bg-vn-lacquer'
               )}
-              style={{ width: `${summary ? percentage : 0}%` }}
+              style={{ transform: `scaleX(${(summary ? percentage : 0) / 100})` }}
             />
           </div>
 
           {summary ? (
             <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
               <div>
-                <dt className="text-[11px] font-medium text-slate-500">
+                <dt className="text-[11px] font-medium text-vn-muted">
                   {t('itinerary.budget.activities')}
                 </dt>
-                <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                <dd className="mt-0.5 font-semibold text-vn-ink tabular-nums">
                   {formatVnd(summary.activities_cost, lang)}
                 </dd>
               </div>
               <div>
-                <dt className="text-[11px] font-medium text-slate-500">
+                <dt className="text-[11px] font-medium text-vn-muted">
                   {t('itinerary.budget.transit')}
                 </dt>
-                <dd className="mt-0.5 font-semibold text-slate-900 tabular-nums">
+                <dd className="mt-0.5 font-semibold text-vn-ink tabular-nums">
                   {formatVnd(summary.transit_cost, lang)}
                 </dd>
               </div>
               {dayEstimated !== null && activeDay ? (
                 <div className="col-span-2 sm:col-span-1">
-                  <dt className="text-[11px] font-medium text-slate-500">
+                  <dt className="text-[11px] font-medium text-vn-muted">
                     {lang === 'vi' ? `Dự kiến Ngày ${activeDay}` : `Day ${activeDay} est.`}
                   </dt>
-                  <dd className="mt-0.5 font-semibold text-brand-700 tabular-nums">
+                  <dd className="mt-0.5 font-semibold text-vn-lacquer-deep tabular-nums">
                     {formatVnd(dayEstimated, lang)}
                   </dd>
                 </div>
               ) : null}
             </dl>
           ) : (
-            <p className="text-xs text-slate-500">{t('itinerary.budget.pending')}</p>
+            <p className="text-xs text-vn-muted">{t('itinerary.budget.pending')}</p>
           )}
 
           {overBudget ? (

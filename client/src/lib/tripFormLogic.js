@@ -619,13 +619,130 @@ export function buildTripCreatePayload(aiRequest, generated, source = 'form') {
   return tripPayload;
 }
 
+export function isAbortError(error) {
+  return error?.name === 'AbortError' || error?.code === 'REQUEST_ABORTED';
+}
+
 export function canUseLocalItineraryFallback(error) {
+  if (isAbortError(error)) return false;
   if (error?.status === 402 || error?.code === 'PLAN_LIMIT_REACHED') return false;
   return (
     error?.code === 'AI_UNAVAILABLE' ||
     error?.status === 0 ||
     [408, 429, 500, 502, 503, 504].includes(error?.status)
   );
+}
+
+export function createGenerationSession() {
+  let seq = 0;
+  let controller = null;
+
+  return {
+    start() {
+      controller?.abort();
+      seq += 1;
+      controller = new AbortController();
+      return { seq, signal: controller.signal };
+    },
+    isCurrent(runSeq, signal) {
+      return runSeq === seq && !signal?.aborted;
+    },
+    cancel() {
+      seq += 1;
+      const active = controller;
+      controller = null;
+      active?.abort();
+      return Boolean(active);
+    },
+    finish(runSeq) {
+      if (runSeq === seq) {
+        controller = null;
+      }
+    }
+  };
+}
+
+export async function executeConceptRequest({
+  session,
+  tripRequest,
+  suggestTripConcept,
+  onFallbackConcept,
+  onSuccess,
+  onError,
+  onFinally
+}) {
+  const { seq, signal } = session.start();
+  try {
+    const suggestedConcept = await suggestTripConcept(tripRequest, { signal });
+    if (!session.isCurrent(seq, signal)) return { cancelled: true };
+    onSuccess?.(suggestedConcept);
+    return { cancelled: false, concept: suggestedConcept };
+  } catch (requestError) {
+    if (!session.isCurrent(seq, signal) || isAbortError(requestError)) {
+      return { cancelled: true };
+    }
+    if (canUseLocalItineraryFallback(requestError)) {
+      const fallbackConcept = onFallbackConcept?.(requestError);
+      onSuccess?.(fallbackConcept);
+      return { cancelled: false, concept: fallbackConcept };
+    }
+    onError?.(requestError);
+    return { cancelled: false, error: requestError };
+  } finally {
+    if (session.isCurrent(seq, signal)) {
+      session.finish(seq);
+      onFinally?.();
+    }
+  }
+}
+
+export async function executeApproveConcept({
+  session,
+  pendingTrip,
+  concept,
+  source = 'form',
+  generateAiItinerary,
+  createTrip,
+  onStageChange,
+  onSuccess,
+  onError,
+  onFinally
+}) {
+  const { seq, signal } = session.start();
+  try {
+    let generated;
+    if (concept.fallback_reason) {
+      generated = { source: 'fallback', itinerary_items: null };
+    } else {
+      try {
+        generated = await generateAiItinerary({ ...pendingTrip, approved_concept: concept }, { signal });
+      } catch (requestError) {
+        if (!session.isCurrent(seq, signal) || isAbortError(requestError)) {
+          return { cancelled: true };
+        }
+        if (!canUseLocalItineraryFallback(requestError)) throw requestError;
+        generated = { source: 'fallback', itinerary_items: null };
+      }
+    }
+
+    if (!session.isCurrent(seq, signal)) return { cancelled: true };
+    onStageChange?.('save');
+    const trip = await createTrip(buildTripCreatePayload(pendingTrip, generated, source), { signal });
+    if (!session.isCurrent(seq, signal)) return { cancelled: true };
+    onSuccess?.(trip, generated);
+    return { cancelled: false, trip, generated };
+  } catch (requestError) {
+    if (!session.isCurrent(seq, signal) || isAbortError(requestError)) {
+      return { cancelled: true };
+    }
+    onError?.(requestError);
+    return { cancelled: false, error: requestError };
+  } finally {
+    if (session.isCurrent(seq, signal)) {
+      session.finish(seq);
+      onFinally?.();
+    }
+  }
 }
 
 export function makeFallbackConcept(tripRequest, error, formatVndFn, lang) {

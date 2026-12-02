@@ -32,7 +32,7 @@ import { formatVnd } from '../lib/format.js';
 
 function PageShell({ children }) {
   return (
-    <div className="min-h-screen bg-slate-100/70">
+    <div className="min-h-screen bg-vn-paper">
       <SiteHeader />
       <main className="mx-auto w-full max-w-[1400px] px-3 pb-8 pt-4 sm:px-5 lg:px-8 lg:pt-6">
         {children}
@@ -45,10 +45,10 @@ function LoadingState() {
   const { t } = useI18n();
   return (
     <PageShell>
-      <div className="mb-4 h-6 w-56 animate-pulse rounded-lg bg-slate-200" />
-      <div className="grid h-[65vh] place-items-center rounded-3xl border border-slate-200 bg-white shadow-card">
-        <div className="flex flex-col items-center gap-2 text-xs font-semibold text-slate-500">
-          <Loader2 className="h-6 w-6 animate-spin text-brand-600" aria-hidden="true" />
+      <div className="mb-4 h-6 w-56 animate-pulse rounded-lg bg-vn-paper-2" />
+      <div className="grid h-[65vh] place-items-center rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
+        <div className="flex flex-col items-center gap-2 text-xs font-semibold text-vn-muted">
+          <Loader2 className="h-6 w-6 animate-spin text-vn-lacquer" aria-hidden="true" />
           {t('itinerary.loading')}
         </div>
       </div>
@@ -335,14 +335,14 @@ export default function TripPage() {
   if (notFound) {
     return (
       <PageShell>
-        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-card sm:mt-16">
-          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-brand-50 text-brand-700">
+        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-vn-rule bg-vn-paper-hi p-8 text-center shadow-card sm:mt-16">
+          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-vn-lacquer/10 text-vn-lacquer-deep">
             <MapPin className="h-7 w-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-extrabold text-slate-900">
+          <h1 className="mt-5 font-display text-xl font-extrabold text-vn-ink">
             {t('itinerary.notFound.title')}
           </h1>
-          <p className="mt-2 text-sm text-slate-500">{t('itinerary.notFound.body')}</p>
+          <p className="mt-2 text-sm text-vn-ink-2">{t('itinerary.notFound.body')}</p>
           <Link to="/" className="btn-primary mt-6">
             {t('nav.backHome')}
           </Link>
@@ -354,14 +354,14 @@ export default function TripPage() {
   if (!trip) {
     return (
       <PageShell>
-        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-card sm:mt-16">
-          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-rose-50 text-rose-600">
+        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-vn-rule bg-vn-paper-hi p-8 text-center shadow-card sm:mt-16">
+          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-rose-50 text-rose-700">
             <AlertCircle className="h-7 w-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-extrabold text-slate-900">
+          <h1 className="mt-5 font-display text-xl font-extrabold text-vn-ink">
             {t('chat.error')}
           </h1>
-          <p className="mt-2 text-sm text-slate-500">{loadError}</p>
+          <p className="mt-2 text-sm text-vn-ink-2">{loadError}</p>
           <button type="button" onClick={loadTrip} className="btn-primary mt-6">
             {t('common.retry')}
           </button>
@@ -380,7 +380,7 @@ export default function TripPage() {
       : '1 person';
 
   return (
-    <div data-lenis-prevent className="flex min-h-screen flex-col bg-slate-100/70 pb-10">
+    <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
         <SaveTripPrompt hasItinerary={items.length > 0} />
@@ -388,10 +388,10 @@ export default function TripPage() {
         {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
         <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h1 className="truncate font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+            <h1 className="truncate font-serif text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
               {displayTitle}
             </h1>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
+            <p className="mt-0.5 text-xs font-medium text-vn-muted">
               {t('common.days', { count: Number(trip.days) || 1 })} · {memberLabel} ·{' '}
               <span className="tabular-nums">{formatVnd(trip.budget, lang)}</span>
             </p>
@@ -402,7 +402,7 @@ export default function TripPage() {
             <div
               role="tablist"
               aria-label={lang === 'vi' ? 'Chế độ xem chuyến đi' : 'Trip views'}
-              className="scrollbar-thin flex items-center gap-1 overflow-x-auto rounded-2xl border border-slate-200/90 bg-white p-1"
+              className="scrollbar-thin flex items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1"
             >
               <button
                 type="button"
@@ -412,8 +412,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'itinerary'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -428,8 +428,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'live'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
@@ -444,8 +444,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'expense'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
@@ -460,8 +460,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'summary'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <Award className="h-3.5 w-3.5" aria-hidden="true" />

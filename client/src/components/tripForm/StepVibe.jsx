@@ -28,12 +28,12 @@ const InterestGrid = memo(function InterestGrid({ interests, errorMessage, highl
         <span
           role="status"
           aria-live="polite"
-          className={cn('text-xs font-bold tabular-nums', atMax ? 'text-amber-700' : 'text-slate-600')}
+          className={cn('text-xs font-bold tabular-nums', atMax ? 'text-amber-700' : 'text-vn-ink-2')}
         >
           {t('form.interests.count', { count: interests.length })}
         </span>
       </div>
-      <p id="trip-interests-hint" className="mb-2.5 mt-0.5 text-xs text-slate-600">
+      <p id="trip-interests-hint" className="mb-2.5 mt-0.5 text-xs text-vn-ink-2">
         {atMax ? t('form.interests.max') : t('form.interests.hint')}
       </p>
       <div
@@ -62,12 +62,12 @@ const InterestGrid = memo(function InterestGrid({ interests, errorMessage, highl
               className={cn(
                 'group flex min-w-0 flex-col overflow-hidden rounded-xl border p-1 text-left transition-[border-color,background-color,opacity,transform] duration-150 active:scale-[0.98]',
                 selected
-                  ? 'border-brand-500 bg-brand-50'
-                  : 'border-slate-200 bg-white hover:border-brand-300',
-                blocked && 'cursor-not-allowed opacity-50 hover:border-slate-200 active:scale-100'
+                  ? 'border-vn-lacquer bg-vn-lacquer/10'
+                  : 'border-vn-rule bg-vn-paper-hi hover:border-vn-lacquer-soft',
+                blocked && 'cursor-not-allowed opacity-50 hover:border-vn-rule active:scale-100'
               )}
             >
-              <span className="relative block overflow-hidden rounded-lg bg-slate-100">
+              <span className="relative block overflow-hidden rounded-lg bg-vn-paper-2">
                 <img
                   src={interestImage(key)}
                   alt={label}
@@ -82,7 +82,7 @@ const InterestGrid = memo(function InterestGrid({ interests, errorMessage, highl
                   className={cn(
                     'absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full border transition-colors',
                     selected
-                      ? 'border-brand-600 bg-brand-600 text-white'
+                      ? 'border-vn-lacquer bg-vn-lacquer text-white'
                       : 'border-white bg-white/90 text-transparent'
                   )}
                 >
@@ -94,7 +94,7 @@ const InterestGrid = memo(function InterestGrid({ interests, errorMessage, highl
                 aria-hidden="true"
                 className={cn(
                   'block px-1 pb-0.5 pt-1.5 text-xs font-bold leading-snug',
-                  selected ? 'text-brand-800' : 'text-slate-800'
+                  selected ? 'text-vn-ink-2' : 'text-vn-ink'
                 )}
               >
                 {label}
@@ -147,7 +147,7 @@ export default function StepVibe({
         onToggle={handleToggleInterest}
       />
 
-      <div className={cn('space-y-4 border-t border-slate-200/80 pt-6', hl('budget'))}>
+      <div className={cn('space-y-4 border-t border-vn-rule pt-6', hl('budget'))}>
         <fieldset className="min-w-0">
           <legend className="label">{t('form.budgetTier.label')}</legend>
           <div className="grid gap-2.5 sm:grid-cols-3">
@@ -167,12 +167,12 @@ export default function StepVibe({
                   className={cn(
                     'flex flex-col items-start rounded-xl border px-3.5 py-3 text-left transition-[border-color,background-color,transform] duration-150 active:scale-[0.98] sm:min-h-24',
                     active
-                      ? 'border-brand-500 bg-brand-50'
-                      : 'border-slate-200 bg-white hover:border-brand-300'
+                      ? 'border-vn-lacquer bg-vn-lacquer/10'
+                      : 'border-vn-rule bg-vn-paper-hi hover:border-vn-lacquer-soft'
                   )}
                 >
                   <span className="flex w-full items-center justify-between gap-2">
-                    <span className={cn('font-display text-sm font-extrabold', active ? 'text-brand-800' : 'text-slate-900')}>
+                    <span className={cn('font-display text-sm font-extrabold', active ? 'text-vn-ink-2' : 'text-vn-ink')}>
                       {t(`form.budgetTier.${tierKey}.title`)}
                     </span>
                     <span
@@ -180,17 +180,17 @@ export default function StepVibe({
                       className={cn(
                         'grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors',
                         active
-                          ? 'border-brand-600 bg-brand-600 text-white'
-                          : 'border-slate-200 bg-white text-transparent'
+                          ? 'border-vn-lacquer bg-vn-lacquer text-white'
+                          : 'border-vn-rule bg-vn-paper-hi text-transparent'
                       )}
                     >
                       <Check className="h-3 w-3" strokeWidth={3} />
                     </span>
                   </span>
-                  <span className="mt-1 text-xs leading-snug text-slate-600">
+                  <span className="mt-1 text-xs leading-snug text-vn-ink-2">
                     {t(`form.budgetTier.${tierKey}.desc`, { amount: compactVnd(perPerson, lang) })}
                   </span>
-                  <span className="mt-auto pt-2 text-xs font-bold tabular-nums text-slate-800">
+                  <span className="mt-auto pt-2 text-xs font-bold tabular-nums text-vn-ink">
                     {t('form.budgetTier.total', { total: formatVnd(total, lang) })}
                   </span>
                 </button>
@@ -205,7 +205,7 @@ export default function StepVibe({
               {t('form.budgetTotalLabel')}
             </label>
             {form.budget_preset === null && (
-              <span className="text-xs font-semibold text-slate-600">{t('form.budgetCustomTag')}</span>
+              <span className="text-xs font-semibold text-vn-ink-2">{t('form.budgetCustomTag')}</span>
             )}
           </div>
           <div className="relative">
@@ -237,12 +237,12 @@ export default function StepVibe({
                 errors?.budget && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
               )}
             />
-            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold tracking-wider text-slate-500">
+            <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold tracking-wider text-vn-muted">
               VND
             </span>
           </div>
           <FieldError id="trip-budget-error" message={errorText('budget')} />
-          <p id="trip-budget-summary" className="mt-1.5 text-xs font-semibold tabular-nums text-slate-700">
+          <p id="trip-budget-summary" className="mt-1.5 text-xs font-semibold tabular-nums text-vn-ink-2">
             {t('form.budgetBreakdown', {
               perPerson: compactVnd(perPersonPerDay, lang),
               total: formatVnd(effectiveBudget, lang),

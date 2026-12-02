@@ -1,0 +1,105 @@
+{
+  "total": 443,
+  "districts": {
+    "Quận 1": 113,
+    "Quận 3": 79,
+    "Quận 5": 90,
+    "Quận 10": 96,
+    "Quận 11": 65
+  },
+  "categories": {
+    "cafe": 169,
+    "attraction": 5,
+    "culture": 70,
+    "shopping": 34,
+    "park": 10,
+    "entertainment": 15,
+    "food": 140
+  },
+  "priceTiers": {
+    "vua": 96,
+    "re": 302,
+    "cao": 45
+  },
+  "openAfter22": 115,
+  "cheapFoodCount": 206,
+  "sampleDayPlaces": [
+    {
+      "name_vi": "Bánh Mì Hòa Mã",
+      "name_en": "Banh Mi Hoa Ma",
+      "district": "Quận 3",
+      "category": "food",
+      "open_time": "06:00",
+      "close_time": "11:00",
+      "entry_fee_vnd": 50000,
+      "latitude": 10.7702047,
+      "longitude": 106.6815941
+    },
+    {
+      "name_vi": "Là Việt Coffee Saigon",
+      "name_en": "Là Việt Coffee Saigon",
+      "district": "Quận 3",
+      "category": "cafe",
+      "open_time": "07:00",
+      "close_time": "22:00",
+      "entry_fee_vnd": 50000,
+      "latitude": 10.7775793,
+      "longitude": 106.683654
+    },
+    {
+      "name_vi": "Tiến Phát - Điểm tâm Hồng Kông",
+      "name_en": "Tiến Phát - Điểm tâm Hồng Kông",
+      "district": "Quận 5",
+      "category": "food",
+      "open_time": "06:00",
+      "close_time": "12:30",
+      "entry_fee_vnd": 200000,
+      "latitude": 10.7544776,
+      "longitude": 106.662294
+    },
+    {
+      "name_vi": "Dinh Độc Lập",
+      "name_en": "Reunification Palace",
+      "district": "Quận 1",
+      "category": "culture",
+      "open_time": "07:00",
+      "close_time": "18:00",
+      "entry_fee_vnd": 65000,
+      "latitude": 10.7769981,
+      "longitude": 106.6952919
+    },
+    {
+      "name_vi": "Bánh canh cua Út Lệ",
+      "name_en": "Ut Le Crab Tapioca Noodle Soup",
+      "district": "Quận 10",
+      "category": "food",
+      "open_time": "15:00",
+      "close_time": "23:00",
+      "entry_fee_vnd": 50000,
+      "latitude": 10.7791815,
+      "longitude": 106.6669159
+    },
+    {
+      "name_vi": "Karaoke Rome",
+      "name_en": "Karaoke Rome",
+      "district": "Quận 11",
+      "category": "entertainment",
+      "open_time": "00:00",
+      "close_time": "23:59",
+      "entry_fee_vnd": 200000,
+      "latitude": 10.7688337,
+      "longitude": 106.6527298
+    },
+    {
+      "name_vi": "Hủ tiếu Sườn Sụn Liên",
+      "name_en": "Hủ tiếu Sườn Sụn Liên",
+      "district": "Quận 10",
+      "category": "food",
+      "open_time": "06:00",
+      "close_time": "22:30",
+      "entry_fee_vnd": 50000,
+      "latitude": 10.7660733,
+      "longitude": 106.6764405
+    }
+  ]
+}

@@ -12,16 +12,16 @@ export function StepHeader({ headingRef, title, hint, badge }) {
       <h3
         ref={headingRef}
         tabIndex={-1}
-        className="flex flex-wrap items-center gap-2 font-display text-lg font-extrabold tracking-tight text-slate-900 outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 sm:text-xl"
+        className="flex flex-wrap items-center gap-2 font-display text-lg font-extrabold tracking-tight text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2 sm:text-xl"
       >
         {title}
         {badge && (
-          <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 font-sans text-[11px] font-bold tracking-normal text-slate-600">
+          <span className="rounded-full border border-vn-rule bg-vn-paper px-2 py-0.5 font-sans text-[11px] font-bold tracking-normal text-vn-ink-2">
             {badge}
           </span>
         )}
       </h3>
-      {hint && <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">{hint}</p>}
+      {hint && <p className="text-xs leading-relaxed text-vn-ink-2 sm:text-sm">{hint}</p>}
     </header>
   );
 }
@@ -48,8 +48,8 @@ export function Stepper({
       aria-invalid={invalid || undefined}
       tabIndex={-1}
       className={cn(
-        'flex items-center justify-between rounded-xl border bg-white p-1 outline-none',
-        invalid ? 'border-rose-400' : 'border-slate-200'
+        'flex items-center justify-between rounded-xl border bg-vn-paper-hi p-1 outline-none',
+        invalid ? 'border-rose-400' : 'border-vn-rule'
       )}
     >
       <button
@@ -57,11 +57,11 @@ export function Stepper({
         onClick={() => onChange(value - 1)}
         disabled={value <= min}
         aria-label={decreaseLabel}
-        className="grid h-10 w-10 place-items-center rounded-lg bg-slate-100 text-slate-700 transition-[transform,background-color] duration-150 ease-out-strong hover:bg-slate-200 active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-40"
+        className="grid h-10 w-10 place-items-center rounded-lg bg-vn-paper-2 text-vn-ink-2 transition-[transform,background-color] duration-150 ease-out-strong hover:bg-vn-paper-2 active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Minus className="h-4 w-4" aria-hidden="true" />
       </button>
-      <output aria-live="polite" className="font-display text-base font-extrabold tabular-nums text-slate-900">
+      <output aria-live="polite" className="font-display text-base font-extrabold tabular-nums text-vn-ink">
         {label}
       </output>
       <button
@@ -69,7 +69,7 @@ export function Stepper({
         onClick={() => onChange(value + 1)}
         disabled={value >= max}
         aria-label={increaseLabel}
-        className="grid h-10 w-10 place-items-center rounded-lg bg-brand-600 text-white shadow-sm transition-[transform,background-color] duration-150 ease-out-strong hover:bg-brand-700 active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-40"
+        className="grid h-10 w-10 place-items-center rounded-lg bg-vn-lacquer text-white shadow-sm transition-[transform,background-color] duration-150 ease-out-strong hover:bg-vn-lacquer-hover active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-40"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -105,10 +105,10 @@ export function OptionChips({
               disabled={disabled}
               onClick={() => onChange(multiple ? toggleListValue(value, option) : option)}
               className={cn(
-                'min-h-10 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400',
+                'min-h-10 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:border-vn-rule disabled:bg-vn-paper disabled:text-vn-muted',
                 selected
-                  ? 'border-brand-500 bg-brand-50 text-brand-700'
-                  : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:text-slate-900'
+                  ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-lacquer-deep'
+                  : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:text-vn-ink'
               )}
             >
               {t(`form.option.${name}.${option}`)}
@@ -131,22 +131,22 @@ export function ToggleOption({ id, label, hint, checked, onChange, highlighted =
       className={cn(
         'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors',
         checked
-          ? 'border-brand-500 bg-brand-50/70 text-slate-900'
-          : 'border-slate-200 bg-white text-slate-800 hover:border-brand-300',
+          ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-ink'
+          : 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft',
         highlighted && HIGHLIGHT_RING
       )}
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-slate-900">{label}</span>
-        {hint && <span className="mt-0.5 block text-xs text-slate-600">{hint}</span>}
+        <span className="block text-sm font-semibold text-vn-ink">{label}</span>
+        {hint && <span className="mt-0.5 block text-xs text-vn-ink-2">{hint}</span>}
       </span>
       <span
         aria-hidden="true"
         className={cn(
           'grid h-6 w-6 shrink-0 place-items-center rounded-lg border transition-colors',
           checked
-            ? 'border-brand-600 bg-brand-600 text-white'
-            : 'border-slate-300 bg-white text-transparent'
+            ? 'border-vn-lacquer bg-vn-lacquer text-white'
+            : 'border-vn-rule bg-vn-paper-hi text-transparent'
         )}
       >
         <Check className="h-3.5 w-3.5" strokeWidth={3} />
@@ -199,10 +199,10 @@ export function WizardBanners({ parseSummary, notices, onDismissParse, onDismiss
         <div
           role="status"
           aria-live="polite"
-          className="mb-4 flex items-start justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50 p-3 text-xs font-semibold text-brand-800"
+          className="mb-4 flex items-start justify-between gap-2 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-3 text-xs font-semibold text-vn-ink-2"
         >
           <div className="flex items-start gap-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
             <div className="space-y-1">
               {notices.map((key) => (
                 <p key={key}>{t(key)}</p>
@@ -213,7 +213,7 @@ export function WizardBanners({ parseSummary, notices, onDismissParse, onDismiss
             type="button"
             onClick={onDismissNotices}
             aria-label={t('form.wizard.dismiss')}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-brand-700 hover:bg-brand-100"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-vn-lacquer-deep hover:bg-vn-lacquer/15"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -227,7 +227,7 @@ export function Accordion({ id, title, summary, open, onToggle, children }) {
   const buttonId = `${id}-toggle`;
   const panelId = `${id}-panel`;
   return (
-    <section className="border-b border-slate-200 last:border-b-0">
+    <section className="border-b border-vn-rule last:border-b-0">
       <h4 className="m-0">
         <button
           id={buttonId}
@@ -238,13 +238,13 @@ export function Accordion({ id, title, summary, open, onToggle, children }) {
           className="flex min-h-14 w-full items-center justify-between gap-3 px-1 py-3 text-left"
         >
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold text-slate-900">{title}</span>
-            <span className="mt-0.5 block truncate text-xs text-slate-600">{summary}</span>
+            <span className="block text-sm font-bold text-vn-ink">{title}</span>
+            <span className="mt-0.5 block truncate text-xs text-vn-ink-2">{summary}</span>
           </span>
           <ChevronDown
             aria-hidden="true"
             className={cn(
-              'h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ease-out-strong',
+              'h-4 w-4 shrink-0 text-vn-muted transition-transform duration-200 ease-out-strong',
               open && 'rotate-180'
             )}
           />
@@ -288,12 +288,13 @@ export function WizardFooter({
   onNext,
   onFinetune,
   canSubmit,
+  submitButtonRef,
   summarySlot,
   t
 }) {
   const isFirst = currentIndex === 0;
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 mt-5 rounded-b-3xl border-t border-slate-200 bg-white px-4 pt-3 safe-bottom sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:rounded-none lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-4">
+    <div className="sticky bottom-0 z-10 -mx-4 mt-5 rounded-b-3xl border-t border-vn-rule bg-vn-paper-hi px-4 pt-3 safe-bottom sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:rounded-none lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-4">
       {summarySlot}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" onClick={onBack} className="btn-secondary min-h-11 px-4 text-sm">
@@ -310,7 +311,7 @@ export function WizardFooter({
             <button
               type="button"
               onClick={onFinetune}
-              className="btn-ghost min-h-11 px-3.5 text-sm font-semibold text-slate-700"
+              className="btn-ghost min-h-11 px-3.5 text-sm font-semibold text-vn-ink-2"
             >
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               {t('form.wizard.finetune')}
@@ -319,6 +320,7 @@ export function WizardFooter({
 
           {canSubmit ? (
             <button
+              ref={submitButtonRef}
               key="wizard-submit"
               type="submit"
               disabled={submitting}

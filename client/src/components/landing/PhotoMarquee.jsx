@@ -9,15 +9,15 @@ import { buildMarqueeTrack } from '../../lib/marqueePhotos.js';
 import { useOpenPlace } from '../../context/PlaceDrawerContext.jsx';
 
 const FALLBACK_SURFACES = [
-  'bg-slate-200',
-  'bg-brand-100',
-  'bg-slate-100',
+  'bg-vn-paper-2',
+  'bg-vn-lacquer/15',
+  'bg-vn-paper-2',
   'bg-accent-100'
 ];
 
 function MarqueeCard({ card, onOpen, isCopy }) {
   return (
-    <figure className="relative h-40 w-56 shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 transition-transform duration-200 ease-out-strong hover:-translate-y-0.5 sm:h-44 sm:w-64">
+    <figure className="relative h-40 w-56 shrink-0 overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-2 transition-transform duration-200 ease-out-strong hover:-translate-y-0.5 sm:h-44 sm:w-64">
       {card.src ? (
         <>
           <img
@@ -27,10 +27,10 @@ function MarqueeCard({ card, onOpen, isCopy }) {
             decoding="async"
             className="absolute inset-0 h-full w-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-900/75 via-slate-900/15 to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-vn-ink/75 via-vn-ink/15 to-transparent" />
         </>
       ) : (
-        <div className={cn('absolute inset-0', card.surface || 'bg-slate-200')} />
+        <div className={cn('absolute inset-0', card.surface || 'bg-vn-paper-2')} />
       )}
       {card.src ? (
         <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
@@ -46,14 +46,14 @@ function MarqueeCard({ card, onOpen, isCopy }) {
             )}
           </div>
           {card.category && (
-            <span className="shrink-0 rounded-full bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-white">
+            <span className="shrink-0 rounded-full bg-vn-ink/80 px-2 py-0.5 text-[10px] font-semibold text-white">
               {card.category}
             </span>
           )}
         </figcaption>
       ) : null}
       {card.seed && (
-        <button type="button" onClick={onOpen} tabIndex={isCopy ? -1 : 0} aria-hidden={isCopy || undefined} aria-label={card.name} className="absolute inset-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500" />
+        <button type="button" onClick={onOpen} tabIndex={isCopy ? -1 : 0} aria-hidden={isCopy || undefined} aria-label={card.name} className="absolute inset-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-vn-lacquer" />
       )}
     </figure>
   );
@@ -126,21 +126,21 @@ export default function PhotoMarquee() {
     return (
       <section
         aria-label={t('hero.gallery')}
-        className="relative overflow-hidden border-b border-slate-200 bg-white py-10 sm:py-12"
+        className="relative overflow-hidden border-b border-vn-rule bg-vn-paper-hi py-10 sm:py-12"
       >
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-lg font-bold text-slate-900">
+              <h2 className="font-display text-lg font-bold text-vn-ink">
                 {t('hero.gallery')}
               </h2>
-              <p className="mt-1 text-sm text-slate-600">{t('hero.galleryHint')}</p>
+              <p className="mt-1 text-sm text-vn-ink-2">{t('hero.galleryHint')}</p>
             </div>
             <div className="hidden items-center gap-1.5 sm:flex">
               {['hero.card.area1', 'hero.card.area3', 'hero.card.area5'].map((key) => (
                 <span
                   key={key}
-                  className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600"
+                  className="rounded-full border border-vn-rule bg-vn-paper px-2.5 py-1 text-xs font-semibold text-vn-ink-2"
                 >
                   {t(key)}
                 </span>
@@ -155,7 +155,7 @@ export default function PhotoMarquee() {
               <figure
                 key={index}
                 aria-hidden="true"
-                className="h-40 w-56 shrink-0 rounded-2xl border border-slate-200 bg-slate-900 sm:h-44 sm:w-64"
+                className="h-40 w-56 shrink-0 rounded-2xl border border-vn-rule bg-vn-ink sm:h-44 sm:w-64"
               />
             ))}
           </div>
@@ -167,21 +167,21 @@ export default function PhotoMarquee() {
   return (
     <section
       aria-label={t('hero.gallery')}
-      className="relative overflow-hidden border-b border-slate-200 bg-white py-10 sm:py-12"
+      className="relative overflow-hidden border-b border-vn-rule bg-vn-paper-hi py-10 sm:py-12"
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-bold text-slate-900">
+            <h2 className="font-display text-lg font-bold text-vn-ink">
               {t('hero.gallery')}
             </h2>
-            <p className="mt-1 text-sm text-slate-600">{t('hero.galleryHint')}</p>
+            <p className="mt-1 text-sm text-vn-ink-2">{t('hero.galleryHint')}</p>
           </div>
           <div className="hidden items-center gap-1.5 sm:flex">
             {['hero.card.area1', 'hero.card.area3', 'hero.card.area5'].map((key) => (
               <span
                 key={key}
-                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-600"
+                className="rounded-full border border-vn-rule bg-vn-paper px-2.5 py-1 text-xs font-semibold text-vn-ink-2"
               >
                 {t(key)}
               </span>

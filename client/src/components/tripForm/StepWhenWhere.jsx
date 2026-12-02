@@ -10,8 +10,8 @@ import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper } from './controls.jsx'
 
 const CARD_BASE =
   'flex min-h-11 w-full items-start gap-2.5 rounded-xl border px-3 py-2.5 text-left transition-colors';
-const CARD_ON = 'border-brand-500 bg-brand-50 text-slate-900';
-const CARD_OFF = 'border-slate-200 bg-white text-slate-800 hover:border-brand-300';
+const CARD_ON = 'border-vn-lacquer bg-vn-lacquer/10 text-vn-ink';
+const CARD_OFF = 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft';
 
 export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, headingRef }) {
   const { limits } = useEntitlements();
@@ -146,13 +146,13 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
       <div className={cn('min-w-0 max-w-sm', hl('travel_date'))}>
         <div className="flex items-baseline justify-between gap-2">
           <label className="label" htmlFor="trip-travel-date">
-            {t('form.travelDateLabel')} <span className="font-normal text-slate-500">({t('common.optional')})</span>
+            {t('form.travelDateLabel')} <span className="font-normal text-vn-muted">({t('common.optional')})</span>
           </label>
           {form.travel_date && (
             <button
               type="button"
               onClick={() => onPatch({ travel_date: '' })}
-              className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
             >
               <X className="h-3 w-3" aria-hidden="true" />
               {t('form.travelDateClear')}
@@ -161,7 +161,7 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
         </div>
         <div className="relative">
           <Calendar
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-vn-muted"
             aria-hidden="true"
           />
           <input
@@ -178,7 +178,7 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
         </div>
         <FieldError id="trip-travel-date-error" message={errorText('travel_date')} />
         {!errors?.travel_date && (
-          <p id="trip-travel-date-hint" className="mt-1.5 text-xs text-slate-600">
+          <p id="trip-travel-date-hint" className="mt-1.5 text-xs text-vn-ink-2">
             {t('form.travelDateHint')}
           </p>
         )}
@@ -188,7 +188,7 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
         <span id="trip-stay-label" className="label">
           {t('form.stay.label')} <span aria-hidden="true" className="text-rose-600">*</span>
         </span>
-        <p id="trip-stay-hint" className="-mt-0.5 mb-2 text-xs text-slate-600">
+        <p id="trip-stay-hint" className="-mt-0.5 mb-2 text-xs text-vn-ink-2">
           {t('form.stay.hint')}
         </p>
         <div
@@ -212,14 +212,14 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
                 className={cn(CARD_BASE, selected ? CARD_ON : CARD_OFF)}
               >
                 <MapPin
-                  className={cn('mt-0.5 h-4 w-4 shrink-0', selected ? 'text-brand-600' : 'text-slate-400')}
+                  className={cn('mt-0.5 h-4 w-4 shrink-0', selected ? 'text-vn-lacquer-deep' : 'text-vn-muted')}
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-bold">{t(`form.stay.${area.key}.label`)}</span>
-                  <span className="mt-0.5 block text-xs leading-snug text-slate-600">{t(`form.stay.${area.key}.desc`)}</span>
+                  <span className="mt-0.5 block text-xs leading-snug text-vn-ink-2">{t(`form.stay.${area.key}.desc`)}</span>
                 </span>
-                {selected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" strokeWidth={3} aria-hidden="true" />}
+                {selected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-vn-lacquer-deep" strokeWidth={3} aria-hidden="true" />}
               </button>
             );
           })}
@@ -233,14 +233,14 @@ export default function StepWhenWhere({ form, onPatch, errors, t, highlighted, h
             className={cn(CARD_BASE, showCustomStay ? CARD_ON : CARD_OFF)}
           >
             <MapPin
-              className={cn('mt-0.5 h-4 w-4 shrink-0', showCustomStay ? 'text-brand-600' : 'text-slate-400')}
+              className={cn('mt-0.5 h-4 w-4 shrink-0', showCustomStay ? 'text-vn-lacquer-deep' : 'text-vn-muted')}
               aria-hidden="true"
             />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-bold">{t('form.stay.custom.label')}</span>
-              <span className="mt-0.5 block text-xs leading-snug text-slate-600">{t('form.stay.custom.desc')}</span>
+              <span className="mt-0.5 block text-xs leading-snug text-vn-ink-2">{t('form.stay.custom.desc')}</span>
             </span>
-            {showCustomStay && <Check className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" strokeWidth={3} aria-hidden="true" />}
+            {showCustomStay && <Check className="mt-0.5 h-4 w-4 shrink-0 text-vn-lacquer-deep" strokeWidth={3} aria-hidden="true" />}
           </button>
         </div>
 

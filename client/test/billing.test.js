@@ -21,7 +21,13 @@ import {
   normalizePlanLimitError,
   suggestedPlanForDays
 } from '../src/lib/billing.js';
-import { canUseLocalItineraryFallback } from '../src/lib/tripFormLogic.js';
+import {
+  canUseLocalItineraryFallback,
+  createGenerationSession,
+  defaultTripForm,
+  executeApproveConcept,
+  executeConceptRequest
+} from '../src/lib/tripFormLogic.js';
 
 const readSrc = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 
@@ -398,6 +404,75 @@ test('billing UI wiring keeps FE review gate invariants (Modal a11y, no transiti
   const app = readSrc('App.jsx');
   assert.ok(app.includes('<EntitlementsProvider>'));
   assert.ok(app.includes('<PaywallModal />'));
+  assert.ok(app.includes('<WelcomeAuthPrompt />'));
   assert.ok(app.includes('path="/pricing"'));
   assert.ok(app.includes('path="/billing/checkout/:paymentId"'));
+});
+
+test('merge regression: 402 PLAN_LIMIT_REACHED skips fallback and abort in executeConceptRequest / executeApproveConcept', async () => {
+  const err402 = new ApiError('Plan limit reached', 'PLAN_LIMIT_REACHED', 402);
+  err402.planLimit = {
+    code: 'PLAN_LIMIT_REACHED',
+    metric: 'ai_trips_per_month',
+    limit: 2,
+    used: 2,
+    plan: 'free',
+    upgrade_to: 'plus'
+  };
+  const abortErr = Object.assign(new Error('Aborted'), { name: 'AbortError', code: 'REQUEST_ABORTED' });
+
+  assert.equal(canUseLocalItineraryFallback(err402), false);
+  assert.equal(canUseLocalItineraryFallback(abortErr), false);
+
+  const session = createGenerationSession();
+  let fallbackCalls = 0;
+  let conceptError = null;
+  let conceptFinally = 0;
+  const conceptResult = await executeConceptRequest({
+    session,
+    tripRequest: { days: 2 },
+    suggestTripConcept: async () => {
+      throw err402;
+    },
+    onFallbackConcept: () => {
+      fallbackCalls += 1;
+      return { source: 'fallback' };
+    },
+    onError: (e) => {
+      conceptError = e;
+    },
+    onFinally: () => {
+      conceptFinally += 1;
+    }
+  });
+  assert.equal(conceptResult.cancelled, false);
+  assert.equal(fallbackCalls, 0);
+  assert.equal(conceptError, err402);
+  assert.equal(conceptFinally, 1);
+
+  let createTripCalls = 0;
+  let approveError = null;
+  let approveFinally = 0;
+  const approveResult = await executeApproveConcept({
+    session,
+    pendingTrip: { ...defaultTripForm(), districts: ['Quận 1'], preferences: ['food'] },
+    concept: { summary: 'Test', source: 'gemini' },
+    generateAiItinerary: async () => {
+      throw err402;
+    },
+    createTrip: async () => {
+      createTripCalls += 1;
+      return { id: 'should-not-create' };
+    },
+    onError: (e) => {
+      approveError = e;
+    },
+    onFinally: () => {
+      approveFinally += 1;
+    }
+  });
+  assert.equal(approveResult.cancelled, false);
+  assert.equal(createTripCalls, 0);
+  assert.equal(approveError, err402);
+  assert.equal(approveFinally, 1);
 });

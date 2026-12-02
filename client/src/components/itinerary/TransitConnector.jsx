@@ -24,7 +24,7 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
 
   return (
     <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
-      <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-slate-200 sm:block" aria-hidden="true" />
+      <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />
       <div
         className={cn(
           'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border px-3 py-1.5 text-xs',
@@ -32,10 +32,10 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
             ? 'border-amber-200 bg-amber-50 text-amber-900'
             : isRain
             ? 'border-sky-200 bg-sky-50 text-sky-900'
-            : 'border-slate-200/80 bg-slate-50 text-slate-600'
+            : 'border-vn-rule/80 bg-vn-paper text-vn-ink-2'
         )}
       >
-        <span className="inline-flex items-center gap-1 font-semibold text-slate-800">
+        <span className="inline-flex items-center gap-1 font-semibold text-vn-ink">
           <Icon
             className={cn(
               'h-3.5 w-3.5 shrink-0',
@@ -43,32 +43,32 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
                 ? 'text-amber-700'
                 : isRain
                 ? 'text-sky-700'
-                : 'text-slate-500'
+                : 'text-vn-muted'
             )}
             aria-hidden="true"
           />
           <span>{modeLabel}</span>
         </span>
-        <span className="text-slate-300" aria-hidden="true">·</span>
+        <span className="text-vn-rule" aria-hidden="true">·</span>
         <span className="tabular-nums">{timeSlot}</span>
-        <span className="text-slate-300" aria-hidden="true">·</span>
+        <span className="text-vn-rule" aria-hidden="true">·</span>
         <span className="tabular-nums">{formatDistance(transit.distance_km)}</span>
-        <span className="text-slate-300" aria-hidden="true">·</span>
+        <span className="text-vn-rule" aria-hidden="true">·</span>
 
         {baseFare === 0 || isWalk ? (
-          <span className="font-semibold text-emerald-700">
+          <span className="font-semibold text-vn-jade-ink">
             {lang === 'vi' ? 'Miễn phí' : 'Free'}
           </span>
         ) : transit.mode === 'grab_bike' && memberCount > 1 ? (
-          <span className="font-semibold text-slate-800 tabular-nums">
+          <span className="font-semibold text-vn-ink tabular-nums">
             {formatVnd(baseFare * memberCount, lang)} ({memberCount} {lang === 'vi' ? 'xe' : 'bikes'})
           </span>
         ) : isCar ? (
-          <span className="font-semibold text-slate-800 tabular-nums">
+          <span className="font-semibold text-vn-ink tabular-nums">
             {formatVnd(baseFare, lang)}/{lang === 'vi' ? 'chuyến' : 'ride'}
           </span>
         ) : (
-          <span className="font-semibold text-slate-800 tabular-nums">
+          <span className="font-semibold text-vn-ink tabular-nums">
             {formatVnd(baseFare, lang)}
           </span>
         )}

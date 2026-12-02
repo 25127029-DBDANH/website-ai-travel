@@ -182,16 +182,16 @@ export default function TimelineItem({
         className={cn(
           'rounded-2xl border p-3 transition-[border-color,box-shadow,background-color] duration-200 ease-out-strong sm:p-3.5',
           isVisited
-            ? 'border-emerald-200 bg-emerald-50/50'
+            ? 'border-vn-jade-soft bg-vn-jade-soft/25'
             : isAccepted
-            ? 'border-emerald-200/90 bg-white ring-1 ring-emerald-500/15'
-            : 'border-slate-200/90 bg-white hover:border-slate-300 hover:shadow-card'
+            ? 'border-vn-jade-soft bg-vn-paper-hi ring-1 ring-vn-jade/15'
+            : 'border-vn-rule bg-vn-paper-hi hover:border-vn-ink-2/50 hover:shadow-card'
         )}
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
           {/* Ảnh gọn 4:3 trên desktop, 16:9 trên mobile */}
           {photo ? (
-            <div className="aspect-[16/9] max-h-36 w-full shrink-0 overflow-hidden rounded-xl bg-slate-100 sm:aspect-[4/3] sm:max-h-none sm:w-28">
+            <div className="aspect-[16/9] max-h-36 w-full shrink-0 overflow-hidden rounded-xl bg-vn-paper-2 sm:aspect-[4/3] sm:max-h-none sm:w-28">
               <img
                 src={photo}
                 alt={item.place_name}
@@ -204,7 +204,7 @@ export default function TimelineItem({
               />
             </div>
           ) : (
-            <div className="flex aspect-[16/9] max-h-32 w-full shrink-0 items-center justify-center rounded-xl bg-slate-100 sm:aspect-[4/3] sm:max-h-none sm:w-28">
+            <div className="flex aspect-[16/9] max-h-32 w-full shrink-0 items-center justify-center rounded-xl bg-vn-paper sm:aspect-[4/3] sm:max-h-none sm:w-28">
               <CategoryTile category={item.category} size="md" />
             </div>
           )}
@@ -217,19 +217,19 @@ export default function TimelineItem({
                   className={cn(
                     'rounded-lg px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
                     isVisited
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-900 text-white'
+                      ? 'bg-vn-jade-ink text-white'
+                      : 'bg-vn-ink text-vn-paper-hi'
                   )}
                 >
                   {timeSlot}
                 </span>
                 {isVisited ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-vn-jade-soft/50 px-2 py-0.5 text-[11px] font-semibold text-vn-jade-ink">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     {t('itinerary.card.visited')}
                   </span>
                 ) : isAccepted ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-vn-jade-soft/35 px-2 py-0.5 text-[11px] font-semibold text-vn-jade-ink">
                     <Check className="h-3 w-3" aria-hidden="true" />
                     {t('itinerary.card.accepted')}
                   </span>
@@ -239,7 +239,7 @@ export default function TimelineItem({
               <span
                 className={cn(
                   'shrink-0 font-display text-xs font-extrabold tabular-nums sm:text-sm',
-                  item.estimated_cost > 0 ? 'text-slate-900' : 'text-emerald-700'
+                  item.estimated_cost > 0 ? 'text-vn-ink' : 'text-vn-jade-ink'
                 )}
               >
                 {item.estimated_cost > 0
@@ -248,7 +248,7 @@ export default function TimelineItem({
                   ? 'Miễn phí'
                   : 'Free'}
                 {item.estimated_cost > 0 && memberCount > 1 ? (
-                  <span className="ml-0.5 text-[11px] font-medium text-slate-500">
+                  <span className="ml-0.5 text-[11px] font-medium text-vn-muted">
                     /{lang === 'vi' ? 'người' : 'pp'}
                   </span>
                 ) : null}
@@ -256,24 +256,24 @@ export default function TimelineItem({
             </div>
 
             <div className="min-w-0">
-              <h3 className="line-clamp-2 break-words font-display text-sm font-extrabold leading-snug text-slate-900 sm:text-base">
+              <h3 className="line-clamp-2 break-words font-display text-sm font-extrabold leading-snug text-vn-ink sm:text-base">
                 {item.place_name}
               </h3>
               {item.description ? (
-                <p className="mt-0.5 line-clamp-1 text-xs text-slate-600">
+                <p className="mt-0.5 line-clamp-1 text-xs text-vn-ink-2">
                   {item.description}
                 </p>
               ) : null}
             </div>
 
             {/* Thanh thao tác: tối đa 2 nút trực tiếp (Chi tiết, Đổi địa điểm) + menu "⋯" */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-vn-rule/60 pt-2">
               <div className="flex items-center gap-1.5">
                 {onOpenDetail ? (
                   <button
                     type="button"
                     onClick={handleNameClick}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:scale-[0.98]"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper hover:text-vn-lacquer-deep active:scale-[0.98]"
                   >
                     <Info className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>{t('itinerary.card.details')}</span>
@@ -285,10 +285,10 @@ export default function TimelineItem({
                     type="button"
                     onClick={handleOpenSwapModal}
                     disabled={disabled || swapping}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper hover:text-vn-lacquer-deep active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {swapping ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-brand-600" aria-hidden="true" />
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-vn-lacquer" aria-hidden="true" />
                     ) : (
                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                     )}

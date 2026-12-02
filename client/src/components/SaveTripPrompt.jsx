@@ -14,14 +14,14 @@ export default function SaveTripPrompt({ hasItinerary }) {
   if (user || !visible || !hasItinerary) return null;
 
   return (
-    <section className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand-200 bg-brand-50 px-3 py-2 lg:mb-3">
+    <section className="mb-2.5 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-vn-lacquer-soft bg-vn-paper-hi px-3 py-2 lg:mb-3">
       <div className="flex min-w-0 items-start gap-2">
-        <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-brand-700">
+        <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
           <BookmarkPlus className="h-4 w-4" />
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-brand-900">{t('savePrompt.title')}</p>
-          <p className="text-[11px] font-medium leading-snug text-brand-800/80">
+          <p className="text-xs font-bold text-vn-ink">{t('savePrompt.title')}</p>
+          <p className="text-[11px] font-medium leading-snug text-vn-ink-2">
             {t('savePrompt.body')}
           </p>
         </div>
@@ -30,7 +30,7 @@ export default function SaveTripPrompt({ hasItinerary }) {
         <button
           type="button"
           onClick={() => openAuth('register')}
-          className="rounded-full bg-brand-700 px-3 py-1.5 text-[11px] font-bold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-brand-800 active:scale-[0.97]"
+          className="rounded-full bg-vn-lacquer px-3 py-1.5 text-[11px] font-bold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-lacquer-hover active:scale-[0.97]"
         >
           {t('savePrompt.cta')}
         </button>
@@ -40,7 +40,7 @@ export default function SaveTripPrompt({ hasItinerary }) {
             skipForNow(SKIP_KEY, 7);
             setVisible(false);
           }}
-          className="rounded-full border border-brand-300 bg-white px-3 py-1.5 text-[11px] font-bold text-brand-700 transition-[transform,background-color] duration-200 ease-out-strong hover:bg-brand-100 active:scale-[0.97]"
+          className="rounded-full border border-vn-rule bg-vn-paper px-3 py-1.5 text-[11px] font-bold text-vn-ink-2 transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-paper-2 active:scale-[0.97]"
         >
           {t('savePrompt.later')}
         </button>
@@ -50,7 +50,7 @@ export default function SaveTripPrompt({ hasItinerary }) {
             skipForever(SKIP_KEY);
             setVisible(false);
           }}
-          className="rounded-full px-2 py-1.5 text-[10.5px] font-semibold text-brand-700/70 underline-offset-2 transition-[transform,color] duration-200 ease-out-strong hover:text-brand-900 hover:underline active:scale-[0.97]"
+          className="rounded-full px-2 py-1.5 text-[10.5px] font-semibold text-vn-muted underline-offset-2 transition-[transform,color] duration-200 ease-out-strong hover:text-vn-ink hover:underline active:scale-[0.97]"
         >
           {t('savePrompt.never')}
         </button>
@@ -58,7 +58,7 @@ export default function SaveTripPrompt({ hasItinerary }) {
           type="button"
           onClick={() => setVisible(false)}
           aria-label={t('skip.close')}
-          className="rounded-full p-1.5 text-brand-700/70 transition-[transform,background-color,color] duration-200 ease-out-strong hover:bg-white hover:text-brand-800 active:scale-90"
+          className="rounded-full p-1.5 text-vn-muted transition-[transform,background-color,color] duration-200 ease-out-strong hover:bg-vn-paper-2 hover:text-vn-ink active:scale-90"
         >
           <X className="h-3.5 w-3.5" />
         </button>

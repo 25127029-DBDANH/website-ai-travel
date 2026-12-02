@@ -28,13 +28,26 @@ export default {
         },
         vn: {
           lacquer: '#C0392B',
+          'lacquer-hover': '#A93224',
+          'lacquer-deep': '#8E2A20',
           'lacquer-soft': '#E8A79F',
           saffron: '#F1A33C',
           'saffron-soft': '#F8D9A8',
           jade: '#2E8B72',
+          'jade-ink': '#1F5E4D',
           'jade-soft': '#B5DCCE',
           lotus: '#F5A9BC',
-          'lotus-soft': '#FBE3EA'
+          'lotus-soft': '#FBE3EA',
+          paper: '#F4EEE2',
+          'paper-hi': '#FAF6EE',
+          'paper-2': '#EAE1D0',
+          rule: '#D6CBB8',
+          map: '#EEE9DF',
+          ink: '#1D1915',
+          'ink-2': '#463C34',
+          muted: '#5C5046',
+          'dot-food': '#C9893A',
+          'dot-other': '#9E9485'
         }
       },
       fontFamily: {
@@ -48,7 +61,8 @@ export default {
           '"Segoe UI"',
           'sans-serif'
         ],
-        display: ['"Be Vietnam Pro"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif']
+        display: ['"Be Vietnam Pro"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        serif: ['"Fraunces"', '"Iowan Old Style"', '"Palatino Linotype"', 'Georgia', 'serif']
       },
       boxShadow: {
         soft: '0 16px 40px -24px rgba(15, 23, 42, 0.24)',

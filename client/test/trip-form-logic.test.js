@@ -312,3 +312,10 @@ test('TripForm i18n keys exist in both vi and en and TripForm uses no decorative
   }
   assert.equal(/bg-gradient-to|linear-gradient|radial-gradient|bg-clip-text/.test(combinedSource), false);
 });
+
+test('TripForm StrictMode mount guard only focuses heading on step change or explicit #plan jump', () => {
+  const tripFormSrc = readFileSync(new URL('../src/components/TripForm.jsx', import.meta.url), 'utf8');
+  assert.equal(tripFormSrc.includes('didMountRef'), false);
+  assert.ok(tripFormSrc.includes('prevStepRef.current === step'));
+  assert.ok(tripFormSrc.includes('focusPlanAfterScroll'));
+});

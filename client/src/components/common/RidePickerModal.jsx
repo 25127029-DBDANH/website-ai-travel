@@ -21,12 +21,12 @@ const BRAND_STYLES = {
   grab: {
     border: 'border-[#00B14F]/50',
     bg: 'bg-[#00B14F]/10',
-    btn: 'bg-[#00B14F] text-slate-900 hover:brightness-95'
+    btn: 'bg-[#00B14F] text-vn-ink hover:brightness-95'
   },
   xanhsm: {
     border: 'border-[#28BDBF]/60',
     bg: 'bg-[#28BDBF]/10',
-    btn: 'bg-[#28BDBF] text-slate-900 hover:brightness-95'
+    btn: 'bg-[#28BDBF] text-vn-ink hover:brightness-95'
   },
   be: {
     border: 'border-[#0A60B0]/50',
@@ -125,61 +125,61 @@ export default function RidePickerModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-3 sm:p-4"
+      className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-vn-ink/70 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
         ref={panelRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="modal-panel relative flex max-h-[90dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-5 shadow-soft outline-none sm:p-6"
+        className="modal-panel relative flex max-h-[90dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-3xl border border-vn-rule bg-vn-paper-hi p-5 shadow-soft outline-none sm:p-6"
       >
         <button
           ref={closeBtnRef}
           type="button"
           onClick={onClose}
           aria-label={t('common.close')}
-          className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-slate-100 text-slate-600 transition-colors hover:bg-slate-200 hover:text-slate-900"
+          className="absolute right-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-vn-paper-2 text-vn-ink-2 transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
 
         {/* Tiêu đề Modal */}
-        <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3.5 pr-10">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-brand-600 text-white">
+        <div className="flex items-center gap-2.5 border-b border-vn-rule pb-3.5 pr-10">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-vn-lacquer text-white">
             <MapPin className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h3 id={titleId} className="font-display text-base font-extrabold text-slate-900 sm:text-lg">
+            <h3 id={titleId} className="font-display text-base font-extrabold text-vn-ink sm:text-lg">
               {t('ride.modalTitle')}
             </h3>
-            <p className="text-xs text-slate-600">{t('ride.modalSubtitle')}</p>
+            <p className="text-xs text-vn-ink-2">{t('ride.modalSubtitle')}</p>
           </div>
         </div>
 
         {/* Thông tin điểm đến & Ước tính cước của ứng dụng */}
-        <div className="mt-3.5 rounded-2xl border border-slate-200/80 bg-slate-50 p-3.5 text-xs">
+        <div className="mt-3.5 rounded-2xl border border-vn-rule bg-vn-paper p-3.5 text-xs">
           <div className="flex items-start gap-2">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <span className="text-[11px] font-semibold text-slate-600">
+              <span className="text-[11px] font-semibold text-vn-ink-2">
                 {t('ride.destinationLabel')}
               </span>
               <p
                 title={stop.place_name || stop.name}
-                className="truncate font-display text-sm font-bold text-slate-900"
+                className="truncate font-display text-sm font-bold text-vn-ink"
               >
                 {stop.place_name || stop.name}
               </p>
               {stop.address ? (
-                <p title={stop.address} className="line-clamp-1 text-xs text-slate-600">
+                <p title={stop.address} className="line-clamp-1 text-xs text-vn-ink-2">
                   {stop.address}
                 </p>
               ) : null}
             </div>
           </div>
 
-          <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-semibold text-slate-700">
+          <div className="mt-2.5 flex items-center justify-between border-t border-vn-rule pt-2 text-xs font-semibold text-vn-ink-2">
             <span className="tabular-nums">
               {t('ride.tripEstimateMeta', { km: distanceKm, min: estimatedMin })}
             </span>
@@ -220,14 +220,14 @@ export default function RidePickerModal({
               aria-label={t('ride.manualCopyLabel')}
               onFocus={(e) => e.target.select()}
               onClick={(e) => e.target.select()}
-              className="mt-1.5 w-full select-all rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 font-sans text-xs font-medium text-slate-900 outline-none focus:border-brand-500"
+              className="mt-1.5 w-full select-all rounded-lg border border-amber-300 bg-vn-paper-hi px-2.5 py-1.5 font-sans text-xs font-medium text-vn-ink outline-none focus:border-vn-lacquer"
             />
           </div>
         ) : null}
 
         {/* 3 LỰA CHỌN: GRAB · XANH SM · BE */}
         <div className="mt-4 space-y-2.5">
-          <p className="text-xs font-bold text-slate-600">{t('ride.selectProvider')}</p>
+          <p className="text-xs font-bold text-vn-ink-2">{t('ride.selectProvider')}</p>
 
           {RIDE_APPS.map((app) => {
             const isSelected = selectedService === app.id;
@@ -240,7 +240,7 @@ export default function RidePickerModal({
                 className={`group relative flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors ${
                   isSelected
                     ? `${style.border} ${style.bg}`
-                    : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                    : 'border-vn-rule bg-vn-paper-hi hover:border-vn-rule hover:bg-vn-paper'
                 }`}
               >
                 <button
@@ -250,7 +250,7 @@ export default function RidePickerModal({
                   className="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl text-left"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-11 w-20 shrink-0 items-center justify-center rounded-xl border border-slate-200/80 bg-white px-2 py-1.5">
+                    <span className="flex h-11 w-20 shrink-0 items-center justify-center rounded-xl border border-vn-rule bg-vn-paper-hi px-2 py-1.5">
                       <img
                         src={app.logo}
                         alt={app.name}
@@ -262,13 +262,13 @@ export default function RidePickerModal({
                     </span>
 
                     <span className="min-w-0">
-                      <span className="block font-display text-sm font-bold text-slate-900">{app.name}</span>
-                      <span className="mt-0.5 block text-xs text-slate-600">
+                      <span className="block font-display text-sm font-bold text-vn-ink">{app.name}</span>
+                      <span className="mt-0.5 block text-xs text-vn-ink-2">
                         {t(`ride.vehicles.${app.id}`)}
                       </span>
-                      <span className="mt-0.5 block font-mono text-[11px] font-semibold text-slate-700 tabular-nums">
+                      <span className="mt-0.5 block font-mono text-[11px] font-semibold text-vn-ink-2 tabular-nums">
                         ~{formattedFare}{' '}
-                        <span className="font-sans font-normal text-slate-600">
+                        <span className="font-sans font-normal text-vn-ink-2">
                           ({t('ride.estimatedBadge')})
                         </span>
                       </span>
@@ -280,8 +280,8 @@ export default function RidePickerModal({
                       aria-hidden="true"
                       className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border transition-colors ${
                         isSelected
-                          ? 'border-brand-600 bg-brand-600 text-white'
-                          : 'border-slate-300 bg-white text-transparent'
+                          ? 'border-vn-lacquer bg-vn-lacquer text-white'
+                          : 'border-vn-rule bg-vn-paper-hi text-transparent'
                       }`}
                     >
                       <Check className="h-3.5 w-3.5" strokeWidth={3} />
@@ -310,14 +310,14 @@ export default function RidePickerModal({
 
         {/* Khối hướng dẫn riêng cho Desktop (macOS / Windows / Linux) */}
         {isDesktop ? (
-          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+          <div className="mt-4 rounded-2xl border border-vn-rule bg-vn-paper p-4 text-xs">
             <div className="flex items-start gap-2.5">
-              <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
+              <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink-2" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="font-display text-xs font-bold text-slate-900 sm:text-sm">
+                <p className="font-display text-xs font-bold text-vn-ink sm:text-sm">
                   {t('ride.desktopOnlyTitle')}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-600">
+                <p className="mt-0.5 text-xs text-vn-ink-2">
                   {t('ride.desktopOnlyBody', { name: selectedApp.name })}
                 </p>
               </div>
@@ -327,12 +327,12 @@ export default function RidePickerModal({
               <button
                 type="button"
                 onClick={copyDestinationInClick}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 transition-colors hover:border-slate-300 hover:bg-slate-100 active:scale-[0.98]"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-2 text-xs font-semibold text-vn-ink transition-colors hover:border-vn-rule hover:bg-vn-paper-2 active:scale-[0.98]"
               >
                 {copyState === 'copied' ? (
                   <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                 ) : (
-                  <Copy className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                  <Copy className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
                 )}
                 <span>
                   {copyState === 'copied' ? t('ride.copiedShort') : t('ride.copyDestination')}
@@ -343,24 +343,24 @@ export default function RidePickerModal({
                 href={iosAppStoreUrl(selectedApp)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100"
+                className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-rule hover:bg-vn-paper-2"
               >
                 <span>
                   {selectedApp.name} · {t('ride.appStore')}
                 </span>
-                <ExternalLink className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                <ExternalLink className="h-3 w-3 text-vn-muted" aria-hidden="true" />
               </a>
 
               <a
                 href={googlePlayStoreUrl(selectedApp)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-100"
+                className="inline-flex min-h-9 items-center gap-1 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-rule hover:bg-vn-paper-2"
               >
                 <span>
                   {selectedApp.name} · {t('ride.googlePlay')}
                 </span>
-                <ExternalLink className="h-3 w-3 text-slate-400" aria-hidden="true" />
+                <ExternalLink className="h-3 w-3 text-vn-muted" aria-hidden="true" />
               </a>
 
               {directionsUrl ? (
@@ -368,9 +368,9 @@ export default function RidePickerModal({
                   href={directionsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
                 >
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-white p-0.5">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-vn-paper-hi p-0.5">
                     <img
                       src={GOOGLE_MAPS_LOGO}
                       alt=""
@@ -387,7 +387,7 @@ export default function RidePickerModal({
         ) : null}
 
         {/* Nút hành động cuối modal */}
-        <div className="mt-5 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+        <div className="mt-5 flex items-center justify-end gap-2 border-t border-vn-rule pt-3">
           <button
             type="button"
             onClick={onClose}
