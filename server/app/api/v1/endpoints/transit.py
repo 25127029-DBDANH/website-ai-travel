@@ -5,6 +5,7 @@ Author  : Đàng Minh Hạo (Backend Developer — Routing & Adaptive)
 
 from __future__ import annotations
 
+import copy
 import math
 import re
 import unicodedata
@@ -373,11 +374,25 @@ async def adapt_itinerary(
     )
     effective_time = time(17, 30) if rush_active else parsed_time
 
+    raw_body: Any = None
+    try:
+        raw_body = await request.json()
+    except Exception:
+        raw_body = None
+    raw_body_items = (
+        raw_body.get("items")
+        if isinstance(raw_body, dict) and isinstance(raw_body.get("items"), list)
+        else []
+    )
+
     raw_items: list[dict[str, Any]] = []
-    for item in payload.items:
+    for idx, item in enumerate(payload.items):
         is_target_day = payload.day_number is None or item.day_number == payload.day_number
         if not is_target_day or item.visited:
-            raw_items.append(item.model_dump(exclude_unset=True))
+            if idx < len(raw_body_items) and isinstance(raw_body_items[idx], dict):
+                raw_items.append(copy.deepcopy(raw_body_items[idx]))
+            else:
+                raw_items.append(item.model_dump(exclude_unset=True))
         else:
             raw_items.append(item.model_dump())
     used_ids: set[str] = {str(it["place_id"]) for it in raw_items if it.get("place_id")}

@@ -778,3 +778,93 @@ async def test_adapt_then_put_trip_preserves_visited_stop_without_extra_fields(
     persisted = get_resp.json()["itinerary_items"]
     assert persisted[0] == visited_stop
     assert persisted[1]["transit_info"]["is_rain_mode"] is True
+
+
+@pytest.mark.integration
+async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
+    client: AsyncClient,
+) -> None:
+    """Visited items preserve raw JSON types (e.g. stringified coords/fare) across adapt -> PUT."""
+    headers = {"x-session-id": "00000000-0000-4000-8000-000000000036"}
+    legacy_visited_stop = {
+        "day_number": 1,
+        "order_index": 1,
+        "place_id": "p-legacy-tao-dan",
+        "place_name": "Công viên Tao Đàn",
+        "district": "Quận 1",
+        "category": "park",
+        "latitude": "10.7745",
+        "longitude": "106.6922",
+        "estimated_cost": "50000",
+        "is_indoor": False,
+        "visited": True,
+        "transit_info": {
+            "mode": "grab_bike",
+            "distance_km": "1.2",
+            "duration_min": "10",
+            "estimated_fare_vnd": "20000",
+            "label": "🚕 10 min ride (~₫20,000)",
+        },
+    }
+    unvisited_stop = {
+        "day_number": 1,
+        "order_index": 2,
+        "place_id": "p-ben-thanh",
+        "place_name": "Chợ Bến Thành",
+        "district": "Quận 1",
+        "category": "shopping",
+        "is_indoor": True,
+        "visited": False,
+        "transit_info": {
+            "mode": "grab_bike",
+            "distance_km": 1.5,
+            "duration_min": 8,
+            "estimated_fare_vnd": 14000,
+            "label": "🚕 8 min ride (~₫14,000)",
+        },
+    }
+
+    create_resp = await client.post(
+        "/api/v1/trips/",
+        headers=headers,
+        json={
+            "title": "Legacy Type Preservation Trip",
+            "days": 1,
+            "itinerary_items": [legacy_visited_stop, unvisited_stop],
+        },
+    )
+    assert create_resp.status_code == 201, create_resp.text
+    trip_id = create_resp.json()["id"]
+
+    adapt_resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": True,
+            "is_traffic": True,
+            "replace_outdoor": True,
+            "default_transport_mode": "grab_bike",
+            "items": [legacy_visited_stop, unvisited_stop],
+        },
+    )
+    assert adapt_resp.status_code == 200
+    adapted_items = adapt_resp.json()["items"]
+    assert adapted_items[0] == legacy_visited_stop
+    assert isinstance(adapted_items[0]["latitude"], str)
+    assert isinstance(adapted_items[0]["estimated_cost"], str)
+    assert isinstance(adapted_items[0]["transit_info"]["duration_min"], str)
+
+    put_resp = await client.put(
+        f"/api/v1/trips/{trip_id}",
+        headers=headers,
+        json={"itinerary_items": adapted_items},
+    )
+    assert put_resp.status_code == 200, put_resp.text
+
+    get_resp = await client.get(f"/api/v1/trips/{trip_id}", headers=headers)
+    assert get_resp.status_code == 200
+    persisted = get_resp.json()["itinerary_items"]
+    assert persisted[0] == legacy_visited_stop
+    assert isinstance(persisted[0]["latitude"], str)
+    assert isinstance(persisted[0]["estimated_cost"], str)
+    assert isinstance(persisted[0]["transit_info"]["duration_min"], str)

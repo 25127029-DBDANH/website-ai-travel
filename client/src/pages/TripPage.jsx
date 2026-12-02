@@ -213,9 +213,9 @@ export default function TripPage() {
   };
 
   // Tinh chỉnh AI: Giảm 20% chi phí
-  const handleOptimizeBudget = async (day = activeDay) => {
+  const handleOptimizeBudget = async (day = activeDay, targetOrderIndex = null) => {
     try {
-      const res = await api.optimizeBudget(id, day);
+      const res = await api.optimizeBudget(id, day, targetOrderIndex);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({

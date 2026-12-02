@@ -1784,6 +1784,76 @@ function mergeAdaptedDayItems(allItems, dayNumber, adaptedDayItems) {
   return queue.length > 0 ? [...merged, ...queue] : merged;
 }
 
+function findDayAdjacentStops(items, targetIdx) {
+  const targetDay = items[targetIdx]?.day_number;
+  const sortedIndices = items
+    .map((item, idx) => ({ item, idx }))
+    .filter(({ item }) => item.day_number === targetDay)
+    .sort((a, b) => {
+      const orderDiff = Number(a.item.order_index ?? 0) - Number(b.item.order_index ?? 0);
+      return orderDiff !== 0 ? orderDiff : a.idx - b.idx;
+    })
+    .map(({ idx }) => idx);
+  const pos = sortedIndices.indexOf(targetIdx);
+  return {
+    prevStop: pos > 0 ? items[sortedIndices[pos - 1]] : null,
+    nextStop: pos >= 0 && pos + 1 < sortedIndices.length ? items[sortedIndices[pos + 1]] : null
+  };
+}
+
+function applyLocalAdaptiveTransit(transitInfo, { isRaining, isTraffic, defaultTransportMode }) {
+  if (!transitInfo || typeof transitInfo !== 'object') return transitInfo;
+  let nextTransit = { ...transitInfo };
+
+  if (isRaining) {
+    if (nextTransit.is_rain_mode) {
+      nextTransit = { ...nextTransit, mode: 'grab_car', is_rain_mode: true };
+    } else {
+      const baseFare = Number(nextTransit.estimated_fare_vnd ?? 18000);
+      nextTransit = {
+        ...nextTransit,
+        original_fare_vnd: baseFare,
+        original_mode: nextTransit.mode || defaultTransportMode || 'grab_bike',
+        mode: 'grab_car',
+        is_rain_mode: true,
+        estimated_fare_vnd: Math.max(35000, Math.round(baseFare * 1.5))
+      };
+    }
+  } else if (nextTransit.is_rain_mode) {
+    const { original_fare_vnd: origFare, original_mode: origMode, ...restTransit } = nextTransit;
+    const restoredMode = origMode || defaultTransportMode || 'grab_bike';
+    const restoredFare =
+      origFare != null
+        ? Number(origFare)
+        : estimateNonRainFareFromDistance(restTransit.distance_km, restoredMode);
+    nextTransit = {
+      ...restTransit,
+      mode: restoredMode,
+      is_rain_mode: false,
+      estimated_fare_vnd: restoredFare
+    };
+  }
+
+  if (isTraffic && !nextTransit.is_rush_hour) {
+    nextTransit = {
+      ...nextTransit,
+      duration_min: Number(nextTransit.duration_min || 0) + 20,
+      is_rush_hour: true
+    };
+  } else if (!isTraffic && nextTransit.is_rush_hour) {
+    nextTransit = {
+      ...nextTransit,
+      duration_min: Math.max(0, Number(nextTransit.duration_min || 0) - 20),
+      is_rush_hour: false
+    };
+  }
+
+  if (nextTransit.label != null || nextTransit.distance_km != null) {
+    nextTransit.label = formatTransitLabel(nextTransit);
+  }
+  return nextTransit;
+}
+
 async function recomputeLegTransit(prevStop, currStop, existingTransit) {
   if (!existingTransit && !prevStop) return existingTransit;
   const p1 = resolveHcmcPoint(prevStop);
@@ -2432,8 +2502,8 @@ export const api = {
       is_accepted: original.is_accepted || false
     };
 
-    const prevStop = targetIdx > 0 ? items[targetIdx - 1] : null;
-    if (prevStop && prevStop.day_number === items[targetIdx].day_number) {
+    const { prevStop, nextStop } = findDayAdjacentStops(items, targetIdx);
+    if (prevStop) {
       items[targetIdx].transit_info = await recomputeLegTransit(
         prevStop,
         items[targetIdx],
@@ -2441,13 +2511,7 @@ export const api = {
       );
     }
 
-    const nextStop = targetIdx + 1 < items.length ? items[targetIdx + 1] : null;
-    if (
-      nextStop &&
-      !nextStop.visited &&
-      nextStop.day_number === items[targetIdx].day_number &&
-      nextStop.transit_info
-    ) {
+    if (nextStop && !nextStop.visited && nextStop.transit_info) {
       nextStop.transit_info = await recomputeLegTransit(
         items[targetIdx],
         nextStop,
@@ -2595,19 +2659,20 @@ export const api = {
     const targetDay = Number(dayNumber);
     const dayItems = items.filter((it) => it.day_number === targetDay);
     const unvisitedDayItems = dayItems.filter((it) => !it.visited);
+    const desiredRain = Boolean(enableRain);
+    const desiredTraffic =
+      typeof isTraffic === 'boolean'
+        ? isTraffic
+        : unvisitedDayItems.some((it) => it.transit_info?.is_rush_hour);
 
     if (isBackendEnabled()) {
-      const hasRushHour =
-        typeof isTraffic === 'boolean'
-          ? isTraffic
-          : unvisitedDayItems.some((it) => it.transit_info?.is_rush_hour);
       try {
         const adapted = await api.adaptTransit({
           items: dayItems,
           dayNumber: targetDay,
-          isRaining: Boolean(enableRain),
-          isTraffic: hasRushHour,
-          replaceOutdoor: Boolean(enableRain && replaceOutdoor),
+          isRaining: desiredRain,
+          isTraffic: desiredTraffic,
+          replaceOutdoor: Boolean(desiredRain && replaceOutdoor),
           defaultTransportMode: trip?.transport_mode || 'grab_bike'
         });
         if (Array.isArray(adapted?.items)) {
@@ -2619,54 +2684,17 @@ export const api = {
       }
     }
 
+    const defaultMode = trip?.transport_mode || 'grab_bike';
     items = items.map((item) => {
-      if (item.day_number !== targetDay || item.visited) return item;
-
-      if (enableRain) {
-        const updated = { ...item };
-        // Đổi transit sang xe ô tô GrabCar có mái che (lưu giá gốc để khôi phục chính xác)
-        if (updated.transit_info) {
-          const baseFare = Number(updated.transit_info.estimated_fare_vnd ?? 18000);
-          const nextTransit = updated.transit_info.is_rain_mode
-            ? { ...updated.transit_info, mode: 'grab_car', is_rain_mode: true }
-            : {
-                ...updated.transit_info,
-                original_fare_vnd: baseFare,
-                original_mode: updated.transit_info.mode || trip?.transport_mode || 'grab_bike',
-                mode: 'grab_car',
-                is_rain_mode: true,
-                estimated_fare_vnd: Math.max(35000, Math.round(baseFare * 1.5))
-              };
-          if (nextTransit.label != null || nextTransit.distance_km != null) {
-            nextTransit.label = formatTransitLabel(nextTransit);
-          }
-          updated.transit_info = nextTransit;
-        }
-        return updated;
-      }
-      if (item.transit_info && item.transit_info.is_rain_mode) {
-        const { original_fare_vnd: origFare, original_mode: origMode, ...restTransit } =
-          item.transit_info;
-        const restoredMode = origMode || trip?.transport_mode || 'grab_bike';
-        const restoredFare =
-          origFare != null
-            ? Number(origFare)
-            : estimateNonRainFareFromDistance(restTransit.distance_km, restoredMode);
-        const nextTransit = {
-          ...restTransit,
-          mode: restoredMode,
-          is_rain_mode: false,
-          estimated_fare_vnd: restoredFare
-        };
-        if (nextTransit.label != null || nextTransit.distance_km != null) {
-          nextTransit.label = formatTransitLabel(nextTransit);
-        }
-        return {
-          ...item,
-          transit_info: nextTransit
-        };
-      }
-      return item;
+      if (item.day_number !== targetDay || item.visited || !item.transit_info) return item;
+      return {
+        ...item,
+        transit_info: applyLocalAdaptiveTransit(item.transit_info, {
+          isRaining: desiredRain,
+          isTraffic: desiredTraffic,
+          defaultTransportMode: defaultMode
+        })
+      };
     });
 
     return saveBackendItems(tripId, items);
@@ -2680,18 +2708,19 @@ export const api = {
     const targetDay = Number(dayNumber);
     const dayItems = items.filter((it) => it.day_number === targetDay);
     const unvisitedDayItems = dayItems.filter((it) => !it.visited);
+    const desiredTraffic = Boolean(enableTraffic);
+    const desiredRain =
+      typeof isRaining === 'boolean'
+        ? isRaining
+        : unvisitedDayItems.some((it) => it.transit_info?.is_rain_mode);
 
     if (isBackendEnabled()) {
-      const hasRainMode =
-        typeof isRaining === 'boolean'
-          ? isRaining
-          : unvisitedDayItems.some((it) => it.transit_info?.is_rain_mode);
       try {
         const adapted = await api.adaptTransit({
           items: dayItems,
           dayNumber: targetDay,
-          isRaining: hasRainMode,
-          isTraffic: Boolean(enableTraffic),
+          isRaining: desiredRain,
+          isTraffic: desiredTraffic,
           replaceOutdoor: false,
           defaultTransportMode: trip?.transport_mode || 'grab_bike'
         });
@@ -2704,75 +2733,85 @@ export const api = {
       }
     }
 
+    const defaultMode = trip?.transport_mode || 'grab_bike';
     items = items.map((item) => {
-      if (item.day_number !== targetDay || item.visited) return item;
-
-      if (enableTraffic && item.transit_info && !item.transit_info.is_rush_hour) {
-        const nextTransit = {
-          ...item.transit_info,
-          duration_min: Number(item.transit_info.duration_min || 0) + 20,
-          is_rush_hour: true
-        };
-        if (nextTransit.label != null || nextTransit.distance_km != null) {
-          nextTransit.label = formatTransitLabel(nextTransit);
-        }
-        return {
-          ...item,
-          transit_info: nextTransit
-        };
-      }
-      if (!enableTraffic && item.transit_info?.is_rush_hour) {
-        const nextTransit = {
-          ...item.transit_info,
-          duration_min: Math.max(0, Number(item.transit_info.duration_min || 0) - 20),
-          is_rush_hour: false
-        };
-        if (nextTransit.label != null || nextTransit.distance_km != null) {
-          nextTransit.label = formatTransitLabel(nextTransit);
-        }
-        return {
-          ...item,
-          transit_info: nextTransit
-        };
-      }
-      return item;
+      if (item.day_number !== targetDay || item.visited || !item.transit_info) return item;
+      return {
+        ...item,
+        transit_info: applyLocalAdaptiveTransit(item.transit_info, {
+          isRaining: desiredRain,
+          isTraffic: desiredTraffic,
+          defaultTransportMode: defaultMode
+        })
+      };
     });
 
     return saveBackendItems(tripId, items);
   },
 
   // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách 20% (Hoán đổi quán đặc sản bình dân thật sự)
-  optimizeBudget: async (tripId, dayNumber = null) => {
+  optimizeBudget: async (tripId, dayNumber = null, targetOrderIndex = null) => {
     const data = await getBackendTrip(tripId);
     const items = (data.itinerary_items || []).map((it) => ({ ...it }));
     const targetDay = dayNumber != null ? Number(dayNumber) : null;
 
-    const candidateIndices = items
+    const dayEntries = items
       .map((it, idx) => ({ it, idx }))
-      .filter(({ it }) => !it.visited && (targetDay == null || it.day_number === targetDay));
+      .filter(({ it }) => targetDay == null || it.day_number === targetDay)
+      .sort((a, b) => {
+        const dayDiff = Number(a.it.day_number ?? 0) - Number(b.it.day_number ?? 0);
+        if (dayDiff !== 0) return dayDiff;
+        const orderDiff = Number(a.it.order_index ?? 0) - Number(b.it.order_index ?? 0);
+        return orderDiff !== 0 ? orderDiff : a.idx - b.idx;
+      });
 
-    if (candidateIndices.length === 0) {
-      throw new ApiError(
-        'Điểm dừng đã check-in không thể thay đổi.',
-        'ITEM_VISITED_LOCKED',
-        409
+    let picked = null;
+    if (targetOrderIndex != null) {
+      picked = dayEntries.find(({ it }) => Number(it.order_index) === Number(targetOrderIndex));
+      if (!picked) {
+        throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
+      }
+      if (picked.it.visited) {
+        throw new ApiError(
+          'Điểm dừng đã check-in không thể thay đổi.',
+          'ITEM_VISITED_LOCKED',
+          409
+        );
+      }
+      if (Number(picked.it.estimated_cost || 0) <= 55000) {
+        throw new ApiError(
+          'Phương án thay thế không rẻ hơn điểm hiện tại.',
+          'BUDGET_NO_SAVINGS',
+          409
+        );
+      }
+    } else {
+      const unvisited = dayEntries.filter(({ it }) => !it.visited);
+      if (unvisited.length === 0) {
+        throw new ApiError(
+          'Điểm dừng đã check-in không thể thay đổi.',
+          'ITEM_VISITED_LOCKED',
+          409
+        );
+      }
+      const eligible = unvisited.filter(
+        ({ it }) => it.place_id !== 'p-com-tam-ba-ghien' && Number(it.estimated_cost || 0) > 55000
       );
+      if (eligible.length === 0) {
+        throw new ApiError(
+          'Không có điểm chưa check-in nào có chi phí cao hơn 55.000 đ để tiết kiệm thêm.',
+          'BUDGET_NO_SAVINGS',
+          409
+        );
+      }
+      picked =
+        eligible.find(
+          ({ it }) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000
+        ) ||
+        eligible.find(({ it }) => it.category === 'food') ||
+        eligible.find(({ it }) => Number(it.estimated_cost || 0) >= 80000) ||
+        eligible[0];
     }
-
-    // Tìm điểm ăn uống chi phí cao chưa check-in để đổi sang quán đặc sản Michelin bình dân
-    const picked =
-      candidateIndices.find(
-        ({ it }) =>
-          Number(it.estimated_cost || 0) >= 80000 &&
-          it.category === 'food' &&
-          it.place_id !== 'p-com-tam-ba-ghien'
-      ) ||
-      candidateIndices.find(
-        ({ it }) =>
-          Number(it.estimated_cost || 0) >= 80000 &&
-          it.place_id !== 'p-com-tam-ba-ghien'
-      ) ||
-      candidateIndices[candidateIndices.length - 1];
 
     const targetIdx = picked.idx;
     const original = items[targetIdx];
@@ -2794,8 +2833,8 @@ export const api = {
       longitude: 106.671
     };
 
-    const prevStop = targetIdx > 0 ? items[targetIdx - 1] : null;
-    if (prevStop && prevStop.day_number === items[targetIdx].day_number) {
+    const { prevStop, nextStop } = findDayAdjacentStops(items, targetIdx);
+    if (prevStop) {
       items[targetIdx].transit_info = await recomputeLegTransit(
         prevStop,
         items[targetIdx],
@@ -2803,13 +2842,7 @@ export const api = {
       );
     }
 
-    const nextStop = targetIdx + 1 < items.length ? items[targetIdx + 1] : null;
-    if (
-      nextStop &&
-      !nextStop.visited &&
-      nextStop.day_number === items[targetIdx].day_number &&
-      nextStop.transit_info
-    ) {
+    if (nextStop && !nextStop.visited && nextStop.transit_info) {
       nextStop.transit_info = await recomputeLegTransit(
         items[targetIdx],
         nextStop,

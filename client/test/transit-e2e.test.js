@@ -15,6 +15,11 @@ globalThis.window = {
 };
 
 const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
+const {
+  buildRainAlternatives,
+  selectBudgetTargetStop,
+  selectRainTargetStop
+} = await import('../src/lib/itineraryAdaptive.js');
 const { translations } = await import('../src/i18n/translations.js');
 const { translateApiError } = await import('../src/lib/errors.js');
 
@@ -598,4 +603,377 @@ test('source scan: RidePickerModal exposes loading/error/unavailable live status
     budgetMatch[0].includes('else if (onSwap)'),
     'handleConfirmBudgetOptimization must use a single write path (onOptimizeBudget else if onSwap)'
   );
+  assert.equal(
+    panelSrc.includes('targetOutdoor'),
+    false,
+    'ItineraryPanel must not reference removed targetOutdoor variable'
+  );
+});
+
+test('rain modal targets same-district indoor stops only (District 3 never recommends District 1) and swaps cleanly to PUT', async () => {
+  const realFetch = globalThis.fetch;
+  const tripId = 'trip-rain-q3';
+  const dayItems = [
+    {
+      day_number: 1,
+      order_index: 1,
+      place_id: 'p-dinh-doc-lap-indoor',
+      place_name: 'Dinh Độc Lập',
+      district: 'Quận 1',
+      latitude: 10.777,
+      longitude: 106.6953,
+      is_indoor: true,
+      visited: true,
+      transit_info: null
+    },
+    {
+      day_number: 1,
+      order_index: 2,
+      place_id: 'p-ho-con-rua',
+      place_name: 'Hồ Con Rùa',
+      district: 'Quận 3',
+      latitude: 10.7821,
+      longitude: 106.6965,
+      is_indoor: false,
+      visited: false,
+      transit_info: {
+        mode: 'grab_bike',
+        distance_km: 1.0,
+        duration_min: 7,
+        estimated_fare_vnd: 13800,
+        is_rain_mode: false,
+        is_rush_hour: false
+      }
+    }
+  ];
+
+  const target = selectRainTargetStop(dayItems);
+  assert.equal(target.place_id, 'p-ho-con-rua');
+  assert.equal(target.district, 'Quận 3');
+
+  const q1FallbackOnly = [
+    { place_id: 'p-q1-museum', place_name: 'Bảo tàng Mỹ thuật TP.HCM', district: 'Quận 1', is_indoor: true }
+  ];
+  // Offline / searchPlaces error must NEVER fall back to Quận 1 when target stop is Quận 3
+  assert.deepEqual(
+    buildRainAlternatives({
+      targetStop: target,
+      allItems: dayItems,
+      searchResults: null,
+      fallbackAlternatives: q1FallbackOnly,
+      lang: 'vi'
+    }),
+    []
+  );
+
+  // Mixed searchPlaces results must be filtered strictly to target District 3
+  const mixedResults = [
+    {
+      id: 'p-bao-tang-q1',
+      name_vi: 'Bảo tàng Lịch sử',
+      district: 'Quận 1',
+      latitude: 10.788,
+      longitude: 106.704,
+      is_indoor: true,
+      entry_fee_vnd: 30000
+    },
+    {
+      id: 'p-bao-tang-chung-tich',
+      name_vi: 'Bảo tàng Chứng tích Chiến tranh',
+      district: 'Quận 3',
+      latitude: 10.7794,
+      longitude: 106.6927,
+      is_indoor: true,
+      entry_fee_vnd: 40000
+    }
+  ];
+  const alternatives = buildRainAlternatives({
+    targetStop: target,
+    allItems: dayItems,
+    searchResults: mixedResults,
+    fallbackAlternatives: q1FallbackOnly,
+    lang: 'vi'
+  });
+  assert.equal(alternatives.length, 1);
+  assert.equal(alternatives[0].place_id, 'p-bao-tang-chung-tich');
+  assert.equal(alternatives[0].district, 'Quận 3');
+
+  let persistedItems = [...dayItems];
+  const putPayloads = [];
+  setUseBackend(true);
+  globalThis.fetch = async (url, init = {}) => {
+    const parsedBody = init.body ? JSON.parse(init.body) : null;
+    if (String(url).includes(`/api/v1/trips/${tripId}`) && (init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          trip: { id: tripId, days: 1, transport_mode: 'grab_bike' },
+          itinerary_items: persistedItems
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/estimate')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          mode: 'grab_bike',
+          distance_km: 0.9,
+          duration_min: 6,
+          estimated_fare_vnd: 13800,
+          label: '🚕 6 min ride (~₫13,800)'
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/adapt')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          items: parsedBody.items.map((it) =>
+            it.visited
+              ? it
+              : {
+                  ...it,
+                  transit_info: {
+                    ...it.transit_info,
+                    mode: 'grab_car',
+                    is_rain_mode: true
+                  }
+                }
+          )
+        })
+      };
+    }
+    if (String(url).includes(`/api/v1/trips/${tripId}`) && init.method === 'PUT') {
+      putPayloads.push(parsedBody);
+      persistedItems = parsedBody.itinerary_items;
+      return { ok: true, status: 200, json: async () => ({ id: tripId, itinerary_items: persistedItems }) };
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  try {
+    await api.swapPlace(tripId, target.day_number, target.order_index, alternatives[0]);
+    await api.applyRainMode(tripId, 1, true, { replaceOutdoor: false, isTraffic: false });
+    assert.equal(putPayloads.length, 2);
+    const finalItems = putPayloads[1].itinerary_items;
+    assert.equal(finalItems[0].visited, true);
+    assert.equal(finalItems[1].place_id, 'p-bao-tang-chung-tich');
+    assert.equal(finalItems[1].district, 'Quận 3');
+    assert.equal(finalItems[1].transit_info.is_rain_mode, true);
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(true);
+  }
+});
+
+test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order neighbors, and blocks <= 55k swaps', async () => {
+  const realFetch = globalThis.fetch;
+  const tripId = 'trip-budget-order-21';
+  // Stored in out-of-order array [order_index: 2, order_index: 1]
+  let persistedItems = [
+    {
+      day_number: 1,
+      order_index: 2,
+      place_id: 'p-quan-2',
+      place_name: 'Quán Số 2',
+      category: 'food',
+      estimated_cost: 90000,
+      latitude: 10.7725,
+      longitude: 106.698,
+      visited: false,
+      transit_info: {
+        mode: 'grab_bike',
+        distance_km: 1.0,
+        duration_min: 6,
+        estimated_fare_vnd: 13800
+      }
+    },
+    {
+      day_number: 1,
+      order_index: 1,
+      place_id: 'p-quan-1',
+      place_name: 'Quán Số 1',
+      category: 'food',
+      estimated_cost: 95000,
+      latitude: 10.7769,
+      longitude: 106.6953,
+      visited: false,
+      transit_info: null
+    }
+  ];
+
+  const modalTarget = selectBudgetTargetStop(persistedItems);
+  assert.equal(modalTarget.order_index, 1, 'Modal must pick order_index=1 first even when stored as [2, 1]');
+
+  const putPayloads = [];
+  setUseBackend(true);
+  globalThis.fetch = async (url, init = {}) => {
+    const parsedBody = init.body ? JSON.parse(init.body) : null;
+    if (String(url).includes(`/api/v1/trips/${tripId}`) && (init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          trip: { id: tripId, days: 1, transport_mode: 'grab_bike' },
+          itinerary_items: persistedItems
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/estimate')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          mode: 'grab_bike',
+          distance_km: 4.2,
+          duration_min: 14,
+          estimated_fare_vnd: 24500,
+          label: '🚕 14 min ride (~₫24,500)'
+        })
+      };
+    }
+    if (String(url).includes(`/api/v1/trips/${tripId}`) && init.method === 'PUT') {
+      putPayloads.push(parsedBody);
+      persistedItems = parsedBody.itinerary_items;
+      return { ok: true, status: 200, json: async () => ({ id: tripId, itinerary_items: persistedItems }) };
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  try {
+    await api.optimizeBudget(tripId, 1, modalTarget.order_index);
+    assert.equal(putPayloads.length, 1);
+    const saved = putPayloads[0].itinerary_items;
+    const stop1 = saved.find((it) => it.order_index === 1);
+    const stop2 = saved.find((it) => it.order_index === 2);
+    assert.equal(stop1.place_id, 'p-com-tam-ba-ghien', 'PUT must replace order_index=1 shown by modal');
+    assert.equal(stop1.visited, false);
+    assert.equal(stop2.place_id, 'p-quan-2', 'order_index=2 must remain intact');
+    assert.equal(stop2.transit_info.distance_km, 4.2, 'True-order next leg (1 -> 2) must be recalculated');
+    assert.equal(stop2.transit_info.estimated_fare_vnd, 24500);
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(true);
+  }
+
+  // Free / <= 55,000 VND stops must never be replaced with a 55,000 VND meal
+  const cheapStops = [
+    { day_number: 1, order_index: 1, place_id: 'p-free', place_name: 'Công viên miễn phí', estimated_cost: 0, visited: false },
+    { day_number: 1, order_index: 2, place_id: 'p-45k', place_name: 'Bánh mì 45k', category: 'food', estimated_cost: 45000, visited: false }
+  ];
+  assert.equal(selectBudgetTargetStop(cheapStops), null);
+  await seedMockTrip('trip-cheap-only', cheapStops);
+  try {
+    await assert.rejects(
+      () => api.optimizeBudget('trip-cheap-only', 1),
+      (err) => err instanceof ApiError && err.status === 409 && err.code === 'BUDGET_NO_SAVINGS'
+    );
+  } finally {
+    setUseBackend(true);
+    storage.clear();
+  }
+});
+
+test('adapt 503 fallback preserves BOTH is_rain_mode and is_rush_hour and persists cleanly to PUT', async () => {
+  const realFetch = globalThis.fetch;
+  const tripId = 'trip-adapt-503';
+  const visitedStop = {
+    day_number: 1,
+    order_index: 1,
+    place_id: 'p-visited',
+    place_name: 'Nhà thờ Đức Bà',
+    visited: true,
+    transit_info: {
+      mode: 'grab_bike',
+      distance_km: 1.0,
+      duration_min: 7,
+      estimated_fare_vnd: 13800,
+      is_rain_mode: false,
+      is_rush_hour: false
+    }
+  };
+  const openStop = {
+    day_number: 1,
+    order_index: 2,
+    place_id: 'p-open',
+    place_name: 'Dinh Độc Lập',
+    visited: false,
+    transit_info: {
+      mode: 'grab_bike',
+      distance_km: 1.5,
+      duration_min: 10,
+      estimated_fare_vnd: 20000,
+      label: '🚕 10 min ride (~₫20,000)',
+      is_rain_mode: false,
+      is_rush_hour: false
+    }
+  };
+
+  let persistedItems = [visitedStop, openStop];
+  const putPayloads = [];
+  setUseBackend(true);
+  globalThis.fetch = async (url, init = {}) => {
+    const parsedBody = init.body ? JSON.parse(init.body) : null;
+    if (String(url).includes(`/api/v1/trips/${tripId}`) && (init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          trip: { id: tripId, days: 1, transport_mode: 'grab_bike' },
+          itinerary_items: persistedItems
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/adapt')) {
+      return {
+        ok: false,
+        status: 503,
+        json: async () => ({ detail: 'SERVICE_UNAVAILABLE' })
+      };
+    }
+    if (String(url).includes(`/api/v1/trips/${tripId}`) && init.method === 'PUT') {
+      putPayloads.push(parsedBody);
+      persistedItems = parsedBody.itinerary_items;
+      return { ok: true, status: 200, json: async () => ({ id: tripId, itinerary_items: persistedItems }) };
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  try {
+    // Enable rain while keeping selected traffic flag on 503 fallback
+    await api.applyRainMode(tripId, 1, true, { replaceOutdoor: false, isTraffic: true });
+    assert.equal(putPayloads.length, 1);
+    assert.deepEqual(putPayloads[0].itinerary_items[0], visitedStop);
+    const stopAfterRainAndTraffic = putPayloads[0].itinerary_items[1].transit_info;
+    assert.equal(stopAfterRainAndTraffic.is_rain_mode, true);
+    assert.equal(stopAfterRainAndTraffic.mode, 'grab_car');
+    assert.equal(stopAfterRainAndTraffic.is_rush_hour, true);
+    assert.equal(stopAfterRainAndTraffic.duration_min, 30);
+
+    // Disable traffic while keeping rain flag on 503 fallback
+    await api.applyTrafficMode(tripId, 1, false, { isRaining: true });
+    assert.equal(putPayloads.length, 2);
+    assert.deepEqual(putPayloads[1].itinerary_items[0], visitedStop);
+    const stopAfterTrafficOff = putPayloads[1].itinerary_items[1].transit_info;
+    assert.equal(stopAfterTrafficOff.is_rain_mode, true);
+    assert.equal(stopAfterTrafficOff.mode, 'grab_car');
+    assert.equal(stopAfterTrafficOff.is_rush_hour, false);
+    assert.equal(stopAfterTrafficOff.duration_min, 10);
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(true);
+  }
+});
+
+test('translateApiError resolves ITEM_VISITED_LOCKED, TRANSIT_RATE_LIMITED, and BUDGET_NO_SAVINGS', () => {
+  for (const lang of ['vi', 'en']) {
+    const t = (key) => translations[lang][key] ?? key;
+    for (const code of ['ITEM_VISITED_LOCKED', 'TRANSIT_RATE_LIMITED', 'BUDGET_NO_SAVINGS']) {
+      const msg = translateApiError(t, new ApiError('err', code, 400));
+      assert.ok(msg && msg !== translations[lang]['error.default'], `${lang} missing translation for ${code}`);
+    }
+  }
 });

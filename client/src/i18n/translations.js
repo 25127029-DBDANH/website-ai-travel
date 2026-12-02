@@ -820,6 +820,7 @@ export const translations = {
     'error.RATE_LIMITED': "You're moving fast! Please wait a minute and try again.",
     'error.TRANSIT_RATE_LIMITED': 'Too many fare estimation requests. Please wait a minute and try again.',
     'error.ITEM_VISITED_LOCKED': 'Checked-in stops cannot be swapped or changed.',
+    'error.BUDGET_NO_SAVINGS': 'No unvisited stop costs more than 55,000 VND to save further.',
     'error.AUTH_RATE_LIMITED': 'Too many attempts. Please wait 15 minutes and try again.',
     'error.AI_RATE_LIMITED': 'The AI is taking a short break. Please wait a minute and try again.',
     'error.GEMINI_BUDGET_EXHAUSTED':
@@ -1691,6 +1692,7 @@ export const translations = {
     'error.RATE_LIMITED': 'Bạn thao tác hơi nhanh! Vui lòng chờ một phút rồi thử lại.',
     'error.TRANSIT_RATE_LIMITED': 'Bạn ước tính cước quá nhanh! Vui lòng chờ một phút rồi thử lại.',
     'error.ITEM_VISITED_LOCKED': 'Điểm dừng đã check-in không thể thay đổi.',
+    'error.BUDGET_NO_SAVINGS': 'Không có điểm chưa check-in nào có chi phí cao hơn 55.000 đ để tiết kiệm thêm.',
     'error.AUTH_RATE_LIMITED': 'Bạn đã thử quá nhiều lần. Vui lòng chờ 15 phút rồi thử lại.',
     'error.AI_RATE_LIMITED': 'AI đang nghỉ một chút. Vui lòng chờ một phút rồi thử lại.',
     'error.GEMINI_BUDGET_EXHAUSTED':

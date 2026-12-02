@@ -18,6 +18,13 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { api, downloadIcsFile, isBackendEnabled } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import {
+  buildRainAlternatives,
+  filterRushAlternatives,
+  selectBudgetTargetStop,
+  selectRainTargetStop,
+  selectRushTargetStop
+} from '../../lib/itineraryAdaptive.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import Modal from '../Modal.jsx';
 import BudgetOverview from './BudgetOverview.jsx';
@@ -132,33 +139,6 @@ const BUDGET_REPLACEMENT = {
 };
 
 const ROUTE_EASE = [0.23, 1, 0.32, 1];
-
-function normalizeCandidateName(name) {
-  return String(name || '')
-    .replace(/\([^)]*\)/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
-
-function approxRoadMeters(fromStop, toStop) {
-  const lat1 = Number(fromStop?.latitude);
-  const lng1 = Number(fromStop?.longitude);
-  const lat2 = Number(toStop?.latitude);
-  const lng2 = Number(toStop?.longitude);
-  if (!Number.isFinite(lat1) || !Number.isFinite(lng1) || !Number.isFinite(lat2) || !Number.isFinite(lng2)) {
-    return null;
-  }
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a))) * 1.3;
-  return Math.max(50, Math.round(km * 1000));
-}
 
 const ROUTE_LINE = {
   hidden: { scaleY: 0 },
@@ -398,40 +378,16 @@ export default function ItineraryPanel({
     setTrafficMode(stored.trafficMode);
   }, [activeDay, dayItems, readAdaptiveDayState]);
 
-  const rainTargetStop = useMemo(
-    () => dayItems.find((it) => !it.is_indoor && !it.visited) || null,
-    [dayItems]
+  const rainTargetStop = useMemo(() => selectRainTargetStop(dayItems), [dayItems]);
+
+  const rushTargetStop = useMemo(() => selectRushTargetStop(dayItems), [dayItems]);
+
+  const rushAlternatives = useMemo(
+    () => filterRushAlternatives(items, NEARBY_RUSH_ALTERNATIVES),
+    [items]
   );
 
-  const rushTargetStop = useMemo(() => {
-    const unvisited = dayItems.filter((it) => !it.visited);
-    return unvisited.find((it) => it.order_index >= 3) || unvisited[unvisited.length - 1] || null;
-  }, [dayItems]);
-
-  const rushAlternatives = useMemo(() => {
-    const usedIds = new Set(items.map((it) => String(it.place_id || '')).filter(Boolean));
-    const usedNames = new Set(items.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
-    return NEARBY_RUSH_ALTERNATIVES.filter(
-      (alt) => !usedIds.has(alt.place_id) && !usedNames.has(normalizeCandidateName(alt.place_name))
-    );
-  }, [items]);
-
-  const budgetTargetStop = useMemo(() => {
-    const unvisited = dayItems.filter((it) => !it.visited);
-    return (
-      unvisited.find(
-        (it) =>
-          Number(it.estimated_cost || 0) >= 80000 &&
-          it.category === 'food' &&
-          it.place_id !== 'p-com-tam-ba-ghien'
-      ) ||
-      unvisited.find(
-        (it) => Number(it.estimated_cost || 0) >= 80000 && it.place_id !== 'p-com-tam-ba-ghien'
-      ) ||
-      unvisited[unvisited.length - 1] ||
-      null
-    );
-  }, [dayItems]);
+  const budgetTargetStop = useMemo(() => selectBudgetTargetStop(dayItems), [dayItems]);
 
   useEffect(() => {
     if (!showRainModal) return;
@@ -439,14 +395,17 @@ export default function ItineraryPanel({
       setRainAlternatives([]);
       return;
     }
-    const usedIds = new Set(items.map((it) => String(it.place_id || '')).filter(Boolean));
-    const usedNames = new Set(items.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
-    const fallbackList = NEARBY_RAIN_ALTERNATIVES.filter(
-      (alt) => !usedIds.has(alt.place_id) && !usedNames.has(normalizeCandidateName(alt.place_name))
-    );
+
+    const offlineFallback = buildRainAlternatives({
+      targetStop: rainTargetStop,
+      allItems: items,
+      searchResults: null,
+      fallbackAlternatives: NEARBY_RAIN_ALTERNATIVES,
+      lang
+    });
 
     if (!isBackendEnabled() || typeof api.searchPlaces !== 'function') {
-      setRainAlternatives(fallbackList);
+      setRainAlternatives(offlineFallback);
       return;
     }
 
@@ -456,45 +415,18 @@ export default function ItineraryPanel({
       .then((res) => {
         if (cancelled) return;
         const results = Array.isArray(res?.results) ? res.results : [];
-        const dynamic = results
-          .filter((p) => {
-            if (!p || !p.is_indoor) return false;
-            const pid = String(p.id || p.place_id || '');
-            const pname = normalizeCandidateName(p.name_vi || p.name || p.place_name);
-            if (pid && usedIds.has(pid)) return false;
-            if (pname && usedNames.has(pname)) return false;
-            return true;
+        setRainAlternatives(
+          buildRainAlternatives({
+            targetStop: rainTargetStop,
+            allItems: items,
+            searchResults: results,
+            fallbackAlternatives: NEARBY_RAIN_ALTERNATIVES,
+            lang
           })
-          .slice(0, 3)
-          .map((p) => {
-            const meters = approxRoadMeters(targetOutdoor, p);
-            return {
-              place_id: String(p.id || p.place_id),
-              place_name: p.name_vi || p.name,
-              category: p.category || 'sightseeing',
-              description: p.description || '',
-              address: p.address || '',
-              district: p.district || targetOutdoor.district || 'Quận 1',
-              latitude: p.latitude,
-              longitude: p.longitude,
-              estimated_cost: Number(p.entry_fee_vnd || 0),
-              editorial_score: p.average_rating ?? 4.5,
-              photo_url: p.photo_url || null,
-              is_indoor: true,
-              distance_note:
-                meters != null
-                  ? lang === 'vi'
-                    ? `Cách ${meters}m · Trong nhà`
-                    : `${meters}m away · Indoor`
-                  : lang === 'vi'
-                  ? 'Cùng quận · Trong nhà'
-                  : 'Same district · Indoor'
-            };
-          });
-        setRainAlternatives(dynamic.length > 0 ? dynamic : fallbackList);
+        );
       })
       .catch(() => {
-        if (!cancelled) setRainAlternatives(fallbackList);
+        if (!cancelled) setRainAlternatives(offlineFallback);
       });
 
     return () => {
@@ -581,7 +513,7 @@ export default function ItineraryPanel({
     setShowBudgetModal(false);
     if (!budgetTargetStop) return;
     if (onOptimizeBudget) {
-      await onOptimizeBudget(activeDay);
+      await onOptimizeBudget(activeDay, budgetTargetStop.order_index);
     } else if (onSwap) {
       await onSwap(budgetTargetStop, BUDGET_REPLACEMENT);
     }
@@ -1128,9 +1060,13 @@ export default function ItineraryPanel({
             </>
           ) : (
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-700">
-              {lang === 'vi'
-                ? 'Tất cả điểm dừng trong ngày đã được check-in nên không thể đổi.'
-                : 'All stops today have already been checked in and cannot be swapped.'}
+              {dayItems.every((it) => it.visited)
+                ? lang === 'vi'
+                  ? 'Tất cả điểm dừng trong ngày đã được check-in nên không thể đổi.'
+                  : 'All stops today have already been checked in and cannot be swapped.'
+                : lang === 'vi'
+                ? 'Không có điểm chưa check-in nào có chi phí cao hơn 55.000 đ để tiết kiệm thêm.'
+                : 'No unvisited stop costs more than 55,000 VND to save further.'}
             </div>
           )}
         </div>
