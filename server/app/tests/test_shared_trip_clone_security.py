@@ -72,7 +72,7 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     )
     assert cloned.status_code == 200, cloned.text
     clone_trip = cloned.json()["trip"]
-    assert clone_trip["budget"] == 0
+    assert clone_trip["budget"] == 5_000_000
     assert clone_trip["total_estimated"] > 0
     assert clone_trip["special_notes"] is None
     assert clone_trip["travel_date"] is None
@@ -83,6 +83,8 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     )
     assert clone_detail.status_code == 200, clone_detail.text
     clone_item = clone_detail.json()["itinerary_items"][0]
+    assert clone_detail.json()["budget_summary"]["total_budget"] == 5_000_000
+    assert clone_detail.json()["budget_summary"]["health"] != "over_budget"
     assert (
         clone_detail.json()["trip"]["total_estimated"]
         == clone_detail.json()["budget_summary"]["total_estimated"]

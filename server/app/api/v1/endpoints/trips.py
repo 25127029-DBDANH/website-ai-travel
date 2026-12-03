@@ -631,7 +631,9 @@ async def clone_shared_trip(
         **_owner_fields(owner),
         title=await _next_clone_title(public_trip.title, owner, db),
         days=public_trip.days,
-        budget=public_trip.budget,
+        # A sanitized public view uses budget=0 to hide the owner's target.
+        # The user's private copy needs a usable budget for its budget summary.
+        budget=5_000_000,
         total_estimated=public_trip.total_estimated,
         place_count=public_trip.place_count,
         places_per_day=public_trip.places_per_day,
