@@ -1440,25 +1440,46 @@ async def test_trip_concept_schema_validates_one_sided_day_windows(
     ai_client: AsyncClient,
 ) -> None:
     from app.schemas.ai import TripConceptRequest
+    from app.services.gemini_service import _build_day_time_slots
 
     valid_morning = TripConceptRequest.model_validate(_concept_payload(day_start="09:00"))
     assert valid_morning.day_start == "09:00"
     assert valid_morning.day_end is None
 
+    valid_min_end = TripConceptRequest.model_validate(_concept_payload(day_end="12:30"))
+    assert valid_min_end.day_end == "12:30"
+
     valid_evening_end = TripConceptRequest.model_validate(_concept_payload(day_end="22:00"))
     assert valid_evening_end.day_end == "22:00"
 
-    with pytest.raises(ValidationError):
-        TripConceptRequest.model_validate(_concept_payload(day_start="21:00"))
+    min_end_slots = _build_day_time_slots(3, None, "12:30")
+    assert min_end_slots[0][0] == "08:30"
+    assert min_end_slots[-1][1] <= "12:30"
 
-    with pytest.raises(ValidationError):
-        TripConceptRequest.model_validate(_concept_payload(day_end="03:00"))
+    late_start_slots = _build_day_time_slots(3, "19:00", None)
+    assert late_start_slots[0][0] == "19:00"
+    assert late_start_slots[-1][1] <= "23:59"
 
-    resp = await ai_client.post(
-        "/api/v1/ai/concept",
-        json=_concept_payload(day_start="21:00"),
-    )
-    assert resp.status_code == 422, resp.text
+    for invalid_window in (
+        {"day_start": "21:00"},
+        {"day_end": "03:00"},
+        {"day_end": "08:00"},
+        {"day_end": "12:00"},
+    ):
+        with pytest.raises(ValidationError):
+            TripConceptRequest.model_validate(_concept_payload(**invalid_window))
+
+        concept_resp = await ai_client.post(
+            "/api/v1/ai/concept",
+            json=_concept_payload(**invalid_window),
+        )
+        assert concept_resp.status_code == 422, concept_resp.text
+
+        gen_resp = await ai_client.post(
+            "/api/v1/ai/generate",
+            json={**_generation_payload(), **invalid_window},
+        )
+        assert gen_resp.status_code == 422, gen_resp.text
 
 
 @pytest.mark.asyncio

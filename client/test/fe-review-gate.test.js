@@ -108,8 +108,13 @@ test('PlaceDrawer closes before confirm-visited modal and CheckinModal/Itinerary
   assert.ok(checkin.includes('ALLOWED_IMAGE_TYPES'));
   assert.ok(checkin.includes('MAX_PHOTO_BYTES'));
   assert.ok(checkin.includes("e.target.value = ''"));
+  assert.ok(checkin.includes('const [reading, setReading] = useState(false)'));
+  assert.ok(checkin.includes('disabled={saving || reading}'));
+  assert.match(checkin, /if \(readOnly \|\| saving \|\| reading \|\| !onConfirm\) return;/);
 
   const panel = readSrc('components/itinerary/ItineraryPanel.jsx');
   assert.ok(panel.includes('allDayVisited'));
-  assert.ok(panel.includes('disabled={allDayVisited}'));
+  assert.ok(panel.includes('hasUnvisitedTransitLeg'));
+  assert.ok(panel.includes('disabled={allDayVisited || !hasUnvisitedTransitLeg}'));
+  assert.ok(panel.includes('Number(it.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost'));
 });

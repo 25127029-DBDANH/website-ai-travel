@@ -270,6 +270,10 @@ export default function ItineraryPanel({
     () => dayItems.length > 0 && dayItems.every((it) => it.visited),
     [dayItems]
   );
+  const hasUnvisitedTransitLeg = useMemo(
+    () => dayItems.some((it) => !it.visited && Boolean(it.transit_info)),
+    [dayItems]
+  );
   const targetOutdoor = useMemo(
     () => dayItems.find((it) => !it.visited && !it.is_indoor) || null,
     [dayItems]
@@ -279,7 +283,12 @@ export default function ItineraryPanel({
     [targetOutdoor, dayItems]
   );
   const budgetCandidateStop = useMemo(() => {
-    const unvisited = dayItems.filter((it) => !it.visited);
+    const unvisited = dayItems.filter(
+      (it) =>
+        !it.visited &&
+        Number(it.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost &&
+        it.place_id !== BUDGET_REPLACEMENT.place_id
+    );
     return (
       unvisited
         .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
@@ -418,7 +427,7 @@ export default function ItineraryPanel({
   };
 
   const handleKeepOriginalRain = async () => {
-    if (allDayVisited) return;
+    if (allDayVisited || !hasUnvisitedTransitLeg) return;
     setShowRainModal(false);
     if (onToggleRain) await onToggleRain(activeDay, true);
   };
@@ -444,7 +453,7 @@ export default function ItineraryPanel({
   };
 
   const handleKeepOriginalTraffic = async () => {
-    if (allDayVisited) return;
+    if (allDayVisited || !hasUnvisitedTransitLeg) return;
     setShowTrafficModal(false);
     if (onToggleTraffic) await onToggleTraffic(activeDay, true);
   };
@@ -821,6 +830,8 @@ export default function ItineraryPanel({
               </p>
             ) : hasOnlyVisitedOutdoor ? (
               <p>{t('itinerary.rain.allVisitedError')}</p>
+            ) : !hasUnvisitedTransitLeg ? (
+              <p>{t('itinerary.rain.noTransitLegs')}</p>
             ) : (
               <p>
                 {lang === 'vi'
@@ -868,7 +879,7 @@ export default function ItineraryPanel({
           <div className="border-t border-slate-100 pt-3">
             <button
               type="button"
-              disabled={allDayVisited}
+              disabled={allDayVisited || !hasUnvisitedTransitLeg}
               onClick={handleKeepOriginalRain}
               className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -939,7 +950,7 @@ export default function ItineraryPanel({
           <div className="border-t border-slate-100 pt-3">
             <button
               type="button"
-              disabled={allDayVisited}
+              disabled={allDayVisited || !hasUnvisitedTransitLeg}
               onClick={handleKeepOriginalTraffic}
               className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -1017,7 +1028,7 @@ export default function ItineraryPanel({
             </>
           ) : (
             <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-medium text-amber-950">
-              {t('itinerary.budget.allVisitedDay')}
+              {allDayVisited ? t('itinerary.budget.allVisitedDay') : t('itinerary.budget.noCheaperStop')}
             </p>
           )}
         </div>

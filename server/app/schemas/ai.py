@@ -17,6 +17,8 @@ InterestKey = Literal[
 _VN_TZ = timezone(timedelta(hours=7))
 _TIME_24H_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _MIN_DAY_WINDOW_MINUTES = 4 * 60
+_DEFAULT_DAY_START_MINUTES = 8 * 60 + 30
+_DEFAULT_DAY_END_MINUTES = 22 * 60
 
 
 def _parse_hhmm_minutes(value: str) -> int:
@@ -118,8 +120,10 @@ class TripConceptRequest(BaseModel):
                 raise ValueError("day_start leaves less than 4 hours before midnight.")
         elif self.day_end is not None:
             end_min = _parse_hhmm_minutes(self.day_end)
-            if end_min < _MIN_DAY_WINDOW_MINUTES:
-                raise ValueError("day_end must allow at least a 4-hour window.")
+            if end_min - _DEFAULT_DAY_START_MINUTES < _MIN_DAY_WINDOW_MINUTES:
+                raise ValueError(
+                    "day_end must be at least 4 hours after default start time (08:30)."
+                )
         seen_days: set[int] = set()
         for entry in self.day_schedules:
             if entry.day_number > self.days:

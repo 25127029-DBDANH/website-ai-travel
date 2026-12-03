@@ -216,16 +216,18 @@ def _build_day_time_slots(
 
     start_min = _parse_hhmm(day_start)
     end_min = _parse_hhmm(day_end)
+    explicit_end = end_min
     if start_min is None and end_min is None:
         return list(_TIME_SLOTS[:places_per_day])
+    min_window = max(240, places_per_day * 60)
     if start_min is None:
-        start_min = 8 * 60 + 30
+        start_min = min(8 * 60 + 30, max(0, end_min - min_window))
     if end_min is None:
-        end_min = 22 * 60
-    if end_min <= start_min:
-        end_min = min(23 * 60 + 59, start_min + max(240, places_per_day * 60))
+        end_min = max(22 * 60, min(23 * 60 + 59, start_min + min_window))
+    if end_min <= start_min and explicit_end is None:
+        end_min = min(23 * 60 + 59, start_min + min_window)
 
-    span = end_min - start_min
+    span = max(0, end_min - start_min)
     gap = 15 if span >= places_per_day * 45 + max(0, places_per_day - 1) * 15 else 10
     total_gaps = max(0, places_per_day - 1) * gap
     usable = max(places_per_day * 30, span - total_gaps)
@@ -234,7 +236,7 @@ def _build_day_time_slots(
     slots: list[tuple[str, str]] = []
     cursor = start_min
     for _ in range(places_per_day):
-        slot_end = min(23 * 60 + 59, cursor + per_stop)
+        slot_end = min(end_min, 23 * 60 + 59, cursor + per_stop)
         slots.append((_format_hhmm(cursor), _format_hhmm(slot_end)))
         cursor = slot_end + gap
     return slots

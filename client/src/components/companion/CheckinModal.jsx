@@ -18,12 +18,14 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
   const [photoData, setPhotoData] = useState(stop?.checkin_photo || null);
   const [note, setNote] = useState(stop?.checkin_note || '');
   const [fileError, setFileError] = useState('');
+  const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const panelRef = useRef(null);
   const closeBtnRef = useRef(null);
   const cameraInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const readSeqRef = useRef(0);
 
   useFocusTrap({
     active: Boolean(stop),
@@ -47,19 +49,36 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
       return;
     }
 
+    const seq = ++readSeqRef.current;
     setFileError('');
+    setReading(true);
     const reader = new FileReader();
     reader.onload = (event) => {
+      if (readSeqRef.current !== seq) return;
       setPhotoData(event.target.result);
+      setReading(false);
     };
     reader.onerror = () => {
+      if (readSeqRef.current !== seq) return;
       setFileError(t('checkin.invalidType'));
+      setReading(false);
     };
-    reader.readAsDataURL(file);
+    reader.onabort = () => {
+      if (readSeqRef.current !== seq) return;
+      setReading(false);
+    };
+    try {
+      reader.readAsDataURL(file);
+    } catch {
+      if (readSeqRef.current === seq) {
+        setFileError(t('checkin.invalidType'));
+        setReading(false);
+      }
+    }
   };
 
   const handleSave = async () => {
-    if (readOnly || saving || !onConfirm) return;
+    if (readOnly || saving || reading || !onConfirm) return;
     setSaving(true);
     try {
       await onConfirm({
@@ -123,8 +142,13 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
               {!readOnly ? (
                 <button
                   type="button"
-                  onClick={() => setPhotoData(null)}
-                  className="absolute right-2 top-2 rounded-full bg-slate-900/85 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-900"
+                  disabled={saving}
+                  onClick={() => {
+                    readSeqRef.current += 1;
+                    setReading(false);
+                    setPhotoData(null);
+                  }}
+                  className="absolute right-2 top-2 rounded-full bg-slate-900/85 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {lang === 'vi' ? 'Đổi ảnh khác' : 'Change photo'}
                 </button>
@@ -160,8 +184,9 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   />
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => cameraInputRef.current?.click()}
-                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 active:scale-[0.98]"
+                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Camera className="h-3.5 w-3.5" />
                     <span>{lang === 'vi' ? 'Chụp bằng máy ảnh' : 'Take with camera'}</span>
@@ -177,8 +202,9 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   />
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-[0.98]"
+                    className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Upload className="h-3.5 w-3.5 text-slate-500" />
                     <span>{lang === 'vi' ? 'Tải ảnh từ máy' : 'Upload from device'}</span>
@@ -230,11 +256,17 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
             <button
               type="button"
               onClick={handleSave}
-              disabled={saving}
-              className="btn flex-1 !py-2.5 bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700"
+              disabled={saving || reading}
+              className="btn flex-1 !py-2.5 bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Check className="h-4 w-4" />
-              <span>{lang === 'vi' ? 'Lưu check-in' : 'Save check-in'}</span>
+              <span>
+                {reading
+                  ? t('checkin.readingPhoto')
+                  : lang === 'vi'
+                    ? 'Lưu check-in'
+                    : 'Save check-in'}
+              </span>
             </button>
           ) : null}
         </div>

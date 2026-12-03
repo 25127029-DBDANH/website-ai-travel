@@ -2519,6 +2519,7 @@ export const api = {
       );
     }
 
+    let didSwap = false;
     if (enableRain && replacementSwap?.target && replacementSwap?.replacement) {
       items = replaceStopAt(
         items,
@@ -2526,6 +2527,7 @@ export const api = {
         replacementSwap.target.order_index,
         replacementSwap.replacement
       );
+      didSwap = true;
     }
 
     const daySorted = items
@@ -2536,9 +2538,13 @@ export const api = {
       prevStopByOrder.set(daySorted[i].order_index, daySorted[i - 1]);
     }
 
+    let transitChanged = 0;
     items = items.map((item) => {
       if (item.day_number !== targetDay || item.visited || !item.transit_info) return item;
       if (enableRain) {
+        if (!item.transit_info.is_rain_mode || item.transit_info.mode !== 'grab_car') {
+          transitChanged += 1;
+        }
         return {
           ...item,
           transit_info: {
@@ -2546,18 +2552,16 @@ export const api = {
             previous_mode: item.transit_info.is_rain_mode
               ? item.transit_info.previous_mode
               : item.transit_info.mode || trip.transport_mode || 'grab_bike',
-            previous_distance_km: item.transit_info.is_rain_mode
-              ? item.transit_info.previous_distance_km
-              : (item.transit_info.distance_km ?? null),
             mode: 'grab_car',
             is_rain_mode: true
           }
         };
       }
       if (item.transit_info.is_rain_mode) {
+        transitChanged += 1;
         const {
           previous_mode: prevMode,
-          previous_distance_km: prevDistKm,
+          previous_distance_km: _ignoredPrevDist,
           ...restTransit
         } = item.transit_info;
         let restoredMode = prevMode || trip.transport_mode || 'grab_bike';
@@ -2569,12 +2573,7 @@ export const api = {
             prevCoords && currCoords
               ? estimateRoadDistanceKm(prevCoords.lat, prevCoords.lng, currCoords.lat, currCoords.lng)
               : Number(item.transit_info.distance_km) || 0;
-          const grewPastWalk =
-            prevDistKm != null &&
-            Number(prevDistKm) <= WALK_THRESHOLD_KM &&
-            legDistKm >= WALK_THRESHOLD_KM &&
-            legDistKm > Number(prevDistKm) + 0.25;
-          if (legDistKm > 1.0 || grewPastWalk) {
+          if (legDistKm >= WALK_THRESHOLD_KM) {
             restoredMode =
               trip.transport_mode && trip.transport_mode !== 'walk'
                 ? trip.transport_mode
@@ -2592,6 +2591,14 @@ export const api = {
       }
       return item;
     });
+
+    if (!didSwap && transitChanged === 0) {
+      throw new ApiError(
+        'No unvisited transit legs or stops to update in this day',
+        'NO_APPLICABLE_STOPS',
+        409
+      );
+    }
 
     const nextItems = recalculateDayTransits(items, targetDay, {
       defaultMode: trip.transport_mode || 'grab_bike',
@@ -2616,6 +2623,7 @@ export const api = {
       );
     }
 
+    let didSwap = false;
     if (enableTraffic && replacementSwap?.target && replacementSwap?.replacement) {
       items = replaceStopAt(
         items,
@@ -2623,15 +2631,28 @@ export const api = {
         replacementSwap.target.order_index,
         replacementSwap.replacement
       );
+      didSwap = true;
     }
 
+    let transitChanged = 0;
     items = items.map((item) => {
       if (item.day_number !== targetDay || item.visited || !item.transit_info) return item;
+      if (Boolean(item.transit_info.is_rush_hour) !== Boolean(enableTraffic)) {
+        transitChanged += 1;
+      }
       return {
         ...item,
         transit_info: { ...item.transit_info, is_rush_hour: Boolean(enableTraffic) }
       };
     });
+
+    if (!didSwap && transitChanged === 0) {
+      throw new ApiError(
+        'No unvisited transit legs or stops to update in this day',
+        'NO_APPLICABLE_STOPS',
+        409
+      );
+    }
 
     const nextItems = recalculateDayTransits(items, targetDay, {
       defaultMode: trip.transport_mode || 'grab_bike',
@@ -2657,12 +2678,6 @@ export const api = {
       );
     }
 
-    const targetStop =
-      candidatePool
-        .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
-        .toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
-      candidatePool.toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0];
-
     const budgetCatalogSpot =
       PLACES.find((p) => p.place_id === 'p-com-tam-ba-ghien') || {
         place_id: 'p-com-tam-ba-ghien',
@@ -2676,18 +2691,49 @@ export const api = {
         estimated_cost: 55000,
         is_indoor: true
       };
+    const replacementCost = 55000;
+
+    const cheaperCandidates = candidatePool.filter(
+      (it) =>
+        Number(it.estimated_cost || 0) > replacementCost &&
+        it.place_id !== budgetCatalogSpot.place_id
+    );
+    if (cheaperCandidates.length === 0) {
+      throw new ApiError(
+        'No more expensive unvisited stop to optimize in this day',
+        'BUDGET_ALREADY_OPTIMAL',
+        409
+      );
+    }
+
+    const targetStop =
+      cheaperCandidates
+        .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
+        .toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
+      cheaperCandidates.toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0];
 
     const swapped = replaceStopAt(
       items,
       targetStop.day_number,
       targetStop.order_index,
-      { ...budgetCatalogSpot, estimated_cost: 55000 },
+      { ...budgetCatalogSpot, estimated_cost: replacementCost },
       { keepName: 'Cơm Tấm Ba Ghiền' }
     );
     const nextItems = recalculateDayTransits(swapped, targetStop.day_number, {
       defaultMode: trip.transport_mode || 'grab_bike',
       memberCount: trip.member_count || 1
     });
+
+    const beforeTotal = budgetFor(trip, items).total_estimated;
+    const afterTotal = budgetFor(trip, nextItems).total_estimated;
+    if (afterTotal >= beforeTotal) {
+      throw new ApiError(
+        'Swapping this stop would not reduce total estimated cost',
+        'BUDGET_ALREADY_OPTIMAL',
+        409
+      );
+    }
+
     return saveBackendItems(tripId, nextItems);
   },
 

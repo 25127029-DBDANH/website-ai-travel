@@ -242,11 +242,11 @@ test('applyRainMode preserves walk mode on disable and optimizeBudget stays stri
           district: 'Quận 1',
           category: 'sightseeing',
           latitude: 10.774,
-          longitude: 106.7035,
+          longitude: 106.702,
           estimated_cost: 0,
           is_indoor: false,
           visited: false,
-          transit_info: { mode: 'walk', distance_km: 0.4, estimated_fare_vnd: 0 }
+          transit_info: { mode: 'walk', distance_km: 0.32, estimated_fare_vnd: 0 }
         },
         {
           day_number: 2,
@@ -452,6 +452,112 @@ test('applyRainMode switches far walk stops away from walk on disable and reject
       () => api.applyTrafficMode(trip.id, 1, true),
       (err) => err.code === 'ITEM_VISITED_LOCKED' && err.status === 409
     );
+  } finally {
+    setUseBackend(null);
+  }
+});
+
+test('applyRainMode recalculates walk to grab_bike once leg reaches 0.5 km and adaptive helpers throw 409 on no-ops', async () => {
+  setUseBackend(false);
+  try {
+    // 1. Swapping walk leg from ~0.43 km (<0.5) to ~0.57 km (>=0.5) during rain switches mode away from walk on disable
+    const boundaryTrip = await api.createTrip({
+      title: 'Walk Boundary Test',
+      days: 1,
+      budget: 2000000,
+      member_count: 1,
+      transport_mode: 'walk',
+      itinerary_items: [
+        {
+          day_number: 1,
+          order_index: 1,
+          place_id: 'b-1',
+          place_name: 'Cafe Start',
+          district: 'Quận 1',
+          category: 'cafe',
+          latitude: 10.775,
+          longitude: 106.7,
+          estimated_cost: 50000,
+          is_indoor: true,
+          visited: false
+        },
+        {
+          day_number: 1,
+          order_index: 2,
+          place_id: 'b-2',
+          place_name: 'Stop 0.43km',
+          district: 'Quận 1',
+          category: 'sightseeing',
+          latitude: 10.775,
+          longitude: 106.703,
+          estimated_cost: 0,
+          is_indoor: false,
+          visited: false,
+          transit_info: { mode: 'walk', distance_km: 0.43, estimated_fare_vnd: 0 }
+        }
+      ]
+    });
+
+    const rained = await api.applyRainMode(boundaryTrip.id, 1, true, {
+      target: boundaryTrip.itinerary_items[1],
+      replacement: {
+        place_id: 'b-2-new',
+        place_name: 'Stop 0.57km',
+        district: 'Quận 1',
+        latitude: 10.775,
+        longitude: 106.704,
+        estimated_cost: 0,
+        is_indoor: true
+      }
+    });
+    const swappedDist = rained.items.find((it) => it.order_index === 2).transit_info.distance_km;
+    assert.ok(swappedDist >= 0.5 && swappedDist < 0.7, `expected ~0.57km leg, got ${swappedDist}`);
+
+    const afterDry = await api.applyRainMode(boundaryTrip.id, 1, false);
+    const legAfter = afterDry.items.find((it) => it.order_index === 2).transit_info;
+    assert.equal(legAfter.mode, 'grab_bike');
+    assert.ok(legAfter.estimated_fare_vnd > 0);
+
+    // 2. Day with only stop 1 unvisited (no transit legs) -> 409 NO_APPLICABLE_STOPS on applyRainMode / applyTrafficMode
+    await api.toggleVisited(boundaryTrip.id, 1, 2);
+    await assert.rejects(
+      () => api.applyRainMode(boundaryTrip.id, 1, true),
+      (err) => err.code === 'NO_APPLICABLE_STOPS' && err.status === 409
+    );
+    await assert.rejects(
+      () => api.applyTrafficMode(boundaryTrip.id, 1, true),
+      (err) => err.code === 'NO_APPLICABLE_STOPS' && err.status === 409
+    );
+
+    // 3. optimizeBudget refuses to swap a 0 VND (or <= 55k) stop for a 55k replacement -> 409 BUDGET_ALREADY_OPTIMAL
+    const cheapTrip = await api.createTrip({
+      title: 'Already Cheap Test',
+      days: 1,
+      budget: 500000,
+      member_count: 1,
+      itinerary_items: [
+        {
+          day_number: 1,
+          order_index: 1,
+          place_id: 'c-1',
+          place_name: 'Công viên 0đ',
+          district: 'Quận 1',
+          category: 'park',
+          latitude: 10.775,
+          longitude: 106.7,
+          estimated_cost: 0,
+          is_indoor: false,
+          visited: false
+        }
+      ]
+    });
+    await assert.rejects(
+      () => api.optimizeBudget(cheapTrip.id, 1),
+      (err) => err.code === 'BUDGET_ALREADY_OPTIMAL' && err.status === 409
+    );
+    const unchangedCheap = await api.getTrip(cheapTrip.id);
+    assert.equal(unchangedCheap.itinerary_items[0].place_name, 'Công viên 0đ');
+    assert.equal(unchangedCheap.itinerary_items[0].estimated_cost, 0);
   } finally {
     setUseBackend(null);
   }
