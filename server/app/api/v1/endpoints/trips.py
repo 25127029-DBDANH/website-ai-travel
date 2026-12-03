@@ -631,9 +631,8 @@ async def clone_shared_trip(
         **_owner_fields(owner),
         title=await _next_clone_title(public_trip.title, owner, db),
         days=public_trip.days,
-        # A sanitized public view uses budget=0 to hide the owner's target.
-        # The user's private copy needs a usable budget for its budget summary.
-        budget=5_000_000,
+        # The public view hides the owner's budget; set a usable one below.
+        budget=0,
         total_estimated=public_trip.total_estimated,
         place_count=public_trip.place_count,
         places_per_day=public_trip.places_per_day,
@@ -655,6 +654,9 @@ async def clone_shared_trip(
     # Recalculate the account copy from the sanitized public itinerary. In
     # particular, do not persist the public-view placeholder total of zero.
     new_trip.total_estimated = _compute_budget(new_trip, public_items).total_estimated
+    # Private copy budget: at least 5M VND and 20% above the recomputed estimate
+    # (rounded up to 100k) so large trips do not start as over_budget.
+    new_trip.budget = max(5_000_000, (new_trip.total_estimated * 12 // 10 // 100_000 + 1) * 100_000)
     db.add(new_trip)
     await db.flush()
     await db.refresh(new_trip)

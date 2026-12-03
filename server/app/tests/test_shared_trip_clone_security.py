@@ -100,3 +100,35 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     assert original_detail.status_code == 200, original_detail.text
     assert original_detail.json()["trip"]["travel_date"] == "2026-12-20"
     assert original_detail.json()["itinerary_items"][0]["visited"] is True
+
+
+@pytest.mark.integration
+async def test_clone_of_expensive_trip_gets_budget_above_estimate(
+    authenticated_client: AsyncClient,
+    trip_payload: dict[str, Any],
+) -> None:
+    owner_trip = await create_trip(
+        authenticated_client,
+        {
+            **trip_payload,
+            "title": "Big group trip",
+            "budget": 30_000_000,
+            "itinerary_items": [
+                {"place_name": "Du thuyền sông Sài Gòn", "estimated_cost": 6_000_000}
+            ],
+        },
+    )
+    shared = await authenticated_client.post(f"/api/v1/trips/{owner_trip['id']}/share")
+    token = shared.json()["token"]
+    other = await authenticated_client.post(
+        "/api/v1/auth/register",
+        json={"username": f"qa_big_{uuid4().hex[:10]}", "password": "SaigonTrip!2026"},
+    )
+    headers = {"Authorization": f"Bearer {other.json()['token']}"}
+    cloned = await authenticated_client.post(f"/api/v1/trips/shared/{token}/clone", headers=headers)
+    assert cloned.status_code == 200, cloned.text
+    detail = await authenticated_client.get(f"/api/v1/trips/{cloned.json()['id']}", headers=headers)
+    summary = detail.json()["budget_summary"]
+    assert summary["total_estimated"] > 5_000_000
+    assert summary["total_budget"] > summary["total_estimated"]
+    assert summary["health"] == "under_budget"
