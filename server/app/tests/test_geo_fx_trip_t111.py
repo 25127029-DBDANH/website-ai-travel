@@ -517,8 +517,9 @@ async def test_trip_start_lat_lng_crud_clone_share_demo_and_bounds(
     assert share.status_code == 200
     shared_view = await authenticated_client.get(f"/api/v1/trips/shared/{share.json()['token']}")
     assert shared_view.status_code == 200
-    assert shared_view.json()["trip"]["start_lat"] == pytest.approx(10.7726)
-    assert shared_view.json()["trip"]["start_lng"] == pytest.approx(106.6982)
+    # Shared links must not expose the owner's start address (may be a home).
+    assert shared_view.json()["trip"]["start_lat"] is None
+    assert shared_view.json()["trip"]["start_lng"] is None
 
     demo = await authenticated_client.get("/api/v1/trips/demo")
     assert demo.status_code == 200
