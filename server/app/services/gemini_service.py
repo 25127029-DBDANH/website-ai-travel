@@ -12,7 +12,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel
@@ -36,6 +36,7 @@ from app.utils.transit_calculator import (
     cars_needed_for_group,
     estimate_ride_fares,
     estimate_road_distance_km,
+    haversine_km,
 )
 
 logger = logging.getLogger(__name__)
@@ -108,6 +109,7 @@ _RETRYABLE_ERROR_NAMES = {
 _MODE_SPEED_KMH: dict[str, float] = {
     "walk": 5.0,
     "grab_bike": 20.0,
+    "self_drive": 20.0,
     "grab_car": 25.0,
     "public": 15.0,
 }
@@ -447,13 +449,22 @@ class GeminiService:
             client = genai.Client(api_key=api_key, http_options={"retry_options": {"attempts": 1}})
 
         self._client = client
-        self.model = model
+        configured = os.getenv("GEMINI_MODELS", "").split(",")
+        if not any(name.strip() for name in configured):
+            configured = [
+                model,
+                os.getenv("GEMINI_FALLBACK_MODEL", ""),
+                "gemini-3.5-flash-lite",
+                "gemini-2.5-flash",
+            ]
+        self.models = tuple(dict.fromkeys(name.strip() for name in configured if name.strip()))
+        self.active_model: str | None = None
         self.max_attempts = max_attempts
         self.retry_base_seconds = retry_base_seconds
         self.requests_per_minute = requests_per_minute
         self._semaphore = asyncio.Semaphore(max_concurrent_requests)
         self._request_times: deque[float] = deque()
-        self._quota_open_until = 0.0
+        self._circuits: dict[str, tuple[float, datetime, AiStatusState]] = {}
         self._rate_lock = asyncio.Lock()
         if self._client is not None:
             self._status_state: AiStatusState = "ok"
@@ -469,15 +480,38 @@ class GeminiService:
 
     def get_status(self) -> dict[str, Any]:
         """Return sanitized AI health status without raw error text or secrets."""
+        self._refresh_status()
         return {
             "state": self._status_state,
+            "active_model": self.active_model,
             "since": self._status_since,
             "last_error_kind": self._last_error_kind,
         }
 
+    def _refresh_status(self) -> None:
+        if self._client is None:
+            return
+        now = time.monotonic()
+        expired = [entry[1] for entry in self._circuits.values() if entry[0] <= now]
+        self._circuits = {m: entry for m, entry in self._circuits.items() if entry[0] > now}
+        if len(self._circuits) < len(self.models):
+            if self._status_state != "ok":
+                self._status_since = min(expired) if expired else utc_now()
+            self._status_state = "ok"
+        else:
+            state = "quota" if all(v[2] == "quota" for v in self._circuits.values()) else "degraded"
+            self._record_status(state, self._last_error_kind)
+
+    def _trip(self, model: str, state: AiStatusState, kind: str, duration: float) -> None:
+        self._refresh_status()
+        until = time.monotonic() + duration
+        previous = self._circuits.get(model)
+        if previous is None or previous[0] <= until:
+            self._circuits[model] = (until, utc_now() + timedelta(seconds=duration), state)
+            self._last_error_kind = kind
+        self._refresh_status()
+
     def _record_status(self, state: AiStatusState, error_kind: str) -> None:
-        if time.monotonic() < self._quota_open_until:
-            state, error_kind = "quota", "quota_exceeded"
         if state != self._status_state:
             self._status_state = state
             self._status_since = utc_now()
@@ -489,7 +523,7 @@ class GeminiService:
         error_name = type(error).__name__
         if status_code == 429 or error_name in {"ResourceExhausted", "TooManyRequests"}:
             message = str(error).casefold()
-            if "quota" in message or "perday" in message:
+            if "quota" in message or "perday" in message or cls._quota_metadata(error)[1]:
                 return "quota", "quota_exceeded"
             return "quota", "rate_limited"
         if cls._is_timeout_error(error):
@@ -499,6 +533,32 @@ class GeminiService:
         if isinstance(error, ValueError):
             return "degraded", "invalid_response"
         return "degraded", "service_unavailable"
+
+    @staticmethod
+    def _quota_metadata(error: Exception) -> tuple[float | None, list[str]]:
+        body = getattr(error, "details", {})
+        if isinstance(body, dict):
+            body = body.get("error", body)
+        details = body.get("details", []) if isinstance(body, dict) else []
+        delay = None
+        quota_ids = []
+        for detail in details if isinstance(details, list) else []:
+            if not isinstance(detail, dict):
+                continue
+            if detail.get("@type") == "type.googleapis.com/google.rpc.RetryInfo":
+                match = re.fullmatch(r"(\d{1,12}(?:\.\d{1,9})?)s", str(detail.get("retryDelay")))
+                if match:
+                    seconds = float(match[1])
+                    if seconds <= (datetime.max.year - utc_now().year - 1) * 365 * 86400:
+                        delay = seconds
+            if detail.get("@type") == "type.googleapis.com/google.rpc.QuotaFailure":
+                for violation in detail.get("violations") or []:
+                    quota_id = violation.get("quotaId") if isinstance(violation, dict) else None
+                    if isinstance(quota_id, str) and re.fullmatch(
+                        r"[A-Za-z0-9_.-]{1,200}", quota_id
+                    ):
+                        quota_ids.append(quota_id)
+        return delay, quota_ids
 
     async def suggest_concept(
         self,
@@ -563,9 +623,15 @@ class GeminiService:
             )
             result = self._fallback_itinerary(request, places)
             source = "fallback"
+        start_coords = (
+            (request.start_lat, request.start_lng)
+            if request.start_lat is not None and request.start_lng is not None
+            else None
+        )
         result.itinerary_items = self._fill_transit_info(
             result.itinerary_items,
             request.transport_mode,
+            start_coords=start_coords,
             member_count=request.member_count,
         )
         self._log_step_metrics("generate", len(places), len(prompt), started_at, source)
@@ -628,10 +694,6 @@ class GeminiService:
         if self._client is None:
             self._record_status("degraded", "not_configured")
             return None
-        if self._quota_circuit_open():
-            self._record_status("quota", "quota_exceeded")
-            return None
-
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.max_total_seconds
         config = {
@@ -639,84 +701,104 @@ class GeminiService:
             "response_mime_type": "application/json",
             "response_json_schema": _model_schema(response_model),
         }
-        attempt_limit = self.max_attempts
+        pending_model = None
+        previous_model = None
         try:
-            # The outer deadline includes queueing, rate limiting, retries and backoff.
             async with asyncio.timeout_at(deadline):
-                for attempt in range(1, self.max_attempts + 1):
-                    try:
-                        async with self._semaphore:
-                            if not await self._wait_for_rate_slot():
-                                self._record_status("quota", "quota_exceeded")
-                                return None
-                            timeout = min(self.timeout_seconds, deadline - loop.time())
-                            if timeout <= 0:
-                                self._record_status("degraded", "timeout")
-                                return None
-                            if self._use_async_sdk:
-                                call = self._client.aio.models.generate_content(
-                                    model=self.model,
-                                    contents=prompt,
-                                    config={
-                                        **config,
-                                        "http_options": {
-                                            "timeout": max(1, int(timeout * 1000)),
-                                            "retry_options": {"attempts": 1},
+                for model in self.models:
+                    attempts = min(self.max_attempts, 2) if model == self.models[-1] else 1
+                    retry_circuit = None
+                    for attempt in range(attempts):
+                        try:
+                            async with self._semaphore:
+                                self._refresh_status()
+                                if (
+                                    self._circuits.get(model) is not retry_circuit
+                                    and model in self._circuits
+                                ):
+                                    logger.info("Gemini model circuit open; skipping %s.", model)
+                                    break
+                                if not await self._wait_for_rate_slot(deadline):
+                                    return None
+                                self._refresh_status()
+                                if (
+                                    self._circuits.get(model) is not retry_circuit
+                                    and model in self._circuits
+                                ):
+                                    break
+                                timeout = min(self.timeout_seconds, deadline - loop.time())
+                                if timeout <= 0:
+                                    return None
+                                if previous_model and previous_model != model:
+                                    logger.info(
+                                        "Gemini %s overloaded → using %s", previous_model, model
+                                    )
+                                previous_model = model
+                                if self._use_async_sdk:
+                                    call = self._client.aio.models.generate_content(
+                                        model=model,
+                                        contents=prompt,
+                                        config={
+                                            **config,
+                                            "http_options": {
+                                                "timeout": max(1, int(timeout * 1000)),
+                                                "retry_options": {"attempts": 1},
+                                            },
                                         },
-                                    },
+                                    )
+                                else:
+                                    call = asyncio.to_thread(
+                                        self._client.models.generate_content,
+                                        model=model,
+                                        contents=prompt,
+                                        config=config,
+                                    )
+                                pending_model = model
+                                response = await asyncio.wait_for(call, timeout)
+                                pending_model = None
+                            if not response.text:
+                                raise ValueError("Gemini returned an empty structured response.")
+                            parsed = _validate_json(response_model, response.text)
+                            if (
+                                retry_circuit is not None
+                                and self._circuits.get(model) is retry_circuit
+                            ):
+                                del self._circuits[model]
+                                self._refresh_status()
+                            self.active_model = model
+                            self._last_error_kind = "none"
+                            return parsed
+                        except Exception as error:
+                            pending_model = None
+                            state, kind = self._classify_error(error)
+                            delay = 60.0
+                            retry = attempt + 1 < attempts and self._is_retryable(error)
+                            if state == "quota":
+                                requested, ids = self._quota_metadata(error)
+                                daily = "perday" in (str(error) + " ".join(ids)).casefold()
+                                delay = (
+                                    requested if requested is not None else (900 if daily else 60)
                                 )
-                            else:
-                                call = asyncio.to_thread(
-                                    self._client.models.generate_content,
-                                    model=self.model,
-                                    contents=prompt,
-                                    config=config,
-                                )
-                            response = await asyncio.wait_for(call, timeout)
-                        if not response.text:
-                            raise ValueError("Gemini returned an empty structured response.")
-                        parsed = _validate_json(response_model, response.text)
-                        self._record_status("ok", "none")
-                        return parsed
-                    except Exception as error:
-                        state, error_kind = self._classify_error(error)
-                        self._record_status(state, error_kind)
-                        rate_limited = state == "quota"
-                        if rate_limited:
-                            if error_kind == "quota_exceeded":
-                                self._quota_open_until = time.monotonic() + 60.0
+                                if daily:
+                                    delay = min(delay, 900)
+                                retry = False
                                 logger.warning(
-                                    "Gemini quota exhausted (%s); using local fallback.",
-                                    self._safe_error_message(error),
+                                    "Gemini %s quotaId=%s", kind, ",".join(ids) or "unknown"
                                 )
-                                return None
-                            attempt_limit = min(attempt_limit, 2)
-                        if attempt >= attempt_limit or not (
-                            rate_limited or self._is_retryable(error)
-                        ):
-                            raise
-                        delay = (
-                            self.retry_base_seconds * 2 ** (attempt - 1) * random.uniform(0.8, 1.2)
-                        )
-                        if rate_limited:
-                            delay = min(delay, 2.0)
-                        elif self._is_timeout_error(error):
-                            delay = min(delay, 0.2, self.timeout_seconds * 0.2)
-                        logger.warning(
-                            "Gemini transient error (%s), retrying %d/%d.",
-                            error_kind,
-                            attempt,
-                            attempt_limit - 1,
-                        )
-                        await asyncio.sleep(delay)
-        except Exception as error:
-            state, error_kind = self._classify_error(error)
-            self._record_status(state, error_kind)
-            # Provider errors may echo user data or credentials.
-            logger.warning(
-                "Gemini request failed (%s); using local fallback.",
-                self._safe_error_message(error),
-            )
+                            existing = self._circuits.get(model)
+                            self._trip(model, state, kind, delay)
+                            if retry and existing is retry_circuit:
+                                retry_circuit = self._circuits.get(model)
+                                backoff = self.retry_base_seconds * random.uniform(0.8, 1.2)
+                                if kind == "timeout":
+                                    backoff = min(backoff, 0.2, self.timeout_seconds * 0.2)
+                                if loop.time() + backoff < deadline:
+                                    await asyncio.sleep(backoff)
+                                    continue
+                            break
+        except TimeoutError:
+            if pending_model is not None:
+                self._trip(pending_model, "degraded", "timeout", 60)
         return None
 
     @staticmethod
@@ -738,18 +820,10 @@ class GeminiService:
         _, kind = cls._classify_error(error)
         return f"{kind}, status={cls._error_status_code(error) or 'unknown'}"
 
-    def _quota_circuit_open(self) -> bool:
-        if time.monotonic() < self._quota_open_until:
-            logger.info("Gemini quota circuit open; using local fallback.")
-            return True
-        return False
-
-    async def _wait_for_rate_slot(self) -> bool:
+    async def _wait_for_rate_slot(self, deadline: float | None = None) -> bool:
         window_seconds = 60.0
         while True:
             async with self._rate_lock:
-                if self._quota_circuit_open():
-                    return False
                 now = time.monotonic()
                 while self._request_times and now - self._request_times[0] >= window_seconds:
                     self._request_times.popleft()
@@ -757,6 +831,13 @@ class GeminiService:
                     self._request_times.append(now)
                     return True
                 wait_seconds = window_seconds - (now - self._request_times[0])
+            if (
+                deadline is not None
+                and asyncio.get_running_loop().time() + wait_seconds >= deadline
+            ):
+                self._last_error_kind = "local_rate_limited"
+                logger.warning("Gemini local_rate_limited; using local fallback.")
+                return False
             await asyncio.sleep(max(wait_seconds, 0.01))
 
     @staticmethod
@@ -801,9 +882,7 @@ class GeminiService:
                 logger.debug("Ignoring unknown must_visit_id %r not in place catalog.", place_id)
 
         avoid_districts = getattr(request, "avoid_districts", None) or []
-        normalized_avoid = {
-            _normalize_district(d) for d in avoid_districts if d and d.strip()
-        }
+        normalized_avoid = {_normalize_district(d) for d in avoid_districts if d and d.strip()}
 
         day_windows = [
             (_parse_hhmm(start), _parse_hhmm(end))
@@ -941,8 +1020,7 @@ class GeminiService:
                 else "linh hoạt (08:30 - 20:00)"
             )
             per_day_parts = [
-                f"Ngày {d}: {by_day.get(d, default_label)}"
-                for d in range(1, request.days + 1)
+                f"Ngày {d}: {by_day.get(d, default_label)}" for d in range(1, request.days + 1)
             ]
             constraints.append(
                 "Khung giờ theo từng ngày: "
@@ -1067,12 +1145,9 @@ class GeminiService:
         request: TripGenerationRequest,
         places: Sequence[PlaceResponse],
     ) -> TripGenerationResponse:
-        districts = {
-            _normalize_district(d) for d in request.approved_concept.recommended_districts
-        }
+        districts = {_normalize_district(d) for d in request.approved_concept.recommended_districts}
         preferred_categories = {
-            _PREFERENCE_CATEGORIES.get(preference, preference)
-            for preference in request.preferences
+            _PREFERENCE_CATEGORIES.get(preference, preference) for preference in request.preferences
         }
         must_visit_rank = {
             pid: idx for idx, pid in enumerate(dict.fromkeys(request.must_visit_ids))
@@ -1089,9 +1164,7 @@ class GeminiService:
             ),
         )
         slots_by_day = {
-            day: _build_day_time_slots(
-                request.places_per_day, *_resolve_day_window(request, day)
-            )
+            day: _build_day_time_slots(request.places_per_day, *_resolve_day_window(request, day))
             for day in range(1, request.days + 1)
         }
         day_windows_min = {
@@ -1164,11 +1237,7 @@ class GeminiService:
                 ]
                 if order_index == 3:
                     must_visit_food = next(
-                        (
-                            place
-                            for place in remaining_must_visits_open
-                            if place.category == "food"
-                        ),
+                        (place for place in remaining_must_visits_open if place.category == "food"),
                         None,
                     )
                     if must_visit_food is not None:
@@ -1240,8 +1309,7 @@ class GeminiService:
             SmartSwapOption(
                 **_model_dict(place),
                 replacement_reason=(
-                    f"Cùng khu vực {place.district}; "
-                    f"chi phí ước tính {place.estimated_cost:,} VND."
+                    f"Cùng khu vực {place.district}; chi phí ước tính {place.estimated_cost:,} VND."
                 ),
             )
             for place in candidates[:3]
@@ -1254,14 +1322,16 @@ class GeminiService:
     def _fill_transit_info(
         items: list[ItineraryItemResponse],
         transport_mode: str,
+        start_coords: tuple[float, float] | None = None,
         *,
         member_count: int = 1,
     ) -> list[ItineraryItemResponse]:
-        """Fill ``transit_info`` for the 2nd+ stop of each day with road-adjusted fares."""
+        """Estimate each leg from the departure point or the preceding stop."""
 
         speed_kmh = _MODE_SPEED_KMH.get(transport_mode, 20.0)
         _MODE_FARE_MAP: dict[str, str] = {
             "walk": "",
+            "self_drive": "",
             "grab_bike": "Bike",
             "grab_car": "Car",
             "public": "Bike",
@@ -1269,36 +1339,59 @@ class GeminiService:
         fare_keyword = _MODE_FARE_MAP.get(transport_mode, "Bike")
         cars_needed = cars_needed_for_group(member_count) if transport_mode == "grab_car" else 1
 
-        sorted_items = sorted(items, key=lambda it: (it.day_number, it.order_index))
-        result: list[ItineraryItemResponse] = []
-        prev: ItineraryItemResponse | None = None
-        for item in sorted_items:
-            if prev is None or item.day_number != prev.day_number:
-                result.append(item)
-                prev = item
-                continue
-
-            dist_km = estimate_road_distance_km(
-                prev.latitude, prev.longitude, item.latitude, item.longitude
-            )
+        def _build_leg(
+            dist_km: float,
+            start_hhmm: str | None,
+            end_hhmm: str,
+        ) -> TransitInfoResponse:
             duration_min = max(2, round(dist_km / speed_kmh * 60))
-
-            if transport_mode == "walk":
+            if transport_mode in {"walk", "self_drive"}:
                 fare_vnd = 0
             else:
                 fares = estimate_ride_fares(dist_km)
                 matched = [f for f in fares if fare_keyword.lower() in f.vehicle_type.lower()]
                 base_fare = matched[0].estimated_fare_vnd if matched else 0
                 fare_vnd = base_fare * cars_needed if transport_mode == "grab_car" else base_fare
-
-            transit = TransitInfoResponse(
+            if start_hhmm is None:
+                parsed_end = _parse_hhmm(end_hhmm)
+                if parsed_end is not None:
+                    dep_min = max(0, parsed_end - duration_min)
+                    start_hhmm = f"{dep_min // 60:02d}:{dep_min % 60:02d}"
+                else:
+                    start_hhmm = end_hhmm
+            return TransitInfoResponse(
                 distance_km=dist_km,
                 duration_min=duration_min,
                 mode=transport_mode,
                 estimated_fare_vnd=fare_vnd,
                 cars_needed=cars_needed,
-                start_time=prev.end_time,
-                end_time=item.start_time,
+                start_time=start_hhmm,
+                end_time=end_hhmm,
+            )
+
+        sorted_items = sorted(items, key=lambda it: (it.day_number, it.order_index))
+        result: list[ItineraryItemResponse] = []
+        prev: ItineraryItemResponse | None = None
+        for item in sorted_items:
+            if prev is None or item.day_number != prev.day_number:
+                if start_coords is not None:
+                    first_transit = _build_leg(
+                        round(haversine_km(*start_coords, item.latitude, item.longitude), 2),
+                        None,
+                        item.start_time,
+                    )
+                    result.append(item.model_copy(update={"transit_info": first_transit}))
+                else:
+                    result.append(item)
+                prev = item
+                continue
+
+            transit = _build_leg(
+                estimate_road_distance_km(
+                    prev.latitude, prev.longitude, item.latitude, item.longitude
+                ),
+                prev.end_time,
+                item.start_time,
             )
             updated = item.model_copy(update={"transit_info": transit})
             result.append(updated)

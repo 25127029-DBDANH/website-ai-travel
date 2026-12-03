@@ -24,6 +24,9 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
             "budget": 7_500_000,
             "special_notes": "Phòng 402 KS Rex; số điện thoại 0900000000",
             "travel_date": "2026-12-20",
+            "start_location": "Hẻm 51/25/1 Nguyễn Trãi, Phường 2, Quận 5",
+            "start_lat": 10.7559,
+            "start_lng": 106.6812,
             "itinerary_items": [
                 {
                     "place_name": "Bảo tàng Thành phố",
@@ -50,6 +53,8 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     assert public_trip["total_estimated"] == 0
     assert public_trip["special_notes"] is None
     assert public_trip["travel_date"] is None
+    assert public_trip["start_location"] is None
+    assert public_trip["start_lat"] is None and public_trip["start_lng"] is None
     assert public_item["estimated_cost"] == 45_000
     assert "expense_amount" not in public_item
     assert "checkin_photo" not in public_item
@@ -76,6 +81,9 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
     assert clone_trip["total_estimated"] > 0
     assert clone_trip["special_notes"] is None
     assert clone_trip["travel_date"] is None
+    # The clone falls back to the generic default, never the owner's address.
+    assert "Hẻm 51/25/1" not in (clone_trip["start_location"] or "")
+    assert clone_trip["start_lat"] != 10.7559 and clone_trip["start_lng"] != 106.6812
 
     clone_detail = await authenticated_client.get(
         f"/api/v1/trips/{cloned.json()['id']}",

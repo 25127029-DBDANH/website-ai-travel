@@ -28,6 +28,7 @@ from app.schemas.trip import (
     TripOut,
     TripUpdate,
 )
+from app.services.billing_service import enforce_saved_trips_limit
 from app.services.notification_service import safe_create_notification
 from app.utils.time import utc_now
 
@@ -101,11 +102,7 @@ def _clone_items(items: list[dict]) -> list[dict]:
         if not isinstance(item, dict):
             cloned.append(item)
             continue
-        copy_item = {
-            key: value
-            for key, value in item.items()
-            if "checkin" not in key.lower()
-        }
+        copy_item = {key: value for key, value in item.items() if "checkin" not in key.lower()}
         copy_item["visited"] = False
         cloned.append(copy_item)
     return cloned
@@ -121,6 +118,10 @@ def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
             "place_count": len(public_items),
             "special_notes": None,
             "travel_date": None,
+            # The start address can be the owner's home (street, alley): never share it.
+            "start_location": None,
+            "start_lat": None,
+            "start_lng": None,
         }
     )
     return public_trip, public_items
@@ -186,6 +187,8 @@ def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
         start_time=trip.start_time,
         end_time=trip.end_time,
         start_location=trip.start_location,
+        start_lat=trip.start_lat,
+        start_lng=trip.start_lng,
         preferences=_parse_prefs(trip),
         special_notes=trip.special_notes,
         travel_date=trip.travel_date,
@@ -267,6 +270,8 @@ def _demo_trip_response() -> TripDetailOut:
         member_count=4,
         transport_mode="grab_bike",
         start_location="Quận 1, TP. Hồ Chí Minh",
+        start_lat=10.7769,
+        start_lng=106.7009,
         preferences=["food", "culture"],
         source="demo",
     )
@@ -334,6 +339,7 @@ async def create_trip(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ):
+    await enforce_saved_trips_limit(db, owner)
     await _enforce_guest_trip_limit(owner, db)
 
     items = [item.model_dump(exclude_unset=True) for item in payload.itinerary_items]
@@ -352,6 +358,8 @@ async def create_trip(
         start_time=payload.start_time,
         end_time=payload.end_time,
         start_location=payload.start_location,
+        start_lat=payload.start_lat,
+        start_lng=payload.start_lng,
         preferences=json.dumps(payload.preferences),
         special_notes=payload.special_notes,
         travel_date=payload.travel_date,
@@ -504,9 +512,7 @@ async def update_trip(
         trip.place_count = len(incoming_items)
         if incoming_items:
             trip.cover_photo = incoming_items[0].get("photo_url") or trip.cover_photo
-            trip.cover_place_name = (
-                incoming_items[0].get("place_name") or trip.cover_place_name
-            )
+            trip.cover_place_name = incoming_items[0].get("place_name") or trip.cover_place_name
         trip.total_estimated = _compute_budget(trip, incoming_items).total_estimated
     trip.updated_at = utc_now()
     await db.flush()
@@ -600,6 +606,7 @@ async def clone_trip(
     db: AsyncSession = Depends(get_db),
 ):
     source = await _get_owned_trip(trip_id, owner, db)
+    await enforce_saved_trips_limit(db, owner)
     await _enforce_guest_trip_limit(owner, db)
     new_trip = Trip(
         **_owner_fields(owner),
@@ -615,6 +622,8 @@ async def clone_trip(
         start_time=source.start_time,
         end_time=source.end_time,
         start_location=source.start_location,
+        start_lat=source.start_lat,
+        start_lng=source.start_lng,
         preferences=source.preferences,
         special_notes=source.special_notes,
         travel_date=source.travel_date,
@@ -706,6 +715,7 @@ async def clone_shared_trip(
 
     public_trip, public_items = _public_trip_projection(source)
     owner = TripOwner(user=user)
+    await enforce_saved_trips_limit(db, owner)
     new_trip = Trip(
         **_owner_fields(owner),
         title=await _next_clone_title(public_trip.title, owner, db),
@@ -721,6 +731,8 @@ async def clone_shared_trip(
         start_time=public_trip.start_time,
         end_time=public_trip.end_time,
         start_location=public_trip.start_location,
+        start_lat=public_trip.start_lat,
+        start_lng=public_trip.start_lng,
         preferences=json.dumps(public_trip.preferences, ensure_ascii=False),
         special_notes=public_trip.special_notes,
         status="completed",

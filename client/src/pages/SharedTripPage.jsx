@@ -10,14 +10,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { DEMO, Black } from '../demo.jsx';
 import { api, ApiError } from '../lib/api.js';
+import { isPlanLimitError } from '../lib/billing.js';
 import { translateApiError } from '../lib/errors.js';
 
 export default function SharedTripPage() {
   const { token } = useParams();
   const { t } = useI18n();
+  const { refreshEntitlements } = useEntitlements();
   const navigate = useNavigate();
 
   const [data, setData] = useState(null);
@@ -78,21 +81,24 @@ export default function SharedTripPage() {
     setCopying(true);
     try {
       const { id } = await api.cloneSharedTrip(token);
+      refreshEntitlements();
       navigate(`/trip/${id}`);
     } catch (requestError) {
-      setToast({ message: translateApiError(t, requestError), tone: 'error' });
+      if (!isPlanLimitError(requestError)) {
+        setToast({ message: translateApiError(t, requestError), tone: 'error' });
+      }
       setCopying(false);
     }
   };
 
   if (DEMO) {
     return (
-      <div className="min-h-screen bg-slate-100/70">
+      <div className="min-h-screen bg-vn-paper">
         <SiteHeader />
         <main className="mx-auto w-full max-w-5xl px-4 pb-10 pt-5 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[10.5px] font-bold text-brand-700">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-1 text-[10.5px] font-bold text-vn-lacquer-deep">
                 <Share2 className="h-3 w-3" />
                 {t('shared.badge')}
               </span>
@@ -115,11 +121,11 @@ export default function SharedTripPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-100/70">
+      <div className="min-h-screen bg-vn-paper">
         <SiteHeader />
         <main className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6">
-          <div className="h-8 w-64 animate-pulse rounded-lg bg-slate-200" />
-          <div className="mt-4 h-[55vh] animate-pulse rounded-3xl border border-slate-200 bg-white" />
+          <div className="h-8 w-64 animate-pulse rounded-lg bg-vn-paper-2" />
+          <div className="mt-4 h-[55vh] animate-pulse rounded-3xl border border-vn-rule bg-vn-paper-hi" />
         </main>
       </div>
     );
@@ -127,17 +133,17 @@ export default function SharedTripPage() {
 
   if (notFound || !data) {
     return (
-      <div className="min-h-screen bg-slate-100/70">
+      <div className="min-h-screen bg-vn-paper">
         <SiteHeader />
         <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6">
-          <div className="mx-auto flex max-w-md flex-col items-center rounded-2xl border border-slate-200 bg-white p-8 text-center">
-            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+          <div className="mx-auto flex max-w-md flex-col items-center rounded-2xl border border-vn-rule bg-vn-paper-hi p-8 text-center">
+            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
               <MapPin className="h-7 w-7" />
             </span>
-            <h1 className="mt-5 font-display text-xl font-extrabold text-slate-900">
+            <h1 className="mt-5 font-serif text-xl font-bold text-vn-ink">
               {notFound ? t('shared.notFound.title') : t('chat.error')}
             </h1>
-            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">
               {notFound ? t('shared.notFound.body') : error}
             </p>
             <Link to="/" className="btn-primary mt-6 text-xs">
@@ -153,19 +159,19 @@ export default function SharedTripPage() {
   const { trip, itinerary_items: items } = data;
 
   return (
-    <div className="min-h-screen bg-slate-100/70">
+    <div className="min-h-screen bg-vn-paper">
       <SiteHeader />
       <main className="mx-auto w-full max-w-5xl px-4 pb-10 pt-5 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-[10.5px] font-bold text-brand-700">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-1 text-[10.5px] font-bold text-vn-lacquer-deep">
               <Share2 className="h-3 w-3" />
               {t('shared.badge')}
             </span>
-            <h1 className="mt-2 font-display text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+            <h1 className="mt-2 font-serif text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
               {trip.title || t('trip.custom')}
             </h1>
-            <p className="mt-1 text-xs font-semibold text-slate-500">
+            <p className="mt-1 text-xs font-semibold text-vn-muted">
               {t('common.days', { count: Number(trip.days) || 1 })} · {t('shared.viewOnly')}
             </p>
           </div>

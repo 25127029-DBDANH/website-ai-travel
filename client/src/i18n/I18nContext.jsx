@@ -1,53 +1,101 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { translations } from './translations.js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  detectBrowserLanguage,
+  getDictionary,
+  getInitialLanguage,
+  hasLoadedLocale,
+  htmlLangTag,
+  interpolateTranslation,
+  isSupportedLanguage,
+  LANGUAGE_OPTIONS,
+  loadLocaleDictionary,
+  localeTag,
+  lookupTranslation,
+  STORAGE_KEY,
+  SUPPORTED_LANGUAGES,
+  translateKey
+} from './localeTag.js';
 
-const STORAGE_KEY = 'hcmc_lang';
+export {
+  detectBrowserLanguage,
+  getDictionary,
+  getInitialLanguage,
+  hasLoadedLocale,
+  htmlLangTag,
+  interpolateTranslation,
+  isSupportedLanguage,
+  LANGUAGE_OPTIONS,
+  loadLocaleDictionary,
+  localeTag,
+  lookupTranslation,
+  STORAGE_KEY,
+  SUPPORTED_LANGUAGES,
+  translateKey
+};
+
 const I18nContext = createContext(null);
 
-function getInitialLanguage() {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === 'en' || stored === 'vi') return stored;
-  } catch {
-    // localStorage can be unavailable in private contexts.
-  }
-  return 'en';
-}
-
-function interpolate(template, values) {
-  return template.replace(/\{(\w+)\}/g, (match, key) =>
-    values[key] === undefined ? match : String(values[key])
-  );
-}
-
 export function I18nProvider({ children }) {
-  const [lang, setLang] = useState(getInitialLanguage);
+  const [targetLang, setTargetLangState] = useState(() => getInitialLanguage());
+  const [activeLang, setActiveLang] = useState(() => (hasLoadedLocale(targetLang) ? targetLang : 'en'));
+  const targetRef = useRef(targetLang);
+  targetRef.current = targetLang;
 
-  useEffect(() => {
-    document.documentElement.lang = lang;
+  const setLang = useCallback((nextRaw) => {
+    const next = typeof nextRaw === 'function' ? nextRaw(targetRef.current) : nextRaw;
+    if (!isSupportedLanguage(next)) return;
+    targetRef.current = next;
+    setTargetLangState(next);
     try {
-      window.localStorage.setItem(STORAGE_KEY, lang);
+      window.localStorage.setItem(STORAGE_KEY, next);
     } catch {
       // Ignore storage failures.
     }
-  }, [lang]);
+    if (hasLoadedLocale(next)) {
+      setActiveLang(next);
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, targetLang);
+    } catch {
+      // Ignore storage failures.
+    }
+    if (hasLoadedLocale(targetLang)) {
+      setActiveLang(targetLang);
+      return undefined;
+    }
+    let cancelled = false;
+    loadLocaleDictionary(targetLang)
+      .catch(() => null)
+      .finally(() => {
+        if (!cancelled && targetRef.current === targetLang) {
+          setActiveLang(targetLang);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [targetLang]);
+
+  useEffect(() => {
+    document.documentElement.lang = htmlLangTag(activeLang);
+  }, [activeLang]);
 
   const t = useCallback(
-    (key, values = {}) => {
-      const template = translations[lang]?.[key] ?? translations.en[key] ?? key;
-      return interpolate(template, values);
-    },
-    [lang]
+    (key, values = {}) => translateKey(activeLang, key, values),
+    [activeLang]
   );
 
   const value = useMemo(
     () => ({
-      lang,
+      lang: activeLang,
       setLang,
       t,
       toggleLanguage: () => setLang((current) => (current === 'en' ? 'vi' : 'en'))
     }),
-    [lang, t]
+    [activeLang, setLang, t]
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;

@@ -144,8 +144,8 @@ export default function OverflowMenu({
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
         className={cn(
-          'relative inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-[background-color,border-color,color,transform] duration-150 ease-out-strong hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50',
-          open && 'border-brand-300 bg-brand-50 text-brand-700',
+          'relative inline-flex min-h-9 min-w-9 items-center justify-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-2.5 py-1.5 text-xs font-semibold text-vn-ink-2 transition-[background-color,border-color,color,transform] duration-150 ease-out-strong hover:border-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50',
+          open && 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep',
           buttonClassName
         )}
       >
@@ -154,7 +154,7 @@ export default function OverflowMenu({
         {indicator ? (
           <span
             aria-hidden="true"
-            className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-brand-600 ring-2 ring-white"
+            className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-vn-lacquer ring-2 ring-vn-paper-hi"
           />
         ) : null}
       </button>
@@ -167,7 +167,7 @@ export default function OverflowMenu({
           onKeyDown={handleMenuKeyDown}
           onClick={(event) => event.stopPropagation()}
           className={cn(
-            'absolute top-full z-40 mt-1.5 max-h-72 min-w-[216px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-lift',
+            'absolute top-full z-40 mt-1.5 max-h-72 min-w-[216px] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1.5 shadow-lift',
             align === 'left' ? 'left-0' : 'right-0',
             menuClassName
           )}
@@ -178,21 +178,21 @@ export default function OverflowMenu({
                 <div
                   key={item.id || `divider-${index}`}
                   role="separator"
-                  className="my-1 border-t border-slate-100"
+                  className="my-1 border-t border-vn-rule/70"
                 />
               );
             }
 
             const Icon = item.icon;
             const sharedClasses = cn(
-              'flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors duration-150 focus:outline-none focus-visible:bg-slate-100',
+              'flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold transition-colors duration-150 focus:outline-none focus-visible:bg-vn-paper',
               item.disabled
-                ? 'cursor-not-allowed text-slate-400'
+                ? 'cursor-not-allowed text-vn-muted/50'
                 : item.tone === 'danger'
                 ? 'text-rose-700 hover:bg-rose-50 focus-visible:bg-rose-50'
                 : item.active
-                ? 'bg-brand-50 text-brand-700 hover:bg-brand-100/80'
-                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                ? 'bg-vn-lacquer/10 text-vn-lacquer-deep hover:bg-vn-lacquer/15'
+                : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
             );
 
             const content = (
@@ -203,12 +203,12 @@ export default function OverflowMenu({
                       className={cn(
                         'h-4 w-4 shrink-0',
                         item.disabled
-                          ? 'text-slate-300'
+                          ? 'text-vn-rule'
                           : item.tone === 'danger'
                           ? 'text-rose-600'
                           : item.active
-                          ? 'text-brand-600'
-                          : 'text-slate-500'
+                          ? 'text-vn-lacquer'
+                          : 'text-vn-muted'
                       )}
                       aria-hidden="true"
                     />
@@ -220,8 +220,8 @@ export default function OverflowMenu({
                     className={cn(
                       'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold',
                       item.active
-                        ? 'bg-brand-600 text-white'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-vn-lacquer text-white'
+                        : 'bg-vn-paper-2 text-vn-ink-2'
                     )}
                   >
                     {item.badge}

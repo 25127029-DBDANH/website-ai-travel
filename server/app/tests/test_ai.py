@@ -1155,7 +1155,7 @@ async def test_gemini_timeout_falls_back_within_timeout_times_attempts(
     elapsed = time.perf_counter() - t0
 
     assert result.source == "fallback"
-    assert call_count == attempts
+    assert call_count == 4  # Primary, Flash-Lite, and two attempts on the final model.
     assert elapsed <= timeout_s * attempts + 0.25
 
 
@@ -1211,6 +1211,9 @@ async def test_total_deadline_includes_queue_time(queue: str) -> None:
         async with service._semaphore:
             result = await queued_call()
 
+    if queue == "rate":
+        assert service.get_status()["last_error_kind"] == "local_rate_limited"
+        assert service.get_status()["state"] == "ok"
     assert result.source == "fallback"
     client.models.generate_content.assert_not_called()
 
@@ -1225,6 +1228,7 @@ async def test_sdk_sends_lean_schema_and_transport_timeout_without_internal_retr
     from app.schemas.ai import TripGenerationRequest
     from app.services.gemini_service import GeminiService
 
+    monkeypatch.setenv("GEMINI_MODELS", "primary")
     calls: list[httpx.Request] = []
 
     def unavailable(request: httpx.Request) -> httpx.Response:
@@ -1260,7 +1264,9 @@ async def test_sdk_sends_lean_schema_and_transport_timeout_without_internal_retr
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("reason", ["Exceeded your current quota", "GenerateRequestsPerDay"])
+@pytest.mark.parametrize(
+    "reason", ["Exceeded your current quota", "GenerateRequestsPerDay", "RetryInfo"]
+)
 async def test_quota_fallback_and_circuit_expiry(monkeypatch, caplog, reason):
     from types import SimpleNamespace
     from unittest.mock import Mock
@@ -1268,6 +1274,7 @@ async def test_quota_fallback_and_circuit_expiry(monkeypatch, caplog, reason):
     from app.schemas.ai import TripConceptRequest
     from app.services import gemini_service
 
+    monkeypatch.setenv("GEMINI_MODELS", "primary")
     now = 100.0
 
     async def advance(seconds):
@@ -1281,6 +1288,20 @@ async def test_quota_fallback_and_circuit_expiry(monkeypatch, caplog, reason):
     caplog.set_level(logging.INFO, logger=gemini_service.__name__)
     error = RuntimeError(f"RESOURCE_EXHAUSTED: {reason}\nkey=test-secret")
     error.code = 429
+    duration = 900 if "PerDay" in reason else 60
+    if reason == "RetryInfo":
+        duration = 120
+        error.details = {
+            "error": {
+                "details": [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                        "violations": [{"quotaId": "GenerateRequestsPerDay"}],
+                    },
+                    {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "120s"},
+                ]
+            }
+        }
     client = Mock()
     client.models.generate_content.side_effect = error
     service = gemini_service.GeminiService(client=client)
@@ -1295,22 +1316,33 @@ async def test_quota_fallback_and_circuit_expiry(monkeypatch, caplog, reason):
     assert len(warnings) == 1 and "\n" not in warnings[0]
     assert "test-secret" not in caplog.text
 
-    now = started + 59.9
+    status = service.get_status()
+    assert status["state"] == "quota"
+    if reason == "RetryInfo":
+        assert "GenerateRequestsPerDay" in caplog.text
+    now = started + duration - 0.1
+    assert service.get_status() == status
     assert (await service.suggest_concept(request, places)).source == "fallback"
     assert client.models.generate_content.call_count == 1
-    assert "quota circuit open" in caplog.text
+    assert "model circuit open" in caplog.text
 
-    now = started + 60
+    now = started + duration + 5
+    recovered = service.get_status()
+    assert recovered["state"] == "ok"
+    assert recovered["last_error_kind"] == "quota_exceeded"
+    assert abs((recovered["since"] - status["since"]).total_seconds() - duration) < 0.01
     assert (await service.suggest_concept(request, places)).source == "fallback"
     assert client.models.generate_content.call_count == 2
 
 
 @pytest.mark.asyncio
-async def test_transient_rate_limit_retries_once_with_capped_backoff(monkeypatch):
+async def test_transient_rate_limit_skips_model_without_backoff(monkeypatch):
     from unittest.mock import AsyncMock, Mock
 
     from app.schemas.ai import TripConceptRequest
     from app.services import gemini_service
+
+    monkeypatch.setenv("GEMINI_MODELS", "primary")
 
     class TooManyRequests(Exception):
         pass
@@ -1324,8 +1356,159 @@ async def test_transient_rate_limit_retries_once_with_capped_backoff(monkeypatch
     places = [PlaceResponse.model_validate(_sample_place("q1", "Quận 1"))]
 
     assert (await service.suggest_concept(request, places)).source == "fallback"
-    assert client.models.generate_content.call_count == 2
-    sleep.assert_awaited_once_with(2.0)
+    assert client.models.generate_content.call_count == 1
+    sleep.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_503_tries_fallback_model(monkeypatch):
+    from unittest.mock import Mock
+
+    from app.schemas.ai import TripConceptRequest
+    from app.services.gemini_service import GeminiService
+
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "backup")
+    error = RuntimeError("overloaded")
+    error.code = 503
+    client = Mock()
+    client.models.generate_content.side_effect = error
+    service = GeminiService(client=client, model="primary", retry_base_seconds=0)
+    request = TripConceptRequest.model_validate(_concept_payload())
+    places = [PlaceResponse.model_validate(_sample_place("q1", "Quận 1"))]
+    assert (await service.suggest_concept(request, places)).source == "fallback"
+    assert service.get_status()["state"] == "degraded"
+    assert [c.kwargs["model"] for c in client.models.generate_content.call_args_list] == [
+        "primary",
+        "backup",
+        "gemini-3.5-flash-lite",
+        "gemini-2.5-flash",
+        "gemini-2.5-flash",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_inflight_503_during_quota_circuit(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    from app.services.gemini_service import GeminiService
+
+    monkeypatch.setenv("GEMINI_MODELS", "primary")
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def provider(*, contents, **kwargs):
+        if contents == "slow":
+            started.set()
+            await release.wait()
+            error = RuntimeError("overloaded")
+            error.code = 503
+        else:
+            error = RuntimeError("quota exceeded")
+            error.code = 429
+        raise error
+
+    client = Mock()
+    client.aio.models.generate_content = AsyncMock(side_effect=provider)
+    service = GeminiService(client=client, max_attempts=1)
+    service._use_async_sdk = True
+    pending = asyncio.create_task(service._generate("slow", PlaceResponse))
+    await started.wait()
+    try:
+        await service._generate("quota", PlaceResponse)
+        assert service.get_status()["state"] == "quota"
+    finally:
+        release.set()
+        await pending
+    await service._generate("blocked", PlaceResponse)
+    assert client.aio.models.generate_content.await_count == 2
+    assert service.get_status()["state"] == "degraded"
+    assert service.get_status()["last_error_kind"] == "service_unavailable"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("code, cooldown", [(503, 60), (429, 900)])
+async def test_model_cooldown_failover(monkeypatch, code, cooldown):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.services import gemini_service
+
+    now = 100
+    monkeypatch.setattr(gemini_service, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setenv("GEMINI_MODELS", "first, second, first")
+    error = RuntimeError("GenerateRequestsPerDay")
+    error.code = code
+    if code == 429:
+        error.details = {
+            "details": [
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "3600s"}
+            ]
+        }
+    client = Mock()
+    response = SimpleNamespace(text=json.dumps(_sample_place("q1", "Quận 1")))
+    client.models.generate_content.side_effect = [error, response, response, response]
+    service = gemini_service.GeminiService(client=client, retry_base_seconds=0)
+    for now in [100, 100 + cooldown - 1, 100 + cooldown]:
+        assert await service._generate("prompt", PlaceResponse)
+        assert service.get_status()["state"] == "ok"
+    assert service.get_status()["active_model"] == "first"
+    assert [c.kwargs["model"] for c in client.models.generate_content.call_args_list] == [
+        "first",
+        "second",
+        "second",
+        "first",
+    ]
+
+
+@pytest.mark.parametrize(
+    "override, expected",
+    [
+        (None, ("primary", "gemini-3.5-flash-lite", "gemini-2.5-flash")),
+        (" b,a, b, ,c", ("b", "a", "c")),
+    ],
+)
+def test_model_order(monkeypatch, override, expected):
+    from app.services.gemini_service import GeminiService
+
+    monkeypatch.setenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash" if override else "primary")
+    monkeypatch.delenv("GEMINI_MODELS", raising=False)
+    if override:
+        monkeypatch.setenv("GEMINI_MODELS", override)
+    assert GeminiService(model="primary").models == expected
+
+
+@pytest.mark.asyncio
+async def test_chain_uses_one_total_deadline(monkeypatch):
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    from app.services.gemini_service import GeminiService
+
+    loop = asyncio.get_running_loop()
+    start = now = loop.time()
+    monkeypatch.setattr(loop, "time", lambda: now)
+    monkeypatch.setenv("GEMINI_MODELS", "first,second,third")
+    calls = []
+
+    async def provider(*, model, config, **kwargs):
+        nonlocal now
+        calls.append((model, config["http_options"]["timeout"]))
+        if model == "first":
+            now += 3
+            error = RuntimeError("overloaded")
+            error.code = 503
+            raise error
+        now += 2
+        await asyncio.Future()
+
+    client = Mock()
+    client.aio.models.generate_content = AsyncMock(side_effect=provider)
+    service = GeminiService(client=client, max_total_seconds=5)
+    service._use_async_sdk = True
+    assert await service._generate("prompt", PlaceResponse) is None
+    assert calls == [("first", 5000), ("second", 2000)]
+    assert now - start == service.max_total_seconds
 
 
 def test_trip_concept_schema_validates_day_schedules() -> None:

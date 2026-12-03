@@ -17,20 +17,24 @@ import { suggestTransport } from '../src/lib/tripOptions.js';
 
 const NOW = new Date('2026-11-24T02:00:00Z'); // 2026-11-24 (Tue) in Asia/Ho_Chi_Minh
 
-test('WIZARD_STEPS defines the 4 steps in order, last one optional', () => {
+test('WIZARD_STEPS defines the 4 steps in order, first one optional', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['when_where', 'who', 'vibe', 'finetune']
+    ['start', 'when_where', 'who', 'vibe']
   );
-  assert.equal(WIZARD_STEPS.at(-1).optional, true);
-  // Phương tiện chuyển sang bước "Ai đi cùng".
+  assert.equal(WIZARD_STEPS[0].optional, true);
+  assert.ok(WIZARD_STEPS.find((s) => s.id === 'when_where').fields.includes('day_start'));
   assert.ok(WIZARD_STEPS.find((s) => s.id === 'who').fields.includes('transport_mode'));
+  assert.ok(WIZARD_STEPS.find((s) => s.id === 'vibe').fields.includes('must_visit'));
 });
 
 test('validateStep validates every step including travel_date bounds and >= 4h daily window', () => {
   const base = defaultTripForm();
 
-  // Step 1: when_where
+  // Page 1: start (always valid)
+  assert.deepEqual(validateStep('start', base, { now: NOW }), {});
+
+  // Page 2: when_where (days, travel_date, daily hours >= 4h, start_location)
   assert.deepEqual(validateStep('when_where', base, { now: NOW }), {});
   assert.deepEqual(validateStep('when_where', { ...base, travel_date: '2026-11-23' }, { now: NOW }), {});
   assert.deepEqual(validateStep('when_where', { ...base, travel_date: '2027-11-24' }, { now: NOW }), {});
@@ -40,33 +44,30 @@ test('validateStep validates every step including travel_date bounds and >= 4h d
   assert.equal(validateStep('when_where', { ...base, travel_date: '2026-11-22' }, { now: NOW }).travel_date, 'travel_date');
   assert.equal(validateStep('when_where', { ...base, travel_date: '2027-11-25' }, { now: NOW }).travel_date, 'travel_date');
   assert.equal(validateStep('when_where', { ...base, travel_date: '2026-02-30' }, { now: NOW }).travel_date, 'travel_date');
+  assert.equal(validateStep('when_where', { ...base, day_start: '09:00', day_end: '' }, { now: NOW }).day_end, 'day_hours_incomplete');
+  assert.equal(validateStep('when_where', { ...base, day_start: '', day_end: '18:00' }, { now: NOW }).day_start, 'day_hours_incomplete');
+  assert.equal(validateStep('when_where', { ...base, day_start: '09:00', day_end: '12:59' }, { now: NOW }).day_end, 'day_hours_min');
+  assert.equal(validateStep('when_where', { ...base, day_start: '18:00', day_end: '09:00' }, { now: NOW }).day_end, 'day_hours_min');
+  assert.deepEqual(validateStep('when_where', { ...base, day_start: '09:00', day_end: '13:00' }, { now: NOW }), {});
+  assert.equal(validateStep('when_where', { ...base, day_start: '25:00', day_end: '29:00' }, { now: NOW }).day_start, 'day_hours');
 
-  // Step 2: who
+  // Page 3: who
   assert.deepEqual(validateStep('who', base), {});
   assert.equal(validateStep('who', { ...base, companions: 'invalid' }).companions, 'companions');
   assert.equal(validateStep('who', { ...base, companions: 'family', group_size: 1 }).group_size, 'group_size');
   assert.equal(validateStep('who', { ...base, companions: 'friends', group_size: 21 }).group_size, 'group_size');
 
-  // Step 3: vibe (interests 1–5 + budget)
+  // Page 4: vibe (budget, interests 1–5, plus collapsed advanced options)
   assert.deepEqual(validateStep('vibe', base), {});
   assert.equal(validateStep('vibe', { ...base, interests: [] }).interests, 'interests');
   assert.equal(validateStep('vibe', { ...base, budget: 0 }).budget, 'budget');
   assert.equal(validateStep('vibe', base, { budgetDraft: '' }).budget, 'budget');
   assert.equal(validateStep('vibe', base, { budgetDraft: '-50000' }).budget, 'budget');
-
-  // Step 4: finetune (optional, validates bounds + day hours >= 4h)
-  assert.deepEqual(validateStep('finetune', base), {});
-  assert.equal(validateStep('finetune', { ...base, day_start: '09:00', day_end: '' }).day_end, 'day_hours_incomplete');
-  assert.equal(validateStep('finetune', { ...base, day_start: '', day_end: '18:00' }).day_start, 'day_hours_incomplete');
-  assert.equal(validateStep('finetune', { ...base, day_start: '09:00', day_end: '12:59' }).day_end, 'day_hours_min');
-  assert.equal(validateStep('finetune', { ...base, day_start: '18:00', day_end: '09:00' }).day_end, 'day_hours_min');
-  assert.deepEqual(validateStep('finetune', { ...base, day_start: '09:00', day_end: '13:00' }), {});
-  assert.equal(validateStep('finetune', { ...base, day_start: '25:00', day_end: '29:00' }).day_start, 'day_hours');
   const sixPlaces = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `Place ${i}`, district: 'Quận 1' }));
-  assert.equal(validateStep('finetune', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
-  assert.equal(validateStep('finetune', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
+  assert.equal(validateStep('vibe', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
+  assert.equal(validateStep('vibe', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
   assert.equal(
-    validateStep('finetune', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 7'] }).avoid_districts,
+    validateStep('vibe', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 7'] }).avoid_districts,
     'avoid_districts'
   );
 });
@@ -74,15 +75,15 @@ test('validateStep validates every step including travel_date bounds and >= 4h d
 test('stepStatus and firstIncompleteStep jump to vibe when complete or first missing step after quick fill', () => {
   const base = defaultTripForm();
   assert.deepEqual(stepStatus(base, { now: NOW }), {
+    start: 'complete',
     when_where: 'complete',
     who: 'complete',
-    vibe: 'complete',
-    finetune: 'complete'
+    vibe: 'complete'
   });
 
   assert.equal(firstIncompleteStep({ ...base, budget: 0 }), 'vibe');
   assert.equal(firstIncompleteStep({ ...base, start_location: '' }), 'when_where');
-  assert.equal(firstIncompleteStep({ ...base, day_start: '09:00' }), 'finetune');
+  assert.equal(firstIncompleteStep({ ...base, day_start: '09:00' }), 'when_where');
   assert.equal(firstIncompleteStep(base), 'vibe');
 
   // Full quick-fill sentence -> step with "Build now" + live summary
@@ -209,7 +210,7 @@ test('serializeDraft and parseDraft round-trip valid drafts and return null on c
   const parsed = parseDraft(serialized);
 
   assert.ok(parsed);
-  assert.equal(DRAFT_VERSION, 3);
+  assert.equal(DRAFT_VERSION, 5);
   assert.equal(parsed.version, DRAFT_VERSION);
   assert.equal(parsed.step, 'vibe');
   assert.equal(parsed.sentence, '4 ngày 25/12 có con nhỏ');

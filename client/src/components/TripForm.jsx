@@ -2,17 +2,20 @@ import { motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, assetUrl } from '../lib/api.js';
+import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatVnd } from '../lib/format.js';
+import { CURRENCY_STORAGE_KEY, geoApi, getInitialCurrency, saveCurrency } from '../lib/geoApi.js';
 import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
-  applyParsedToForm, applyTripTemplate, buildAiRequest, buildTripCreatePayload, canUseLocalItineraryFallback,
-  defaultTripForm, describeFilledFields, districtFromStartLocation, makeFallbackConcept, missingParsedLabels,
-  sanitizeInterests, validateTripForm
+  applyParsedToForm, buildAiRequest, createGenerationSession, defaultTripForm,
+  describeFilledFields, districtFromStartLocation, executeApproveConcept, executeConceptRequest,
+  makeFallbackConcept, missingParsedLabels, sanitizeInterests, validateTripForm
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
@@ -20,10 +23,10 @@ import {
   INTRO_STEP, isImeComposing, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep,
   WIZARD_STEPS, writeSessionDraft
 } from '../lib/tripWizardLogic.js';
+import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
 import ConceptDialog from './tripForm/ConceptDialog.jsx';
 import { WizardBanners, WizardFooter } from './tripForm/controls.jsx';
-import StepFinetune from './tripForm/StepFinetune.jsx';
 import StepVibe from './tripForm/StepVibe.jsx';
 import StepWhenWhere from './tripForm/StepWhenWhere.jsx';
 import StepWho from './tripForm/StepWho.jsx';
@@ -31,11 +34,10 @@ import TripIntro from './tripForm/TripIntro.jsx';
 import { TripSummaryAside, TripSummarySheet } from './tripForm/TripSummary.jsx';
 import WizardProgress from './tripForm/WizardProgress.jsx';
 
-const LAST_STEP_INDEX = WIZARD_STEPS.length - 1;
-
-export default function TripForm() {
+export default function TripForm({ focusTrigger = 0 } = {}) {
   const { lang, t } = useI18n();
   const { loading } = useAuth();
+  const { refreshEntitlements } = useEntitlements();
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
 
@@ -43,10 +45,12 @@ export default function TripForm() {
   const [form, setForm] = useState(() => initialDraft?.form || defaultTripForm());
   const [step, setStep] = useState(() => initialDraft?.step || INTRO_STEP);
   const [maxStepIndex, setMaxStepIndex] = useState(() =>
-    initialDraft?.step && initialDraft.step !== INTRO_STEP ? stepIndexOf(initialDraft.step) : 0
+    initialDraft?.step ? stepIndexOf(initialDraft.step) : 0
   );
   const [sentence, setSentence] = useState(() => initialDraft?.sentence || '');
   const [budgetDraft, setBudgetDraft] = useState(null);
+  const [currency, setCurrency] = useState(() => getInitialCurrency(lang));
+  const [fxData, setFxData] = useState(null);
   const [quickFillError, setQuickFillError] = useState('');
   const [lastParse, setLastParse] = useState(null);
   const [highlighted, setHighlighted] = useState(() => new Set());
@@ -60,27 +64,113 @@ export default function TripForm() {
   const [pendingTrip, setPendingTrip] = useState(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [matchInfo, setMatchInfo] = useState(null);
+  const [cancelToast, setCancelToast] = useState('');
+  const [cancelFocusTick, setCancelFocusTick] = useState(0);
+  const [generationSession] = useState(() => createGenerationSession());
 
   const sentenceRef = useRef(null);
   const stepHeadingRef = useRef(null);
-  const didMountRef = useRef(false);
+  const submitButtonRef = useRef(null);
+  const prevStepRef = useRef(step);
   const skipHeadingFocusRef = useRef(false);
+  const prevFocusTriggerRef = useRef(focusTrigger);
 
   const isIntro = step === INTRO_STEP;
-  const currentIndex = isIntro ? -1 : stepIndexOf(step);
+  const currentIndex = stepIndexOf(step);
+
+  // Follow language default currency (vi -> VND, others -> USD) until user explicitly picks one.
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem(CURRENCY_STORAGE_KEY)) {
+        setCurrency(lang === 'vi' ? 'VND' : 'USD');
+      }
+    } catch {
+      setCurrency(lang === 'vi' ? 'VND' : 'USD');
+    }
+  }, [lang]);
+
+  // Load FX rates lazily when entering page 4 or when a foreign currency is active.
+  useEffect(() => {
+    if (fxData || (step !== 'vibe' && currency === 'VND')) return undefined;
+    let active = true;
+    geoApi.getFxRates().then((rates) => {
+      if (active) setFxData(rates);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [step, currency, fxData]);
 
   useEffect(() => {
     const timer = setTimeout(() => writeSessionDraft({ form, step, sentence }), 400);
     return () => clearTimeout(timer);
   }, [form, step, sentence]);
 
-  // Đổi bước → đưa focus về tiêu đề bước (trừ khi đang focus ô lỗi).
+  useEffect(() => () => {
+    generationSession.cancel();
+  }, [generationSession]);
+
   useEffect(() => {
-    if (!didMountRef.current) { didMountRef.current = true; return undefined; }
+    if (cancelFocusTick === 0 || submitting || concept) return;
+    submitButtonRef.current?.focus();
+  }, [cancelFocusTick, submitting, concept]);
+
+  // Đổi bước thật sự → đưa focus về tiêu đề bước (không tự focus khi mount trong StrictMode).
+  useEffect(() => {
+    if (prevStepRef.current === step) return undefined;
+    prevStepRef.current = step;
     if (skipHeadingFocusRef.current) { skipHeadingFocusRef.current = false; return undefined; }
     const raf = requestAnimationFrame(() => stepHeadingRef.current?.focus({ preventScroll: false }));
     return () => cancelAnimationFrame(raf);
   }, [step]);
+
+  // Chờ cuộn mượt kết thúc (scrollend + idle fallback) rồi mới focus tiêu đề bước để không giật cuộn.
+  const focusPlanAfterScroll = useCallback((isReduced) => {
+    if (typeof window === 'undefined') return () => {};
+    let done = false;
+    let idleTimer = null;
+    let capTimer = null;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(idleTimer);
+      clearTimeout(capTimer);
+      window.removeEventListener('scrollend', finish);
+      window.removeEventListener('scroll', onScroll);
+      const planEl = document.getElementById('plan');
+      if (planEl) {
+        const expectedTop = parseFloat(getComputedStyle(planEl).scrollMarginTop) || 68;
+        if (Math.abs(planEl.getBoundingClientRect().top - expectedTop) > 16) {
+          planEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
+      }
+      stepHeadingRef.current?.focus({ preventScroll: true });
+    };
+    const onScroll = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(finish, 140);
+    };
+    if (isReduced) {
+      const immediate = setTimeout(finish, 20);
+      return () => clearTimeout(immediate);
+    }
+    window.addEventListener('scrollend', finish, { once: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    idleTimer = setTimeout(finish, 180);
+    capTimer = setTimeout(finish, 1100);
+    return () => {
+      done = true;
+      clearTimeout(idleTimer);
+      clearTimeout(capTimer);
+      window.removeEventListener('scrollend', finish);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  // Chỉ focus tiêu đề khi người dùng chủ động nhảy tới #plan (hash #plan hoặc bấm nút nhảy).
+  useEffect(() => {
+    if (!focusTrigger || prevFocusTriggerRef.current === focusTrigger) return undefined;
+    prevFocusTriggerRef.current = focusTrigger;
+    return focusPlanAfterScroll(reducedMotion);
+  }, [focusTrigger, reducedMotion, focusPlanAfterScroll]);
 
   // Bộ đếm "Có N địa điểm hợp gu" (T-045). Debounce 400 ms; null/404/lỗi → ẩn.
   const interestsKey = sanitizeInterests(form.interests).join(',');
@@ -132,7 +222,7 @@ export default function TripForm() {
     setFieldErrors({});
     setFormError('');
     setStep(nextStepId);
-    if (nextStepId !== INTRO_STEP) setMaxStepIndex((cur) => Math.max(cur, stepIndexOf(nextStepId)));
+    setMaxStepIndex((cur) => Math.max(cur, stepIndexOf(nextStepId)));
   };
 
   const showErrorsOn = (stepId, errors) => {
@@ -174,19 +264,6 @@ export default function TripForm() {
     goToStep(firstIncompleteStep(adjusted.form, parsed));
   };
 
-  const handlePickTemplate = (templateKey) => {
-    const next = applyTripTemplate(form, templateKey);
-    const adjusted = autoAdjustments(form, next);
-    setForm(adjusted.form);
-    setBudgetDraft(null);
-    setLastParse(null);
-    setParseSummary(null);
-    setNotices([]);
-    setHighlighted(new Set());
-    setMaxStepIndex(LAST_STEP_INDEX);
-    goToStep(firstIncompleteStep(adjusted.form));
-  };
-
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
   const handleSelectStep = (targetId) => {
     if (submitting) return;
@@ -216,8 +293,14 @@ export default function TripForm() {
 
   const handleBack = () => {
     setNotices([]);
-    goToStep(currentIndex <= 0 ? INTRO_STEP : WIZARD_STEPS[currentIndex - 1].id);
+    const prevStep = WIZARD_STEPS[Math.max(0, currentIndex - 1)];
+    if (prevStep) goToStep(prevStep.id);
   };
+
+  const handleCurrencyChange = useCallback((nextCode) => {
+    saveCurrency(nextCode);
+    setCurrency(nextCode);
+  }, []);
 
   const handleReset = () => {
     clearSessionDraft();
@@ -240,7 +323,7 @@ export default function TripForm() {
     if (event.key !== 'Enter' || isImeComposing(event)) return;
     const target = event.target;
     if (target?.tagName?.toLowerCase() !== 'input' || target.dataset?.skipEnter === 'true') return;
-    // Enter trong ô nhập không tự gửi form; ở bước 1–2 thì sang bước kế.
+    // Enter trong ô nhập không tự gửi form; ở trang 2–3 thì sang trang kế.
     event.preventDefault();
     if (!SUBMIT_STEP_IDS.includes(step) && !isIntro) handleNext();
   };
@@ -253,12 +336,26 @@ export default function TripForm() {
     return requestError?.message || translateApiError(t, requestError);
   };
 
+  const dismissCancelToast = useCallback(() => setCancelToast(''), []);
+
+  const handleCancelGeneration = useCallback(() => {
+    generationSession.cancel();
+    setSubmitting(false);
+    setSubmissionStage('');
+    setConcept(null);
+    setPendingTrip(null);
+    setFormError('');
+    setCancelToast(t('form.wait.cancelledToast'));
+    setCancelFocusTick((cur) => cur + 1);
+  }, [generationSession, t]);
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (submitting || isIntro) return;
     if (!SUBMIT_STEP_IDS.includes(step)) { handleNext(); return; }
     setFormError('');
     setQuickFillError('');
+    setCancelToast('');
 
     const validation = validateTripForm(form, budgetDraft);
     if (!validation.valid) {
@@ -273,55 +370,69 @@ export default function TripForm() {
     if (DEMO) { clearSessionDraft(); navigate('/trip/demo'); return; }
 
     const tripRequest = buildAiRequest(form);
-    try {
-      setPendingTrip(tripRequest);
-      setSubmissionStage('concept');
-      const suggestedConcept = await api.suggestTripConcept(tripRequest);
-      setConcept(suggestedConcept);
-    } catch (requestError) {
-      if (canUseLocalItineraryFallback(requestError)) {
+    setPendingTrip(tripRequest);
+    setSubmissionStage('concept');
+    await executeConceptRequest({
+      session: generationSession,
+      tripRequest,
+      suggestTripConcept: api.suggestTripConcept,
+      onFallbackConcept: (requestError) => makeFallbackConcept(tripRequest, requestError, formatVnd, lang),
+      onSuccess: (nextConcept) => {
         setPendingTrip(tripRequest);
-        setConcept(makeFallbackConcept(tripRequest, requestError, formatVnd, lang));
-      } else {
-        setFormError(formatRequestError(requestError));
+        setConcept(nextConcept);
+      },
+      onError: (requestError) => {
+        if (isPlanLimitError(requestError)) {
+          setConcept(null);
+          setPendingTrip(null);
+          setFormError('');
+        } else {
+          setFormError(formatRequestError(requestError));
+        }
+      },
+      onFinally: () => {
+        setSubmitting(false);
+        setSubmissionStage('');
       }
-    } finally {
-      setSubmitting(false);
-      setSubmissionStage('');
-    }
+    });
   };
 
   const handleApproveConcept = async () => {
     if (!pendingTrip || !concept || submitting || loading) return;
 
     setFormError('');
+    setCancelToast('');
     setSubmitting(true);
     setSubmissionStage('generate');
-    try {
-      let generated;
-      if (concept.fallback_reason) {
-        generated = { source: 'fallback', itinerary_items: null };
-      } else {
-        try {
-          generated = await api.generateAiItinerary({ ...pendingTrip, approved_concept: concept });
-        } catch (requestError) {
-          if (!canUseLocalItineraryFallback(requestError)) throw requestError;
-          generated = { source: 'fallback', itinerary_items: null };
+    await executeApproveConcept({
+      session: generationSession,
+      pendingTrip,
+      concept,
+      source: lastParse ? 'sentence' : 'form',
+      generateAiItinerary: api.generateAiItinerary,
+      createTrip: api.createTrip,
+      onStageChange: setSubmissionStage,
+      onSuccess: (trip, generated) => {
+        clearSessionDraft();
+        refreshEntitlements();
+        navigate(`/trip/${trip.id}`, {
+          state: { aiConceptSource: concept.source || 'gemini', aiGenerationSource: generated.source || 'gemini' }
+        });
+      },
+      onError: (requestError) => {
+        if (isPlanLimitError(requestError)) {
+          setConcept(null);
+          setPendingTrip(null);
+          setFormError('');
+        } else {
+          setFormError(formatRequestError(requestError));
         }
+      },
+      onFinally: () => {
+        setSubmitting(false);
+        setSubmissionStage('');
       }
-
-      setSubmissionStage('save');
-      const trip = await api.createTrip(buildTripCreatePayload(pendingTrip, generated, lastParse ? 'sentence' : 'form'));
-      clearSessionDraft();
-      navigate(`/trip/${trip.id}`, {
-        state: { aiConceptSource: concept.source || 'gemini', aiGenerationSource: generated.source || 'gemini' }
-      });
-    } catch (requestError) {
-      setFormError(formatRequestError(requestError));
-    } finally {
-      setSubmitting(false);
-      setSubmissionStage('');
-    }
+    });
   };
 
   const statuses = stepStatus(form, { budgetDraft });
@@ -333,11 +444,9 @@ export default function TripForm() {
     <>
       <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate aria-busy={submitting} aria-labelledby="plan-heading"
         className={cn('grid gap-4', !isIntro && 'lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start')}>
-        <div className="min-w-0 rounded-3xl border border-slate-200 bg-white shadow-card">
-          {!isIntro && (
-            <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}
-              statuses={statuses} onSelectStep={handleSelectStep} onReset={handleReset} t={t} />
-          )}
+        <div className="min-w-0 rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
+          <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}
+            statuses={statuses} onSelectStep={handleSelectStep} onReset={handleReset} t={t} />
 
           <fieldset disabled={submitting} className="min-w-0 p-4 sm:p-6">
             {!isIntro && (
@@ -348,17 +457,28 @@ export default function TripForm() {
             <motion.div key={step} initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
               transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
               {isIntro && (
-                <TripIntro t={t} headingRef={stepHeadingRef} onPickTemplate={handlePickTemplate}
-                  onManual={() => goToStep(WIZARD_STEPS[0].id)} sentence={sentence} quickFillError={quickFillError}
-                  onSentenceChange={(val) => { setSentence(val); if (quickFillError) setQuickFillError(''); }}
+                <TripIntro t={t} headingRef={stepHeadingRef}
+                  onManual={() => goToStep('when_where')} sentence={sentence} quickFillError={quickFillError}
+                  onSentenceChange={(val) => {
+                    setSentence(val);
+                    if (quickFillError) setQuickFillError('');
+                  }}
                   onQuickFill={handleQuickFill} sentenceRef={sentenceRef} />
               )}
-              {step === 'when_where' && <StepWhenWhere {...sharedStepProps} />}
+              {step === 'when_where' && <StepWhenWhere {...sharedStepProps} lang={lang} />}
               {step === 'who' && <StepWho {...sharedStepProps} />}
               {step === 'vibe' && (
-                <StepVibe {...sharedStepProps} lang={lang} budgetDraft={budgetDraft} onBudgetDraftChange={setBudgetDraft} />
+                <StepVibe
+                  {...sharedStepProps}
+                  lang={lang}
+                  budgetDraft={budgetDraft}
+                  onBudgetDraftChange={setBudgetDraft}
+                  currency={currency}
+                  onCurrencyChange={handleCurrencyChange}
+                  fxData={fxData}
+                  onSearchPlaces={searchPlaces}
+                />
               )}
-              {step === 'finetune' && <StepFinetune {...sharedStepProps} onSearchPlaces={searchPlaces} />}
             </motion.div>
 
             {formError && (
@@ -368,9 +488,9 @@ export default function TripForm() {
             )}
 
             {!isIntro && (
-              <WizardFooter step={step} currentIndex={currentIndex} submitting={submitting} submissionStage={submissionStage}
-                canSubmit={SUBMIT_STEP_IDS.includes(step)} onBack={handleBack} onNext={handleNext}
-                onFinetune={() => handleSelectStep('finetune')} t={t}
+              <WizardFooter submitting={submitting} submissionStage={submissionStage}
+                canSubmit={SUBMIT_STEP_IDS.includes(step)} submitButtonRef={submitButtonRef}
+                onBack={handleBack} onNext={handleNext} t={t}
                 summarySlot={(
                   <TripSummarySheet {...summaryProps} open={summaryOpen}
                     onToggle={(value) => setSummaryOpen((cur) => (typeof value === 'boolean' ? value : !cur))} />
@@ -383,15 +503,18 @@ export default function TripForm() {
       </form>
 
       {submitting && submissionStage === 'concept' && !concept && (
-        <AiWaitingOverlay stage="concept" images={waitingImages} t={t} />
+        <AiWaitingOverlay stage="concept" images={waitingImages} t={t} onCancel={handleCancelGeneration} />
       )}
 
       {concept && (
         <ConceptDialog concept={concept} submitting={submitting} submissionStage={submissionStage}
           error={formError} lang={lang} t={t} waitingImages={waitingImages}
           onClose={() => { setConcept(null); setPendingTrip(null); setFormError(''); }}
+          onCancel={handleCancelGeneration}
           onApprove={handleApproveConcept} />
       )}
+
+      <Toast message={cancelToast} tone="success" onClose={dismissCancelToast} />
     </>
   );
 }

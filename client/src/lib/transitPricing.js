@@ -13,6 +13,7 @@ export const MODE_SPEED_KMH = {
   walk: 5.0,
   grab_bike: 20.0,
   grab_car: 25.0,
+  self_drive: 20.0,
   public: 15.0
 };
 
@@ -163,13 +164,12 @@ export function computeLegTransit(
     distKm = Math.max(0, Math.round((Number(prevTransit.distance_km) || 0) * 100) / 100);
   }
 
-  const baseMode = isRaining
-    ? 'grab_car'
-    : prevTransit.mode && MODE_SPEED_KMH[prevTransit.mode]
-      ? prevTransit.mode
-      : MODE_SPEED_KMH[defaultMode]
-        ? defaultMode
-        : 'grab_bike';
+  const isSelfDrive = defaultMode === 'self_drive' || prevTransit.mode === 'self_drive';
+  const preferredMode = prevTransit.mode || defaultMode;
+  let baseMode = MODE_SPEED_KMH[preferredMode] ? preferredMode : defaultMode;
+  if (!MODE_SPEED_KMH[baseMode]) baseMode = 'grab_bike';
+  if (isRaining) baseMode = 'grab_car';
+  if (isSelfDrive) baseMode = 'self_drive';
 
   const speedKmh = MODE_SPEED_KMH[baseMode] || 20.0;
   const baseDuration = Math.max(2, Math.round((distKm / speedKmh) * 60));
@@ -177,7 +177,7 @@ export function computeLegTransit(
 
   const carsNeeded = baseMode === 'grab_car' ? carsNeededForGroup(memberCount) : 1;
   let fareVnd = 0;
-  if (baseMode !== 'walk') {
+  if (baseMode !== 'walk' && !isSelfDrive) {
     const grabRule = BRAND_FARE_RULES[0];
     if (baseMode === 'grab_car') {
       const baseCar = calculateRuleFare(grabRule.car, distKm);
@@ -206,7 +206,7 @@ export function computeLegTransit(
 export function recalculateDayTransits(
   items,
   dayNumber,
-  { defaultMode = 'grab_bike', memberCount = 1 } = {}
+  { defaultMode = 'grab_bike', memberCount = 1, startPoint = null } = {}
 ) {
   const targetDay = Number(dayNumber);
   const dayIndices = [];
@@ -220,15 +220,17 @@ export function recalculateDayTransits(
   );
 
   const nextItems = [...items];
-  for (let pos = 1; pos < dayIndices.length; pos += 1) {
+  for (let pos = 0; pos < dayIndices.length; pos += 1) {
     const prevIdx = dayIndices[pos - 1];
     const currIdx = dayIndices[pos];
     const currItem = nextItems[currIdx];
+    const origin = pos > 0 ? nextItems[prevIdx] : resolvePointCoords(startPoint);
+    if (pos === 0 && !currItem?.transit_info) continue;
     // Tuyệt đối giữ nguyên điểm và chặng đã check-in ("Đã đến")
     if (currItem?.visited) continue;
     nextItems[currIdx] = {
       ...currItem,
-      transit_info: computeLegTransit(nextItems[prevIdx], currItem, {
+      transit_info: computeLegTransit(origin, currItem, {
         defaultMode,
         memberCount
       })

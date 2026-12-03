@@ -119,3 +119,24 @@ test('recalculateDayTransits updates unvisited adjacent legs on swap while keepi
   assert.equal(recalculated[3].transit_info.distance_km, expectedLeg4.distance_km);
   assert.equal(recalculated[3].transit_info.estimated_fare_vnd, expectedLeg4.estimated_fare_vnd);
 });
+
+test('rain and rush-hour recalculation preserve self-drive from the starting address', () => {
+  const items = [1, 2].map((order) => ({
+    day_number: 1,
+    order_index: order,
+    latitude: 10.77 + order * 0.01,
+    longitude: 106.70,
+    transit_info: { mode: 'self_drive', is_rain_mode: true, is_rush_hour: true }
+  }));
+  const updated = recalculateDayTransits(items, 1, {
+    startPoint: { lat: 10.76, lng: 106.69 },
+    memberCount: 6,
+    defaultMode: 'self_drive'
+  });
+  for (const stop of updated) {
+    assert.equal(stop.transit_info.mode, 'self_drive');
+    assert.equal(stop.transit_info.estimated_fare_vnd, 0);
+    assert.ok(stop.transit_info.distance_km > 0);
+    assert.ok(stop.transit_info.duration_min > 20);
+  }
+});

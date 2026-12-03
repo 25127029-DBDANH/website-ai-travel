@@ -1,3 +1,4 @@
+import { localeTag } from '../i18n/localeTag.js';
 import { haversineKm } from './placeDetail.js';
 
 function validCoordinate(value, limit) {
@@ -35,7 +36,7 @@ export function arrivalState(options) {
 export function formatDistanceMeters(m, lang = 'vi') {
   if (!Number.isFinite(m) || m < 0) return '';
   if (m < 1000) return `${Math.round(m)} m`;
-  return `${(m / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} km`;
+  return `${(m / 1000).toLocaleString(localeTag(lang), { maximumFractionDigits: 1 })} km`;
 }
 
 export function formatDistanceVi(m) {

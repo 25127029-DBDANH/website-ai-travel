@@ -202,9 +202,9 @@ export default function PlaceGallery({
       aria-label={regionLabel}
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className="relative w-full shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
+      className="relative w-full shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vn-lacquer"
     >
-      <div className="relative aspect-[16/9] w-full overflow-hidden bg-slate-100">
+      <div className="relative aspect-[16/9] w-full overflow-hidden bg-vn-paper-2">
         {/* Horizontal scroll-snap track */}
         <div
           ref={trackRef}
@@ -221,12 +221,12 @@ export default function PlaceGallery({
                 role="group"
                 aria-roledescription="slide"
                 aria-label={meta.slideLabel}
-                className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-slate-100"
+                className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-vn-paper-2"
               >
                 {hasFailed ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-100 px-4 text-center">
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-vn-paper-2 px-4 text-center">
                     <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
-                    <span className="text-xs font-medium text-slate-600">{t('place.noPhoto')}</span>
+                    <span className="text-xs font-medium text-vn-ink-2">{t('place.noPhoto')}</span>
                   </div>
                 ) : (
                   <img
@@ -247,7 +247,7 @@ export default function PlaceGallery({
         {/* Bottom contrast scrim over photography for dots + counter readability */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-slate-950/75 via-slate-950/30 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-vn-ink/75 via-vn-ink/30 to-transparent"
         />
 
         {/* Prev / Next controls positioned vertically centered so they never overlap Drawer top controls */}
@@ -257,7 +257,7 @@ export default function PlaceGallery({
               type="button"
               onClick={handlePrev}
               aria-label={t('place.gallery.prev')}
-              className="absolute left-2.5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-slate-900/80 text-white transition-[transform,background-color] duration-150 ease-out-strong hover:bg-slate-900 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              className="absolute left-2.5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-vn-ink/80 text-white transition-[transform,background-color] duration-150 ease-out-strong hover:bg-vn-ink active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -266,7 +266,7 @@ export default function PlaceGallery({
               type="button"
               onClick={handleNext}
               aria-label={t('place.gallery.next')}
-              className="absolute right-2.5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-slate-900/80 text-white transition-[transform,background-color] duration-150 ease-out-strong hover:bg-slate-900 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
+              className="absolute right-2.5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-vn-ink/80 text-white transition-[transform,background-color] duration-150 ease-out-strong hover:bg-vn-ink active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-slate-900"
             >
               <ChevronRight className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -295,7 +295,7 @@ export default function PlaceGallery({
                         aria-hidden="true"
                         className={cn(
                           'h-1.5 rounded-full transition-colors duration-150 ease-out-strong motion-reduce:transition-none',
-                          isActive ? 'w-4 bg-white' : 'w-1.5 bg-white/65 hover:bg-white/90'
+                          isActive ? 'w-4 bg-vn-paper-hi' : 'w-1.5 bg-white/65 hover:bg-white/90'
                         )}
                       />
                     </button>
@@ -305,7 +305,7 @@ export default function PlaceGallery({
 
               <span
                 aria-hidden="true"
-                className="justify-self-end rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums"
+                className="justify-self-end rounded-full bg-vn-ink/80 px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums"
               >
                 {currentMeta.counter}
               </span>
@@ -320,19 +320,19 @@ export default function PlaceGallery({
       </div>
 
       {showCreditBar ? (
-        <div className="flex justify-end border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 sm:px-5">
+        <div className="flex justify-end border-b border-vn-rule bg-vn-paper px-4 py-1.5 sm:px-5">
           {creditUrl ? (
             <a
               href={creditUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 transition-colors hover:text-brand-700 hover:underline"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-vn-ink-2 transition-colors hover:text-vn-lacquer-deep hover:underline"
             >
               <span>{creditText}</span>
               <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
             </a>
           ) : (
-            <span className="text-[11px] font-medium text-slate-600">{creditText}</span>
+            <span className="text-[11px] font-medium text-vn-ink-2">{creditText}</span>
           )}
         </div>
       ) : null}

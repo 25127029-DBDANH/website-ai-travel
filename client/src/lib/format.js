@@ -1,6 +1,8 @@
+import { localeTag, translateKey } from '../i18n/localeTag.js';
+
 export function formatVnd(value, lang = 'en') {
   const amount = Number(value) || 0;
-  const formatted = new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US').format(amount);
+  const formatted = new Intl.NumberFormat(localeTag(lang)).format(amount);
   return lang === 'vi' ? `${formatted} ₫` : `₫${formatted}`;
 }
 
@@ -10,7 +12,7 @@ export function formatDistance(km) {
 }
 
 export function formatDayLabel(lang, n) {
-  return lang === 'vi' ? `Ngày ${n}` : `Day ${n}`;
+  return translateKey(lang, 'itinerary.dayLabel', { n });
 }
 
 const RELATIVE_UNITS = [
@@ -27,7 +29,7 @@ export function formatRelativeTime(lang, value, now = Date.now()) {
   if (Number.isNaN(date.getTime())) return '';
 
   const diffSeconds = Math.round((date.getTime() - now) / 1000);
-  const formatter = new Intl.RelativeTimeFormat(lang === 'vi' ? 'vi' : 'en', {
+  const formatter = new Intl.RelativeTimeFormat(localeTag(lang), {
     numeric: 'auto'
   });
 

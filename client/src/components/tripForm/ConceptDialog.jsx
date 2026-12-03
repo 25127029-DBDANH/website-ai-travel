@@ -1,5 +1,6 @@
 import { ArrowRight, Loader2, Sparkles, X } from 'lucide-react';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import AiWaitingPanel from './AiWaitingPanel.jsx';
 
@@ -12,55 +13,58 @@ export default function ConceptDialog({
   t,
   waitingImages = [],
   onClose,
+  onCancel,
   onApprove
 }) {
   const panelRef = useRef(null);
   const closeBtnRef = useRef(null);
-  const vi = lang === 'vi';
+  const waitingHeadingRef = useRef(null);
+  const handleDismiss = submitting ? onCancel : onClose;
 
   useFocusTrap({
     active: true,
     containerRef: panelRef,
-    onClose,
+    onClose: handleDismiss,
     initialFocusRef: closeBtnRef,
-    pauseEscape: submitting
+    pauseEscape: false
   });
 
-  return (
+  useEffect(() => {
+    if (submitting) {
+      waitingHeadingRef.current?.focus();
+    }
+  }, [submitting]);
+
+  const dialog = (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="trip-concept-title"
-      className="modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4 outline-none"
+      className="modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-vn-ink/60 p-4 outline-none"
     >
       <section
         ref={panelRef}
         tabIndex={-1}
-        className="modal-panel w-full max-w-xl overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-soft outline-none"
+        className="modal-panel w-full max-w-xl overflow-hidden rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-soft outline-none"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-slate-100 bg-brand-50/70 p-5 sm:p-6">
+        <header className="flex items-start justify-between gap-4 border-b border-vn-rule/80 bg-vn-paper p-5 sm:p-6">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-white px-2.5 py-1 text-[11px] font-bold text-brand-700">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-paper-hi px-2.5 py-1 text-[11px] font-bold text-vn-lacquer-deep">
               <Sparkles className="h-3 w-3" aria-hidden="true" />
               {concept.source === 'fallback'
-                ? vi
-                  ? 'Gợi ý dự phòng'
-                  : 'Fallback suggestion'
-                : vi
-                  ? 'Đề xuất từ Gemini'
-                  : 'Gemini suggestion'}
+                ? t('form.concept.badgeFallback')
+                : t('form.concept.badgeGemini')}
             </span>
-            <h2 id="trip-concept-title" className="mt-2 font-display text-xl font-extrabold text-slate-900">
-              {vi ? 'Concept chuyến đi của bạn' : 'Your trip concept'}
+            <h2 id="trip-concept-title" className="mt-2 font-serif text-xl font-bold text-vn-ink">
+              {t('form.concept.title')}
             </h2>
           </div>
           <button
             ref={closeBtnRef}
             type="button"
-            disabled={submitting}
-            onClick={onClose}
-            aria-label={vi ? 'Đóng concept' : 'Close concept'}
-            className="grid h-10 w-10 place-items-center rounded-full text-slate-600 hover:bg-white hover:text-slate-900 disabled:opacity-50"
+            onClick={handleDismiss}
+            aria-label={submitting ? t('form.wait.closeCancel') : t('form.concept.close')}
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-vn-ink-2 hover:bg-vn-paper-2 hover:text-vn-ink"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -72,6 +76,7 @@ export default function ConceptDialog({
               stage={submissionStage || 'generate'}
               images={waitingImages}
               t={t}
+              headingRef={waitingHeadingRef}
               titleId="trip-concept-wait-title"
             />
           ) : (
@@ -82,24 +87,20 @@ export default function ConceptDialog({
                 className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900"
               >
                 {concept.fallback_reason
-                  ? vi
-                    ? 'Không kết nối được Gemini. Khi bạn đồng ý, hệ thống sẽ tạo lịch trình dự phòng và báo rõ nguồn kết quả.'
-                    : 'Could not reach Gemini. If you approve, the app will create a fallback itinerary and label its source.'
-                  : vi
-                    ? 'Gemini chưa trả lời được. Đây là concept dự phòng được tạo từ danh sách địa điểm có sẵn.'
-                    : 'Gemini did not respond. This fallback concept was created from the available place catalog.'}
+                  ? t('form.concept.fallbackUnreachable')
+                  : t('form.concept.fallbackNoReply')}
               </p>
             )}
-            <p className="text-sm leading-relaxed text-slate-700">{concept.summary}</p>
+            <p className="text-sm leading-relaxed text-vn-ink-2">{concept.summary}</p>
             {concept.highlights?.length > 0 && (
               <section>
-                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                  {vi ? 'Điểm nổi bật' : 'Highlights'}
+                <h3 className="text-xs font-bold uppercase tracking-wide text-vn-muted">
+                  {t('form.concept.highlights')}
                 </h3>
                 <ul className="mt-2 space-y-1.5">
                   {concept.highlights.map((highlight, index) => (
-                    <li key={`${highlight}-${index}`} className="flex gap-2 text-sm text-slate-700">
-                      <span className="text-brand-600" aria-hidden="true">
+                    <li key={`${highlight}-${index}`} className="flex gap-2 text-sm text-vn-ink-2">
+                      <span className="text-vn-lacquer" aria-hidden="true">
                         •
                       </span>
                       <span>{highlight}</span>
@@ -110,14 +111,14 @@ export default function ConceptDialog({
             )}
             {concept.recommended_districts?.length > 0 && (
               <section>
-                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                  {vi ? 'Các quận dự kiến' : 'Recommended districts'}
+                <h3 className="text-xs font-bold uppercase tracking-wide text-vn-muted">
+                  {t('form.concept.recommendedDistricts')}
                 </h3>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {concept.recommended_districts.map((district) => (
                     <span
                       key={district}
-                      className="rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-bold text-brand-700"
+                      className="rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1 text-xs font-bold text-vn-lacquer-deep"
                     >
                       {district}
                     </span>
@@ -126,12 +127,12 @@ export default function ConceptDialog({
               </section>
             )}
             <section>
-              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                {vi ? 'Lộ trình gợi ý' : 'Suggested route'}
+              <h3 className="text-xs font-bold uppercase tracking-wide text-vn-muted">
+                {t('form.concept.routeOverview')}
               </h3>
-              <p className="mt-1 text-sm text-slate-700">{concept.route_overview}</p>
+              <p className="mt-1 text-sm text-vn-ink-2">{concept.route_overview}</p>
             </section>
-            <p className="rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-800">
+            <p className="rounded-xl border border-vn-rule/80 bg-vn-paper p-3 text-sm font-semibold text-vn-ink">
               {concept.confirmation_question}
             </p>
             </>
@@ -146,23 +147,19 @@ export default function ConceptDialog({
           )}
         </div>
 
-        <footer className="flex flex-col-reverse gap-2 border-t border-slate-100 p-5 sm:flex-row sm:justify-end sm:p-6">
-          <button type="button" disabled={submitting} onClick={onClose} className="btn-secondary min-h-11">
-            {vi ? 'Để sau' : 'Not now'}
+        <footer className="flex flex-col-reverse gap-2 border-t border-vn-rule/80 p-5 sm:flex-row sm:justify-end sm:p-6">
+          <button type="button" onClick={handleDismiss} className="btn-secondary min-h-11">
+            {submitting ? t('form.wait.cancel') : t('form.concept.later')}
           </button>
           <button type="button" disabled={submitting} onClick={onApprove} className="btn-primary min-h-11">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {submitting
-              ? vi
-                ? 'Đang xử lý...'
-                : 'Working...'
-              : vi
-                ? 'Đồng ý, tạo lịch trình'
-                : 'Approve and create itinerary'}
+            {submitting ? t('form.concept.working') : t('form.concept.approve')}
             {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </button>
         </footer>
       </section>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(dialog, document.body) : dialog;
 }

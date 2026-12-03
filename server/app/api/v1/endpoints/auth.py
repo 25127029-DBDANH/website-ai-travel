@@ -34,6 +34,7 @@ from app.core.rate_limit import (
     release_attempt,
     reserve_attempt,
 )
+from app.core.request_ip import _client_ip
 from app.core.security import (
     DUMMY_HASH,
     create_access_token,
@@ -79,10 +80,6 @@ _GOOGLE_RATE_LIMIT_KEY = "__google__"
 def _user_token(user: User) -> str:
     changed = user.password_changed_at
     return create_access_token({"sub": user.id, "pwd_at": changed.isoformat() if changed else None})
-
-
-def _client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
 
 
 def _mask_sub(sub: str) -> str:

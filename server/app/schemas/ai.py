@@ -8,10 +8,24 @@ from pydantic.json_schema import SkipJsonSchema
 from app.services.interests import catalog_fields_for
 
 InterestKey = Literal[
-    "street_food", "local_classics", "seafood_nhau", "cafe_hopping", "coffee_retro",
-    "rooftop_night", "nightlife_street", "french_architecture", "temples_churches",
-    "museums_art", "history", "markets", "riverside", "parks", "photo_spots",
-    "local_life", "chinatown", "family_fun",
+    "street_food",
+    "local_classics",
+    "seafood_nhau",
+    "cafe_hopping",
+    "coffee_retro",
+    "rooftop_night",
+    "nightlife_street",
+    "french_architecture",
+    "temples_churches",
+    "museums_art",
+    "history",
+    "markets",
+    "riverside",
+    "parks",
+    "photo_spots",
+    "local_life",
+    "chinatown",
+    "family_fun",
 ]
 
 _VN_TZ = timezone(timedelta(hours=7))
@@ -26,6 +40,9 @@ def _parse_hhmm_minutes(value: str) -> int:
     if match is None:
         raise ValueError("Time must be in 24-hour HH:MM format (00:00-23:59).")
     return int(match.group(1)) * 60 + int(match.group(2))
+
+
+TransportMode = Literal["walk", "grab_bike", "grab_car", "public", "self_drive"]
 
 
 class DayScheduleWindow(BaseModel):
@@ -54,13 +71,15 @@ class TripConceptRequest(BaseModel):
     """Thông tin form gửi lên để AI đề xuất concept chuyến đi."""
 
     start_location: str = Field(min_length=1)
+    start_lat: float | None = Field(default=None, ge=8.0, le=12.0, allow_inf_nan=False)
+    start_lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
     budget: int = Field(gt=0)
     days: int = Field(ge=1, le=14)
     districts: list[str] = Field(min_length=1)
     places_per_day: int = Field(ge=3, le=6)
     companion: Literal["solo", "couple", "friends", "family"]
     member_count: int = Field(ge=1)
-    transport_mode: Literal["walk", "grab_bike", "grab_car", "public"]
+    transport_mode: TransportMode
     preferences: list[str] = Field(min_length=1)
     interests: list[InterestKey] = Field(default_factory=list, max_length=5)
     vibe_energy: int | None = Field(default=None, ge=0, le=100)
@@ -109,6 +128,8 @@ class TripConceptRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_day_window(self) -> "TripConceptRequest":
+        if (self.start_lat is None) != (self.start_lng is None):
+            raise ValueError("start_lat and start_lng must be provided together.")
         if self.day_start is not None and self.day_end is not None:
             start_min = _parse_hhmm_minutes(self.day_start)
             end_min = _parse_hhmm_minutes(self.day_end)
@@ -181,7 +202,7 @@ class TransitInfoResponse(BaseModel):
 
     duration_min: int
     distance_km: float
-    mode: Literal["walk", "grab_bike", "grab_car", "public"]
+    mode: TransportMode
     estimated_fare_vnd: int
     cars_needed: int = Field(default=1, ge=1)
     start_time: str
@@ -236,6 +257,7 @@ class SmartSwapRequest(BaseModel):
 
     current_item: ItineraryItemResponse
     reason: str | None = None
+    trip_id: str | None = Field(default=None, max_length=64)
 
 
 class SmartSwapOption(PlaceResponse):

@@ -218,24 +218,24 @@ export default function ForgotPasswordPage() {
   const tabClass = (active) =>
     cn(
       'touch-target rounded-full px-3 py-2 text-xs font-bold leading-snug transition-[transform,color,background-color,box-shadow] duration-200 ease-out-strong active:scale-[0.98]',
-      active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+      active ? 'bg-vn-paper-hi text-vn-ink shadow-sm' : 'text-vn-ink-2 hover:text-vn-ink'
     );
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100/70">
+    <div className="flex min-h-screen flex-col bg-vn-paper">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-4 py-10 sm:px-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+        <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-6 sm:p-8">
           <div className="text-center">
-            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
               <KeyRound className="h-6 w-6" aria-hidden="true" />
             </span>
-            <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-slate-900">
+            <h1 className="mt-4 font-serif text-2xl font-bold tracking-tight text-vn-ink">
               {newRecoveryCode || recoveryDoneWithoutCode
                 ? t('forgot.recoverySuccessTitle')
                 : t('forgot.title')}
             </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+            <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
               {newRecoveryCode
                 ? t('forgot.recoverySuccessBody')
                 : emailRecoveryEnabled
@@ -255,7 +255,7 @@ export default function ForgotPasswordPage() {
             </div>
           ) : recoveryDoneWithoutCode ? (
             <div className="mt-6 grid gap-4 text-center" role="status" aria-live="polite">
-              <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-brand-50 text-brand-700">
+              <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-vn-jade-soft/40 text-vn-jade-ink">
                 <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </div>
               <button
@@ -273,7 +273,7 @@ export default function ForgotPasswordPage() {
                   role="tablist"
                   aria-label={t('forgot.title')}
                   onKeyDown={handleTabKeyDown}
-                  className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-slate-100 p-1"
+                  className="mt-6 grid grid-cols-2 gap-1 rounded-full bg-vn-paper-2 p-1"
                 >
                   <button
                     id="forgot-tab-recovery"
@@ -373,7 +373,7 @@ export default function ForgotPasswordPage() {
                         aria-describedby={recoveryDescribedBy('recoveryCode', 'forgot-code-hint')}
                         required
                       />
-                      <span id="forgot-code-hint" className="text-[11px] text-slate-600">
+                      <span id="forgot-code-hint" className="text-[11px] text-vn-muted">
                         {t('forgot.recoveryCodeHint')}
                       </span>
                     </div>
@@ -412,7 +412,7 @@ export default function ForgotPasswordPage() {
                             showNewPassword ? t('auth.hidePassword') : t('auth.showPassword')
                           }
                           aria-pressed={showNewPassword}
-                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
                         >
                           {showNewPassword ? (
                             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -454,7 +454,7 @@ export default function ForgotPasswordPage() {
                             showConfirmPassword ? t('auth.hidePassword') : t('auth.showPassword')
                           }
                           aria-pressed={showConfirmPassword}
-                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                          className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
                         >
                           {showConfirmPassword ? (
                             <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -471,7 +471,7 @@ export default function ForgotPasswordPage() {
                           key={rule.id}
                           className={cn(
                             'flex items-start gap-1.5 leading-snug transition-colors',
-                            rule.ok ? 'font-medium text-brand-700' : 'text-slate-600'
+                            rule.ok ? 'font-medium text-vn-jade-ink' : 'text-vn-muted'
                           )}
                         >
                           <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">
@@ -545,9 +545,9 @@ export default function ForgotPasswordPage() {
                       <div
                         role="status"
                         aria-live="polite"
-                        className="flex items-start gap-2.5 rounded-xl border border-brand-200 bg-brand-50/80 px-3.5 py-3 text-xs font-medium leading-relaxed text-brand-900"
+                        className="flex items-start gap-2.5 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/30 px-3.5 py-3 text-xs font-medium leading-relaxed text-vn-ink"
                       >
-                        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-brand-700" aria-hidden="true" />
+                        <Mail className="mt-0.5 h-4 w-4 shrink-0 text-vn-jade-ink" aria-hidden="true" />
                         <span>{t('forgot.emailSent')}</span>
                       </div>
                     ) : null}
@@ -576,13 +576,13 @@ export default function ForgotPasswordPage() {
                 </div>
               )}
 
-              <div className="mt-6 grid gap-1.5 border-t border-slate-100 pt-4 text-center text-xs text-slate-600">
+              <div className="mt-6 grid gap-1.5 border-t border-vn-rule/70 pt-4 text-center text-xs text-vn-ink-2">
                 <p>
                   {t('forgot.googleHint')}{' '}
                   <button
                     type="button"
                     onClick={() => openAuth('login')}
-                    className="inline-flex min-h-[24px] items-center py-0.5 font-bold text-brand-700 hover:underline"
+                    className="inline-flex min-h-[24px] items-center py-0.5 font-bold text-vn-lacquer-deep hover:underline"
                   >
                     {t('forgot.googleAction')}
                   </button>
@@ -591,7 +591,7 @@ export default function ForgotPasswordPage() {
                   <button
                     type="button"
                     onClick={() => openAuth('login')}
-                    className="inline-flex min-h-[24px] items-center py-0.5 font-semibold text-slate-600 transition-colors hover:text-slate-900 hover:underline"
+                    className="inline-flex min-h-[24px] items-center py-0.5 font-semibold text-vn-muted transition-colors hover:text-vn-ink hover:underline"
                   >
                     {t('forgot.backToLogin')}
                   </button>

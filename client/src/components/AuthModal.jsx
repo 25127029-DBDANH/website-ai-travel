@@ -7,6 +7,7 @@ import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { hasGoogleSignIn } from '../lib/google.js';
 import { checkPassword, checkUsername } from '../lib/passwordPolicy.js';
+import { dismissAuth } from '../lib/welcomeAuth.js';
 import { blockImeEnter } from '../lib/recoveryCode.js';
 import GoogleSignInButton from './GoogleSignInButton.jsx';
 import Modal from './Modal.jsx';
@@ -14,8 +15,10 @@ import RecoveryCodePanel from './RecoveryCodePanel.jsx';
 
 export default function AuthModal() {
   const { t } = useI18n();
-  const { isAuthOpen, authMode, closeAuth, login, register, loginWithGoogle } = useAuth();
+  const { isAuthOpen, authMode, authVariant, closeAuth, login, register, loginWithGoogle } = useAuth();
 
+  const welcome = authVariant === 'welcome';
+  const dismiss = () => dismissAuth(authVariant, closeAuth);
   const [mode, setMode] = useState(authMode);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -41,9 +44,10 @@ export default function AuthModal() {
     setRegisteredUsername('');
     submittingRef.current = false;
     setSubmitting(false);
+    if (welcome) return undefined;
     const rafId = requestAnimationFrame(() => usernameRef.current?.focus());
     return () => cancelAnimationFrame(rafId);
-  }, [isAuthOpen, authMode]);
+  }, [isAuthOpen, authMode, welcome]);
 
   const clearError = () => {
     setError('');
@@ -147,30 +151,32 @@ export default function AuthModal() {
   const tabClass = (active) =>
     cn(
       'touch-target rounded-full px-3 py-1.5 text-xs font-bold transition-[transform,color,background-color,box-shadow] duration-200 ease-out-strong active:scale-[0.98]',
-      active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'
+      active ? 'bg-vn-paper-hi text-vn-ink shadow-sm' : 'text-vn-ink-2 hover:text-vn-ink'
     );
 
   return (
     <Modal
       open={isAuthOpen}
-      onClose={() => (submitting || showingRecovery ? null : closeAuth())}
+      onClose={() => (submitting || showingRecovery ? null : dismiss())}
       title={
         showingRecovery
           ? t('recovery.panel.title')
-          : isLogin
-            ? t('auth.title.login')
-            : t('auth.title.register')
+          : welcome
+            ? t('auth.welcome.title')
+            : isLogin
+              ? t('auth.title.login')
+              : t('auth.title.register')
       }
       footer={
         showingRecovery ? null : (
           <>
             <button
               type="button"
-              onClick={closeAuth}
+              onClick={dismiss}
               disabled={submitting}
-              className="control-pill !px-4 !py-2"
+              className="control-pill min-h-[44px] !px-4 !py-2"
             >
-              {t('common.cancel')}
+              {welcome ? t('auth.welcome.later') : t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -197,10 +203,18 @@ export default function AuthModal() {
         />
       ) : (
         <div>
-          <span className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700">
-            <UserRound className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div className="grid grid-cols-2 gap-1 rounded-full bg-slate-100 p-1">
+          {welcome ? (
+            <ul className="mb-4 grid list-disc gap-x-5 gap-y-1.5 rounded-xl bg-vn-paper-2 py-3 pl-7 pr-3 text-sm text-vn-ink sm:grid-cols-2">
+              {['save', 'preferences', 'devices', 'alerts'].map((benefit) => (
+                <li key={benefit}>{t(`auth.welcome.${benefit}`)}</li>
+              ))}
+            </ul>
+          ) : (
+            <span className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-xl bg-vn-lacquer/10 text-vn-lacquer-deep">
+              <UserRound className="h-5 w-5" aria-hidden="true" />
+            </span>
+          )}
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-vn-paper-2 p-1">
             <button type="button" onClick={() => switchMode('login')} aria-pressed={isLogin} className={tabClass(isLogin)}>
               {t('auth.tab.login')}
             </button>
@@ -217,9 +231,9 @@ export default function AuthModal() {
                 onCredential={handleGoogleCredential}
               />
               <div className="flex items-center gap-3">
-                <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
-                <span className="text-xs font-medium text-slate-500">{t('auth.or')}</span>
-                <span aria-hidden="true" className="h-px flex-1 bg-slate-200" />
+                <span aria-hidden="true" className="h-px flex-1 bg-vn-rule" />
+                <span className="text-xs font-medium text-vn-muted">{t('auth.or')}</span>
+                <span aria-hidden="true" className="h-px flex-1 bg-vn-rule" />
               </div>
             </div>
           ) : null}
@@ -254,11 +268,11 @@ export default function AuthModal() {
                 pattern="[A-Za-z0-9_]+"
                 required
               />
-              {!isLogin && <span id="auth-username-hint" className="text-[11px] text-slate-600">{t('auth.usernameHint')}</span>}
+              {!isLogin && <span id="auth-username-hint" className="text-[11px] text-vn-muted">{t('auth.usernameHint')}</span>}
             </div>
 
             {!isLogin && (
-              <p className="rounded-xl bg-brand-50/70 px-3 py-2 text-[11px] font-medium leading-relaxed text-brand-900">
+              <p className="rounded-xl border border-vn-lacquer-soft/70 bg-vn-lacquer/[0.07] px-3 py-2 text-[11px] font-medium leading-relaxed text-vn-ink">
                 {t('auth.recoveryHint')}
               </p>
             )}
@@ -270,7 +284,7 @@ export default function AuthModal() {
                   <Link
                     to="/forgot-password"
                     onClick={closeAuth}
-                    className="inline-flex min-h-[24px] items-center py-0.5 text-xs font-semibold text-brand-700 transition-colors hover:underline"
+                    className="inline-flex min-h-[24px] items-center py-0.5 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:underline"
                   >
                     {t('auth.forgotPassword')}
                   </Link>
@@ -301,7 +315,7 @@ export default function AuthModal() {
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? t('auth.hidePassword') : t('auth.showPassword')}
                   aria-pressed={showPassword}
-                  className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                  className="touch-target absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-vn-muted transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" aria-hidden="true" />
@@ -320,7 +334,7 @@ export default function AuthModal() {
                       key={rule.id}
                       className={cn(
                         'flex items-start gap-1.5 leading-snug transition-colors',
-                        rule.ok ? 'font-medium text-brand-700' : 'text-slate-600'
+                        rule.ok ? 'font-medium text-vn-jade-ink' : 'text-vn-muted'
                       )}
                     >
                       <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">
@@ -340,12 +354,12 @@ export default function AuthModal() {
             ) : null}
           </form>
 
-          <p className="mt-4 text-center text-xs leading-relaxed text-slate-600">
+          <p className="mt-4 text-center text-xs leading-relaxed text-vn-ink-2">
             {isLogin ? t('auth.footer.login') : t('auth.footer.register')}{' '}
             <button
               type="button"
               onClick={() => switchMode(isLogin ? 'register' : 'login')}
-              className="rounded font-bold text-brand-700 transition-colors duration-200 ease-out-strong hover:underline"
+              className="rounded font-bold text-vn-lacquer-deep transition-colors duration-200 ease-out-strong hover:underline"
             >
               {isLogin ? t('auth.switch.register') : t('auth.switch.login')}
             </button>

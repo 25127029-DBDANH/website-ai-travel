@@ -1,11 +1,20 @@
-import { Bike, Bus, Car, Check, Footprints, Heart, User, Users, UsersRound } from 'lucide-react';
+import { Bike, Bus, Car, CarFront, Check, Footprints, Heart, User, Users, UsersRound } from 'lucide-react';
+import { useMemo } from 'react';
 import { cn } from '../../lib/cn.js';
-import { companionsPatch, groupSizePatch } from '../../lib/tripFormLogic.js';
+import { companionsPatch, groupSizeDropdownPatch } from '../../lib/tripFormLogic.js';
 import { suggestTransport, TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
-import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper, ToggleOption } from './controls.jsx';
+import OptionSelect from '../form/OptionSelect.jsx';
+import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
 
 const COMPANION_ICONS = { solo: User, couple: Heart, friends: Users, family: UsersRound };
-const TRANSPORT_ICONS = { grab_bike: Bike, grab_car: Car, public: Bus, walk: Footprints };
+const TRANSPORT_ICONS = {
+  grab_bike: Bike,
+  grab_car: Car,
+  self_drive: CarFront,
+  public: Bus,
+  walk: Footprints
+};
+const GROUP_SIZES = Array.from({ length: 20 }, (_, i) => i + 1);
 
 export default function StepWho({ form, onPatch, errors, t, highlighted, headingRef }) {
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
@@ -13,9 +22,35 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
   const suggested = suggestTransport(form);
   const walkDisabled = form.mobility === 'limited';
 
+  const groupSizeOptions = useMemo(
+    () =>
+      GROUP_SIZES.map((count) => ({
+        value: count,
+        label: t('form.options.groupCount', { count }),
+        icon: count === 1 ? User : Users
+      })),
+    [t]
+  );
+
+  const transportOptions = useMemo(
+    () =>
+      TRIP_OPTION_VALUES.transport_mode.map((mode) => ({
+        value: mode,
+        label: t(`form.option.transport_mode.${mode}`),
+        icon: TRANSPORT_ICONS[mode] || Car,
+        badge: suggested === mode ? t('form.transport.suggested') : undefined,
+        disabled: walkDisabled && mode === 'walk'
+      })),
+    [suggested, t, walkDisabled]
+  );
+
   return (
     <div className="space-y-6">
-      <StepHeader headingRef={headingRef} title={t('form.step.who.title')} hint={t('form.step.who.hint')} />
+      <StepHeader
+        headingRef={headingRef}
+        title={t('form.step.who.title')}
+        hint={t('form.step.who.hint')}
+      />
 
       <fieldset
         id="trip-companions"
@@ -27,7 +62,7 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
         <legend className="label">
           {t('form.options.companions')} <span aria-hidden="true" className="text-rose-600">*</span>
         </legend>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {TRIP_OPTION_VALUES.companions.map((option) => {
             const Icon = COMPANION_ICONS[option];
             const selected = form.companions === option;
@@ -40,21 +75,21 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
                 className={cn(
                   'relative flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border px-2 py-3 text-center transition-colors',
                   selected
-                    ? 'border-brand-500 bg-brand-50 text-brand-700'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-brand-300'
+                    ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-lacquer-deep'
+                    : 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft'
                 )}
               >
                 {selected && (
                   <span
                     aria-hidden="true"
-                    className="absolute right-1.5 top-1.5 grid h-4 w-4 place-items-center rounded-full bg-brand-600 text-white"
+                    className="absolute right-1.5 top-1.5 grid h-4 w-4 place-items-center rounded-full bg-vn-lacquer text-white"
                   >
                     <Check className="h-2.5 w-2.5" strokeWidth={3} />
                   </span>
                 )}
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span className="text-sm font-bold">{t(`form.option.companions.${option}`)}</span>
-                <span className="text-[11px] font-medium leading-snug text-slate-600">
+                <span className="text-[11px] font-medium leading-snug text-vn-ink-2">
                   {t(`form.companion.${option}.desc`)}
                 </span>
               </button>
@@ -64,104 +99,42 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
         <FieldError id="trip-companions-error" message={errorText('companions')} />
       </fieldset>
 
-      <div className={cn('min-w-0 max-w-sm', hl('group_size'))}>
-        <span id="trip-group-size-label" className="label">
-          {t('form.options.group_size')} <span aria-hidden="true" className="text-rose-600">*</span>
-        </span>
-        {form.companions === 'solo' || form.companions === 'couple' ? (
-          <div
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className={cn('min-w-0', hl('group_size'))}>
+          <span id="trip-group-size-label" className="label">
+            {t('form.options.group_size')} <span aria-hidden="true" className="text-rose-600">*</span>
+          </span>
+          <OptionSelect
             id="trip-group-size"
-            aria-labelledby="trip-group-size-label"
-            className="flex min-h-[3.125rem] items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5"
-          >
-            <span className="font-display text-base font-extrabold tabular-nums text-slate-900">
-              {t('form.options.groupCount', { count: form.group_size })}
-            </span>
-            <span className="text-xs font-medium text-slate-600">{t('form.options.groupFixed')}</span>
-          </div>
-        ) : (
-          <Stepper
-            id="trip-group-size"
-            labelledBy="trip-group-size-label"
-            value={form.group_size}
-            min={2}
-            max={20}
-            label={t('form.options.groupCount', { count: form.group_size })}
-            decreaseLabel={t('form.options.groupDecrease')}
-            increaseLabel={t('form.options.groupIncrease')}
-            invalid={Boolean(errors?.group_size)}
+            labelId="trip-group-size-label"
             describedBy={errors?.group_size ? 'trip-group-size-error' : undefined}
-            onChange={(size) => onPatch(groupSizePatch(form, size))}
+            invalid={Boolean(errors?.group_size)}
+            options={groupSizeOptions}
+            value={form.group_size}
+            onChange={(size) => onPatch(groupSizeDropdownPatch(form, size))}
+            dataSelect="group-size"
           />
-        )}
-        <FieldError id="trip-group-size-error" message={errorText('group_size')} />
-      </div>
-
-      <fieldset className="min-w-0 space-y-2">
-        <legend className="label">{t('form.groupDetailsLabel')}</legend>
-        <ToggleOption
-          id="trip-has-children"
-          label={t('form.hasChildrenLabel')}
-          hint={t('form.hasChildrenHint')}
-          checked={Boolean(form.has_children)}
-          highlighted={highlighted?.has('has_children')}
-          onChange={(has_children) => onPatch({ has_children })}
-        />
-        <ToggleOption
-          id="trip-has-elderly"
-          label={t('form.hasElderlyLabel')}
-          hint={t('form.hasElderlyHint')}
-          checked={Boolean(form.has_elderly)}
-          highlighted={highlighted?.has('has_elderly')}
-          onChange={(has_elderly) => onPatch({ has_elderly })}
-        />
-        <ToggleOption
-          id="trip-mobility"
-          label={t('form.mobilityLimitedLabel')}
-          hint={t('form.mobilityLimitedHint')}
-          checked={form.mobility === 'limited'}
-          onChange={(limited) => onPatch({ mobility: limited ? 'limited' : 'normal' })}
-        />
-      </fieldset>
-
-      <fieldset className={cn('min-w-0', hl('transport_mode'))}>
-        <legend className="label">{t('form.options.transport_mode')}</legend>
-        <p id="trip-transport-hint" className="-mt-0.5 mb-2 text-xs text-slate-600">
-          {walkDisabled ? t('form.transportWalkDisabled') : t('form.transport.hint')}
-        </p>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {TRIP_OPTION_VALUES.transport_mode.map((mode) => {
-            const Icon = TRANSPORT_ICONS[mode];
-            const selected = form.transport_mode === mode;
-            const disabled = walkDisabled && mode === 'walk';
-            return (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={selected}
-                aria-describedby="trip-transport-hint"
-                disabled={disabled}
-                onClick={() => onPatch({ transport_mode: mode, transport_manual: true })}
-                className={cn(
-                  'relative flex min-h-14 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400',
-                  selected
-                    ? 'border-brand-500 bg-brand-50 text-brand-700'
-                    : 'border-slate-200 bg-white text-slate-800 hover:border-brand-300'
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 flex-1 leading-snug">{t(`form.option.transport_mode.${mode}`)}</span>
-                {selected && <Check className="h-3.5 w-3.5 shrink-0 text-brand-600" strokeWidth={3} aria-hidden="true" />}
-                {suggested === mode && (
-                  <span className="absolute -top-2 right-2 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-px text-[10px] font-bold text-emerald-800">
-                    {t('form.transport.suggested')}
-                  </span>
-                )}
-              </button>
-            );
-          })}
+          <FieldError id="trip-group-size-error" message={errorText('group_size')} />
         </div>
-      </fieldset>
+
+        <div className={cn('min-w-0', hl('transport_mode'))}>
+          <span id="trip-transport-label" className="label">
+            {t('form.options.transport_mode')}
+          </span>
+          <OptionSelect
+            id="trip-transport-mode"
+            labelId="trip-transport-label"
+            describedBy="trip-transport-hint"
+            options={transportOptions}
+            value={form.transport_mode}
+            onChange={(mode) => onPatch({ transport_mode: mode, transport_manual: true })}
+            dataSelect="transport-mode"
+          />
+          <p id="trip-transport-hint" className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
+            {walkDisabled ? t('form.transportWalkDisabled') : t('form.transport.hint')}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

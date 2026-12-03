@@ -1,10 +1,14 @@
+import { legColor } from '../../lib/routeColors.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AlertTriangle, ChevronDown, ChevronUp, Map as MapIcon, Maximize2 } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useI18n } from '../../i18n/I18nContext.jsx';
+import { usePreferences } from '../../context/PreferencesContext.jsx';
+import { translateKey, useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
+import { resolveCoords } from '../../lib/externalApps.js';
+import { formatVnd } from '../../lib/format.js';
 import {
   FAILOVER_TIMEOUT_MS,
   getTileProviders,
@@ -16,15 +20,9 @@ import {
 
 const HCMC_CENTER = [10.7769, 106.7009];
 
-function validCoordinate(value, min, max) {
-  const number = Number(value);
-  return Number.isFinite(number) && number >= min && number <= max ? number : null;
-}
-
 function toLatLng(stop) {
-  const latitude = validCoordinate(stop.latitude, -90, 90);
-  const longitude = validCoordinate(stop.longitude, -180, 180);
-  return latitude === null || longitude === null ? null : [latitude, longitude];
+  const point = resolveCoords(stop.latitude, stop.longitude);
+  return point ? [point.lat, point.lng] : null;
 }
 
 function escapeHtml(value) {
@@ -38,14 +36,19 @@ function escapeHtml(value) {
 
 export default function TripMap({
   stops = [],
+  route,
+  start,
   activeDay = 1,
   focusRequest = null,
   onOpenDetail,
   trafficMode = false,
+  highlightedLeg = null,
   isPanelMode = false,
   className
 }) {
   const { lang, t } = useI18n();
+  const prefCtx = usePreferences();
+  const preferredTileProvider = prefCtx?.prefs?.mapTileProvider || 'auto';
   const [collapsed, setCollapsed] = useState(false);
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
   const reduced = useReducedMotion();
@@ -54,6 +57,7 @@ export default function TripMap({
   const mapRef = useRef(null);
   const markersRef = useRef([]);
   const polylineRef = useRef(null);
+  const legLines = useRef([]);
   const boundsRef = useRef(null);
   const focusHandledRef = useRef(null);
   const onOpenDetailRef = useRef(onOpenDetail);
@@ -86,10 +90,9 @@ export default function TripMap({
       zoomControl: true
     }).setView(HCMC_CENTER, 13);
 
-    const providers = getTileProviders(
-      import.meta.env.VITE_MAP_TILE_URL,
-      readSavedTileProvider()
-    );
+    const preferredId =
+      preferredTileProvider !== 'auto' ? preferredTileProvider : readSavedTileProvider();
+    const providers = getTileProviders(import.meta.env.VITE_MAP_TILE_URL, preferredId);
 
     let disposed = false;
     let currentLayer = null;
@@ -164,7 +167,9 @@ export default function TripMap({
         if (loaded === 1) {
           clearFailoverTimer();
           setTilesUnavailable(false);
-          saveTileProvider(provider.id);
+          if (preferredTileProvider === 'auto') {
+            saveTileProvider(provider.id);
+          }
         }
       };
 
@@ -210,7 +215,7 @@ export default function TripMap({
       markersRef.current = [];
       polylineRef.current = null;
     };
-  }, [collapsed, hasPoints]);
+  }, [collapsed, hasPoints, preferredTileProvider]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -240,8 +245,8 @@ export default function TripMap({
         : order;
 
       const pinClasses = isVisited
-        ? '!bg-emerald-600 !border-white !text-white ring-2 ring-emerald-300 shadow-md shadow-emerald-500/40'
-        : (isAccepted ? '!bg-emerald-600 !border-white !text-white' : '');
+        ? '!bg-vn-jade-ink !border-vn-paper-hi !text-white ring-2 ring-vn-jade-soft shadow-md'
+        : (isAccepted ? '!bg-vn-jade !border-vn-paper-hi !text-white' : '');
 
       const icon = L.divIcon({
         className: 'trip-map-marker',
@@ -256,16 +261,22 @@ export default function TripMap({
       }).addTo(map);
 
       // Popup thông tin nhanh khi click marker
-      const costStr = stop.estimated_cost > 0 ? `${Number(stop.estimated_cost).toLocaleString('vi-VN')} đ` : (lang === 'vi' ? 'Miễn phí' : 'Free');
-      const visitedBadge = isVisited ? `<span style="background:#059669;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">Đã đến</span>` : '';
+      const costStr =
+        stop.estimated_cost > 0
+          ? formatVnd(stop.estimated_cost, lang)
+          : translateKey(lang, 'itinerary.free');
+      const visitedBadge = isVisited
+        ? `<span style="background:#1F5E4D;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">${escapeHtml(translateKey(lang, 'itinerary.card.visited'))}</span>`
+        : '';
       const safeName = escapeHtml(stop.place_name);
       const safeDistrict = escapeHtml(stop.district || 'TP.HCM');
       const safeSlot = escapeHtml(stop.time_slot || '');
+      const safeStopOrder = escapeHtml(translateKey(lang, 'itinerary.map.stopOrder', { order }));
       const popupHtml = `
         <div style="font-family: inherit; min-width: 170px; padding: 2px;">
-          <div style="font-size: 10px; font-weight: 700; color: #475569; text-transform: uppercase;">Điểm ${order} · ${safeSlot} ${visitedBadge}</div>
-          <div style="font-size: 13px; font-weight: 800; color: #0f172a; margin: 2px 0 4px;">${safeName}</div>
-          <div style="font-size: 11px; color: #475569;">${safeDistrict} · <strong style="color: #2563eb;">${escapeHtml(costStr)}</strong></div>
+          <div style="font-size: 10px; font-weight: 700; color: #5C5046; text-transform: uppercase;">${safeStopOrder} · ${safeSlot} ${visitedBadge}</div>
+          <div style="font-size: 13px; font-weight: 800; color: #1D1915; margin: 2px 0 4px;">${safeName}</div>
+          <div style="font-size: 11px; color: #463C34;">${safeDistrict} · <strong style="color: #8E2A20;">${escapeHtml(costStr)}</strong></div>
         </div>
       `;
       marker.bindPopup(popupHtml);
@@ -289,27 +300,66 @@ export default function TripMap({
 
     boundsRef.current = bounds;
 
-    if (points.length > 1) {
-      polylineRef.current = L.polyline(
-        points.map(({ latlng }) => latlng),
-        {
-          className: trafficMode ? 'route-draw-traffic' : 'route-draw',
-          color: trafficMode ? '#ea580c' : '#2563eb',
-          weight: trafficMode ? 5 : 4,
-          opacity: 0.9,
-          dashArray: trafficMode ? '8, 6' : '6, 8'
-        }
-      ).addTo(map);
-
+    legLines.current = [];
+    const names = points.map(({ stop }) => stop.place_name);
+    const coordinates = points.map(({ latlng }) => latlng);
+    if (start) {
+      const latlng = [start.lat, start.lng];
+      names.unshift(translateKey(lang, 'trip.route.start'));
+      coordinates.unshift(latlng);
+      bounds.extend(latlng);
+      const title = translateKey(lang, 'trip.route.start');
+      const marker = L.marker(latlng, { title, alt: title,
+        icon: L.divIcon({ className: 'trip-map-marker', html: '<span class="trip-map-pin">◆</span>',
+          iconSize: [30, 30], iconAnchor: [15, 15] })
+      }).bindTooltip(title).addTo(map);
+      markersRef.current.push({ marker });
+    }
+    if (coordinates.length > 1) {
+      const geometries = route?.legs.map(leg => leg.geometry) ||
+        coordinates.slice(1).map((end, index) => [coordinates[index], end]);
+      const real = route?.source === 'osrm';
+      polylineRef.current = L.layerGroup().addTo(map);
+      const style = { opacity: real ? 0.95 : 0.7, dashArray: real ? undefined : '6, 8' };
       if (trafficMode) {
-        polylineRef.current.bindPopup(
-          `<div style="font-size:12px;font-weight:700;color:#ea580c;padding:2px;">Giờ cao điểm (17h–19h)<br><span style="color:#64748b;font-weight:500;">Đã cộng thêm 20 phút dự phòng kẹt xe</span></div>`
-        );
+        for (const geometry of geometries) {
+          L.polyline(geometry, { ...style, color: '#ea580c', weight: 9, interactive: false })
+            .addTo(polylineRef.current);
+        }
+      }
+      for (const [i, geometry] of geometries.entries()) {
+        const color = legColor(i);
+        const line = L.polyline(geometry, { ...style, color, weight: 4, className: 'trip-leg-line' })
+          .addTo(polylineRef.current);
+        legLines.current.push(line);
+        line.bindTooltip(escapeHtml(translateKey(lang, 'trip.route.legTooltip', {
+          n: i + 1, from: names[i], to: names[i + 1]
+        })));
+        const icon = L.divIcon({
+          className: 'trip-leg-marker',
+          html: `<span class="trip-leg-badge" style="background-color:${color}">${i + 1}</span>`,
+          iconSize: [22, 22], iconAnchor: [11, 11]
+        });
+        const badge = L.marker(line.getCenter(), { icon, interactive: false, keyboard: false,
+          zIndexOffset: -1000 }).addTo(polylineRef.current);
+        badge.getElement().setAttribute('aria-hidden', 'true');
+        bounds.extend(line.getBounds());
+        if (trafficMode) line.bindPopup(escapeHtml(translateKey(lang, 'itinerary.map.rushPopupBody')));
       }
     }
 
     map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
-  }, [points, activeDay, collapsed, hasPoints, reduced, lang, trafficMode]);
+  }, [points, start, route, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider]);
+
+  useEffect(() => {
+    legLines.current.forEach((line, index) => {
+      const selected = index === highlightedLeg;
+      line.setStyle({
+        weight: selected ? 6 : 4,
+        opacity: highlightedLeg !== null && !selected ? 0.35 : route?.source === 'osrm' ? 0.95 : 0.7
+      });
+    });
+  }, [highlightedLeg, points, start, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -351,21 +401,23 @@ export default function TripMap({
     <section
       ref={sectionRef}
       className={cn(
-        'isolate flex flex-col overflow-hidden bg-white',
-        isPanelMode ? 'h-full w-full' : 'rounded-2xl border border-slate-200/80 shadow-sm',
+        'isolate flex flex-col overflow-hidden bg-vn-map',
+        isPanelMode ? 'h-full w-full' : 'rounded-2xl border border-vn-rule shadow-sm',
         className
       )}
       aria-label={t('itinerary.map.title')}
     >
+      {points.length + Number(Boolean(start)) > 1 && route?.source !== 'osrm' &&
+        <p className="bg-vn-paper px-3 py-1 text-xs text-vn-ink-2">{t('trip.route.estimated')}</p>}
       {/* Header bản đồ */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-3.5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-vn-rule bg-vn-paper px-3.5 py-2.5">
         <div className="flex items-center gap-2">
-          <MapIcon className="h-4 w-4 text-brand-600" aria-hidden="true" />
-          <span className="text-xs font-bold text-slate-900">
-            {lang === 'vi' ? `Bản đồ Ngày ${activeDay}` : `Day ${activeDay} Map`}
+          <MapIcon className="h-4 w-4 text-vn-lacquer" aria-hidden="true" />
+          <span className="text-xs font-bold text-vn-ink">
+            {t('itinerary.map.dayTitle', { day: activeDay })}
           </span>
-          <span className="text-xs tabular-nums text-slate-600">
-            · {points.length} {lang === 'vi' ? 'điểm' : 'stops'}
+          <span className="text-xs tabular-nums text-vn-muted">
+            · {t('itinerary.stops', { count: points.length })}
           </span>
         </div>
 
@@ -374,12 +426,12 @@ export default function TripMap({
             <button
               type="button"
               onClick={handleResetZoom}
-              aria-label={lang === 'vi' ? 'Xem toàn bộ các điểm trong ngày' : 'Fit all stops'}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600 hover:border-brand-300 hover:text-brand-700"
-              title={lang === 'vi' ? 'Xem toàn bộ các điểm trong ngày' : 'Fit all stops'}
+              aria-label={t('itinerary.map.fitAllAria')}
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 py-1 text-xs font-semibold text-vn-ink-2 hover:border-vn-ink-2 hover:text-vn-ink"
+              title={t('itinerary.map.fitAllAria')}
             >
               <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">{lang === 'vi' ? 'Toàn cảnh' : 'Fit'}</span>
+              <span className="hidden sm:inline">{t('itinerary.map.fitShort')}</span>
             </button>
           )}
 
@@ -389,7 +441,7 @@ export default function TripMap({
               onClick={() => setCollapsed((value) => !value)}
               aria-expanded={!collapsed}
               aria-label={collapsed ? t('itinerary.map.expand') : t('itinerary.map.collapse')}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 hover:text-slate-900"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
             >
               {collapsed ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />}
             </button>
@@ -400,7 +452,7 @@ export default function TripMap({
       {/* Container Leaflet */}
       {!collapsed &&
         (points.length === 0 ? (
-          <div className="grid flex-1 place-items-center p-6 text-center text-xs text-slate-600">
+          <div className="grid flex-1 place-items-center p-6 text-center text-xs text-vn-muted">
             {t('itinerary.map.empty')}
           </div>
         ) : (
@@ -408,7 +460,7 @@ export default function TripMap({
             {trafficMode && (
               <div className="pointer-events-none absolute left-2 top-2 z-[400] flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{lang === 'vi' ? 'Giờ cao điểm (+20 phút)' : 'Rush hour (+20m)'}</span>
+                <span>{t('itinerary.map.rushBadge')}</span>
               </div>
             )}
             <div
@@ -425,8 +477,8 @@ export default function TripMap({
                 role="status"
                 className="pointer-events-none absolute bottom-2 left-2 z-[1000] max-w-[calc(100%-1rem)]"
               >
-                <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/90 bg-white/95 px-2.5 py-1.5 text-[11px] font-medium text-slate-700 shadow-sm backdrop-blur-sm">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi/95 px-2.5 py-1.5 text-[11px] font-medium text-vn-ink-2 shadow-sm backdrop-blur-sm">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
                   <span>{t('itinerary.map.tilesUnavailable')}</span>
                 </div>
               </div>

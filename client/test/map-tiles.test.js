@@ -4,15 +4,19 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  clearSavedTileProvider,
   FAILOVER_ERROR_THRESHOLD,
   FAILOVER_TIMEOUT_MS,
   getTileProviders,
   nextProviderIndex,
   readSavedTileProvider,
+  readUserTileProvider,
   saveTileProvider,
+  saveUserTileProvider,
   shouldFailover,
   TILE_PROVIDER_STORAGE_KEY,
-  TILE_PROVIDERS
+  TILE_PROVIDERS,
+  USER_TILE_PROVIDER_STORAGE_KEY
 } from '../src/lib/mapTiles.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -142,6 +146,27 @@ test('sessionStorage helpers read and persist provider id safely', () => {
   };
   assert.equal(readSavedTileProvider(brokenStorage), null);
   assert.doesNotThrow(() => saveTileProvider('osm', brokenStorage));
+
+  const userStore = new Map();
+  const mockLocal = {
+    getItem: (key) => (userStore.has(key) ? userStore.get(key) : null),
+    setItem: (key, val) => userStore.set(key, String(val)),
+    removeItem: (key) => userStore.delete(key)
+  };
+  const mockSession = {
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, val) => store.set(key, String(val)),
+    removeItem: (key) => store.delete(key)
+  };
+  saveUserTileProvider('osmfr', mockLocal, mockSession);
+  assert.equal(userStore.get(USER_TILE_PROVIDER_STORAGE_KEY), 'osmfr');
+  assert.equal(readUserTileProvider(mockLocal), 'osmfr');
+  assert.equal(readSavedTileProvider(mockSession), 'osmfr');
+
+  saveUserTileProvider('auto', mockLocal, mockSession);
+  assert.equal(readUserTileProvider(mockLocal), null);
+  assert.equal(readSavedTileProvider(mockSession), null);
+  clearSavedTileProvider(brokenStorage);
 });
 
 test('source scan: no cartocdn or openstreetmap.org/?mlat references exist in client/src', () => {

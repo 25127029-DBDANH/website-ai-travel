@@ -1,6 +1,7 @@
 // T-069b: pure notification helpers shared by NotificationContext and tests.
 // Server items come from GET /api/v1/notifications (T-069a). Local items come from
 // on-device hooks (T-069c) via pushLocal and live only in sessionStorage.
+import { localeTag } from '../i18n/localeTag.js';
 
 export const POLL_INTERVAL_MS = 60_000;
 export const PAGE_SIZE = 30;
@@ -348,7 +349,7 @@ export function formatRelativeTime(value, nowMs = Date.now(), lang = 'vi', justN
   const seconds = Math.round((time - nowMs) / 1000);
   const abs = Math.abs(seconds);
   if (abs < 60) return justNow;
-  const formatter = new Intl.RelativeTimeFormat(lang === 'en' ? 'en' : 'vi', { numeric: 'always' });
+  const formatter = new Intl.RelativeTimeFormat(localeTag(lang), { numeric: 'always' });
   for (const [unit, size] of RELATIVE_STEPS) {
     if (abs >= size) return formatter.format(Math.trunc(seconds / size), unit);
   }

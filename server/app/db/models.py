@@ -6,7 +6,7 @@ Authors :
 
 Tables created by Base.metadata.create_all():
   users, password_reset_tokens, trips, places, places_cache,
-  notifications, notification_reads
+  notifications, notification_reads, subscriptions, payments, usage_counters
 """
 
 from __future__ import annotations
@@ -119,6 +119,8 @@ class Trip(Base):
     start_time = Column(String(10), nullable=False, default="08:00")
     end_time = Column(String(10), nullable=False, default="21:30")
     start_location = Column(String(200), nullable=False, default="Quận 1, TP. Hồ Chí Minh")
+    start_lat = Column(Float, nullable=True)
+    start_lng = Column(Float, nullable=True)
     preferences = Column(Text, nullable=False, default="[]")  # JSON array string
     special_notes = Column(Text, nullable=True)
     status = Column(String(20), nullable=False, default="completed")
@@ -358,3 +360,85 @@ class NotificationRead(Base):
     )
     recipient_key = Column(String(80), nullable=False, index=True)
     read_at = Column(DateTime, nullable=False, default=utc_now)
+
+
+# ---------------------------------------------------------------------------
+# TABLE: subscriptions, payments, usage_counters  (Billing & Entitlements)
+# ---------------------------------------------------------------------------
+class Subscription(Base):
+    __tablename__ = "subscriptions"
+    __table_args__ = (
+        CheckConstraint("plan_code IN ('free', 'plus', 'pro')", name="ck_subscriptions_plan_code"),
+        CheckConstraint(
+            "status IN ('active', 'expired', 'canceled')",
+            name="ck_subscriptions_status",
+        ),
+        Index("ix_subscriptions_user_status_expires", "user_id", "status", "expires_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    user_id = Column(
+        String(32),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    plan_code = Column(String(20), nullable=False)
+    status = Column(String(20), nullable=False, default="active")
+    started_at = Column(DateTime, nullable=False, default=utc_now)
+    expires_at = Column(DateTime, nullable=False)
+    payment_id = Column(String(32), nullable=True, index=True)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
+    updated_at = Column(DateTime, nullable=False, default=utc_now)
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    __table_args__ = (
+        CheckConstraint(
+            "billing IN ('trip_pass', 'monthly', 'yearly')",
+            name="ck_payments_billing",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'paid', 'failed')",
+            name="ck_payments_status",
+        ),
+        CheckConstraint("amount_vnd >= 0", name="ck_payments_amount_non_negative"),
+        Index("ix_payments_user_created", "user_id", "created_at"),
+    )
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    user_id = Column(
+        String(32),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    plan_code = Column(String(20), nullable=False)
+    billing = Column(String(20), nullable=False)
+    amount_vnd = Column(Integer, nullable=False)
+    provider = Column(String(32), nullable=False)
+    status = Column(String(20), nullable=False, default="pending")
+    provider_ref = Column(String(128), nullable=True)
+    idempotency_key = Column(String(128), unique=True, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
+    paid_at = Column(DateTime, nullable=True)
+
+
+class UsageCounter(Base):
+    __tablename__ = "usage_counters"
+    __table_args__ = (
+        UniqueConstraint(
+            "owner_key",
+            "metric",
+            "period",
+            name="uq_usage_counters_owner_metric_period",
+        ),
+    )
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    owner_key = Column(String(80), nullable=False)
+    metric = Column(String(48), nullable=False)
+    period = Column(String(64), nullable=False)
+    count = Column(Integer, nullable=False, default=0)
+    updated_at = Column(DateTime, nullable=False, default=utc_now)

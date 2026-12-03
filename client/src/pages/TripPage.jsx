@@ -23,15 +23,17 @@ import SaveTripPrompt from '../components/SaveTripPrompt.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
+import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, ApiError } from '../lib/api.js';
+import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatVnd } from '../lib/format.js';
 
 function PageShell({ children }) {
   return (
-    <div className="min-h-screen bg-slate-100/70">
+    <div className="min-h-screen bg-vn-paper">
       <SiteHeader />
       <main className="mx-auto w-full max-w-[1400px] px-3 pb-8 pt-4 sm:px-5 lg:px-8 lg:pt-6">
         {children}
@@ -44,10 +46,10 @@ function LoadingState() {
   const { t } = useI18n();
   return (
     <PageShell>
-      <div className="mb-4 h-6 w-56 animate-pulse rounded-lg bg-slate-200" />
-      <div className="grid h-[65vh] place-items-center rounded-3xl border border-slate-200 bg-white shadow-card">
-        <div className="flex flex-col items-center gap-2 text-xs font-semibold text-slate-500">
-          <Loader2 className="h-6 w-6 animate-spin text-brand-600" aria-hidden="true" />
+      <div className="mb-4 h-6 w-56 animate-pulse rounded-lg bg-vn-paper-2" />
+      <div className="grid h-[65vh] place-items-center rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
+        <div className="flex flex-col items-center gap-2 text-xs font-semibold text-vn-muted">
+          <Loader2 className="h-6 w-6 animate-spin text-vn-lacquer" aria-hidden="true" />
           {t('itinerary.loading')}
         </div>
       </div>
@@ -58,6 +60,7 @@ function LoadingState() {
 export default function TripPage() {
   const { id } = useParams();
   const { lang, t } = useI18n();
+  const { refreshEntitlements } = useEntitlements();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -130,16 +133,12 @@ export default function TripPage() {
     const usedFallback = aiConceptSource === 'fallback' || aiGenerationSource === 'fallback';
     setToast({
       message: usedFallback
-        ? lang === 'vi'
-          ? 'Gemini chưa hoàn tất một bước nên lịch trình đang dùng dữ liệu dự phòng.'
-          : 'Gemini could not complete one step, so this itinerary uses fallback data.'
-        : lang === 'vi'
-        ? 'Đã tạo và lưu lịch trình.'
-        : 'Itinerary created and saved.',
+        ? t('trip.toast.createdFallback')
+        : t('trip.toast.createdSuccess'),
       tone: usedFallback ? 'error' : 'success'
     });
     navigate(location.pathname, { replace: true, state: null });
-  }, [lang, location.key, location.pathname, location.state, navigate]);
+  }, [t, location.key, location.pathname, location.state, navigate]);
 
   const displayTitle = useMemo(() => {
     if (!trip) return '';
@@ -155,10 +154,7 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message:
-          lang === 'vi'
-            ? `Đã đổi sang "${replacement.place_name}".`
-            : `Swapped to ${replacement.place_name}.`,
+        message: t('trip.toast.swapped', { name: replacement.place_name }),
         tone: 'success'
       });
     } catch (error) {
@@ -175,17 +171,12 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: enable
-          ? replacementSwap?.replacement
-            ? lang === 'vi'
-              ? `Đã đổi sang "${replacementSwap.replacement.place_name}" và bật chế độ trời mưa.`
-              : `Swapped to ${replacementSwap.replacement.place_name} with rain mode.`
-            : lang === 'vi'
-              ? 'Đã bật chế độ trời mưa: ưu tiên điểm trong nhà và GrabCar.'
-              : 'Rain mode enabled.'
-          : lang === 'vi'
-            ? 'Đã tắt chế độ trời mưa.'
-            : 'Rain mode disabled.',
+        message: [
+          replacementSwap?.replacement && t('trip.toast.swapped', { name: replacementSwap.replacement.place_name }),
+          enable && trip?.transport_mode === 'self_drive'
+            ? t('itinerary.panel.selfDriveRain')
+            : t(enable ? 'trip.toast.rainOn' : 'trip.toast.rainOff')
+        ].filter(Boolean).join(' '),
         tone: 'success'
       });
     } catch (err) {
@@ -200,17 +191,10 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: enable
-          ? replacementSwap?.replacement
-            ? lang === 'vi'
-              ? `Đã đổi sang "${replacementSwap.replacement.place_name}" và cộng 20 phút dự phòng.`
-              : `Swapped to ${replacementSwap.replacement.place_name} with rush-hour buffer.`
-            : lang === 'vi'
-              ? 'Đã bật chế độ giờ cao điểm và cộng 20 phút dự phòng.'
-              : 'Rush hour mode enabled.'
-          : lang === 'vi'
-            ? 'Đã tắt chế độ giờ cao điểm.'
-            : 'Rush hour mode disabled.',
+        message: [
+          replacementSwap?.replacement && t('trip.toast.swapped', { name: replacementSwap.replacement.place_name }),
+          t(enable ? 'trip.toast.trafficOn' : 'trip.toast.trafficOff')
+        ].filter(Boolean).join(' '),
         tone: 'success'
       });
     } catch (err) {
@@ -225,10 +209,7 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message:
-          lang === 'vi'
-            ? 'Đã tối ưu ngân sách và cập nhật lại cước di chuyển.'
-            : 'Budget optimized and transit fares updated.',
+        message: t('trip.toast.budgetOptimized'),
         tone: 'success'
       });
     } catch (err) {
@@ -242,10 +223,7 @@ export default function TripPage() {
       const res = await api.toggleVisited(id, item.day_number, item.order_index);
       setItems([...res.items]);
       setToast({
-        message:
-          lang === 'vi'
-            ? `Đã đánh dấu đến "${item.place_name}". Điểm này đã được khóa.`
-            : `Checked in at ${item.place_name}. Stop locked.`,
+        message: t('trip.toast.checkedIn', { name: item.place_name }),
         tone: 'success'
       });
     } catch (err) {
@@ -268,12 +246,8 @@ export default function TripPage() {
       );
       setToast({
         message: updated?.is_accepted
-          ? lang === 'vi'
-            ? `Đã chốt "${item.place_name}".`
-            : `Confirmed ${item.place_name}.`
-          : lang === 'vi'
-            ? `Đã bỏ chốt "${item.place_name}".`
-            : `Unconfirmed ${item.place_name}.`,
+          ? t('trip.toast.confirmed', { name: item.place_name })
+          : t('trip.toast.unconfirmed', { name: item.place_name }),
         tone: 'success'
       });
     } catch (err) {
@@ -287,10 +261,7 @@ export default function TripPage() {
       const res = await api.saveCheckin(id, item.day_number, item.order_index, data);
       setItems([...res.items]);
       setToast({
-        message:
-          lang === 'vi'
-            ? `Đã lưu ảnh check-in tại "${item.place_name}".`
-            : `Saved check-in photo for ${item.place_name}.`,
+        message: t('trip.toast.checkinSaved', { name: item.place_name }),
         tone: 'success'
       });
       return true;
@@ -305,9 +276,12 @@ export default function TripPage() {
     setDuplicating(true);
     try {
       const { id: copyId } = await api.duplicateTrip(id);
+      refreshEntitlements();
       navigate(`/trip/${copyId}`);
     } catch (error) {
-      setToast({ message: translateApiError(tRef.current, error), tone: 'error' });
+      if (!isPlanLimitError(error)) {
+        setToast({ message: translateApiError(tRef.current, error), tone: 'error' });
+      }
       setDuplicating(false);
     }
   };
@@ -343,14 +317,14 @@ export default function TripPage() {
   if (notFound) {
     return (
       <PageShell>
-        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-card sm:mt-16">
-          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-brand-50 text-brand-700">
+        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-vn-rule bg-vn-paper-hi p-8 text-center shadow-card sm:mt-16">
+          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-vn-lacquer/10 text-vn-lacquer-deep">
             <MapPin className="h-7 w-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-extrabold text-slate-900">
+          <h1 className="mt-5 font-display text-xl font-extrabold text-vn-ink">
             {t('itinerary.notFound.title')}
           </h1>
-          <p className="mt-2 text-sm text-slate-500">{t('itinerary.notFound.body')}</p>
+          <p className="mt-2 text-sm text-vn-ink-2">{t('itinerary.notFound.body')}</p>
           <Link to="/" className="btn-primary mt-6">
             {t('nav.backHome')}
           </Link>
@@ -362,14 +336,14 @@ export default function TripPage() {
   if (!trip) {
     return (
       <PageShell>
-        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-card sm:mt-16">
-          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-rose-50 text-rose-600">
+        <div className="mx-auto mt-12 flex max-w-md flex-col items-center rounded-3xl border border-vn-rule bg-vn-paper-hi p-8 text-center shadow-card sm:mt-16">
+          <span className="grid h-16 w-16 place-items-center rounded-3xl bg-rose-50 text-rose-700">
             <AlertCircle className="h-7 w-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-extrabold text-slate-900">
+          <h1 className="mt-5 font-display text-xl font-extrabold text-vn-ink">
             {t('chat.error')}
           </h1>
-          <p className="mt-2 text-sm text-slate-500">{loadError}</p>
+          <p className="mt-2 text-sm text-vn-ink-2">{loadError}</p>
           <button type="button" onClick={loadTrip} className="btn-primary mt-6">
             {t('common.retry')}
           </button>
@@ -380,15 +354,11 @@ export default function TripPage() {
 
   const memberLabel =
     Number(trip.member_count) > 1
-      ? lang === 'vi'
-        ? `${trip.member_count} người`
-        : `${trip.member_count} people`
-      : lang === 'vi'
-      ? '1 người'
-      : '1 person';
+      ? t('trip.membersMany', { count: trip.member_count })
+      : t('trip.membersOne');
 
   return (
-    <div data-lenis-prevent className="flex min-h-screen flex-col bg-slate-100/70 pb-10">
+    <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
       <SiteHeader />
       <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
         <SaveTripPrompt hasItinerary={items.length > 0} />
@@ -396,10 +366,10 @@ export default function TripPage() {
         {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
         <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <h1 className="truncate font-display text-lg font-extrabold tracking-tight text-slate-900 sm:text-2xl">
+            <h1 className="truncate font-serif text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
               {displayTitle}
             </h1>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
+            <p className="mt-0.5 text-xs font-medium text-vn-muted">
               {t('common.days', { count: Number(trip.days) || 1 })} · {memberLabel} ·{' '}
               <span className="tabular-nums">{formatVnd(trip.budget, lang)}</span>
             </p>
@@ -409,8 +379,8 @@ export default function TripPage() {
           <div className="flex items-center gap-2">
             <div
               role="tablist"
-              aria-label={lang === 'vi' ? 'Chế độ xem chuyến đi' : 'Trip views'}
-              className="scrollbar-thin flex items-center gap-1 overflow-x-auto rounded-2xl border border-slate-200/90 bg-white p-1"
+              aria-label={t('trip.viewsLabel')}
+              className="scrollbar-thin flex items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1"
             >
               <button
                 type="button"
@@ -420,8 +390,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'itinerary'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -436,8 +406,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'live'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
@@ -452,8 +422,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'expense'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
@@ -468,8 +438,8 @@ export default function TripPage() {
                 className={cn(
                   'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   viewMode === 'summary'
-                    ? 'bg-brand-600 text-white'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-vn-lacquer text-white'
+                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
                 <Award className="h-3.5 w-3.5" aria-hidden="true" />

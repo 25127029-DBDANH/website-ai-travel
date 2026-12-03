@@ -2,6 +2,14 @@
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
+import {
+  DEFAULT_PLANS,
+  PLAN_LIMIT_EVENT,
+  clonePlansResponse,
+  defaultFreeEntitlements,
+  generateIdempotencyKey,
+  normalizePlanLimitError
+} from './billing.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
 import { namesMatch } from './placeDetail.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
@@ -78,23 +86,70 @@ export function parseErrorDetail(detail, fallbackMessage = 'Request failed', fal
   return { message: fallbackMessage, code: fallbackCode };
 }
 
-async function postAiRequest(path, payload) {
+function createPlanLimitApiError(payload) {
+  const planLimit = normalizePlanLimitError(payload);
+  if (!planLimit) return null;
+  const err = new ApiError('Plan limit reached', 'PLAN_LIMIT_REACHED', 402);
+  err.planLimit = planLimit;
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    const EventCtor = typeof CustomEvent === 'function' ? CustomEvent : null;
+    if (EventCtor) {
+      window.dispatchEvent(new EventCtor(PLAN_LIMIT_EVENT, { detail: planLimit }));
+    }
+  }
+  return err;
+}
+
+function createAbortError() {
+  const err = new ApiError('Request aborted', 'REQUEST_ABORTED', 0);
+  err.name = 'AbortError';
+  return err;
+}
+
+export function isAbortError(error) {
+  return error?.name === 'AbortError' || error?.code === 'REQUEST_ABORTED';
+}
+
+async function postAiRequest(path, payload, { signal } = {}) {
+  if (signal?.aborted) throw createAbortError();
   let response;
   try {
-    const headers = { 'Content-Type': 'application/json' };
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-session-id': getSessionId()
+    };
     const token = getAuthToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
-    response = await fetch(`${AI_API_BASE}${path}`, {
+    const fetchOptions = {
       method: 'POST',
       headers,
       body: JSON.stringify(payload)
-    });
-  } catch {
+    };
+    if (signal) fetchOptions.signal = signal;
+    response = await fetch(`${AI_API_BASE}${path}`, fetchOptions);
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
     throw new ApiError('Không thể kết nối máy chủ AI. Hãy kiểm tra backend đang chạy.', 'AI_UNAVAILABLE', 0);
   }
 
-  const result = await response.json().catch(() => ({}));
+  if (signal?.aborted) throw createAbortError();
+  let result = {};
+  try {
+    result = await response.json();
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
+    result = {};
+  }
+  if (signal?.aborted) throw createAbortError();
   if (!response.ok) {
+    if (response.status === 402) {
+      const planErr = createPlanLimitApiError(result);
+      if (planErr) throw planErr;
+    }
     const parsed = parseErrorDetail(result.detail, 'Yêu cầu AI không thành công.', 'AI_REQUEST_FAILED');
     throw new ApiError(parsed.message, parsed.code === 'VALIDATION_ERROR' ? 'VALIDATION_ERROR' : 'AI_REQUEST_FAILED', response.status);
   }
@@ -104,28 +159,60 @@ async function postAiRequest(path, payload) {
 // ---------------------------------------------------------------------------
 // HTTP helper — calls real backend with JWT auth
 // ---------------------------------------------------------------------------
-async function request(method, path, body) {
+async function request(method, path, body, optionsOrHeaders = null) {
+  let signal;
+  let extraHeaders = null;
+  if (optionsOrHeaders && typeof optionsOrHeaders === 'object') {
+    if ('signal' in optionsOrHeaders || 'headers' in optionsOrHeaders) {
+      const { signal: optSignal, headers: optHeaders, ...restHeaders } = optionsOrHeaders;
+      signal = optSignal;
+      const merged = {};
+      if (optHeaders && typeof optHeaders === 'object') {
+        Object.assign(merged, optHeaders);
+      }
+      if (Object.keys(restHeaders).length > 0) {
+        Object.assign(merged, restHeaders);
+      }
+      if (Object.keys(merged).length > 0) {
+        extraHeaders = merged;
+      }
+    } else {
+      extraHeaders = optionsOrHeaders;
+    }
+  }
+  if (signal?.aborted) throw createAbortError();
   const headers = { 'Content-Type': 'application/json' };
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (
     path.startsWith('/api/v1/trips') ||
     path.startsWith('/api/v1/auth/') ||
-    path.startsWith('/api/v1/notifications')
+    path.startsWith('/api/v1/notifications') ||
+    path.startsWith('/api/v1/billing')
   ) {
     headers['x-session-id'] = getSessionId();
+  }
+  if (extraHeaders && typeof extraHeaders === 'object') {
+    Object.assign(headers, extraHeaders);
   }
 
   let res;
   try {
-    res = await fetch(`${API_BASE}${path}`, {
+    const fetchOptions = {
       method,
       headers,
       body: body != null ? JSON.stringify(body) : undefined,
-    });
-  } catch {
+    };
+    if (signal) fetchOptions.signal = signal;
+    res = await fetch(`${API_BASE}${path}`, fetchOptions);
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
     throw new ApiError('Network error', 'NETWORK_ERROR', 0);
   }
+
+  if (signal?.aborted) throw createAbortError();
 
   if (res.status === 401) {
     if (token) {
@@ -142,11 +229,25 @@ async function request(method, path, body) {
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
+    if (res.status === 402) {
+      const planErr = createPlanLimitApiError(data);
+      if (planErr) throw planErr;
+    }
     const parsed = parseErrorDetail(data.detail, 'Request failed', 'default');
     throw new ApiError(parsed.message, parsed.code, res.status);
   }
 
-  return res.json();
+  let data;
+  try {
+    data = await res.json();
+  } catch (err) {
+    if (signal?.aborted || err?.name === 'AbortError') {
+      throw createAbortError();
+    }
+    throw err;
+  }
+  if (signal?.aborted) throw createAbortError();
+  return data;
 }
 
 async function requestRecovery(method, path, body) {
@@ -181,7 +282,8 @@ export const PLACES = [
     photo_url: photo('independence-palace.jpg'),
     editorial_score: 4.8,
     is_indoor: true,
-    opening_hours: ['08:00 - 16:30'],
+    // Giờ chính thức (dinhdoclap.gov.vn, tra 01/12/2026), khớp places_catalog.json.
+    opening_hours: ['07:00 - 18:00'],
     suggested_duration: 105
   },
   {
@@ -2006,7 +2108,8 @@ export const api = {
   // =====================================================================
   // AI — FastAPI Gemini AI (Lam) when VITE_USE_BACKEND=true, Mock Data when false
   // =====================================================================
-  suggestTripConcept: async (payload = {}) => {
+  suggestTripConcept: async (payload = {}, { signal } = {}) => {
+    if (signal?.aborted) throw createAbortError();
     if (!isBackendEnabled()) {
       const days = Math.min(14, Math.max(1, Number(payload.days) || 2));
       const budget = Number(payload.budget) || 3000000;
@@ -2025,9 +2128,10 @@ export const api = {
         confirmation_question: 'Bạn có đồng ý với concept lịch trình này không?',
       };
     }
-    return postAiRequest('/ai/concept', payload);
+    return postAiRequest('/ai/concept', payload, { signal });
   },
-  generateAiItinerary: async (payload = {}) => {
+  generateAiItinerary: async (payload = {}, { signal } = {}) => {
+    if (signal?.aborted) throw createAbortError();
     if (!isBackendEnabled()) {
       const days = Math.min(14, Math.max(1, Number(payload.days) || 2));
       const placesPerDay = Math.min(6, Math.max(3, Number(payload.places_per_day) || 4));
@@ -2040,7 +2144,7 @@ export const api = {
       );
       return { itinerary_items: items };
     }
-    return postAiRequest('/ai/generate', payload);
+    return postAiRequest('/ai/generate', payload, { signal });
   },
   suggestPlaceSwaps: async (payload = {}) => {
     if (!isBackendEnabled()) {
@@ -2128,7 +2232,8 @@ export const api = {
   // =====================================================================
   // TRIPS — FastAPI Trips (Khang) when VITE_USE_BACKEND=true, Mock Data when false
   // =====================================================================
-  createTrip: async (payload = {}) => {
+  createTrip: async (payload = {}, { signal } = {}) => {
+    if (signal?.aborted) throw createAbortError();
     const days = Math.min(14, Math.max(1, Number(payload.days) || 3));
     const placesPerDay = Math.min(6, Math.max(3, Number(payload.places_per_day) || 4));
     const seed = Math.floor(Math.random() * PLACES.length);
@@ -2154,9 +2259,15 @@ export const api = {
       districts: payload.districts || [],
       pace: payload.pace || 'moderate',
       special_notes: specialNotes,
-      start_time: payload.start_time || '08:00',
-      end_time: payload.end_time || '21:30',
+      start_time: payload.start_time || payload.day_start || '08:00',
+      end_time: payload.end_time || payload.day_end || '21:30',
       start_location: payload.start_location || 'Quận 1, TP. Hồ Chí Minh',
+      ...(payload.start_lat !== null && payload.start_lat !== undefined && Number.isFinite(Number(payload.start_lat))
+        ? { start_lat: Number(payload.start_lat) }
+        : {}),
+      ...(payload.start_lng !== null && payload.start_lng !== undefined && Number.isFinite(Number(payload.start_lng))
+        ? { start_lng: Number(payload.start_lng) }
+        : {}),
       preferences: payload.preferences || ['food', 'culture'],
       travel_date: payload.travel_date || null, // T-079: live reminders anchor to this date
       itinerary_items: items,
@@ -2180,7 +2291,7 @@ export const api = {
       return mockTrip;
     }
 
-    const trip = await request('POST', '/api/v1/trips/', body);
+    const trip = await request('POST', '/api/v1/trips/', body, { signal });
     cacheBackendTrip(trip, items);
     return trip;
   },
@@ -2316,7 +2427,120 @@ export const api = {
   },
 
   // =====================================================================
-  // LOCAL-ONLY operations & Atomic Itinerary Mutations
+  // BILLING & SUBSCRIPTIONS (G1 — T-101a/b contract)
+  // =====================================================================
+  getBillingPlans: async () => {
+    if (!isBackendEnabled()) return clonePlansResponse();
+    return request('GET', '/api/v1/billing/plans');
+  },
+
+  getBillingMe: async () => {
+    if (!isBackendEnabled()) return defaultFreeEntitlements();
+    return request('GET', '/api/v1/billing/me');
+  },
+
+  createBillingCheckout: async ({ plan_code, billing, idempotencyKey } = {}) => {
+    const key = idempotencyKey || generateIdempotencyKey();
+    if (!isBackendEnabled()) {
+      const allowedCycles = billing === 'monthly' || billing === 'yearly';
+      const planDef =
+        plan_code === 'plus' ? DEFAULT_PLANS.find((item) => item.code === 'plus') : null;
+      const price = allowedCycles ? planDef?.prices?.[billing] : null;
+      if (!planDef || !price) {
+        throw new ApiError('Invalid billing plan or cycle', 'BILLING_INVALID_PLAN', 422);
+      }
+      const state = readState();
+      const paymentId = `mock-pay-${Date.now().toString(36)}`;
+      const payment = {
+        id: paymentId,
+        plan_code,
+        plan_name_vi: planDef.name_vi,
+        plan_name_en: planDef.name_en,
+        billing,
+        amount_vnd: price.amount_vnd,
+        duration_days: price.duration_days,
+        provider: 'mock',
+        status: 'pending',
+        provider_ref: `mock_${paymentId}`,
+        checkout_url: `/billing/checkout/${paymentId}`,
+        created_at: new Date().toISOString(),
+        paid_at: null
+      };
+      state.billingPayments = [payment, ...(state.billingPayments || [])];
+      save(state);
+      return {
+        payment_id: payment.id,
+        checkout_url: payment.checkout_url,
+        status: payment.status,
+        plan_code: payment.plan_code,
+        billing: payment.billing,
+        amount_vnd: payment.amount_vnd,
+        provider: payment.provider
+      };
+    }
+    return request(
+      'POST',
+      '/api/v1/billing/checkout',
+      { plan_code, billing },
+      { 'Idempotency-Key': key }
+    );
+  },
+
+  getBillingPayments: async () => {
+    if (!isBackendEnabled()) {
+      const state = readState();
+      const payments = Array.isArray(state.billingPayments) ? state.billingPayments : [];
+      return { payments, total: payments.length };
+    }
+    return request('GET', '/api/v1/billing/payments');
+  },
+
+  getBillingPayment: async (paymentId) => {
+    if (!isBackendEnabled()) {
+      const state = readState();
+      const found = (state.billingPayments || []).find((item) => item.id === paymentId);
+      if (!found) throw new ApiError('Payment not found', 'PAYMENT_NOT_FOUND', 404);
+      return found;
+    }
+    return request('GET', `/api/v1/billing/payments/${encodeURIComponent(paymentId)}`);
+  },
+
+  completeMockPayment: async (paymentId, result) => {
+    if (!isBackendEnabled()) {
+      const state = readState();
+      const list = Array.isArray(state.billingPayments) ? state.billingPayments : [];
+      const target = list.find((item) => item.id === paymentId);
+      if (!target) throw new ApiError('Payment not found', 'PAYMENT_NOT_FOUND', 404);
+      const now = new Date();
+      target.status = result === 'success' ? 'paid' : 'failed';
+      target.paid_at = result === 'success' ? now.toISOString() : null;
+      save(state);
+      const subscription =
+        result === 'success'
+          ? {
+              id: `mock-sub-${Date.now().toString(36)}`,
+              plan_code: target.plan_code,
+              status: 'active',
+              started_at: now.toISOString(),
+              expires_at: new Date(
+                now.getTime() + (target.duration_days || 30) * 86_400_000
+              ).toISOString(),
+              payment_id: target.id
+            }
+          : null;
+      return {
+        payment: target,
+        subscription,
+        plan: result === 'success' ? target.plan_code : 'free'
+      };
+    }
+    return request('POST', `/api/v1/billing/mock/${encodeURIComponent(paymentId)}/complete`, {
+      result
+    });
+  },
+
+  // =====================================================================
+  // LOCAL-ONLY operations (used by other team members' components)
   // =====================================================================
   // Lấy danh sách địa điểm thay thế tương đương
   getAlternatives: (item) => {
@@ -2455,7 +2679,8 @@ export const api = {
     );
     const nextItems = recalculateDayTransits(swapped, dayNumber, {
       defaultMode: trip.transport_mode || 'grab_bike',
-      memberCount: trip.member_count || 1
+      memberCount: trip.member_count || 1,
+      startPoint: { lat: trip.start_lat, lng: trip.start_lng }
     });
     return saveBackendItems(tripId, nextItems);
   },
@@ -2542,7 +2767,9 @@ export const api = {
     items = items.map((item) => {
       if (item.day_number !== targetDay || item.visited || !item.transit_info) return item;
       if (enableRain) {
-        if (!item.transit_info.is_rain_mode || item.transit_info.mode !== 'grab_car') {
+        const rainMode = trip.transport_mode === 'self_drive' || item.transit_info.mode === 'self_drive'
+          ? 'self_drive' : 'grab_car';
+        if (!item.transit_info.is_rain_mode || item.transit_info.mode !== rainMode) {
           transitChanged += 1;
         }
         return {
@@ -2552,7 +2779,8 @@ export const api = {
             previous_mode: item.transit_info.is_rain_mode
               ? item.transit_info.previous_mode
               : item.transit_info.mode || trip.transport_mode || 'grab_bike',
-            mode: 'grab_car',
+            mode: rainMode,
+            ...(rainMode === 'self_drive' && { estimated_fare_vnd: 0 }),
             is_rain_mode: true
           }
         };
@@ -2602,7 +2830,8 @@ export const api = {
 
     const nextItems = recalculateDayTransits(items, targetDay, {
       defaultMode: trip.transport_mode || 'grab_bike',
-      memberCount: trip.member_count || 1
+      memberCount: trip.member_count || 1,
+      startPoint: { lat: trip.start_lat, lng: trip.start_lng }
     });
     return saveBackendItems(tripId, nextItems);
   },
@@ -2656,7 +2885,8 @@ export const api = {
 
     const nextItems = recalculateDayTransits(items, targetDay, {
       defaultMode: trip.transport_mode || 'grab_bike',
-      memberCount: trip.member_count || 1
+      memberCount: trip.member_count || 1,
+      startPoint: { lat: trip.start_lat, lng: trip.start_lng }
     });
     return saveBackendItems(tripId, nextItems);
   },
@@ -2721,7 +2951,8 @@ export const api = {
     );
     const nextItems = recalculateDayTransits(swapped, targetStop.day_number, {
       defaultMode: trip.transport_mode || 'grab_bike',
-      memberCount: trip.member_count || 1
+      memberCount: trip.member_count || 1,
+      startPoint: { lat: trip.start_lat, lng: trip.start_lng }
     });
 
     const beforeTotal = budgetFor(trip, items).total_estimated;

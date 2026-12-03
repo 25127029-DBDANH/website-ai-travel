@@ -28,20 +28,20 @@ export default function CuratedTripCard({ trip }) {
   };
 
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-[transform,border-color,box-shadow] duration-200 ease-out-strong hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-lift">
-      <div className="relative h-48 w-full overflow-hidden bg-slate-100">
+    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-hi transition-[transform,border-color,box-shadow] duration-200 ease-out-strong hover:-translate-y-0.5 hover:border-vn-rule hover:shadow-lift">
+      <div className="relative h-48 w-full overflow-hidden bg-vn-paper-2">
         <img
           src={assetUrl(trip.cover_photo)}
           alt={trip.title}
           loading="lazy"
           className="h-full w-full object-cover transition-transform duration-500 ease-out-strong group-hover:scale-[1.03]"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-vn-ink/75 via-vn-ink/15 to-transparent" />
 
         <span
           className={cn(
             'absolute left-3 top-3 rounded-full border px-2.5 py-1 text-xs font-bold',
-            trip.tagColor || 'border-slate-200 bg-white text-slate-800'
+            trip.tagColor || 'border-vn-rule bg-vn-paper-hi text-vn-ink'
           )}
         >
           {trip.tag}
@@ -60,27 +60,27 @@ export default function CuratedTripCard({ trip }) {
       </div>
 
       <div className="flex flex-1 flex-col p-5">
-        <h3 className="font-display text-base font-bold leading-snug text-slate-900 transition-colors group-hover:text-brand-700">
+        <h3 className="font-display text-base font-bold leading-snug text-vn-ink transition-colors group-hover:text-vn-lacquer-deep">
           {trip.title}
         </h3>
 
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-600">
+        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-vn-ink-2">
           {trip.description}
         </p>
 
         <div className="mt-3">
-          <span className="text-xs font-semibold text-slate-500">{t('curated.highlights')}</span>
-          <p className="mt-1 text-xs font-medium leading-relaxed text-slate-700">
+          <span className="text-xs font-semibold text-vn-muted">{t('curated.highlights')}</span>
+          <p className="mt-1 text-xs font-medium leading-relaxed text-vn-ink-2">
             {trip.highlights.slice(0, 3).join(' · ')}
           </p>
         </div>
 
-        <div className="mt-auto border-t border-slate-100 pt-4">
+        <div className="mt-auto border-t border-vn-rule pt-4">
           <button
             type="button"
             onClick={handleUseTrip}
             disabled={loading}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-semibold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-brand-600 active:scale-[0.98] disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-vn-ink px-4 py-2.5 text-xs font-semibold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-lacquer active:scale-[0.98] disabled:opacity-60"
           >
             {loading ? (
               t('curated.loading')

@@ -32,8 +32,10 @@ def excel_tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 @pytest.fixture(autouse=True)
 def _reset_rate_limit() -> None:
     from app.core import rate_limit
+    from app.services.geo_service import reset_geo_rate_limit
 
     rate_limit.reset()
+    reset_geo_rate_limit()
 
 
 @pytest_asyncio.fixture

@@ -21,14 +21,14 @@ export default function StopSwapModal({
   swapping = false,
   onConfirmSwap
 }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   if (!item) return null;
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={lang === 'vi' ? 'Đổi điểm dừng' : 'Swap stop'}
+      title={t('itinerary.swap.title')}
       className="max-w-lg"
       footer={
         <>
@@ -37,7 +37,7 @@ export default function StopSwapModal({
             onClick={onClose}
             className="btn-secondary !px-4 !py-2 text-xs"
           >
-            {lang === 'vi' ? 'Đóng' : 'Close'}
+            {t('common.close')}
           </button>
           <button
             type="button"
@@ -50,24 +50,24 @@ export default function StopSwapModal({
             ) : (
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{lang === 'vi' ? 'Đổi sang điểm này' : 'Confirm swap'}</span>
+            <span>{t('itinerary.swap.confirm')}</span>
           </button>
         </>
       }
     >
       <div className="space-y-3.5">
-        <p className="text-xs text-slate-600">
-          {lang === 'vi' ? 'Đang thay thế: ' : 'Replacing: '}
-          <strong className="font-semibold text-slate-900">{item.place_name}</strong>
+        <p className="text-xs text-vn-ink-2">
+          {t('itinerary.swap.replacing')}{' '}
+          <strong className="font-semibold text-vn-ink">{item.place_name}</strong>
           {item.time_slot ? ` (${item.time_slot})` : ''}
         </p>
 
         <div>
           <label
-            className="block text-xs font-semibold text-slate-700"
+            className="block text-xs font-semibold text-vn-ink-2"
             htmlFor={`swap-reason-${item.place_id || item.order_index}`}
           >
-            {lang === 'vi' ? 'Lý do muốn đổi (không bắt buộc)' : 'Reason for swapping (optional)'}
+            {t('itinerary.swap.reasonLabel')}
           </label>
           <div className="mt-1.5 flex gap-2">
             <input
@@ -76,11 +76,7 @@ export default function StopSwapModal({
               value={swapReason}
               onChange={(event) => onSwapReasonChange(event.target.value)}
               maxLength={300}
-              placeholder={
-                lang === 'vi'
-                  ? 'VD: muốn chỗ trong nhà hoặc gần hơn'
-                  : 'e.g. indoor spot or closer by'
-              }
+              placeholder={t('itinerary.swap.reasonPlaceholder')}
               className="input !py-2 text-xs"
             />
             <button
@@ -89,7 +85,7 @@ export default function StopSwapModal({
               disabled={loadingAlternatives}
               className="btn-secondary shrink-0 !px-3 !py-2 text-xs"
             >
-              {lang === 'vi' ? 'Tìm gợi ý' : 'Search'}
+              {t('itinerary.swap.search')}
             </button>
           </div>
         </div>
@@ -99,17 +95,15 @@ export default function StopSwapModal({
             role="status"
             className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
           >
-            {lang === 'vi'
-              ? 'Gợi ý tạm lấy từ danh mục địa điểm vì AI chưa phản hồi.'
-              : 'Showing catalog alternatives while AI is unavailable.'}
+            {t('itinerary.swap.fallbackNotice')}
           </p>
         ) : null}
 
         <div className="max-h-72 space-y-2 overflow-y-auto pr-0.5">
           {loadingAlternatives ? (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs font-medium text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin text-brand-600" aria-hidden="true" />
-              <span>{lang === 'vi' ? 'Đang tìm địa điểm phù hợp...' : 'Finding alternatives...'}</span>
+            <div className="flex items-center justify-center gap-2 py-8 text-xs font-medium text-vn-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-vn-lacquer" aria-hidden="true" />
+              <span>{t('itinerary.swap.loading')}</span>
             </div>
           ) : swapError ? (
             <p
@@ -119,8 +113,8 @@ export default function StopSwapModal({
               {swapError}
             </p>
           ) : alternatives.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">
-              {lang === 'vi' ? 'Chưa tìm thấy điểm thay thế phù hợp.' : 'No alternatives found.'}
+            <p className="py-6 text-center text-xs text-vn-muted">
+              {t('itinerary.swap.empty')}
             </p>
           ) : (
             alternatives.map((alt) => {
@@ -135,8 +129,8 @@ export default function StopSwapModal({
                   className={cn(
                     'flex w-full items-center justify-between gap-3 rounded-2xl border p-3 text-left transition-colors',
                     isSelected
-                      ? 'border-brand-500 bg-brand-50/50 ring-1 ring-brand-200'
-                      : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'
+                      ? 'border-vn-lacquer bg-vn-lacquer/[0.08] ring-1 ring-vn-lacquer-soft'
+                      : 'border-vn-rule bg-vn-paper-hi hover:border-vn-ink-2/60 hover:bg-vn-paper'
                   )}
                 >
                   <div className="flex min-w-0 items-center gap-3">
@@ -147,32 +141,30 @@ export default function StopSwapModal({
                         className="h-12 w-14 shrink-0 rounded-xl object-cover"
                       />
                     ) : (
-                      <div className="grid h-12 w-14 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-400">
+                      <div className="grid h-12 w-14 shrink-0 place-items-center rounded-xl bg-vn-paper-2 text-vn-muted">
                         <MapPin className="h-4 w-4" aria-hidden="true" />
                       </div>
                     )}
                     <div className="min-w-0">
-                      <p className="truncate font-display text-sm font-bold text-slate-900">
+                      <p className="truncate font-display text-sm font-bold text-vn-ink">
                         {alt.place_name}
                       </p>
                       {alt.description ? (
-                        <p className="line-clamp-1 text-xs text-slate-500">{alt.description}</p>
+                        <p className="line-clamp-1 text-xs text-vn-muted">{alt.description}</p>
                       ) : null}
                       {alt.replacement_reason ? (
-                        <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-emerald-700">
+                        <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-vn-jade-ink">
                           {alt.replacement_reason}
                         </p>
                       ) : null}
-                      <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                      <p className="mt-1 text-[11px] font-semibold text-vn-muted">
                         {alt.district}
                         {alt.editorial_score ? ` · ★ ${alt.editorial_score}` : ''}
                         {' · '}
-                        <span className="text-slate-800">
+                        <span className="text-vn-ink">
                           {alt.estimated_cost > 0
                             ? formatVnd(alt.estimated_cost, lang)
-                            : lang === 'vi'
-                            ? 'Miễn phí'
-                            : 'Free'}
+                            : t('itinerary.free')}
                         </span>
                       </p>
                     </div>
@@ -183,8 +175,8 @@ export default function StopSwapModal({
                     className={cn(
                       'grid h-5 w-5 shrink-0 place-items-center rounded-full border transition-colors',
                       isSelected
-                        ? 'border-brand-600 bg-brand-600 text-white'
-                        : 'border-slate-300 bg-white text-transparent'
+                        ? 'border-vn-lacquer bg-vn-lacquer text-white'
+                        : 'border-vn-rule bg-vn-paper-hi text-transparent'
                     )}
                   >
                     <Check className="h-3 w-3" strokeWidth={3} />
