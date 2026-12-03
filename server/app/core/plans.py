@@ -8,11 +8,11 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-PlanCode = Literal["free", "plus", "pro"]
-BillingCycle = Literal["trip_pass", "monthly", "yearly"]
+PlanCode = Literal["free", "plus"]
+BillingCycle = Literal["monthly", "yearly"]
 
-REQUIRED_PLAN_CODES: frozenset[str] = frozenset({"free", "plus", "pro"})
-PLAN_TIER_ORDER: tuple[str, ...] = ("free", "plus", "pro")
+REQUIRED_PLAN_CODES: frozenset[str] = frozenset({"free", "plus"})
+
 DEFAULT_PLANS_PATH: Path = Path(__file__).resolve().parent / "data" / "plans.json"
 
 
@@ -27,6 +27,7 @@ class PlanLimits(BaseModel):
     """Quantitative usage limits for a plan (None means unlimited)."""
 
     ai_trips_per_month: int | None = Field(default=None, ge=0)
+    guest_ip_ai_trips_per_month: int | None = Field(default=None, ge=0)
     max_days: int = Field(ge=1, le=365)
     swaps_per_trip: int | None = Field(default=None, ge=0)
     saved_trips: int | None = Field(default=None, ge=0)
@@ -47,7 +48,7 @@ class PlanFeatures(BaseModel):
 class PlanDefinition(BaseModel):
     """Complete definition of a subscription tier."""
 
-    code: str = Field(min_length=1, max_length=20)
+    code: PlanCode
     name_vi: str = Field(min_length=1, max_length=100)
     name_en: str = Field(min_length=1, max_length=100)
     tagline_vi: str = Field(min_length=1, max_length=240)
@@ -77,17 +78,11 @@ class PlansConfig(BaseModel):
         if missing:
             raise ValueError(f"Missing required plan(s) in plans.json: {', '.join(missing)}")
 
-        for paid_code in ("plus", "pro"):
-            paid_plan = by_code[paid_code]
-            if not paid_plan.prices:
-                raise ValueError(
-                    f"Paid plan {paid_code!r} must define at least one billing price."
-                )
-            for cycle, price in paid_plan.prices.items():
-                if price.amount_vnd <= 0:
-                    raise ValueError(
-                        f"Paid plan {paid_code!r} billing {cycle!r} must have amount_vnd > 0."
-                    )
+        if by_code["free"].limits.guest_ip_ai_trips_per_month is None:
+            by_code["free"].limits.guest_ip_ai_trips_per_month = 30
+        prices = by_code["plus"].prices
+        if set(prices) != {"monthly", "yearly"} or any(p.amount_vnd <= 0 for p in prices.values()):
+            raise ValueError("Plus requires positive monthly and yearly prices")
 
         return self
 
@@ -138,3 +133,7 @@ def load_plans_config(path: Path | None = None, *, reload: bool = False) -> Plan
 def get_plans_config() -> PlansConfig:
     """Return the cached default plans configuration, loading it lazily if needed."""
     return load_plans_config()
+
+
+def normalize_plan_code(code: str) -> str:
+    return "plus" if code == "pro" else code

@@ -874,6 +874,7 @@ paths:
       tags:
       - AI
       summary: Đề xuất concept chuyến đi
+      description: Kiểm tra số ngày và lượt AI còn lại. Bước đề xuất concept không trừ lượt.
       operationId: suggest_trip_concept_api_v1_ai_concept_post
       security:
       - OAuth2PasswordBearer: []
@@ -899,6 +900,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConceptResponse'
+        '402':
+          description: Số ngày vượt giới hạn của gói hoặc đã hết lượt AI trong tháng.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanLimitErrorOut'
         '422':
           description: Validation Error
           content:
@@ -1132,6 +1139,142 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemStatusOut'
+  /api/v1/geo/search:
+    get:
+      tags:
+      - geo
+      summary: Gợi ý địa chỉ tại TP.HCM (Photon)
+      operationId: geo_search_api_v1_geo_search_get
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 3
+          maxLength: 200
+          title: Q
+          description: Từ khoá địa chỉ (tối thiểu 3 ký tự)
+        description: Từ khoá địa chỉ (tối thiểu 3 ký tự)
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 5
+          title: Limit
+          description: Số kết quả tối đa (1..8)
+        description: Số kết quả tối đa (1..8)
+      - name: lang
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 10
+          default: vi
+          title: Lang
+          description: Mã ngôn ngữ (mặc định vi)
+        description: Mã ngôn ngữ (mặc định vi)
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoSearchResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: GEO_RATE_LIMITED (tối đa 30 request/phút theo IP)
+  /api/v1/geo/reverse:
+    get:
+      tags:
+      - geo
+      summary: Tra ngược địa chỉ từ toạ độ (Photon)
+      operationId: geo_reverse_api_v1_geo_reverse_get
+      parameters:
+      - name: lat
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: 8.0
+          maximum: 12.0
+          title: Lat
+          description: Vĩ độ vùng phía Nam VN (8..12)
+        description: Vĩ độ vùng phía Nam VN (8..12)
+      - name: lng
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: 104.0
+          maximum: 108.0
+          title: Lng
+          description: Kinh độ vùng phía Nam VN (104..108)
+        description: Kinh độ vùng phía Nam VN (104..108)
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoLocationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: GEO_RATE_LIMITED (tối đa 30 request/phút theo IP)
+  /api/v1/geo/route:
+    post:
+      tags:
+      - geo
+      summary: Tính đường đi thật qua các điểm (OSRM)
+      operationId: geo_route_api_v1_geo_route_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeoRouteRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoRouteResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: GEO_RATE_LIMITED (tối đa 30 request/phút theo IP)
+  /api/v1/fx/rates:
+    get:
+      tags:
+      - fx
+      summary: Lấy tỷ giá ngoại tệ theo VND (cache 24h)
+      operationId: get_fx_rates_api_v1_fx_rates_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FxRatesResponse'
   /:
     get:
       summary: Root
@@ -1174,10 +1317,15 @@ components:
           examples:
           - '2026-12-01T17:30:00Z'
           description: Thời điểm UTC mà trạng thái hiện tại bắt đầu.
+        active_model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Model Gemini gần nhất trả kết quả thành công.
         last_error_kind:
           type: string
           title: Last Error Kind
-          description: none, not_configured, quota_exceeded, rate_limited, timeout, service_unavailable, invalid_response.
+          description: none, not_configured, quota_exceeded, rate_limited, local_rate_limited, timeout, service_unavailable, invalid_response.
       type: object
       required:
       - state
@@ -1203,6 +1351,9 @@ components:
       properties:
         plan:
           type: string
+          enum:
+          - free
+          - plus
           title: Plan
         plan_name_vi:
           type: string
@@ -1290,13 +1441,15 @@ components:
       properties:
         plan_code:
           type: string
-          maxLength: 20
-          minLength: 1
+          enum:
+          - free
+          - plus
           title: Plan Code
         billing:
           type: string
-          maxLength: 20
-          minLength: 1
+          enum:
+          - monthly
+          - yearly
           title: Billing
       type: object
       required:
@@ -1321,11 +1474,13 @@ components:
           title: Status
         plan_code:
           type: string
+          enum:
+          - free
+          - plus
           title: Plan Code
         billing:
           type: string
           enum:
-          - trip_pass
           - monthly
           - yearly
           title: Billing
@@ -1525,6 +1680,9 @@ components:
           - type: 'null'
         plan:
           type: string
+          enum:
+          - free
+          - plus
           title: Plan
       type: object
       required:
@@ -1667,6 +1825,9 @@ components:
           title: Id
         plan_code:
           type: string
+          enum:
+          - free
+          - plus
           title: Plan Code
         billing:
           type: string
@@ -1746,6 +1907,9 @@ components:
           title: Id
         plan_code:
           type: string
+          enum:
+          - free
+          - plus
           title: Plan Code
         billing:
           type: string
@@ -1793,8 +1957,9 @@ components:
       properties:
         code:
           type: string
-          maxLength: 20
-          minLength: 1
+          enum:
+          - free
+          - plus
           title: Code
         name_vi:
           type: string
@@ -1821,7 +1986,6 @@ components:
             $ref: '#/components/schemas/PlanPrice'
           propertyNames:
             enum:
-            - trip_pass
             - monthly
             - yearly
           type: object
@@ -1883,31 +2047,43 @@ components:
       title: PlanFeatures
       description: Boolean and quota feature flags enabled by a plan.
     PlanLimitErrorOut:
-      description: Standardized HTTP 402 response body when a plan limit is reached.
       properties:
         code:
+          type: string
           const: PLAN_LIMIT_REACHED
-          default: PLAN_LIMIT_REACHED
           title: Code
-          type: string
+          default: PLAN_LIMIT_REACHED
         metric:
+          type: string
           title: Metric
-          type: string
         limit:
+          type: integer
           title: Limit
-          type: integer
         used:
-          title: Used
           type: integer
+          title: Used
         plan:
-          title: Plan
           type: string
-        upgrade_to:
           enum:
+          - free
           - plus
-          - pro
+          title: Plan
+        upgrade_to:
+          anyOf:
+          - type: string
+            const: plus
+          - type: 'null'
           title: Upgrade To
-          type: string
+        scope:
+          anyOf:
+          - type: string
+            enum:
+            - ip
+            - session
+            - user
+          - type: 'null'
+          title: Scope
+      type: object
       required:
       - metric
       - limit
@@ -1915,7 +2091,7 @@ components:
       - plan
       - upgrade_to
       title: PlanLimitErrorOut
-      type: object
+      description: Standardized HTTP 402 response body when a plan limit is reached.
     PlanLimits:
       properties:
         ai_trips_per_month:
@@ -1924,6 +2100,12 @@ components:
             minimum: 0.0
           - type: 'null'
           title: Ai Trips Per Month
+        guest_ip_ai_trips_per_month:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Guest Ip Ai Trips Per Month
         max_days:
           type: integer
           maximum: 365.0
@@ -2084,6 +2266,9 @@ components:
           title: Id
         plan_code:
           type: string
+          enum:
+          - free
+          - plus
           title: Plan Code
         status:
           type: string
@@ -2133,6 +2318,7 @@ components:
           - grab_bike
           - grab_car
           - public
+          - self_drive
           title: Mode
         estimated_fare_vnd:
           type: integer
@@ -2159,6 +2345,20 @@ components:
           type: string
           minLength: 1
           title: Start Location
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         budget:
           type: integer
           exclusiveMinimum: 0.0
@@ -2198,6 +2398,7 @@ components:
           - grab_bike
           - grab_car
           - public
+          - self_drive
           title: Transport Mode
         preferences:
           items:
@@ -2279,6 +2480,20 @@ components:
           type: string
           title: Start Location
           default: Quận 1, TP. Hồ Chí Minh
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         preferences:
           items:
             type: string
@@ -2337,6 +2552,20 @@ components:
           type: string
           minLength: 1
           title: Start Location
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         budget:
           type: integer
           exclusiveMinimum: 0.0
@@ -2376,6 +2605,7 @@ components:
           - grab_bike
           - grab_car
           - public
+          - self_drive
           title: Transport Mode
         preferences:
           items:
@@ -2531,6 +2761,20 @@ components:
           type: string
           title: Start Location
           default: Quận 1, TP. Hồ Chí Minh
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         preferences:
           items:
             type: string
@@ -2593,6 +2837,11 @@ components:
           type: integer
           title: Ai Trips Per Month
           default: 0
+        ai_trips_per_month_ip:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ai Trips Per Month Ip
         saved_trips:
           type: integer
           title: Saved Trips
@@ -2709,6 +2958,165 @@ components:
       - provider
       title: WebhookAckOut
       description: Acknowledgement returned to payment gateway webhooks.
+    FxRatesResponse:
+      properties:
+        base:
+          type: string
+          const: VND
+          default: VND
+          title: Base
+        rates:
+          type: object
+          additionalProperties:
+            type: number
+          title: Rates
+        updated_at:
+          type: string
+          title: Updated At
+        source:
+          type: string
+          enum:
+          - live
+          - fallback
+          title: Source
+      type: object
+      required:
+      - rates
+      - updated_at
+      - source
+      title: FxRatesResponse
+    GeoLocationOut:
+      properties:
+        label:
+          type: string
+          title: Label
+        street:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Street
+        housenumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Housenumber
+        ward:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ward
+        district:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: District
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        lat:
+          type: number
+          title: Lat
+        lng:
+          type: number
+          title: Lng
+      type: object
+      required:
+      - label
+      - lat
+      - lng
+      title: GeoLocationOut
+    GeoRouteRequest:
+      properties:
+        points:
+          type: array
+          minItems: 2
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/RoutePointIn'
+          title: Points
+        mode:
+          type: string
+          enum:
+          - walk
+          - grab_bike
+          - grab_car
+          - public
+          - self_drive
+          default: grab_bike
+          title: Mode
+      type: object
+      required:
+      - points
+      title: GeoRouteRequest
+    GeoRouteResponse:
+      properties:
+        legs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteLegOut'
+          title: Legs
+        source:
+          type: string
+          enum:
+          - osrm
+          - straight
+          title: Source
+      type: object
+      required:
+      - legs
+      - source
+      title: GeoRouteResponse
+    GeoSearchResponse:
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeoLocationOut'
+          title: Results
+      type: object
+      required:
+      - results
+      title: GeoSearchResponse
+    RouteLegOut:
+      properties:
+        distance_km:
+          type: number
+          title: Distance Km
+        duration_min:
+          type: number
+          title: Duration Min
+        geometry:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+          title: Geometry
+      type: object
+      required:
+      - distance_km
+      - duration_min
+      - geometry
+      title: RouteLegOut
+    RoutePointIn:
+      properties:
+        lat:
+          type: number
+          minimum: -90.0
+          maximum: 90.0
+          title: Lat
+        lng:
+          type: number
+          minimum: -180.0
+          maximum: 180.0
+          title: Lng
+      type: object
+      required:
+      - lat
+      - lng
+      title: RoutePointIn
   securitySchemes:
     GuestSession:
       type: apiKey

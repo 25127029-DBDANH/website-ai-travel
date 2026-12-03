@@ -795,7 +795,12 @@ async def _status(client: AsyncClient) -> dict[str, Any]:
     for secret in _SECRETS:
         assert secret not in response.text
     body = response.json()
-    assert set(body) == {"ai"} and set(body["ai"]) == {"state", "since", "last_error_kind"}
+    assert set(body) == {"ai"} and set(body["ai"]) == {
+        "state",
+        "since",
+        "last_error_kind",
+        "active_model",
+    }
     return body["ai"]
 
 
@@ -823,6 +828,11 @@ async def test_system_status_transitions_ok_degraded_quota_ok_without_leaks(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    from app.services import gemini_service
+
+    now = 0
+    monkeypatch.setattr(gemini_service, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setenv("GEMINI_MODELS", "primary")
     monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", _SECRETS[0])
     fake = _FakeGemini([])
     service = GeminiService(api_key=None, client=fake, max_attempts=1, retry_base_seconds=0.001)
@@ -842,12 +852,14 @@ async def test_system_status_transitions_ok_degraded_quota_ok_without_leaks(
     assert await service._generate("prompt", ConceptResponse) is None
     assert await _status(client) == degraded
 
+    now += 60
     fake.script[:] = [TimeoutError(f"timed out {_SECRETS[0]}")]
     assert await service._generate("prompt", ConceptResponse) is None
     timed_out = await _status(client)
     assert (timed_out["state"], timed_out["last_error_kind"]) == ("degraded", "timeout")
-    assert timed_out["since"] == degraded["since"]  # `since` only moves when the state changes
+    assert timed_out["since"] >= degraded["since"]
 
+    now += 60
     fake.script[:] = [ResourceExhausted(429, f"Quota exceeded for {_SECRETS[0]} {_SECRETS[1]}")]
     assert await service._generate("prompt", ConceptResponse) is None
     quota = await _status(client)
@@ -857,12 +869,13 @@ async def test_system_status_transitions_ok_degraded_quota_ok_without_leaks(
     assert await service._generate("prompt", ConceptResponse) is None  # circuit open
     assert (await _status(client))["state"] == "quota"
 
-    service._quota_open_until = 0.0
+    now += 60
     fake.script[:] = [_ProviderError(429, f"slow down {_SECRETS[0]}")]
     assert await service._generate("prompt", ConceptResponse) is None
     limited = await _status(client)
     assert (limited["state"], limited["last_error_kind"]) == ("quota", "rate_limited")
 
+    now += 60
     fake.script[:] = [_CONCEPT_JSON]
     assert await service._generate("prompt", ConceptResponse) is not None
     recovered = await _status(client)

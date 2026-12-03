@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import uuid
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 from weakref import WeakKeyDictionary
@@ -16,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.dependencies import TripOwner
-from app.core.plans import PLAN_TIER_ORDER, PlanDefinition, get_plans_config
+from app.core.plans import PlanDefinition, get_plans_config, normalize_plan_code
 from app.db.models import Payment, Subscription, Trip, UsageCounter, User
 from app.schemas.billing import (
     BillingMeOut,
@@ -44,8 +46,10 @@ class PlanLimitReachedError(Exception):
         limit: int,
         used: int,
         plan: str,
-        upgrade_to: Literal["plus", "pro"],
+        upgrade_to: Literal["plus"] | None,
+        scope: str | None = None,
     ) -> None:
+        self.scope = scope
         self.metric = metric
         self.limit = limit
         self.used = used
@@ -120,47 +124,23 @@ def current_month_period() -> str:
     return utc_now().strftime("%Y-%m")
 
 
-def build_owner_key(user: User | None, session_id: str | None) -> str:
+def build_owner_key(user: User | None, session_id: str | None) -> str | None:
     """Return canonical usage owner key (`user:<id>` or `session:<id>`)."""
     if user is not None:
         return f"user:{user.id}"
-    if session_id and session_id.strip():
-        return f"session:{session_id.strip()}"
-    return "session:anonymous"
-
-
-def resolve_upgrade_plan(
-    current_plan: str,
-    metric: str,
-    requested_value: int | None = None,
-) -> Literal["plus", "pro"]:
-    """Return the lowest higher tier that allows a higher limit for `metric`."""
-    plans_cfg = get_plans_config()
-    by_code = plans_cfg.by_code()
     try:
-        current_idx = PLAN_TIER_ORDER.index(current_plan)
+        return f"session:{uuid.UUID(session_id or '')}"
     except ValueError:
-        current_idx = 0
+        return None
 
-    current_def = by_code.get(current_plan, by_code["free"])
-    current_limit = getattr(current_def.limits, metric, None)
 
-    for candidate_code in PLAN_TIER_ORDER[current_idx + 1 :]:
-        candidate = by_code.get(candidate_code)
-        if candidate is None:
-            continue
-        candidate_limit = getattr(candidate.limits, metric, None)
-        if metric == "max_days":
-            needed = requested_value if requested_value is not None else (current_limit or 0) + 1
-            if candidate_limit is not None and candidate_limit >= needed:
-                return "plus" if candidate_code == "plus" else "pro"
-        else:
-            if candidate_limit is None or (
-                current_limit is not None and candidate_limit > current_limit
-            ):
-                return "plus" if candidate_code == "plus" else "pro"
+def ip_owner_key(ip: str) -> str:
+    digest = hashlib.sha256((ip + settings.JWT_SECRET).encode()).hexdigest()
+    return f"ip:{digest[:32]}"
 
-    return "pro"
+
+def resolve_upgrade_plan(current_plan: str) -> Literal["plus"] | None:
+    return "plus" if current_plan == "free" else None
 
 
 def _checkout_url_for_payment(payment: Payment) -> str:
@@ -184,13 +164,15 @@ def to_payment_out(payment: Payment) -> PaymentOut:
 
 def to_payment_detail_out(payment: Payment) -> PaymentDetailOut:
     plans_cfg = get_plans_config()
-    plan = plans_cfg.by_code().get(payment.plan_code)
+    plan = plans_cfg.by_code().get(normalize_plan_code(payment.plan_code))
     price = plan.prices.get(payment.billing) if plan is not None else None
     return PaymentDetailOut(
         **to_payment_out(payment).model_dump(),
         plan_name_vi=plan.name_vi if plan is not None else payment.plan_code,
         plan_name_en=plan.name_en if plan is not None else payment.plan_code,
-        duration_days=price.duration_days if price is not None else None,
+        duration_days=price.duration_days
+        if price
+        else (30 if payment.billing == "trip_pass" else None),
     )
 
 
@@ -229,7 +211,7 @@ async def _resolve_active_subscription(
     if valid_sub is None:
         return free_plan, None
 
-    plan = plans_cfg.by_code().get(valid_sub.plan_code, free_plan)
+    plan = plans_cfg.by_code().get(normalize_plan_code(valid_sub.plan_code), free_plan)
     return plan, valid_sub
 
 
@@ -257,19 +239,22 @@ async def get_entitlements(
     db: AsyncSession,
     user: User | None,
     session_id: str | None = None,
+    ip: str | None = None,
 ) -> BillingMeOut:
     """Resolve current plan, subscription, limits, features, and live usage."""
     plan, active_sub = await _resolve_active_subscription(db, user)
     owner_key = build_owner_key(user, session_id)
     period = current_month_period()
 
-    ai_trips_used = await db.scalar(
-        select(UsageCounter.count).where(
-            UsageCounter.owner_key == owner_key,
+    ip_key = ip_owner_key(ip) if user is None and ip is not None else None
+    rows = await db.execute(
+        select(UsageCounter.owner_key, UsageCounter.count).where(
+            UsageCounter.owner_key.in_([owner_key, ip_key]),
             UsageCounter.metric == "ai_trips_per_month",
             UsageCounter.period == period,
         )
     )
+    counts = dict(rows.all())
     saved_trips_count = await _count_saved_trips(db, user, session_id)
 
     return BillingMeOut(
@@ -280,7 +265,8 @@ async def get_entitlements(
         limits=plan.limits,
         features=plan.features,
         usage=UsageSummaryOut(
-            ai_trips_per_month=int(ai_trips_used or 0),
+            ai_trips_per_month=counts.get(owner_key or ip_key, 0),
+            ai_trips_per_month_ip=counts.get(ip_key, 0) if ip_key else None,
             saved_trips=saved_trips_count,
             period=period,
         ),
@@ -303,7 +289,7 @@ async def enforce_max_days(
             limit=entitlements.limits.max_days,
             used=days,
             plan=entitlements.plan,
-            upgrade_to=resolve_upgrade_plan(entitlements.plan, "max_days", days),
+            upgrade_to=resolve_upgrade_plan(entitlements.plan),
         )
     return entitlements
 
@@ -321,8 +307,39 @@ async def enforce_saved_trips_limit(db: AsyncSession, owner: TripOwner) -> None:
             limit=limit,
             used=used,
             plan=entitlements.plan,
-            upgrade_to=resolve_upgrade_plan(entitlements.plan, "saved_trips"),
+            upgrade_to=resolve_upgrade_plan(entitlements.plan),
         )
+
+
+async def check_quota(
+    db: AsyncSession, counters: dict[str, int], metric: str, period: str, plan: str
+) -> None:
+    """Reject exhausted counters without reserving a credit or creating rows."""
+    if not counters:
+        return
+    rows = await db.execute(
+        select(UsageCounter.owner_key, UsageCounter.count).where(
+            UsageCounter.owner_key.in_(counters),
+            UsageCounter.metric == metric,
+            UsageCounter.period == period,
+        )
+    )
+    counts = dict(rows.all())
+    for key, limit in counters.items():
+        used = counts.get(key, 0)
+        if used >= limit:
+            raise _quota_error(key, metric, limit, used, plan)
+
+
+def _quota_error(key: str, metric: str, limit: int, used: int, plan: str) -> PlanLimitReachedError:
+    return PlanLimitReachedError(
+        metric=metric,
+        limit=limit,
+        used=used,
+        plan=plan,
+        upgrade_to=resolve_upgrade_plan(plan),
+        scope=key.split(":", 1)[0],
+    )
 
 
 async def _atomic_check_and_consume(
@@ -333,7 +350,6 @@ async def _atomic_check_and_consume(
     limit: int,
     *,
     plan: str,
-    upgrade_to: Literal["plus", "pro"],
 ) -> None:
     now = utc_now()
     insert_stmt = (
@@ -369,86 +385,47 @@ async def _atomic_check_and_consume(
                 UsageCounter.period == period,
             )
         )
-        await db.commit()
-        raise PlanLimitReachedError(
-            metric=metric,
-            limit=limit,
-            used=int(used if used is not None else limit),
-            plan=plan,
-            upgrade_to=upgrade_to,
-        )
-    await db.commit()
+        raise _quota_error(owner_key, metric, limit, int(used if used is not None else limit), plan)
 
 
-async def check_and_consume(
+async def update_quota(
     db: AsyncSession,
-    owner_key: str,
+    counters: dict[str, int],
     metric: str,
     period: str,
-    limit: int | None,
-    *,
     plan: str,
-    upgrade_to: Literal["plus", "pro"],
-) -> bool:
-    """Atomically reserve 1 unit of usage if `count < limit`; returns True if consumed."""
-    if limit is None:
-        return False
-
-    if _is_sqlite(db):
-        async with _get_sqlite_lock():
-            await _atomic_check_and_consume(
-                db,
-                owner_key,
-                metric,
-                period,
-                limit,
-                plan=plan,
-                upgrade_to=upgrade_to,
-            )
-    else:
-        await _atomic_check_and_consume(
-            db,
-            owner_key,
-            metric,
-            period,
-            limit,
-            plan=plan,
-            upgrade_to=upgrade_to,
-        )
-    return True
-
-
-async def _atomic_release_usage(
-    db: AsyncSession,
-    owner_key: str,
-    metric: str,
-    period: str,
+    *,
+    refund: bool = False,
 ) -> None:
-    await db.execute(
-        update(UsageCounter)
-        .where(
-            UsageCounter.owner_key == owner_key,
-            UsageCounter.metric == metric,
-            UsageCounter.period == period,
-            UsageCounter.count > 0,
-        )
-        .values(count=UsageCounter.count - 1, updated_at=utc_now())
-    )
-    await db.commit()
-
-
-async def release_usage(
-    db: AsyncSession,
-    owner_key: str,
-    metric: str,
-    period: str,
-) -> None:
-    """Refund 1 unit of usage (floored at 0), e.g. when AI fails or falls back."""
-    if _is_sqlite(db):
-        async with _get_sqlite_lock():
-            await _atomic_release_usage(db, owner_key, metric, period)
-    else:
-        await _atomic_release_usage(db, owner_key, metric, period)
+    if not counters:
+        return
+    async with _get_sqlite_lock() if _is_sqlite(db) else nullcontext():
+        try:
+            for key, limit in counters.items():
+                if refund:
+                    await db.execute(
+                        update(UsageCounter)
+                        .where(
+                            UsageCounter.owner_key == key,
+                            UsageCounter.metric == metric,
+                            UsageCounter.period == period,
+                            UsageCounter.count > 0,
+                        )
+                        .values(count=UsageCounter.count - 1, updated_at=utc_now())
+                    )
+                else:
+                    await _atomic_check_and_consume(
+                        db,
+                        key,
+                        metric,
+                        period,
+                        limit,
+                        plan=plan,
+                    )
+            await db.commit()
+        except BaseException:
+            await db.rollback()
+            raise
 
 
 async def create_checkout(
@@ -480,9 +457,10 @@ async def create_checkout(
     if price is None:
         raise InvalidCheckoutRequestError("INVALID_BILLING_CYCLE")
 
-    existing = await db.scalar(select(Payment).where(Payment.idempotency_key == key))
-    if existing is not None:
-        if existing.user_id != user.id:
+    user_id = user.id
+
+    def replay(existing: Payment) -> CheckoutResponse:
+        if existing.user_id != user_id or existing.billing != normalized_billing:
             raise IdempotencyConflictError()
         return CheckoutResponse(
             payment_id=existing.id,
@@ -493,6 +471,10 @@ async def create_checkout(
             amount_vnd=existing.amount_vnd,
             provider=existing.provider,
         )
+
+    existing = await db.scalar(select(Payment).where(Payment.idempotency_key == key))
+    if existing is not None:
+        return replay(existing)
 
     provider = get_payment_provider(settings.PAYMENT_PROVIDER)
     payment = Payment(
@@ -513,17 +495,7 @@ async def create_checkout(
         existing = await db.scalar(select(Payment).where(Payment.idempotency_key == key))
         if existing is None:
             raise
-        if existing.user_id != user.id:
-            raise IdempotencyConflictError()
-        return CheckoutResponse(
-            payment_id=existing.id,
-            checkout_url=_checkout_url_for_payment(existing),
-            status=existing.status,  # type: ignore[arg-type]
-            plan_code=existing.plan_code,
-            billing=existing.billing,  # type: ignore[arg-type]
-            amount_vnd=existing.amount_vnd,
-            provider=existing.provider,
-        )
+        return replay(existing)
 
     checkout = await provider.create_checkout(payment)
     payment.provider_ref = checkout.provider_ref
@@ -595,9 +567,10 @@ async def _apply_paid_payment_tx(
         raise PaymentStateConflictError("PAYMENT_STATE_CONFLICT")
 
     plans_cfg = get_plans_config()
-    plan = plans_cfg.get(payment.plan_code)
-    price = plan.prices[payment.billing]  # type: ignore[index]
-    duration = timedelta(days=price.duration_days)
+    plan = plans_cfg.get(normalize_plan_code(payment.plan_code))
+    duration = timedelta(
+        days=30 if payment.billing == "trip_pass" else plan.prices[payment.billing].duration_days
+    )
 
     active_rows = list(
         (
@@ -620,7 +593,7 @@ async def _apply_paid_payment_tx(
             non_expired.append(sub)
 
     active_sub: Subscription | None = None
-    if non_expired and non_expired[0].plan_code == payment.plan_code:
+    if non_expired and normalize_plan_code(non_expired[0].plan_code) == plan.code:
         active_sub = non_expired[0]
         active_sub.expires_at = _as_naive_utc(active_sub.expires_at) + duration
         active_sub.payment_id = payment.id
@@ -648,8 +621,8 @@ async def _apply_paid_payment_tx(
     await db.refresh(payment)
     await db.refresh(active_sub)
 
-    expires_vn = _as_naive_utc(active_sub.expires_at).replace(tzinfo=timezone.utc).astimezone(
-        _VN_TZ
+    expires_vn = (
+        _as_naive_utc(active_sub.expires_at).replace(tzinfo=timezone.utc).astimezone(_VN_TZ)
     )
     expires_ddmm = expires_vn.strftime("%d/%m")
     expires_full = expires_vn.strftime("%d/%m/%Y")

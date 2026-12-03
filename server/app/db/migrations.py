@@ -38,6 +38,8 @@ COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("places", "hours_text", "TEXT"),
     ("trips", "travel_date", "VARCHAR(10)"),
     ("trips", "ai_source", "TEXT"),
+    ("trips", "start_lat", "FLOAT"),
+    ("trips", "start_lng", "FLOAT"),
 )
 
 # Declarative list of indexes: (index_name, table, column_or_columns, is_unique)

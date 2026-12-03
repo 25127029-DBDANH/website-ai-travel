@@ -8,7 +8,7 @@ import re
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # ---------------------------------------------------------------------------
@@ -25,6 +25,8 @@ class TripCreate(BaseModel):
     start_time: str = "08:00"
     end_time: str = "21:30"
     start_location: str = "Quận 1, TP. Hồ Chí Minh"
+    start_lat: float | None = Field(default=None, ge=8.0, le=12.0, allow_inf_nan=False)
+    start_lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
     preferences: list[str] = Field(default_factory=lambda: ["food", "culture"])
     special_notes: str | None = None
     travel_date: str | None = None
@@ -49,6 +51,12 @@ class TripCreate(BaseModel):
             date.fromisoformat(cleaned)
             return cleaned
         raise ValueError("travel_date must match YYYY-MM-DD")
+
+    @model_validator(mode="after")
+    def _validate_start_coords(self) -> TripCreate:
+        if (self.start_lat is None) != (self.start_lng is None):
+            raise ValueError("start_lat and start_lng must be provided together.")
+        return self
 
 
 class TripUpdate(BaseModel):
@@ -86,6 +94,8 @@ class TripOut(BaseModel):
     start_time: str = "08:00"
     end_time: str = "21:30"
     start_location: str = "Quận 1, TP. Hồ Chí Minh"
+    start_lat: float | None = Field(default=None, ge=8.0, le=12.0, allow_inf_nan=False)
+    start_lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
     preferences: list[str] = Field(default_factory=list)
     special_notes: str | None = None
     travel_date: str | None = None

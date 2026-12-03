@@ -21,6 +21,7 @@ from app.core.config import settings
 from app.core.plans import load_plans_config
 from app.db.models import Base, Notification, Payment, Subscription, UsageCounter
 from app.schemas.ai import (
+    ConceptResponse,
     ItineraryItemResponse,
     PlaceResponse,
     SmartSwapOption,
@@ -116,7 +117,7 @@ async def _upgrade_user_via_mock(
     headers: dict[str, str],
     *,
     plan_code: str = "plus",
-    billing: str = "trip_pass",
+    billing: str = "monthly",
 ) -> dict[str, Any]:
     checkout = await client.post(
         "/api/v1/billing/checkout",
@@ -149,15 +150,17 @@ class _FakeGeminiService:
         self.generate_delay = generate_delay
         self.generate_calls = 0
 
-    async def suggest_concept(self, payload: Any, places: list[PlaceResponse]) -> dict[str, Any]:
-        return {
-            "source": "gemini",
-            "summary": "Concept summary",
-            "highlights": [places[0].place_name],
-            "recommended_districts": ["Quận 1"],
-            "route_overview": "Quận 1",
-            "confirmation_question": "Bạn có muốn tiếp tục?",
-        }
+    async def suggest_concept(self, payload: Any, places: list[PlaceResponse]) -> ConceptResponse:
+        return ConceptResponse.model_validate(
+            {
+                "source": "gemini",
+                "summary": "Concept summary",
+                "highlights": [places[0].place_name],
+                "recommended_districts": ["Quận 1"],
+                "route_overview": "Quận 1",
+                "confirmation_question": "Bạn có muốn tiếp tục?",
+            }
+        )
 
     async def generate_itinerary(
         self, payload: Any, places: list[PlaceResponse]
@@ -221,20 +224,19 @@ async def billing_ai_setup(
 # ---------------------------------------------------------------------------
 # 1. plans.json Pydantic validation
 # ---------------------------------------------------------------------------
-def test_default_plans_json_is_valid_and_contains_three_tiers() -> None:
+def test_default_plans_json_is_valid_and_contains_two_tiers() -> None:
     cfg = load_plans_config(reload=True)
     codes = [plan.code for plan in cfg.plans]
-    assert codes == ["free", "plus", "pro"]
-    assert cfg.get("plus").prices["trip_pass"].amount_vnd == 49000
-    assert cfg.get("plus").prices["trip_pass"].duration_days == 30
-    assert cfg.get("pro").prices["monthly"].amount_vnd == 99000
-    assert cfg.get("pro").prices["yearly"].amount_vnd == 799000
-    assert cfg.get("pro").prices["yearly"].duration_days == 365
-    assert cfg.get("pro").max_members == 6
-    assert cfg.get("free").limits.ai_trips_per_month == 2
-    assert cfg.get("free").limits.max_days == 2
-    assert cfg.get("free").limits.swaps_per_trip == 3
-    assert cfg.get("free").limits.saved_trips == 2
+    assert codes == ["free", "plus"]
+    assert cfg.get("plus").prices["monthly"].duration_days == 30
+    assert cfg.get("plus").prices["monthly"].amount_vnd == 99000
+    assert cfg.get("plus").prices["yearly"].amount_vnd == 799000
+    assert cfg.get("plus").prices["yearly"].duration_days == 365
+    assert cfg.get("plus").max_members == 6
+    assert cfg.get("free").limits.ai_trips_per_month == 10
+    assert cfg.get("free").limits.max_days == 7
+    assert cfg.get("free").limits.swaps_per_trip is None
+    assert cfg.get("free").limits.saved_trips is None
 
 
 def test_plans_loader_raises_clear_errors_for_invalid_configs(tmp_path: Path) -> None:
@@ -250,16 +252,16 @@ def test_plans_loader_raises_clear_errors_for_invalid_configs(tmp_path: Path) ->
         (Path(__file__).resolve().parents[1] / "core/data/plans.json").read_text(encoding="utf-8")
     )
 
-    missing_pro = tmp_path / "missing_pro.json"
-    missing_pro.write_text(
-        json.dumps({"plans": [p for p in valid_raw["plans"] if p["code"] != "pro"]}),
+    missing_plus = tmp_path / "missing_plus.json"
+    missing_plus.write_text(
+        json.dumps({"plans": [p for p in valid_raw["plans"] if p["code"] != "plus"]}),
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="Missing required plan"):
-        load_plans_config(missing_pro)
+        load_plans_config(missing_plus)
 
     negative_price = json.loads(json.dumps(valid_raw))
-    negative_price["plans"][1]["prices"]["trip_pass"]["amount_vnd"] = -1000
+    negative_price["plans"][1]["prices"]["monthly"]["amount_vnd"] = -1000
     neg_file = tmp_path / "negative_price.json"
     neg_file.write_text(json.dumps(negative_price), encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid plans configuration"):
@@ -276,13 +278,13 @@ async def test_billing_plans_and_me_for_guest_and_user(client: AsyncClient) -> N
     plans_body = plans_resp.json()
     assert plans_body["payment_provider"] == "mock"
     assert plans_body["is_mock"] is True
-    assert [p["code"] for p in plans_body["plans"]] == ["free", "plus", "pro"]
+    assert [p["code"] for p in plans_body["plans"]] == ["free", "plus"]
 
     guest_me = await client.get("/api/v1/billing/me", headers={"x-session-id": str(uuid4())})
     assert guest_me.status_code == 200, guest_me.text
     assert guest_me.json()["plan"] == "free"
     assert guest_me.json()["subscription"] is None
-    assert guest_me.json()["limits"]["max_days"] == 2
+    assert guest_me.json()["limits"]["max_days"] == 7
     assert guest_me.json()["usage"]["ai_trips_per_month"] == 0
     assert guest_me.json()["usage"]["saved_trips"] == 0
 
@@ -328,26 +330,27 @@ async def test_expired_subscription_automatically_reverts_to_free(
 # 3. AI limits: max_days, ai_trips_per_month, fallback/error refund, swaps
 # ---------------------------------------------------------------------------
 @pytest.mark.integration
-async def test_ai_concept_enforces_max_days_without_consuming_monthly_quota(
+async def test_ai_concept_enforces_max_days_and_only_generate_counts(
     billing_ai_setup: tuple[AsyncClient, _FakeGeminiService],
 ) -> None:
     client, _ = billing_ai_setup
     guest_headers = {"x-session-id": str(uuid4())}
 
-    ok = await client.post(
-        "/api/v1/ai/concept", json=_concept_payload(days=2), headers=guest_headers
-    )
-    assert ok.status_code == 200, ok.text
+    for _ in range(3):
+        ok = await client.post(
+            "/api/v1/ai/concept", json=_concept_payload(days=2), headers=guest_headers
+        )
+        assert ok.status_code == 200, ok.text
 
     blocked_plus = await client.post(
-        "/api/v1/ai/concept", json=_concept_payload(days=3), headers=guest_headers
+        "/api/v1/ai/concept", json=_concept_payload(days=8), headers=guest_headers
     )
     assert blocked_plus.status_code == 402
     assert blocked_plus.json() == {
         "code": "PLAN_LIMIT_REACHED",
         "metric": "max_days",
-        "limit": 2,
-        "used": 3,
+        "limit": 7,
+        "used": 8,
         "plan": "free",
         "upgrade_to": "plus",
     }
@@ -356,10 +359,14 @@ async def test_ai_concept_enforces_max_days_without_consuming_monthly_quota(
         "/api/v1/ai/concept", json=_concept_payload(days=10), headers=guest_headers
     )
     assert blocked_pro.status_code == 402
-    assert blocked_pro.json()["upgrade_to"] == "pro"
+    assert blocked_pro.json()["upgrade_to"] == "plus"
 
-    me = await client.get("/api/v1/billing/me", headers=guest_headers)
-    assert me.json()["usage"]["ai_trips_per_month"] == 0
+    generated = await client.post(
+        "/api/v1/ai/generate", json=_generation_payload(), headers=guest_headers
+    )
+    assert generated.status_code == 200
+    usage = (await client.get("/api/v1/billing/me", headers=guest_headers)).json()["usage"]
+    assert usage["ai_trips_per_month"] == usage["ai_trips_per_month_ip"] == 1
 
 
 @pytest.mark.integration
@@ -371,7 +378,7 @@ async def test_ai_generate_enforces_quota_and_refunds_on_error_or_fallback(
 
     # max_days check before quota
     too_long = await client.post(
-        "/api/v1/ai/generate", json=_generation_payload(days=4), headers=headers
+        "/api/v1/ai/generate", json=_generation_payload(days=8), headers=headers
     )
     assert too_long.status_code == 402
     assert too_long.json()["metric"] == "max_days"
@@ -396,40 +403,38 @@ async def test_ai_generate_enforces_quota_and_refunds_on_error_or_fallback(
     me_before = await client.get("/api/v1/billing/me", headers=headers)
     assert me_before.json()["usage"]["ai_trips_per_month"] == 0
 
-    # Real gemini generations consume quota (Free limit = 2)
+    # Real gemini generations consume quota (Free limit = 10)
     fake_ai.generate_source = "gemini"
-    r1 = await client.post("/api/v1/ai/generate", json=_generation_payload(days=2), headers=headers)
-    r2 = await client.post("/api/v1/ai/generate", json=_generation_payload(days=2), headers=headers)
-    r3 = await client.post("/api/v1/ai/generate", json=_generation_payload(days=2), headers=headers)
-    assert r1.status_code == 200
-    assert r2.status_code == 200
+    for _ in range(10):
+        response = await client.post(
+            "/api/v1/ai/generate", json=_generation_payload(), headers=headers
+        )
+        assert response.status_code == 200
+    r3 = await client.post("/api/v1/ai/generate", json=_generation_payload(), headers=headers)
     assert r3.status_code == 402
     assert r3.json() == {
         "code": "PLAN_LIMIT_REACHED",
         "metric": "ai_trips_per_month",
-        "limit": 2,
-        "used": 2,
+        "limit": 10,
+        "used": 10,
+        "scope": "user",
         "plan": "free",
         "upgrade_to": "plus",
     }
 
-    # Upgrading to Plus unlocks 7 days and 10 trips/month
-    await _upgrade_user_via_mock(client, headers, plan_code="plus", billing="trip_pass")
+    # Upgrading to Plus supports 14 days and 100 trips/month
+    await _upgrade_user_via_mock(client, headers, plan_code="plus", billing="monthly")
     r_plus = await client.post(
         "/api/v1/ai/generate", json=_generation_payload(days=7), headers=headers
     )
     assert r_plus.status_code == 200, r_plus.text
 
-    r_plus_too_long = await client.post(
-        "/api/v1/ai/generate", json=_generation_payload(days=8), headers=headers
-    )
-    assert r_plus_too_long.status_code == 402
-    assert r_plus_too_long.json()["plan"] == "plus"
-    assert r_plus_too_long.json()["upgrade_to"] == "pro"
+    guest_me = (await client.get("/api/v1/billing/me")).json()
+    assert guest_me["usage"]["ai_trips_per_month_ip"] == 0
 
 
 @pytest.mark.integration
-async def test_ai_swap_enforces_per_trip_limit_and_refunds_on_error(
+async def test_unlimited_ai_swaps_on_free_and_plus(
     billing_ai_setup: tuple[AsyncClient, _FakeGeminiService],
 ) -> None:
     client, fake_ai = billing_ai_setup
@@ -443,7 +448,7 @@ async def test_ai_swap_enforces_per_trip_limit_and_refunds_on_error(
     assert err.status_code == 503
     fake_ai.swap_error = None
 
-    # 3 swaps allowed per trip on Free
+    # Free allows unlimited swaps
     for _ in range(3):
         ok = await client.post(
             "/api/v1/ai/swap", json=_swap_payload("trip-alpha"), headers=guest_headers
@@ -453,17 +458,9 @@ async def test_ai_swap_enforces_per_trip_limit_and_refunds_on_error(
     blocked = await client.post(
         "/api/v1/ai/swap", json=_swap_payload("trip-alpha"), headers=guest_headers
     )
-    assert blocked.status_code == 402
-    assert blocked.json() == {
-        "code": "PLAN_LIMIT_REACHED",
-        "metric": "swaps_per_trip",
-        "limit": 3,
-        "used": 3,
-        "plan": "free",
-        "upgrade_to": "plus",
-    }
+    assert blocked.status_code == 200
 
-    # A different trip_id still has its own 3 swaps
+    # Swaps on another trip are also available
     other_trip = await client.post(
         "/api/v1/ai/swap", json=_swap_payload("trip-beta"), headers=guest_headers
     )
@@ -471,7 +468,7 @@ async def test_ai_swap_enforces_per_trip_limit_and_refunds_on_error(
 
     # Plus user has unlimited swaps
     _, user_headers = await _register_user(client)
-    await _upgrade_user_via_mock(client, user_headers, plan_code="plus", billing="trip_pass")
+    await _upgrade_user_via_mock(client, user_headers, plan_code="plus", billing="monthly")
     for _ in range(5):
         ok_plus = await client.post(
             "/api/v1/ai/swap", json=_swap_payload("trip-plus"), headers=user_headers
@@ -483,11 +480,11 @@ async def test_ai_swap_enforces_per_trip_limit_and_refunds_on_error(
 # 4. saved_trips limit on create, clone, and shared clone
 # ---------------------------------------------------------------------------
 @pytest.mark.integration
-async def test_saved_trips_limit_enforced_on_create_clone_and_shared_clone(
+async def test_unlimited_saved_trips_on_create_clone_and_shared_clone(
     client: AsyncClient,
     trip_payload: dict[str, Any],
 ) -> None:
-    # Guest session: max 2 saved trips
+    # A guest can save more than two trips
     guest_headers = {"x-session-id": str(uuid4())}
     t1 = await client.post("/api/v1/trips/", json=trip_payload, headers=guest_headers)
     t2 = await client.post(
@@ -498,17 +495,8 @@ async def test_saved_trips_limit_enforced_on_create_clone_and_shared_clone(
     )
     assert t1.status_code == 201
     assert t2.status_code == 201
-    assert t3.status_code == 402
-    assert t3.json() == {
-        "code": "PLAN_LIMIT_REACHED",
-        "metric": "saved_trips",
-        "limit": 2,
-        "used": 2,
-        "plan": "free",
-        "upgrade_to": "plus",
-    }
+    assert t3.status_code == 201
 
-    # Authenticated Free user: clone and shared clone also blocked at 2
     _, user_a_headers = await _register_user(client)
     _, user_b_headers = await _register_user(client)
 
@@ -518,26 +506,24 @@ async def test_saved_trips_limit_enforced_on_create_clone_and_shared_clone(
     )
     assert ua1.status_code == 201 and ua2.status_code == 201
 
-    clone_blocked = await client.post(
+    free_clone = await client.post(
         f"/api/v1/trips/{ua1.json()['id']}/clone", headers=user_a_headers
     )
-    assert clone_blocked.status_code == 402
-    assert clone_blocked.json()["metric"] == "saved_trips"
+    assert free_clone.status_code == 200
 
-    # User B shares a trip; User A (already at 2 trips) cannot clone it until upgraded
+    # User A can also clone a shared trip on Free
     ub1 = await client.post("/api/v1/trips/", json=trip_payload, headers=user_b_headers)
     assert ub1.status_code == 201
     share = await client.post(f"/api/v1/trips/{ub1.json()['id']}/share", headers=user_b_headers)
     token = share.json()["token"]
 
-    shared_clone_blocked = await client.post(
+    free_shared_clone = await client.post(
         f"/api/v1/trips/shared/{token}/clone", headers=user_a_headers
     )
-    assert shared_clone_blocked.status_code == 402
-    assert shared_clone_blocked.json()["metric"] == "saved_trips"
+    assert free_shared_clone.status_code == 200
 
     # Upgrade User A to Plus → unlimited saved trips
-    await _upgrade_user_via_mock(client, user_a_headers, plan_code="plus", billing="trip_pass")
+    await _upgrade_user_via_mock(client, user_a_headers, plan_code="plus", billing="monthly")
     shared_clone_ok = await client.post(
         f"/api/v1/trips/shared/{token}/clone", headers=user_a_headers
     )
@@ -557,7 +543,7 @@ async def test_checkout_server_pricing_validation_and_idempotency(
     # Requires auth
     unauth = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "plus", "billing": "trip_pass"},
+        json={"plan_code": "plus", "billing": "monthly"},
         headers={"Idempotency-Key": "k-unauth"},
     )
     assert unauth.status_code == 401
@@ -568,7 +554,7 @@ async def test_checkout_server_pricing_validation_and_idempotency(
     # Missing Idempotency-Key
     no_key = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "plus", "billing": "trip_pass"},
+        json={"plan_code": "plus", "billing": "monthly"},
         headers=user_a_headers,
     )
     assert no_key.status_code == 400
@@ -576,35 +562,35 @@ async def test_checkout_server_pricing_validation_and_idempotency(
     # Reject free plan & mismatched billing cycle
     free_checkout = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "free", "billing": "trip_pass"},
+        json={"plan_code": "free", "billing": "monthly"},
         headers={**user_a_headers, "Idempotency-Key": "k-free"},
     )
     assert free_checkout.status_code == 400
 
     bad_cycle = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "plus", "billing": "yearly"},
+        json={"plan_code": "plus", "billing": "trip_pass"},
         headers={**user_a_headers, "Idempotency-Key": "k-cycle"},
     )
-    assert bad_cycle.status_code == 400
+    assert bad_cycle.status_code == 422
 
-    # Client-supplied amount_vnd is ignored; server uses plans.json (49000)
+    # Client-supplied amount_vnd is ignored; server uses plans.json (99000)
     idem_key = f"idem-{uuid4().hex}"
     c1 = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "plus", "billing": "trip_pass", "amount_vnd": 1},
+        json={"plan_code": "plus", "billing": "monthly", "amount_vnd": 1},
         headers={**user_a_headers, "Idempotency-Key": idem_key},
     )
     assert c1.status_code == 201, c1.text
     b1 = c1.json()
-    assert b1["amount_vnd"] == 49000
+    assert b1["amount_vnd"] == 99000
     assert b1["status"] == "pending"
     assert b1["checkout_url"] == f"/billing/checkout/{b1['payment_id']}"
 
     # Idempotent replay by same user returns exact same payment without duplicate DB row
     c2 = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "plus", "billing": "trip_pass"},
+        json={"plan_code": "plus", "billing": "monthly"},
         headers={**user_a_headers, "Idempotency-Key": idem_key},
     )
     assert c2.status_code == 201, c2.text
@@ -617,41 +603,50 @@ async def test_checkout_server_pricing_validation_and_idempotency(
     # Different user reusing the same Idempotency-Key gets 409
     conflict = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "plus", "billing": "trip_pass"},
+        json={"plan_code": "plus", "billing": "monthly"},
         headers={**user_b_headers, "Idempotency-Key": idem_key},
     )
     assert conflict.status_code == 409
 
 
 @pytest.mark.integration
-async def test_subscription_renewal_extends_expiry_and_upgrade_cancels_previous(
+async def test_subscription_renewal_and_legacy_plan_compatibility(
     client: AsyncClient,
     test_database: tuple[Any, async_sessionmaker[AsyncSession]],
 ) -> None:
     _, session_factory = test_database
     user, headers = await _register_user(client)
 
-    first = await _upgrade_user_via_mock(client, headers, plan_code="plus", billing="trip_pass")
+    first = await _upgrade_user_via_mock(client, headers, plan_code="plus", billing="monthly")
     first_sub_id = first["subscription"]["id"]
     first_expires = first["subscription"]["expires_at"]
 
     # Renewing the same plan extends expires_at on the active subscription
-    renewed = await _upgrade_user_via_mock(client, headers, plan_code="plus", billing="trip_pass")
+    renewed = await _upgrade_user_via_mock(client, headers, plan_code="plus", billing="monthly")
     assert renewed["subscription"]["id"] == first_sub_id
     assert renewed["subscription"]["expires_at"] > first_expires
 
-    # Switching from Plus to Pro cancels Plus and creates active Pro subscription
-    upgraded = await _upgrade_user_via_mock(client, headers, plan_code="pro", billing="yearly")
-    assert upgraded["plan"] == "pro"
-    assert upgraded["subscription"]["id"] != first_sub_id
-
     async with session_factory() as session:
         old_sub = await session.get(Subscription, first_sub_id)
-        assert old_sub is not None
-        assert old_sub.status == "canceled"
+        old_sub.plan_code = "pro"
+        old_payment = await session.get(Payment, old_sub.payment_id)
+        old_payment.plan_code = "pro"
+        await session.commit()
+    legacy = (await client.get("/api/v1/billing/me", headers=headers)).json()
+    assert legacy["subscription"]["plan_code"] == "plus"
+    detail = await client.get(f"/api/v1/billing/payments/{old_payment.id}", headers=headers)
+    assert detail.json()["plan_code"] == "plus"
+    async with session_factory() as session:
+        old_sub = await session.get(Subscription, first_sub_id)
+        old_sub.plan_code = "plus"
+        old_payment = await session.get(Payment, old_sub.payment_id)
+        old_payment.plan_code = "plus"
+        old_payment.billing = "trip_pass"
+        await session.commit()
 
     me = await client.get("/api/v1/billing/me", headers=headers)
-    assert me.json()["plan"] == "pro"
+    assert me.json()["plan"] == "plus"
+    assert me.json()["subscription"]["expires_at"] == renewed["subscription"]["expires_at"]
     assert me.json()["limits"]["max_days"] == 14
     assert me.json()["features"]["group_trips"] is True
 
@@ -668,8 +663,7 @@ async def test_ai_swap_without_trip_id_falls_back_to_monthly_period(
         assert resp.status_code == 200, resp.text
 
     blocked = await client.post("/api/v1/ai/swap", json=_swap_payload(None), headers=guest_headers)
-    assert blocked.status_code == 402
-    assert blocked.json()["metric"] == "swaps_per_trip"
+    assert blocked.status_code == 200
 
 
 @pytest.mark.integration
@@ -684,7 +678,7 @@ async def test_mock_complete_idempotency_ownership_notification_and_disable(
 
     checkout = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "plus", "billing": "trip_pass"},
+        json={"plan_code": "plus", "billing": "monthly"},
         headers={**user_a_headers, "Idempotency-Key": f"idem-{uuid4().hex}"},
     )
     assert checkout.status_code == 201
@@ -693,7 +687,7 @@ async def test_mock_complete_idempotency_ownership_notification_and_disable(
     # Owner can view payment detail; another user cannot view or complete
     own_detail = await client.get(f"/api/v1/billing/payments/{payment_id}", headers=user_a_headers)
     assert own_detail.status_code == 200
-    assert own_detail.json()["amount_vnd"] == 49000
+    assert own_detail.json()["amount_vnd"] == 99000
     assert own_detail.json()["duration_days"] == 30
 
     other_view = await client.get(f"/api/v1/billing/payments/{payment_id}", headers=user_b_headers)
@@ -768,7 +762,7 @@ async def test_mock_complete_idempotency_ownership_notification_and_disable(
     # Mock fail on a fresh pending payment marks failed without downgrading existing Plus plan
     pending_checkout = await client.post(
         "/api/v1/billing/checkout",
-        json={"plan_code": "pro", "billing": "monthly"},
+        json={"plan_code": "plus", "billing": "monthly"},
         headers={**user_a_headers, "Idempotency-Key": f"idem-{uuid4().hex}"},
     )
     assert pending_checkout.status_code == 201
@@ -852,7 +846,9 @@ async def test_concurrent_ai_generate_does_not_exceed_remaining_quota(
             base_url="http://test",
         ) as race_client:
             guest_headers = {"x-session-id": str(uuid4())}
-            # Consume 1 of 2 Free credits first
+            monkeypatch.setattr(
+                load_plans_config().get("free").limits, "guest_ip_ai_trips_per_month", 2
+            )
             first = await race_client.post(
                 "/api/v1/ai/generate",
                 json=_generation_payload(days=2),
@@ -865,12 +861,12 @@ async def test_concurrent_ai_generate_does_not_exceed_remaining_quota(
                 race_client.post(
                     "/api/v1/ai/generate",
                     json=_generation_payload(days=2),
-                    headers=guest_headers,
+                    headers={"x-session-id": str(uuid4())},
                 ),
                 race_client.post(
                     "/api/v1/ai/generate",
                     json=_generation_payload(days=2),
-                    headers=guest_headers,
+                    headers={"x-session-id": str(uuid4())},
                 ),
             )
             statuses = sorted([r_a.status_code, r_b.status_code])
@@ -880,7 +876,7 @@ async def test_concurrent_ai_generate_does_not_exceed_remaining_quota(
             async with race_session_factory() as session:
                 counter = await session.scalar(
                     select(UsageCounter.count).where(
-                        UsageCounter.owner_key == f"session:{guest_headers['x-session-id']}",
+                        UsageCounter.owner_key.like("ip:%"),
                         UsageCounter.metric == "ai_trips_per_month",
                     )
                 )
@@ -889,3 +885,82 @@ async def test_concurrent_ai_generate_does_not_exceed_remaining_quota(
         application.dependency_overrides.pop(get_db, None)
         application.state.gemini_service = previous_service
         await race_engine.dispose()
+
+
+async def test_guest_ip_usage_is_visible(client: AsyncClient) -> None:
+    me = (await client.get("/api/v1/billing/me")).json()
+    assert me["limits"]["guest_ip_ai_trips_per_month"] == 30
+    assert me["usage"]["ai_trips_per_month_ip"] == 0
+
+
+async def test_guest_reservation_refunds_and_ip_isolation(
+    billing_ai_setup, monkeypatch, test_database
+):
+    client, fake = billing_ai_setup
+    monkeypatch.setattr(load_plans_config().get("free").limits, "guest_ip_ai_trips_per_month", 1)
+    headers = {"x-session-id": str(uuid4())}
+
+    async def generate(headers):
+        return await client.post("/api/v1/ai/generate", json=_generation_payload(), headers=headers)
+
+    fake.generate_error = GeminiServiceError("upstream error")
+    assert (await generate(headers)).status_code == 503
+    fake.generate_error = None
+    fake.generate_source = "fallback"
+    assert (await generate(headers)).status_code == 200
+    usage = (await client.get("/api/v1/billing/me", headers=headers)).json()["usage"]
+    assert usage["ai_trips_per_month"] == usage["ai_trips_per_month_ip"] == 0
+
+    fake.generate_source = "gemini"
+    assert (await generate({})).status_code == 200
+    for changed_headers in (headers, {"x-session-id": "invalid"}, {}):
+        response = await generate(changed_headers)
+        assert response.status_code == 402
+        assert response.json()["scope"] == "ip"
+        concept = await client.post(
+            "/api/v1/ai/concept", json=_concept_payload(), headers=changed_headers
+        )
+        assert concept.status_code == 402
+        assert concept.json() == response.json()
+    usage = (await client.get("/api/v1/billing/me", headers=headers)).json()["usage"]
+    assert usage["ai_trips_per_month"] == 0
+    assert usage["ai_trips_per_month_ip"] == 1
+
+    transport = ASGITransport(app=importlib.import_module("main").app, client=("192.0.2.8", 4000))
+    async with AsyncClient(transport=transport, base_url="http://test") as other:
+        response = await other.post(
+            "/api/v1/ai/concept", json=_concept_payload(), headers={"x-session-id": "invalid"}
+        )
+        assert response.status_code == 200
+        usage = (await other.get("/api/v1/billing/me")).json()["usage"]
+        assert usage["ai_trips_per_month_ip"] == 0
+
+    _, factory = test_database
+    async with factory() as db:
+        keys = (await db.scalars(select(UsageCounter.owner_key))).all()
+        assert keys.count(f"session:{headers['x-session-id']}") == 1
+        keys = [key for key in keys if key != f"session:{headers['x-session-id']}"]
+        assert len(keys) == 1
+        assert all(key.startswith("ip:") and len(key) == 35 for key in keys)
+
+
+@pytest.mark.parametrize(
+    "endpoint,payload", [("concept", _concept_payload), ("generate", _generation_payload)]
+)
+async def test_session_and_plus_quota_scopes(billing_ai_setup, monkeypatch, endpoint, payload):
+    client, _ = billing_ai_setup
+    cfg = load_plans_config()
+    monkeypatch.setattr(cfg.get("free").limits, "ai_trips_per_month", 0)
+    guest = await client.post(
+        f"/api/v1/ai/{endpoint}", json=payload(), headers={"x-session-id": str(uuid4())}
+    )
+    assert guest.status_code == 402
+    assert guest.json()["scope"] == "session"
+    _, headers = await _register_user(client)
+    await _upgrade_user_via_mock(client, headers, plan_code="plus", billing="monthly")
+    assert cfg.get("plus").limits.ai_trips_per_month == 100
+    monkeypatch.setattr(cfg.get("plus").limits, "ai_trips_per_month", 0)
+    paid = await client.post(f"/api/v1/ai/{endpoint}", json=payload(), headers=headers)
+    assert paid.status_code == 402
+    assert paid.json()["scope"] == "user"
+    assert paid.json()["upgrade_to"] is None

@@ -9,7 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.dependencies import get_current_user, get_optional_user
-from app.core.plans import get_plans_config
+from app.core.plans import get_plans_config, normalize_plan_code
+from app.core.request_ip import _client_ip
 from app.db.models import Payment, User
 from app.db.session import get_db
 from app.schemas.billing import (
@@ -58,12 +59,13 @@ async def get_billing_plans() -> BillingPlansOut:
 
 @router.get("/me", response_model=BillingMeOut, summary="Gói và hạn mức hiện tại")
 async def get_billing_me(
+    request: Request,
     db: DBSession,
     user: User | None = Depends(get_optional_user),
     session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> BillingMeOut:
     """Return current plan, subscription, limits, features, and usage for user or guest."""
-    return await get_entitlements(db, user, session_id)
+    return await get_entitlements(db, user, session_id, _client_ip(request))
 
 
 @router.post(
@@ -157,7 +159,7 @@ async def complete_mock_payment(
             return MockCompleteResponse(
                 payment=to_payment_out(paid_payment),
                 subscription=SubscriptionOut.model_validate(subscription),
-                plan=subscription.plan_code,
+                plan=normalize_plan_code(subscription.plan_code),
             )
 
         failed_payment = await mark_payment_failed(db, payment.id)

@@ -119,6 +119,8 @@ class Trip(Base):
     start_time = Column(String(10), nullable=False, default="08:00")
     end_time = Column(String(10), nullable=False, default="21:30")
     start_location = Column(String(200), nullable=False, default="Quận 1, TP. Hồ Chí Minh")
+    start_lat = Column(Float, nullable=True)
+    start_lng = Column(Float, nullable=True)
     preferences = Column(Text, nullable=False, default="[]")  # JSON array string
     special_notes = Column(Text, nullable=True)
     status = Column(String(20), nullable=False, default="completed")
