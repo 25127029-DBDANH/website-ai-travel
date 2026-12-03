@@ -17,6 +17,8 @@ InterestKey = Literal[
 _VN_TZ = timezone(timedelta(hours=7))
 _TIME_24H_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _MIN_DAY_WINDOW_MINUTES = 4 * 60
+_DEFAULT_DAY_START_MINUTES = 8 * 60 + 30
+_DEFAULT_DAY_END_MINUTES = 22 * 60
 
 
 def _parse_hhmm_minutes(value: str) -> int:
@@ -24,6 +26,28 @@ def _parse_hhmm_minutes(value: str) -> int:
     if match is None:
         raise ValueError("Time must be in 24-hour HH:MM format (00:00-23:59).")
     return int(match.group(1)) * 60 + int(match.group(2))
+
+
+class DayScheduleWindow(BaseModel):
+    """Khung giờ hoạt động tuỳ chọn cho một ngày cụ thể."""
+
+    day_number: int = Field(ge=1, le=14)
+    day_start: str
+    day_end: str
+
+    @field_validator("day_start", "day_end")
+    @classmethod
+    def _validate_day_time(cls, value: str) -> str:
+        _parse_hhmm_minutes(value)
+        return value
+
+    @model_validator(mode="after")
+    def _validate_window_duration(self) -> "DayScheduleWindow":
+        start_min = _parse_hhmm_minutes(self.day_start)
+        end_min = _parse_hhmm_minutes(self.day_end)
+        if end_min - start_min < _MIN_DAY_WINDOW_MINUTES:
+            raise ValueError("day_end must be at least 4 hours after day_start.")
+        return self
 
 
 class TripConceptRequest(BaseModel):
@@ -51,6 +75,7 @@ class TripConceptRequest(BaseModel):
     travel_date: date | None = None
     day_start: str | None = None
     day_end: str | None = None
+    day_schedules: list[DayScheduleWindow] = Field(default_factory=list, max_length=14)
     has_children: bool = False
     has_elderly: bool = False
     mobility: Literal["normal", "limited"] = "normal"
@@ -89,6 +114,23 @@ class TripConceptRequest(BaseModel):
             end_min = _parse_hhmm_minutes(self.day_end)
             if end_min - start_min < _MIN_DAY_WINDOW_MINUTES:
                 raise ValueError("day_end must be at least 4 hours after day_start.")
+        elif self.day_start is not None:
+            start_min = _parse_hhmm_minutes(self.day_start)
+            if 24 * 60 - start_min < _MIN_DAY_WINDOW_MINUTES:
+                raise ValueError("day_start leaves less than 4 hours before midnight.")
+        elif self.day_end is not None:
+            end_min = _parse_hhmm_minutes(self.day_end)
+            if end_min - _DEFAULT_DAY_START_MINUTES < _MIN_DAY_WINDOW_MINUTES:
+                raise ValueError(
+                    "day_end must be at least 4 hours after default start time (08:30)."
+                )
+        seen_days: set[int] = set()
+        for entry in self.day_schedules:
+            if entry.day_number > self.days:
+                raise ValueError("day_schedules day_number cannot exceed trip days.")
+            if entry.day_number in seen_days:
+                raise ValueError("Duplicate day_number in day_schedules.")
+            seen_days.add(entry.day_number)
         return self
 
 
@@ -141,6 +183,7 @@ class TransitInfoResponse(BaseModel):
     distance_km: float
     mode: Literal["walk", "grab_bike", "grab_car", "public"]
     estimated_fare_vnd: int
+    cars_needed: int = Field(default=1, ge=1)
     start_time: str
     end_time: str
 

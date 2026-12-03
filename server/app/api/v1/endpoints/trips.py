@@ -85,7 +85,30 @@ def _public_items(items: list[dict]) -> list[dict]:
             return [clean(item) for item in value]
         return value
 
-    return [clean(item) for item in items]
+    result = []
+    for item in items:
+        cleaned = clean(item)
+        if isinstance(cleaned, dict):
+            cleaned["visited"] = False
+        result.append(cleaned)
+    return result
+
+
+def _clone_items(items: list[dict]) -> list[dict]:
+    """Reset per-stop execution state (visited & check-in media/notes) when cloning."""
+    cloned = []
+    for item in items:
+        if not isinstance(item, dict):
+            cloned.append(item)
+            continue
+        copy_item = {
+            key: value
+            for key, value in item.items()
+            if "checkin" not in key.lower()
+        }
+        copy_item["visited"] = False
+        cloned.append(copy_item)
+    return cloned
 
 
 def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
@@ -313,7 +336,7 @@ async def create_trip(
 ):
     await _enforce_guest_trip_limit(owner, db)
 
-    items = payload.itinerary_items or []
+    items = [item.model_dump(exclude_unset=True) for item in payload.itinerary_items]
     cover_photo = items[0].get("photo_url") if items else None
     cover_place_name = items[0].get("place_name") if items else None
 
@@ -420,6 +443,36 @@ async def get_trip(
 # ---------------------------------------------------------------------------
 # PUT /{trip_id} — Update trip
 # ---------------------------------------------------------------------------
+def _ensure_visited_items_locked(
+    existing_items: list[dict],
+    incoming_items: list[dict],
+) -> None:
+    """Reject duplicate slots (422) and any PUT mutating/unchecking a visited stop (409)."""
+    incoming_by_key: dict[tuple[object, object], dict] = {}
+    for item in incoming_items:
+        day_num = item.get("day_number")
+        order_idx = item.get("order_index")
+        if day_num is not None and order_idx is not None:
+            key = (day_num, order_idx)
+            if key in incoming_by_key:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="DUPLICATE_ITINERARY_SLOT",
+                )
+            incoming_by_key[key] = item
+
+    for old_item in existing_items:
+        if not old_item.get("visited"):
+            continue
+        key = (old_item.get("day_number"), old_item.get("order_index"))
+        new_item = incoming_by_key.get(key)
+        if new_item is None or not new_item.get("visited") or new_item != old_item:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="ITEM_VISITED_LOCKED",
+            )
+
+
 @router.put("/{trip_id}", response_model=TripOut)
 async def update_trip(
     trip_id: str,
@@ -433,14 +486,28 @@ async def update_trip(
     if payload.status is not None:
         trip.status = payload.status
     if payload.itinerary_items is not None:
-        trip.itinerary_json = json.dumps(payload.itinerary_items)
-        trip.place_count = len(payload.itinerary_items)
-        if payload.itinerary_items:
-            trip.cover_photo = payload.itinerary_items[0].get("photo_url") or trip.cover_photo
+        existing_items = _parse_items(trip)
+        incoming_items = [item.model_dump(exclude_unset=True) for item in payload.itinerary_items]
+        _ensure_visited_items_locked(existing_items, incoming_items)
+        existing_by_key = {
+            (it.get("day_number"), it.get("order_index")): it
+            for it in existing_items
+            if it.get("day_number") is not None and it.get("order_index") is not None
+        }
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for item in incoming_items:
+            old_item = existing_by_key.get((item.get("day_number"), item.get("order_index")))
+            newly_visited = item.get("visited") and not (old_item and old_item.get("visited"))
+            if newly_visited and not item.get("checkin_time"):
+                item["checkin_time"] = now_iso
+        trip.itinerary_json = json.dumps(incoming_items)
+        trip.place_count = len(incoming_items)
+        if incoming_items:
+            trip.cover_photo = incoming_items[0].get("photo_url") or trip.cover_photo
             trip.cover_place_name = (
-                payload.itinerary_items[0].get("place_name") or trip.cover_place_name
+                incoming_items[0].get("place_name") or trip.cover_place_name
             )
-        trip.total_estimated = _compute_budget(trip, payload.itinerary_items).total_estimated
+        trip.total_estimated = _compute_budget(trip, incoming_items).total_estimated
     trip.updated_at = utc_now()
     await db.flush()
     await db.refresh(trip)
@@ -470,8 +537,20 @@ async def update_trip_item(
     )
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="TRIP_ITEM_NOT_FOUND")
-
     updates = payload.model_dump(exclude_unset=True)
+    if item.get("visited"):
+        is_idempotent_retry = (
+            updates.get("visited") is True
+            and ("is_accepted" not in updates or updates["is_accepted"] == item.get("is_accepted"))
+            and ("photo_url" not in updates or updates["photo_url"] == item.get("checkin_photo"))
+            and ("note" not in updates or updates["note"] == item.get("checkin_note"))
+        )
+        if is_idempotent_retry:
+            return {"items": items}
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="ITEM_VISITED_LOCKED",
+        )
     if "visited" in updates:
         item["visited"] = updates["visited"]
     if "is_accepted" in updates:
@@ -541,7 +620,7 @@ async def clone_trip(
         travel_date=source.travel_date,
         ai_source=source.ai_source,
         status="completed",
-        itinerary_json=source.itinerary_json,
+        itinerary_json=json.dumps(_clone_items(_parse_items(source))),
         cover_photo=source.cover_photo,
         cover_place_name=source.cover_place_name,
     )

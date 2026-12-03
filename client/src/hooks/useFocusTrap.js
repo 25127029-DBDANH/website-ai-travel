@@ -3,6 +3,32 @@ import { useEffect, useRef } from 'react';
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+let bodyScrollLockCount = 0;
+let savedBodyOverflow = '';
+
+export function lockBodyScroll(doc = typeof document !== 'undefined' ? document : null) {
+  if (!doc?.body?.style) return () => {};
+  if (bodyScrollLockCount === 0) {
+    savedBodyOverflow = doc.body.style.overflow;
+  }
+  bodyScrollLockCount += 1;
+  doc.body.style.overflow = 'hidden';
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    bodyScrollLockCount = Math.max(0, bodyScrollLockCount - 1);
+    if (bodyScrollLockCount === 0) {
+      doc.body.style.overflow = savedBodyOverflow;
+    }
+  };
+}
+
+export function _resetBodyScrollLockForTests() {
+  bodyScrollLockCount = 0;
+  savedBodyOverflow = '';
+}
+
 export function useFocusTrap({
   active,
   containerRef,
@@ -54,10 +80,9 @@ export function useFocusTrap({
     const node = containerRef.current;
     const target = initialFocusRef?.current ?? node?.querySelector(FOCUSABLE) ?? node;
     target?.focus();
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlockScroll = lockBodyScroll(document);
     return () => {
-      document.body.style.overflow = previousOverflow;
+      unlockScroll();
       if (previouslyFocused.current instanceof HTMLElement) {
         previouslyFocused.current.focus();
       }

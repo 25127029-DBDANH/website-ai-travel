@@ -14,6 +14,7 @@ import {
   customBudgetPatch,
   daysPatch,
   defaultTripForm,
+  getInvalidScheduleDays,
   groupSizePatch,
   nextBudget,
   validateTripForm
@@ -311,4 +312,17 @@ test('TripForm i18n keys exist in both vi and en and TripForm uses no decorative
     }
   }
   assert.equal(/bg-gradient-to|linear-gradient|radial-gradient|bg-clip-text/.test(combinedSource), false);
+});
+
+test('getInvalidScheduleDays flags only the specific invalid day schedule', () => {
+  const invalid = getInvalidScheduleDays(
+    [
+      { day_number: 1, day_start: '08:00', day_end: '18:00' },
+      { day_number: 2, day_start: '17:00', day_end: '18:30' }
+    ],
+    3
+  );
+  assert.equal(invalid[1], undefined);
+  assert.deepEqual(invalid[2], { day_end: 'day_hours_min' });
+  assert.equal(invalid[3], undefined);
 });
