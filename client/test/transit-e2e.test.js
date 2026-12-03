@@ -832,8 +832,8 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
           mode: 'ride',
           distance_km: 4.2,
           duration_min: 14,
-          estimated_fare_vnd: 30000,
-          label: '🚕 14 min ride (~₫30,000)'
+          estimated_fare_vnd: 24360,
+          label: '🚕 14 min ride (~₫24,360)'
         })
       };
     }
@@ -855,8 +855,8 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
     assert.equal(stop1.visited, false);
     assert.equal(stop2.place_id, 'p-quan-2', 'order_index=2 must remain intact');
     assert.equal(stop2.transit_info.distance_km, 4.2, 'True-order next leg (1 -> 2) must be recalculated');
-    assert.equal(stop2.transit_info.mode, 'ride');
-    assert.equal(stop2.transit_info.estimated_fare_vnd, 30000);
+    assert.equal(stop2.transit_info.mode, 'grab_bike');
+    assert.equal(stop2.transit_info.estimated_fare_vnd, 24360);
   } finally {
     globalThis.fetch = realFetch;
     setUseBackend(true);
@@ -872,7 +872,7 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
   try {
     await assert.rejects(
       () => api.optimizeBudget('trip-cheap-only', 1),
-      (err) => err instanceof ApiError && err.status === 409 && err.code === 'BUDGET_NO_SAVINGS'
+      (err) => err instanceof ApiError && err.status === 409 && err.code === 'BUDGET_ALREADY_OPTIMAL'
     );
   } finally {
     setUseBackend(true);
@@ -1114,7 +1114,7 @@ test('source scan: ItineraryPanel resets stale rainAlternatives while loading an
   );
 });
 
-test('modal and save stay in parity for both 1-person and 4-person trips using ride / 5k-rounded fares', async () => {
+test('modal and save stay in parity for both 1-person and 4-person trips using the GrabBike tariff', async () => {
   const realFetch = globalThis.fetch;
   const stops = [
     {
@@ -1148,16 +1148,16 @@ test('modal and save stay in parity for both 1-person and 4-person trips using r
     }
   ];
 
-  // For 1 person: 95k + 0 = 95k vs Cơm Tấm Ba Ghiền 55k + ride (~35k) = 90k -> positive net savings (5k)
+  // At 4.16 km, each rider saves 95,000 − 55,000 − 24,168 VND.
   const onePersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 1 });
   const fourPersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 4 });
-  assert.ok(onePersonImpact.netSavings > 0, `Expected >0 savings for 1 person, got ${onePersonImpact.netSavings}`);
-  assert.ok(fourPersonImpact.netSavings > 100000, `Expected >100k savings for 4 people, got ${fourPersonImpact.netSavings}`);
+  assert.equal(onePersonImpact.netSavings, 15832);
+  assert.equal(fourPersonImpact.netSavings, 63328);
 
   const target4 = selectBudgetTargetStop(stops, { memberCount: 4 });
   assert.equal(target4.place_id, 'p-q1-pho-95k');
 
-  // Verify 4-person save path calls PUT with expected ride / 35k leg
+  // The saved fare and the modal must price the same replacement coordinates.
   let persistedItems = [...stops];
   const putPayloads = [];
   setUseBackend(true);
@@ -1179,10 +1179,10 @@ test('modal and save stay in parity for both 1-person and 4-person trips using r
         status: 200,
         json: async () => ({
           mode: 'ride',
-          distance_km: 4.3,
-          duration_min: 14,
-          estimated_fare_vnd: 35000,
-          label: '🚕 14 min ride (~₫35,000)'
+          distance_km: 4.16,
+          duration_min: 12,
+          estimated_fare_vnd: 24168,
+          label: '🚕 12 min ride (~₫24,168)'
         })
       };
     }
@@ -1198,8 +1198,8 @@ test('modal and save stay in parity for both 1-person and 4-person trips using r
     await api.optimizeBudget('trip-4p-parity', 1, target4.order_index);
     assert.equal(putPayloads.length, 1);
     assert.equal(putPayloads[0].itinerary_items[1].place_id, 'p-com-tam-ba-ghien');
-    assert.equal(putPayloads[0].itinerary_items[1].transit_info.mode, 'ride');
-    assert.equal(putPayloads[0].itinerary_items[1].transit_info.estimated_fare_vnd, 35000);
+    assert.equal(putPayloads[0].itinerary_items[1].transit_info.mode, 'grab_bike');
+    assert.equal(putPayloads[0].itinerary_items[1].transit_info.estimated_fare_vnd, 24168);
   } finally {
     globalThis.fetch = realFetch;
     setUseBackend(true);

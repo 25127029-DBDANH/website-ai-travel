@@ -1,3 +1,4 @@
+import { translateKey } from '../i18n/localeTag.js';
 import { googleMapsSearchUrl } from './externalApps.js';
 
 const GENERIC_PHOTO_FILES = new Set([
@@ -202,7 +203,7 @@ export function normalizePhotos(rawPhotos, fallbackPhoto = null) {
 export function photoCreditText(photo, lang = 'vi') {
   if (!photo || typeof photo !== 'object') return '';
   const source = cleanString(photo.source) || 'Google Maps';
-  const prefix = lang === 'vi' ? 'Ảnh' : 'Photo';
+  const prefix = translateKey(lang, 'place.photoCreditPrefix');
   return `${prefix}: ${source}`;
 }
 

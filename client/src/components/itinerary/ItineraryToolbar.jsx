@@ -34,7 +34,7 @@ export default function ItineraryToolbar({
     onAddCafe
       ? {
           id: 'cafe',
-          label: lang === 'vi' ? 'Thêm quán cà phê chiều' : 'Add afternoon café',
+          label: t('itinerary.toolbar.addAfternoonCafe'),
           icon: Coffee,
           onSelect: onAddCafe
         }
@@ -46,17 +46,17 @@ export default function ItineraryToolbar({
   return (
     <div
       className={cn(
-        'flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-2',
+        'flex items-center justify-between gap-2 rounded-2xl border border-vn-rule bg-vn-paper px-3 py-2',
         className
       )}
     >
-      <span className="text-xs font-semibold text-slate-600">
+      <span className="text-xs font-semibold text-vn-ink-2">
         {t('itinerary.toolbar.moreTools')}
       </span>
       <OverflowMenu
         items={toolItems}
         label={t('itinerary.toolbar.moreTools')}
-        triggerLabel={lang === 'vi' ? 'Tùy chỉnh' : 'Tools'}
+        triggerLabel={t('itinerary.toolbar.triggerLabel')}
         triggerIcon={SlidersHorizontal}
         indicator={isRainActive}
       />

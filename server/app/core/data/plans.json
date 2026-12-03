@@ -1,0 +1,62 @@
+{
+  "plans": [
+    {
+      "code": "free",
+      "name_vi": "Miễn phí",
+      "name_en": "Free",
+      "tagline_vi": "Lập lịch cá nhân đến 7 ngày, có PDF và chế độ ngoại tuyến",
+      "tagline_en": "Plan personal trips up to 7 days with PDF export and offline access",
+      "prices": {},
+      "max_members": 1,
+      "limits": {
+        "ai_trips_per_month": 10,
+        "max_days": 7,
+        "swaps_per_trip": null,
+        "saved_trips": null,
+        "guest_ip_ai_trips_per_month": 30
+      },
+      "features": {
+        "adaptive_rain_budget": true,
+        "pdf_export": true,
+        "offline": true,
+        "group_trips": false,
+        "ai_chat_quota": 20,
+        "no_ads": true,
+        "share_without_badge": true
+      }
+    },
+    {
+      "code": "plus",
+      "name_vi": "Plus",
+      "name_en": "Plus",
+      "tagline_vi": "Lập lịch nhóm tối đa 6 người, không giới hạn lưu và đổi điểm",
+      "tagline_en": "Group planning up to 6 members with unlimited saves and swaps",
+      "prices": {
+        "monthly": {
+          "amount_vnd": 99000,
+          "duration_days": 30
+        },
+        "yearly": {
+          "amount_vnd": 799000,
+          "duration_days": 365
+        }
+      },
+      "max_members": 6,
+      "limits": {
+        "ai_trips_per_month": 100,
+        "max_days": 14,
+        "swaps_per_trip": null,
+        "saved_trips": null
+      },
+      "features": {
+        "adaptive_rain_budget": true,
+        "pdf_export": true,
+        "offline": true,
+        "group_trips": true,
+        "ai_chat_quota": null,
+        "no_ads": true,
+        "share_without_badge": true
+      }
+    }
+  ]
+}

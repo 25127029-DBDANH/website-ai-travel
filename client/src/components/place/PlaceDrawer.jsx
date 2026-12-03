@@ -257,7 +257,7 @@ export default function PlaceDrawer({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: reduced ? 0 : 0.18, ease: DRAWER_EASE }}
-              className="fixed inset-0 bg-slate-900/20"
+              className="fixed inset-0 bg-vn-ink/20"
             />
 
             <motion.aside
@@ -270,14 +270,14 @@ export default function PlaceDrawer({
               animate={panelAnimate}
               exit={panelExit}
               transition={{ duration: reduced ? 0 : 0.2, ease: DRAWER_EASE }}
-              className="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-soft outline-none md:h-full md:max-h-none md:w-[min(440px,100vw)] md:rounded-none md:border-l md:border-t-0 md:pb-0"
+              className="relative z-10 flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-vn-rule bg-vn-paper-hi pb-[env(safe-area-inset-bottom)] shadow-soft outline-none md:h-full md:max-h-none md:w-[min(440px,100vw)] md:rounded-none md:border-l md:border-t-0 md:pb-0"
             >
               {/* Mobile drag indicator (decorative) */}
               <div
                 aria-hidden="true"
                 className="flex shrink-0 justify-center pb-1.5 pt-2.5 md:hidden"
               >
-                <span className="h-1 w-10 rounded-full bg-slate-300" />
+                <span className="h-1 w-10 rounded-full bg-vn-rule" />
               </div>
 
               {/* Floating Back & Close controls */}
@@ -287,7 +287,7 @@ export default function PlaceDrawer({
                     <button
                       type="button"
                       onClick={onBack}
-                      className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 rounded-full bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-slate-900 active:scale-[0.97]"
+                      className="pointer-events-auto inline-flex min-h-10 items-center gap-1.5 rounded-full bg-vn-ink/75 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-vn-ink active:scale-[0.97]"
                     >
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t('place.back')}</span>
@@ -300,7 +300,7 @@ export default function PlaceDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label={t('common.close')}
-                  className="pointer-events-auto grid h-10 w-10 place-items-center rounded-full bg-slate-900/75 text-white transition-colors hover:bg-slate-900 active:scale-[0.97]"
+                  className="pointer-events-auto grid h-10 w-10 place-items-center rounded-full bg-vn-ink/75 text-white transition-colors hover:bg-vn-ink active:scale-[0.97]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -314,22 +314,22 @@ export default function PlaceDrawer({
               >
                 {notFound && !place ? (
                   <div className="flex flex-col items-center justify-center px-6 py-20 text-center">
-                    <span className="grid h-14 w-14 place-items-center rounded-2xl border border-slate-200 bg-slate-50 text-slate-500">
+                    <span className="grid h-14 w-14 place-items-center rounded-2xl border border-vn-rule bg-vn-paper text-vn-muted">
                       <MapPin className="h-6 w-6" aria-hidden="true" />
                     </span>
                     <h2
                       id={titleId}
-                      className="mt-4 font-display text-lg font-extrabold text-slate-900"
+                      className="mt-4 font-display text-lg font-extrabold text-vn-ink"
                     >
                       {t('place.notFoundTitle')}
                     </h2>
-                    <p className="mt-1.5 max-w-xs text-sm text-slate-600">
+                    <p className="mt-1.5 max-w-xs text-sm text-vn-ink-2">
                       {t('place.notFoundBody')}
                     </p>
                     <button
                       type="button"
                       onClick={onClose}
-                      className="mt-5 inline-flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.97]"
+                      className="mt-5 inline-flex min-h-11 items-center rounded-xl border border-vn-rule bg-vn-paper-hi px-4 py-2 text-sm font-semibold text-vn-ink-2 transition-colors hover:bg-vn-paper active:scale-[0.97]"
                     >
                       {t('common.close')}
                     </button>
@@ -348,7 +348,7 @@ export default function PlaceDrawer({
                       />
                     ) : (
                       <>
-                        <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-slate-100">
+                        <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-vn-paper-2">
                           {displayPhoto ? (
                             <img
                               src={displayPhoto}
@@ -357,11 +357,11 @@ export default function PlaceDrawer({
                               className="h-full w-full object-cover"
                             />
                           ) : loadingDetail && !place ? (
-                            <div className="h-full w-full animate-pulse bg-slate-200" />
+                            <div className="h-full w-full animate-pulse bg-vn-paper-2" />
                           ) : (
-                            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-slate-100 px-4 text-center">
+                            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-vn-paper-2 px-4 text-center">
                               <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
-                              <span className="text-xs font-medium text-slate-600">
+                              <span className="text-xs font-medium text-vn-ink-2">
                                 {t('place.noPhoto')}
                               </span>
                             </div>
@@ -371,7 +371,7 @@ export default function PlaceDrawer({
                             <>
                               <div
                                 aria-hidden="true"
-                                className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/70 to-transparent"
+                                className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-vn-ink/70 to-transparent"
                               />
                               <span className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
                                 <Camera className="h-3 w-3" aria-hidden="true" />
@@ -382,19 +382,19 @@ export default function PlaceDrawer({
                         </div>
 
                         {showPhotoCredit ? (
-                          <div className="flex justify-end border-b border-slate-100 bg-slate-50/70 px-4 py-1.5 sm:px-5">
+                          <div className="flex justify-end border-b border-vn-rule bg-vn-paper px-4 py-1.5 sm:px-5">
                             {place.photo.sourceUrl ? (
                               <a
                                 href={place.photo.sourceUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600 transition-colors hover:text-brand-700 hover:underline"
+                                className="inline-flex items-center gap-1 text-[11px] font-medium text-vn-ink-2 transition-colors hover:text-vn-lacquer-deep hover:underline"
                               >
                                 <span>{photoCredit}</span>
                                 <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
                               </a>
                             ) : (
-                              <span className="text-[11px] font-medium text-slate-600">
+                              <span className="text-[11px] font-medium text-vn-ink-2">
                                 {photoCredit}
                               </span>
                             )}
@@ -408,26 +408,26 @@ export default function PlaceDrawer({
                       <div>
                         <h2
                           id={titleId}
-                          className="font-display text-xl font-extrabold leading-snug text-slate-900"
+                          className="font-display text-xl font-extrabold leading-snug text-vn-ink"
                         >
                           {displayName}
                         </h2>
 
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           {categoryKey ? (
-                            <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                            <span className="inline-flex items-center rounded-full border border-vn-rule bg-vn-paper px-2.5 py-0.5 text-xs font-semibold text-vn-ink-2">
                               {t(`category.${categoryKey}`)}
                             </span>
                           ) : null}
 
                           {place?.district ? (
-                            <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                            <span className="inline-flex items-center rounded-full border border-vn-rule bg-vn-paper-hi px-2.5 py-0.5 text-xs font-semibold text-vn-ink-2">
                               {place.district}
                             </span>
                           ) : null}
 
                           {timeSlot ? (
-                            <span className="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white tabular-nums">
+                            <span className="inline-flex items-center rounded-full bg-vn-ink px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white tabular-nums">
                               {timeSlot}
                             </span>
                           ) : null}
@@ -469,9 +469,9 @@ export default function PlaceDrawer({
                       {detailError ? (
                         <p
                           role="status"
-                          className="flex items-center gap-1.5 text-xs text-slate-500"
+                          className="flex items-center gap-1.5 text-xs text-vn-muted"
                         >
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-vn-muted" aria-hidden="true" />
                           <span>{t('place.loadError')}</span>
                         </p>
                       ) : null}
@@ -487,24 +487,24 @@ export default function PlaceDrawer({
                       {/* 4. Description, stop notes, and check-in memory */}
                       {place?.description ? (
                         <div>
-                          <h3 className="font-display text-sm font-bold text-slate-900">
+                          <h3 className="font-display text-sm font-bold text-vn-ink">
                             {t('place.section.about')}
                           </h3>
-                          <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
+                          <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
                             {place.description}
                           </p>
                         </div>
                       ) : loadingDetail ? (
                         <div className="space-y-2" aria-hidden="true">
-                          <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200" />
-                          <div className="h-3 w-full animate-pulse rounded bg-slate-200/80" />
-                          <div className="h-3 w-4/5 animate-pulse rounded bg-slate-200/70" />
+                          <div className="h-3.5 w-20 animate-pulse rounded bg-vn-paper-2" />
+                          <div className="h-3 w-full animate-pulse rounded bg-vn-paper-2" />
+                          <div className="h-3 w-4/5 animate-pulse rounded bg-vn-paper-2" />
                         </div>
                       ) : null}
 
                       {stop?.notes ? (
-                        <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-600">
-                          <strong className="font-semibold text-slate-800">
+                        <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-2.5 text-xs leading-relaxed text-vn-ink-2">
+                          <strong className="font-semibold text-vn-ink">
                             {t('place.section.note')}:{' '}
                           </strong>
                           {stop.notes}
@@ -534,7 +534,7 @@ export default function PlaceDrawer({
                           {place.tags.map((tag) => (
                             <span
                               key={tag}
-                              className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-600"
+                              className="rounded-full border border-vn-rule bg-vn-paper px-2.5 py-0.5 text-[11px] font-medium text-vn-ink-2"
                             >
                               {tag}
                             </span>
@@ -544,18 +544,18 @@ export default function PlaceDrawer({
 
                       {/* 6. Address + Copy + Google Maps Directions */}
                       {place?.address || mapsUrl ? (
-                        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+                        <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5">
                           {place?.address ? (
-                            <div className="flex items-start gap-2.5 text-sm text-slate-700">
+                            <div className="flex items-start gap-2.5 text-sm text-vn-ink-2">
                               <MapPin
-                                className="mt-0.5 h-4 w-4 shrink-0 text-brand-600"
+                                className="mt-0.5 h-4 w-4 shrink-0 text-vn-lacquer-deep"
                                 aria-hidden="true"
                               />
                               <div className="min-w-0 flex-1">
-                                <p className="text-[11px] font-semibold text-slate-500">
+                                <p className="text-[11px] font-semibold text-vn-muted">
                                   {t('place.section.address')}
                                 </p>
-                                <p className="mt-0.5 text-xs leading-relaxed text-slate-800 sm:text-sm">
+                                <p className="mt-0.5 text-xs leading-relaxed text-vn-ink sm:text-sm">
                                   {place.address}
                                 </p>
                               </div>
@@ -565,19 +565,19 @@ export default function PlaceDrawer({
                           <div
                             className={cn(
                               'flex flex-wrap items-center gap-2',
-                              place?.address ? 'mt-3 border-t border-slate-100 pt-3' : ''
+                              place?.address ? 'mt-3 border-t border-vn-rule pt-3' : ''
                             )}
                           >
                             {place?.address ? (
                               <button
                                 type="button"
                                 onClick={handleCopyAddress}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 active:scale-[0.97]"
+                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-rule hover:bg-vn-paper active:scale-[0.97]"
                               >
                                 {copyState === 'copied' ? (
                                   <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
                                 ) : (
-                                  <Copy className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                                  <Copy className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
                                 )}
                                 <span>
                                   {copyState === 'copied'
@@ -594,9 +594,9 @@ export default function PlaceDrawer({
                                 href={mapsUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.97]"
+                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.97]"
                               >
-                                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-white p-0.5">
+                                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-vn-paper-hi p-0.5">
                                   <img
                                     src={GOOGLE_MAPS_LOGO}
                                     alt=""
@@ -629,9 +629,9 @@ export default function PlaceDrawer({
                       {hasItineraryActions ? (
                         <section
                           aria-label={t('place.section.actions')}
-                          className="space-y-3 border-t border-slate-200 pt-4"
+                          className="space-y-3 border-t border-vn-rule pt-4"
                         >
-                          <h3 className="font-display text-sm font-bold text-slate-900">
+                          <h3 className="font-display text-sm font-bold text-vn-ink">
                             {t('place.section.actions')}
                           </h3>
 
@@ -645,7 +645,7 @@ export default function PlaceDrawer({
                                   'inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors active:scale-[0.97]',
                                   isAccepted
                                     ? 'border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
-                                    : 'border border-slate-200 bg-white text-slate-800 hover:border-emerald-400 hover:text-emerald-700'
+                                    : 'border border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-emerald-400 hover:text-emerald-700'
                                 )}
                               >
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
@@ -666,8 +666,8 @@ export default function PlaceDrawer({
                                 className={cn(
                                   'inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors active:scale-[0.97]',
                                   showSwapList
-                                    ? 'border-brand-300 bg-brand-50 text-brand-700'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700'
+                                    ? 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep'
+                                    : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 hover:text-vn-lacquer-deep'
                                 )}
                               >
                                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -679,7 +679,7 @@ export default function PlaceDrawer({
                               <button
                                 type="button"
                                 onClick={() => setShowRideModal(true)}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:scale-[0.97]"
+                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 hover:text-vn-lacquer-deep active:scale-[0.97]"
                               >
                                 <Bike className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>{t('place.bookRide')}</span>
@@ -693,39 +693,38 @@ export default function PlaceDrawer({
                                   onClose();
                                   actions.onOpenCheckin(stop);
                                 }}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 active:scale-[0.97]"
+                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:bg-vn-paper active:scale-[0.97]"
                               >
-                                <Camera className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                                <Camera className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
                                 <span>{t('place.checkin')}</span>
                               </button>
                             ) : null}
 
-                            {actions.onToggleVisited ? (
+                            {!isVisited && actions.onToggleVisited ? (
                               <button
                                 type="button"
-                                onClick={() => actions.onToggleVisited(stop)}
-                                aria-pressed={isVisited}
-                                className={cn(
-                                  'inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors active:scale-[0.97]',
-                                  isVisited
-                                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                                    : 'border-slate-200 bg-white text-slate-700 hover:border-emerald-300 hover:text-emerald-700'
-                                )}
+                                onClick={() => {
+                                  onClose();
+                                  actions.onToggleVisited(stop);
+                                }}
+                                aria-pressed={false}
+                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:text-emerald-700 active:scale-[0.97]"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>
-                                  {isVisited
-                                    ? t('itinerary.card.unmarkVisited')
-                                    : t('itinerary.card.markVisited')}
-                                </span>
+                                <span>{t('itinerary.card.markVisited')}</span>
                               </button>
+                            ) : isVisited ? (
+                              <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{t('itinerary.card.visitedLocked')}</span>
+                              </span>
                             ) : null}
 
                             {actions.onLocate ? (
                               <button
                                 type="button"
                                 onClick={handleLocate}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:scale-[0.97]"
+                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 hover:text-vn-lacquer-deep active:scale-[0.97]"
                               >
                                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>{t('itinerary.card.showOnMap')}</span>
@@ -737,23 +736,23 @@ export default function PlaceDrawer({
                           {!isVisited && showSwapList && actions.onSwap ? (
                             <div
                               id={swapPanelId}
-                              className="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5"
+                              className="space-y-2.5 rounded-2xl border border-vn-rule bg-vn-paper p-3.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <h4 className="font-display text-xs font-bold text-slate-900">
+                                <h4 className="font-display text-xs font-bold text-vn-ink">
                                   {t('place.swap.title')}
                                 </h4>
                                 <button
                                   type="button"
                                   onClick={() => setShowSwapList(false)}
-                                  className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900"
+                                  className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
                                 >
                                   {t('place.swap.hide')}
                                 </button>
                               </div>
 
                               {alternatives.length === 0 ? (
-                                <p className="text-xs text-slate-500">{t('place.swap.empty')}</p>
+                                <p className="text-xs text-vn-muted">{t('place.swap.empty')}</p>
                               ) : (
                                 <>
                                   <div className="max-h-56 space-y-2 overflow-y-auto pr-0.5">
@@ -770,8 +769,8 @@ export default function PlaceDrawer({
                                           className={cn(
                                             'flex w-full items-center justify-between gap-3 rounded-xl border p-2.5 text-left transition-colors',
                                             isSelected
-                                              ? 'border-brand-500 bg-brand-50/50 ring-1 ring-brand-200'
-                                              : 'border-slate-200 bg-white hover:border-slate-300'
+                                              ? 'border-vn-lacquer bg-vn-lacquer/10 ring-1 ring-vn-lacquer-soft/60'
+                                              : 'border-vn-rule bg-vn-paper-hi hover:border-vn-rule'
                                           )}
                                         >
                                           <div className="flex min-w-0 items-center gap-2.5">
@@ -780,17 +779,17 @@ export default function PlaceDrawer({
                                               className={cn(
                                                 'grid h-5 w-5 shrink-0 place-items-center rounded-full border',
                                                 isSelected
-                                                  ? 'border-brand-600 bg-brand-600 text-white'
-                                                  : 'border-slate-300 bg-white text-transparent'
+                                                  ? 'border-vn-lacquer bg-vn-lacquer text-white'
+                                                  : 'border-vn-rule bg-vn-paper-hi text-transparent'
                                               )}
                                             >
                                               <Check className="h-3 w-3" strokeWidth={3} />
                                             </span>
                                             <div className="min-w-0">
-                                              <p className="truncate text-xs font-bold text-slate-900">
+                                              <p className="truncate text-xs font-bold text-vn-ink">
                                                 {alt.place_name}
                                               </p>
-                                              <p className="text-[11px] text-slate-500">
+                                              <p className="text-[11px] text-vn-muted">
                                                 {alt.district} ·{' '}
                                                 {alt.estimated_cost > 0
                                                   ? formatVnd(alt.estimated_cost, lang)
@@ -798,7 +797,7 @@ export default function PlaceDrawer({
                                               </p>
                                             </div>
                                           </div>
-                                          <span className="shrink-0 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                                          <span className="shrink-0 rounded-md bg-vn-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vn-ink-2">
                                             {t(`category.${altCatKey}`)}
                                           </span>
                                         </button>
@@ -810,7 +809,7 @@ export default function PlaceDrawer({
                                     <button
                                       type="button"
                                       onClick={() => setShowSwapList(false)}
-                                      className="inline-flex min-h-9 items-center rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                      className="inline-flex min-h-9 items-center rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 hover:bg-vn-paper"
                                     >
                                       {t('common.cancel')}
                                     </button>
@@ -818,7 +817,7 @@ export default function PlaceDrawer({
                                       type="button"
                                       disabled={!selectedReplacement || swapping}
                                       onClick={handleConfirmSwap}
-                                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50"
+                                      className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-vn-lacquer px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-vn-lacquer-hover disabled:cursor-not-allowed disabled:opacity-50"
                                     >
                                       <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>{t('place.swap.confirm')}</span>
@@ -848,6 +847,9 @@ export default function PlaceDrawer({
 
       <RidePickerModal
         stop={rideStop}
+        originStop={actions?.originStop || null}
+        memberCount={actions?.memberCount || 1}
+        transportMode={actions?.transportMode}
         isOpen={Boolean(showRideModal && rideStop)}
         onClose={() => setShowRideModal(false)}
       />

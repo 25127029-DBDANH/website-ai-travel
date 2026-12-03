@@ -55,7 +55,7 @@ export default function GoogleSignInButton({
   if (!hasGoogleSignIn) return null;
   if (failed) {
     return (
-      <p className="rounded-xl bg-slate-50 px-3 py-2 text-center text-[11px] font-medium text-slate-500">
+      <p className="rounded-xl bg-vn-paper px-3 py-2 text-center text-[11px] font-medium text-vn-muted">
         {t('auth.googleUnavailable')}
       </p>
     );

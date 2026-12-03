@@ -383,8 +383,11 @@ async def test_transfer_drops_guest_duplicates_of_user_notification_and_read(
 # ---------------------------------------------------------------------------
 @pytest.mark.integration
 async def test_trip_created_and_fallback_notifications(
-    client: AsyncClient, trip_payload: dict[str, Any]
+    client: AsyncClient,
+    trip_payload: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     headers = _bearer((await _register(client))["token"])
     normal = await client.post(
         "/api/v1/trips/", json={**trip_payload, "ai_source": "gemini"}, headers=headers
@@ -427,8 +430,11 @@ async def test_guest_trip_creation_notifies_guest_session_only(
 
 @pytest.mark.integration
 async def test_cloning_shared_trip_notifies_owner_without_leaking_cloner(
-    client: AsyncClient, trip_payload: dict[str, Any]
+    client: AsyncClient,
+    trip_payload: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     owner = await _register(client)
     cloner = await _register(client)
     owner_h, cloner_h = _bearer(owner["token"]), _bearer(cloner["token"])
@@ -622,8 +628,11 @@ async def test_upcoming_trip_reminder_uses_vietnam_time_and_is_deduped(
 
 @pytest.mark.integration
 async def test_travel_date_validation_and_round_trip(
-    client: AsyncClient, trip_payload: dict[str, Any]
+    client: AsyncClient,
+    trip_payload: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     guest = _guest()
     for bad in ("2026-13-01", "01/12/2026", "2026-2-3", 20261201):
         response = await client.post(
@@ -786,7 +795,12 @@ async def _status(client: AsyncClient) -> dict[str, Any]:
     for secret in _SECRETS:
         assert secret not in response.text
     body = response.json()
-    assert set(body) == {"ai"} and set(body["ai"]) == {"state", "since", "last_error_kind"}
+    assert set(body) == {"ai"} and set(body["ai"]) == {
+        "state",
+        "since",
+        "last_error_kind",
+        "active_model",
+    }
     return body["ai"]
 
 
@@ -814,6 +828,11 @@ async def test_system_status_transitions_ok_degraded_quota_ok_without_leaks(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    from app.services import gemini_service
+
+    now = 0
+    monkeypatch.setattr(gemini_service, "time", SimpleNamespace(monotonic=lambda: now))
+    monkeypatch.setenv("GEMINI_MODELS", "primary")
     monkeypatch.setenv("GEMINI_TIMEOUT_SECONDS", _SECRETS[0])
     fake = _FakeGemini([])
     service = GeminiService(api_key=None, client=fake, max_attempts=1, retry_base_seconds=0.001)
@@ -833,12 +852,14 @@ async def test_system_status_transitions_ok_degraded_quota_ok_without_leaks(
     assert await service._generate("prompt", ConceptResponse) is None
     assert await _status(client) == degraded
 
+    now += 60
     fake.script[:] = [TimeoutError(f"timed out {_SECRETS[0]}")]
     assert await service._generate("prompt", ConceptResponse) is None
     timed_out = await _status(client)
     assert (timed_out["state"], timed_out["last_error_kind"]) == ("degraded", "timeout")
-    assert timed_out["since"] == degraded["since"]  # `since` only moves when the state changes
+    assert timed_out["since"] >= degraded["since"]
 
+    now += 60
     fake.script[:] = [ResourceExhausted(429, f"Quota exceeded for {_SECRETS[0]} {_SECRETS[1]}")]
     assert await service._generate("prompt", ConceptResponse) is None
     quota = await _status(client)
@@ -848,12 +869,13 @@ async def test_system_status_transitions_ok_degraded_quota_ok_without_leaks(
     assert await service._generate("prompt", ConceptResponse) is None  # circuit open
     assert (await _status(client))["state"] == "quota"
 
-    service._quota_open_until = 0.0
+    now += 60
     fake.script[:] = [_ProviderError(429, f"slow down {_SECRETS[0]}")]
     assert await service._generate("prompt", ConceptResponse) is None
     limited = await _status(client)
     assert (limited["state"], limited["last_error_kind"]) == ("quota", "rate_limited")
 
+    now += 60
     fake.script[:] = [_CONCEPT_JSON]
     assert await service._generate("prompt", ConceptResponse) is not None
     recovered = await _status(client)

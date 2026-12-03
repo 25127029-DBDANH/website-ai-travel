@@ -186,6 +186,7 @@ class TransitAdaptRequest(BaseModel):
         default=True,
         description="Thay thế điểm ngoài trời bằng điểm trong nhà cùng quận khi trời mưa",
     )
+    member_count: int = Field(default=1, ge=1, description="Số người cùng di chuyển")
     default_transport_mode: str = Field(
         default="grab_bike",
         description="Phương tiện mặc định khi tắt chế độ trời mưa",

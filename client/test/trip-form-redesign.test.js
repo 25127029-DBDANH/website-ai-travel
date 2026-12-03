@@ -4,22 +4,20 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { translations } from '../src/i18n/translations.js';
 import {
-  applyTripTemplate,
   buildAiRequest,
+  dayHoursSummaryText,
+  daysPatch,
   defaultTripForm,
   derivePace,
   interestsFromPreferences,
   migrateLegacyForm,
   preferencesFromInterests,
-  spendFromBudget,
-  validateTripForm
+  spendFromBudget
 } from '../src/lib/tripFormLogic.js';
 import {
   INTEREST_KEYS,
   paceFromEnergy,
-  STAY_AREAS,
-  TRIP_OPTION_VALUES,
-  TRIP_TEMPLATES
+  TRIP_OPTION_VALUES
 } from '../src/lib/tripOptions.js';
 import { DRAFT_VERSION, isImeComposing, parseDraft } from '../src/lib/tripWizardLogic.js';
 
@@ -80,60 +78,7 @@ test('paceFromEnergy boundaries (v2 migration) and pace_override → pace, place
   assert.deepEqual([withOverride('packed').pace, withOverride('packed').places_per_day, withOverride('packed').vibe_energy], ['packed', 6, 80]);
 });
 
-test('every trip template produces a valid form and keeps identical pace & places_per_day as before', () => {
-  assert.equal(TRIP_TEMPLATES.length, 6);
-  const expectedPace = {
-    first_time: ['moderate', 4, 50, 50],
-    food_tour: ['packed', 6, 80, 20],
-    couple: ['moderate', 4, 50, 50],
-    family: ['relaxed', 3, 25, 50],
-    night: ['packed', 6, 80, 50],
-    culture: ['moderate', 4, 50, 50]
-  };
-  for (const template of TRIP_TEMPLATES) {
-    const form = applyTripTemplate(defaultTripForm(), template.key);
-    const result = validateTripForm(form, null, new Date('2026-11-24T02:00:00Z'));
-    assert.equal(result.valid, true, `${template.key}: ${JSON.stringify(result.errors)}`);
-    assert.equal(form.days, template.days);
-    assert.equal(form.start_location, `${template.district}, TP. Hồ Chí Minh`);
-    assert.deepEqual(form.interests, template.interests);
-    assert.equal(form.template_pace, template.pace);
-    assert.equal(form.pace_override, null);
-    assert.equal(form.budget_preset, template.budget_preset);
-    const req = buildAiRequest(form);
-    assert.deepEqual(req.districts, [template.district]);
-    assert.ok(req.preferences.length >= 1);
-    assert.deepEqual(
-      [req.pace, req.places_per_day, req.vibe_energy, req.vibe_spend],
-      expectedPace[template.key],
-      template.key
-    );
-  }
-
-  const family = applyTripTemplate(defaultTripForm(), 'family');
-  assert.equal(family.companions, 'family');
-  assert.equal(family.group_size, 4);
-  assert.equal(family.has_children, true);
-  assert.equal(family.budget, 1_000_000 * 2 * 4);
-
-  const night = applyTripTemplate(defaultTripForm(), 'night');
-  assert.deepEqual([night.day_start, night.day_end], ['16:00', '23:30']);
-  assert.equal(night.companions, 'friends');
-
-  const food = applyTripTemplate(defaultTripForm(), 'food_tour');
-  assert.equal(food.budget_preset, 500_000);
-  assert.equal(food.companions, 'solo'); // không khai báo → giữ nhóm hiện tại
-
-  // Đổi mẫu: giờ trong ngày, template_pace và cờ gia đình không bị "dính" từ mẫu trước
-  const afterNight = applyTripTemplate(night, 'couple');
-  assert.deepEqual([afterNight.day_start, afterNight.day_end], ['', '']);
-  assert.equal(afterNight.template_pace, 'moderate');
-  const afterFamily = applyTripTemplate(family, 'couple');
-  assert.equal(afterFamily.has_children, false);
-  assert.equal(afterFamily.group_size, 2);
-});
-
-test('v1 and v2 drafts are migrated cleanly to v3 without crashing', () => {
+test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
   const v1 = JSON.stringify({
     version: 1,
     step: 'style',
@@ -165,6 +110,7 @@ test('v1 and v2 drafts are migrated cleanly to v3 without crashing', () => {
   assert.equal('pace' in draft.form, false);
   assert.equal('vibe_energy' in draft.form, false);
   assert.equal('vibe_spend' in draft.form, false);
+  assert.equal('budget_preset' in draft.form, false);
   assert.equal(draft.form.custom_notes, 'Thích yên tĩnh');
 
   // Draft v2 có vibe_energy → chuyển sang pace_override tương ứng, không văng lỗi
@@ -176,11 +122,25 @@ test('v1 and v2 drafts are migrated cleanly to v3 without crashing', () => {
     })
   );
   assert.ok(v2Packed);
-  assert.equal(v2Packed.version, 3);
+  assert.equal(v2Packed.version, 5);
   assert.equal(v2Packed.step, 'vibe');
   assert.equal(v2Packed.form.pace_override, 'packed');
   assert.equal('vibe_energy' in v2Packed.form, false);
   assert.equal('vibe_spend' in v2Packed.form, false);
+
+  // Draft v3 có step: 'finetune' → map sang trang 4 ('vibe'), bỏ budget_preset
+  const v3Finetune = parseDraft(
+    JSON.stringify({
+      version: 3,
+      step: 'finetune',
+      form: { ...defaultTripForm(), budget_preset: 500_000, budget: 2_000_000 }
+    })
+  );
+  assert.ok(v3Finetune);
+  assert.equal(v3Finetune.version, 5);
+  assert.equal(v3Finetune.step, 'vibe');
+  assert.equal(v3Finetune.form.budget, 2_000_000);
+  assert.equal('budget_preset' in v3Finetune.form, false);
 
   const v2Relaxed = parseDraft(
     JSON.stringify({ version: 2, step: 'who', form: { vibe_energy: 20, vibe_spend: 80 } })
@@ -198,7 +158,7 @@ test('v1 and v2 drafts are migrated cleanly to v3 without crashing', () => {
   assert.ok(v2Junk);
   assert.equal(v2Junk.form.pace_override, null);
 
-  const stepMap = { trip: 'when_where', group: 'who', budget: 'vibe', constraints: 'finetune', review: 'vibe' };
+  const stepMap = { trip: 'when_where', group: 'who', budget: 'vibe', constraints: 'vibe', finetune: 'vibe', review: 'vibe' };
   for (const [oldStep, newStep] of Object.entries(stepMap)) {
     assert.equal(parseDraft(JSON.stringify({ version: 1, step: oldStep, form: {} })).step, newStep);
   }
@@ -372,13 +332,10 @@ test('api.matchCount hides the counter (null) when backend is off, on 404 or on 
   }
 });
 
-test('every interest, template and stay area has vi/en copy and a local image', () => {
+test('every interest and 4-page step has vi/en copy and local images', () => {
   const keys = [
     ...INTEREST_KEYS.map((k) => `form.interest.${k}`),
-    ...TRIP_TEMPLATES.flatMap((tpl) => [`form.template.${tpl.key}.title`, `form.template.${tpl.key}.desc`]),
-    ...STAY_AREAS.flatMap((area) => [`form.stay.${area.key}.label`, `form.stay.${area.key}.desc`]),
-    'form.stay.custom.label',
-    ...['when_where', 'who', 'vibe', 'finetune'].flatMap((id) => [`form.step.${id}.title`, `form.step.${id}.hint`])
+    ...['start', 'when_where', 'who', 'vibe'].flatMap((id) => [`form.step.${id}.title`, `form.step.${id}.hint`])
   ];
   for (const lang of ['vi', 'en']) {
     for (const key of keys) assert.ok(translations[lang][key], `Missing ${lang}.${key}`);
@@ -388,9 +345,6 @@ test('every interest, template and stay area has vi/en copy and a local image', 
 
   for (const key of INTEREST_KEYS) {
     assert.ok(existsSync(new URL(`../public/images/form/interest-${key}.webp`, import.meta.url)), key);
-  }
-  for (const { key } of TRIP_TEMPLATES) {
-    assert.ok(existsSync(new URL(`../public/images/form/template-${key}.webp`, import.meta.url)), key);
   }
 });
 
@@ -411,4 +365,27 @@ test('WizardFooter gives distinct keys to submit and next buttons so React never
   assert.ok(nextKey, 'next button in WizardFooter must have a key prop');
   assert.notEqual(submitKey, nextKey, 'submit and next buttons must have distinct keys');
   assert.match(nextMatch[0], /\btype="button"/, 'next button must explicitly set type="button"');
+});
+
+test('expanding a late-start 1-day trip to 2 days moves evening hours to Day 1 day_schedules', () => {
+  const nightForm = { ...defaultTripForm(), days: 1, day_start: '16:00', day_end: '23:30' };
+  assert.equal(nightForm.days, 1);
+  assert.equal(nightForm.day_start, '16:00');
+  assert.equal(nightForm.day_end, '23:30');
+
+  const twoDayForm = { ...nightForm, ...daysPatch(nightForm, 2) };
+  assert.equal(twoDayForm.days, 2);
+  assert.equal(twoDayForm.day_start, '');
+  assert.equal(twoDayForm.day_end, '');
+  assert.deepEqual(twoDayForm.day_schedules, [
+    { day_number: 1, day_start: '16:00', day_end: '23:30' }
+  ]);
+
+  const req = buildAiRequest(twoDayForm);
+  assert.deepEqual(req.day_schedules, [
+    { day_number: 1, day_start: '16:00', day_end: '23:30' }
+  ]);
+
+  const summary = dayHoursSummaryText(twoDayForm, (k, vars) => (vars ? `${k}:${vars.day}` : k));
+  assert.ok(summary.includes('16:00–23:30'));
 });

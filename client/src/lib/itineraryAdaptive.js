@@ -3,6 +3,10 @@
  * and tested directly in node:test suites.
  */
 
+import {
+  AUTO_WALK_MAX_KM, computeLegTransit, estimateRoadDistanceKm, resolvePointCoords
+} from './transitPricing.js';
+
 export const BUDGET_REPLACEMENT_COST = 55000;
 export const BUDGET_REPLACEMENT_PLACE_ID = 'p-com-tam-ba-ghien';
 export const BUDGET_REPLACEMENT_LOCATION = {
@@ -34,26 +38,10 @@ export function normalizeDistrict(district) {
 }
 
 export function approxRoadMeters(fromStop, toStop) {
-  const lat1 = Number(fromStop?.latitude);
-  const lng1 = Number(fromStop?.longitude);
-  const lat2 = Number(toStop?.latitude);
-  const lng2 = Number(toStop?.longitude);
-  if (
-    !Number.isFinite(lat1) ||
-    !Number.isFinite(lng1) ||
-    !Number.isFinite(lat2) ||
-    !Number.isFinite(lng2)
-  ) {
-    return null;
-  }
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  const km = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a))) * 1.3;
-  return Math.max(50, Math.round(km * 1000));
+  const from = resolvePointCoords(fromStop);
+  const to = resolvePointCoords(toStop);
+  if (!from || !to) return null;
+  return Math.max(50, Math.round(1000 * estimateRoadDistanceKm(from.lat, from.lng, to.lat, to.lng)));
 }
 
 export function sortDayStops(items, dayNumber = null) {
@@ -168,16 +156,6 @@ export function effectiveLegFare(transitInfo, memberCount = 1) {
   return transitInfo.mode === 'grab_bike' ? fare * members : fare;
 }
 
-export function calcHaversineKm(lat1, lng1, lat2, lng2) {
-  const toRad = (deg) => (Number(deg) * Math.PI) / 180;
-  const dLat = toRad(Number(lat2) - Number(lat1));
-  const dLng = toRad(Number(lng2) - Number(lng1));
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-}
-
 export function resolveHcmcPoint(point) {
   if (!point || typeof point !== 'object') return null;
   const lat = Number(point.latitude ?? point.lat);
@@ -187,50 +165,29 @@ export function resolveHcmcPoint(point) {
   return { lat, lng };
 }
 
-export function finalizeLegTransit(baseLeg, existingTransit = null) {
+export function finalizeLegTransit(baseLeg, existingTransit, { defaultTransportMode = 'grab_bike', memberCount = 1 } = {}) {
   if (!baseLeg) return existingTransit;
-  const nextTransit = {
-    ...(existingTransit || {}),
-    ...baseLeg,
-    is_rain_mode: Boolean(existingTransit?.is_rain_mode),
-    is_rush_hour: Boolean(existingTransit?.is_rush_hour)
-  };
-  if (nextTransit.is_rush_hour) {
-    nextTransit.duration_min = Number(nextTransit.duration_min || 0) + 20;
-  }
-  if (nextTransit.is_rain_mode) {
-    const origFare = Number(nextTransit.estimated_fare_vnd || 0);
-    nextTransit.original_fare_vnd = origFare;
-    nextTransit.original_mode = baseLeg.mode;
-    nextTransit.mode = 'grab_car';
-    nextTransit.estimated_fare_vnd = Math.max(35000, Math.round(origFare * 1.5));
-  }
-  return nextTransit;
+  const selfDrive = defaultTransportMode === 'self_drive' || existingTransit?.mode === 'self_drive';
+  const preferred = existingTransit?.original_mode || existingTransit?.previous_mode || existingTransit?.mode;
+  const rideMode = preferred === 'grab_car' || preferred === 'grab_bike' ? preferred : defaultTransportMode;
+  const mode = selfDrive ? 'self_drive' : baseLeg.mode === 'walk' ? 'walk' : rideMode;
+  const dryTransit = { ...existingTransit, distance_km: baseLeg.distance_km, mode, is_rain_mode: false };
+  const options = { defaultMode: defaultTransportMode, memberCount };
+  const dry = computeLegTransit(null, { transit_info: dryTransit }, options);
+  if (!existingTransit?.is_rain_mode) return dry;
+  return computeLegTransit(null, { transit_info: {
+    ...dry, is_rain_mode: true, original_fare_vnd: dry.estimated_fare_vnd, original_mode: dry.mode
+  } }, options);
 }
 
-export function estimateLocalLegTransit(fromStop, toStop, existingTransit = null) {
-  if (!existingTransit && !fromStop) return existingTransit;
-  const p1 = resolveHcmcPoint(fromStop);
-  const p2 = resolveHcmcPoint(toStop);
-  if (!p1 || !p2) return existingTransit;
-
-  const roadKm = Math.round(calcHaversineKm(p1.lat, p1.lng, p2.lat, p2.lng) * 1.3 * 100) / 100;
-  const baseLeg =
-    roadKm <= 0.8
-      ? {
-          mode: 'walk',
-          distance_km: roadKm,
-          duration_min: Math.max(2, Math.round((roadKm / 5) * 60)),
-          estimated_fare_vnd: 0
-        }
-      : {
-          mode: 'ride',
-          distance_km: roadKm,
-          duration_min: Math.max(5, Math.round((roadKm / 20) * 60)),
-          estimated_fare_vnd: Math.ceil((18000 + Math.max(0, roadKm - 2) * 5500) / 5000) * 5000
-        };
-
-  return finalizeLegTransit(baseLeg, existingTransit);
+export function estimateLocalLegTransit(fromStop, toStop, existingTransit = null, options = {}) {
+  const from = resolveHcmcPoint(fromStop);
+  const to = resolveHcmcPoint(toStop);
+  if (!from || !to) return existingTransit;
+  const distance = estimateRoadDistanceKm(from.lat, from.lng, to.lat, to.lng);
+  return finalizeLegTransit({
+    distance_km: distance, mode: distance <= AUTO_WALK_MAX_KM ? 'walk' : 'ride'
+  }, existingTransit, options);
 }
 
 export function estimateBudgetSwapImpact(
@@ -239,7 +196,9 @@ export function estimateBudgetSwapImpact(
   {
     replacementCost = BUDGET_REPLACEMENT_COST,
     replacementLocation = BUDGET_REPLACEMENT_LOCATION,
-    memberCount = 1
+    memberCount = 1,
+    defaultTransportMode = 'grab_bike',
+    startPoint = null
   } = {}
 ) {
   const list = Array.isArray(sortedDayItems) ? sortedDayItems : [];
@@ -249,7 +208,7 @@ export function estimateBudgetSwapImpact(
   }
 
   const members = Math.max(1, Number(memberCount || 1));
-  const prevStop = targetIndex > 0 ? list[targetIndex - 1] : null;
+  const prevStop = targetIndex > 0 ? list[targetIndex - 1] : target.transit_info && startPoint;
   const nextStop = targetIndex + 1 < list.length ? list[targetIndex + 1] : null;
   const checkNext = Boolean(nextStop && !nextStop.visited && nextStop.transit_info);
 
@@ -258,14 +217,15 @@ export function estimateBudgetSwapImpact(
   const currentOutFare = checkNext ? effectiveLegFare(nextStop.transit_info, members) : 0;
   const currentTotal = currentActivity + currentInFare + currentOutFare;
 
+  const options = { memberCount, defaultTransportMode };
   const newActivity = Number(replacementCost || 0) * members;
   const replacedStop = { ...target, ...replacementLocation };
   const newInTransit = prevStop
-    ? estimateLocalLegTransit(prevStop, replacedStop, target.transit_info)
+    ? estimateLocalLegTransit(prevStop, replacedStop, target.transit_info, options)
     : target.transit_info;
   const newInFare = effectiveLegFare(newInTransit, members);
   const newOutTransit = checkNext
-    ? estimateLocalLegTransit(replacedStop, nextStop, nextStop.transit_info)
+    ? estimateLocalLegTransit(replacedStop, nextStop, nextStop.transit_info, options)
     : null;
   const newOutFare = checkNext ? effectiveLegFare(newOutTransit, members) : 0;
   const newTotal = newActivity + newInFare + newOutFare;
@@ -284,19 +244,21 @@ export function selectBudgetTargetStop(
     replacementId = BUDGET_REPLACEMENT_PLACE_ID,
     replacementLocation = BUDGET_REPLACEMENT_LOCATION,
     memberCount = 1,
-    defaultTransportMode = 'grab_bike'
+    defaultTransportMode = 'grab_bike',
+    startPoint = null
   } = {}
 ) {
   const sorted = sortDayStops(dayItems);
   const eligible = [];
   for (let i = 0; i < sorted.length; i += 1) {
     const it = sorted[i];
-    if (it.visited || it.place_id === replacementId) continue;
+    if (it.visited || it.place_id === replacementId || Number(it.estimated_cost || 0) <= replacementCost) continue;
     const impact = estimateBudgetSwapImpact(sorted, i, {
       replacementCost,
       replacementLocation,
       memberCount,
-      defaultTransportMode
+      defaultTransportMode,
+      startPoint
     });
     if (impact.netSavings > 0) {
       eligible.push(it);

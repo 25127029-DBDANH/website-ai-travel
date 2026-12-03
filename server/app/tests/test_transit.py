@@ -24,7 +24,7 @@ def test_nearby_hcmc_landmarks_are_classified_as_walkable() -> None:
     assert result["duration_min"] >= 2
 
 
-def test_cross_city_route_is_a_ride_with_a_rounded_positive_fare() -> None:
+def test_cross_city_route_uses_the_grabbike_fare() -> None:
     from app.utils.transit_calculator import calculate_transit
 
     # Ben Thanh Market to Binh Tay Market, coordinates from docs/08-testing.md.
@@ -33,7 +33,8 @@ def test_cross_city_route_is_a_ride_with_a_rounded_positive_fare() -> None:
     assert result["mode"] == "ride"
     assert result["distance_km"] > 6.0
     assert result["estimated_fare_vnd"] >= 40_000
-    assert result["estimated_fare_vnd"] % 5_000 == 0
+    assert result["distance_km"] == 7.46
+    assert result["estimated_fare_vnd"] == 40_008
     assert result["duration_min"] > 0
 
 

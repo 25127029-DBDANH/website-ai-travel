@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { cn } from '../../lib/cn.js';
 
@@ -23,14 +24,16 @@ export function waitingState(stage, elapsedSeconds) {
   return { phase: 2, percent: 96, etaKey: 'form.wait.etaSave' };
 }
 
-function useElapsedSeconds(resetKey) {
+function useElapsedSeconds() {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     const startedAt = Date.now();
     setElapsed(0);
-    const timer = setInterval(() => setElapsed((Date.now() - startedAt) / 1000), 500);
+    const timer = setInterval(() => {
+      setElapsed(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    }, 1000);
     return () => clearInterval(timer);
-  }, [resetKey]);
+  }, []);
   return elapsed;
 }
 
@@ -58,7 +61,7 @@ function PhotoStrip({ images, reducedMotion, t }) {
             decoding="async"
             width="240"
             height="180"
-            className="aspect-[4/3] w-full rounded-xl bg-slate-100 object-cover"
+            className="aspect-[4/3] w-full rounded-xl bg-vn-paper-2 object-cover"
           />
         ))}
       </div>
@@ -68,7 +71,7 @@ function PhotoStrip({ images, reducedMotion, t }) {
   const current = images[index % count];
   return (
     <figure className="m-0" aria-label={t('form.wait.photosLabel')}>
-      <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-slate-100">
+      <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-vn-paper-2">
         <AnimatePresence initial={false}>
           <motion.img
             key={current.src}
@@ -85,13 +88,13 @@ function PhotoStrip({ images, reducedMotion, t }) {
           />
         </AnimatePresence>
       </div>
-      <figcaption className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-600">
+      <figcaption className="mt-1.5 flex items-center justify-between gap-2 text-xs text-vn-ink-2">
         <span className="truncate font-semibold">{current.alt}</span>
         <span aria-hidden="true" className="flex shrink-0 gap-1">
           {images.map((image, i) => (
             <span
               key={image.src}
-              className={cn('h-1.5 w-1.5 rounded-full', i === index % count ? 'bg-brand-600' : 'bg-slate-300')}
+              className={cn('h-1.5 w-1.5 rounded-full', i === index % count ? 'bg-vn-lacquer' : 'bg-vn-rule')}
             />
           ))}
         </span>
@@ -102,22 +105,28 @@ function PhotoStrip({ images, reducedMotion, t }) {
 
 export default function AiWaitingPanel({ stage, images = [], t, headingRef, titleId = 'trip-wait-title' }) {
   const reducedMotion = useReducedMotion();
-  const elapsed = useElapsedSeconds(stage);
-  const { phase, percent, etaKey } = waitingState(stage, elapsed);
+  const elapsed = useElapsedSeconds();
+  const { phase, percent } = waitingState(stage, elapsed);
   const activeLabel = t(PHASE_KEYS[phase]);
+  const estimateLabel = stage === 'save' ? t('form.wait.etaSave') : t('form.wait.estimate');
 
   return (
     <div className="space-y-4">
-      <div>
-        <h3
-          id={titleId}
-          ref={headingRef}
-          tabIndex={-1}
-          className="font-display text-lg font-extrabold text-slate-900 outline-none"
-        >
-          {t('form.wait.title')}
-        </h3>
-        <p className="mt-0.5 text-xs font-semibold text-slate-600">{t(etaKey)}</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <h3
+            id={titleId}
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-serif text-lg font-bold text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2"
+          >
+            {t('form.wait.title')}
+          </h3>
+          <p className="mt-0.5 text-xs font-semibold text-vn-ink-2">{estimateLabel}</p>
+        </div>
+        <span className="inline-flex shrink-0 items-center rounded-full border border-vn-rule bg-vn-paper px-2.5 py-1 text-xs font-semibold tabular-nums text-vn-ink">
+          {t('form.wait.elapsed', { seconds: elapsed })}
+        </span>
       </div>
 
       <div
@@ -127,10 +136,10 @@ export default function AiWaitingPanel({ stage, images = [], t, headingRef, titl
         aria-valuemax={100}
         aria-valuenow={percent}
         aria-valuetext={`${percent}% · ${activeLabel}`}
-        className="h-2 w-full overflow-hidden rounded-full bg-slate-200"
+        className="h-2 w-full overflow-hidden rounded-full bg-vn-paper-2"
       >
         <div
-          className="h-full w-full origin-left rounded-full bg-brand-600 transition-transform duration-500 ease-out-strong"
+          className="h-full w-full origin-left rounded-full bg-vn-lacquer transition-transform duration-500 ease-out-strong"
           style={{ transform: `scaleX(${percent / 100})` }}
         />
       </div>
@@ -144,18 +153,18 @@ export default function AiWaitingPanel({ stage, images = [], t, headingRef, titl
               aria-current={state === 'active' ? 'step' : undefined}
               className={cn(
                 'flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm',
-                state === 'active' && 'border-brand-200 bg-brand-50 font-bold text-brand-800',
-                state === 'done' && 'border-emerald-200 bg-emerald-50 font-semibold text-emerald-800',
-                state === 'pending' && 'border-slate-200 bg-white text-slate-600'
+                state === 'active' && 'border-vn-lacquer-soft bg-vn-lacquer/10 font-bold text-vn-lacquer-deep',
+                state === 'done' && 'border-vn-jade-soft bg-vn-jade-soft/30 font-semibold text-vn-jade-ink',
+                state === 'pending' && 'border-vn-rule bg-vn-paper-hi text-vn-muted'
               )}
             >
               <span
                 aria-hidden="true"
                 className={cn(
                   'grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold',
-                  state === 'active' && 'bg-brand-600 text-white',
-                  state === 'done' && 'bg-emerald-600 text-white',
-                  state === 'pending' && 'border border-slate-300 bg-white text-slate-600'
+                  state === 'active' && 'bg-vn-lacquer text-white',
+                  state === 'done' && 'bg-vn-jade-ink text-white',
+                  state === 'pending' && 'border border-vn-rule bg-vn-paper text-vn-muted'
                 )}
               >
                 {state === 'done' ? (
@@ -181,36 +190,48 @@ export default function AiWaitingPanel({ stage, images = [], t, headingRef, titl
 
       <PhotoStrip images={images} reducedMotion={reducedMotion} t={t} />
 
-      <p className="text-xs text-slate-600">{t('form.wait.keepOpen')}</p>
+      <p className="text-xs text-vn-muted">{t('form.wait.keepOpen')}</p>
     </div>
   );
 }
 
 // Lớp phủ khi đang gọi concept (trước khi có ConceptDialog).
-export function AiWaitingOverlay({ stage, images, t }) {
+export function AiWaitingOverlay({ stage, images, t, onCancel }) {
   const panelRef = useRef(null);
   const headingRef = useRef(null);
   useFocusTrap({
     active: true,
     containerRef: panelRef,
+    onClose: onCancel,
     initialFocusRef: headingRef,
-    pauseEscape: true
+    pauseEscape: false
   });
 
-  return (
+  const overlay = (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="trip-wait-title"
-      className="modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 p-4"
+      className="modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-vn-ink/60 p-4"
     >
       <section
         ref={panelRef}
         tabIndex={-1}
-        className="modal-panel max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-slate-200 bg-white p-5 shadow-soft outline-none sm:p-6"
+        className="modal-panel max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-vn-rule bg-vn-paper-hi p-5 shadow-soft outline-none sm:p-6"
       >
         <AiWaitingPanel stage={stage} images={images} t={t} headingRef={headingRef} />
+        <div className="mt-5 flex justify-end border-t border-vn-rule/80 pt-4">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="btn-secondary min-h-11 w-full justify-center sm:w-auto"
+          >
+            {t('form.wait.cancel')}
+          </button>
+        </div>
       </section>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(overlay, document.body) : overlay;
 }

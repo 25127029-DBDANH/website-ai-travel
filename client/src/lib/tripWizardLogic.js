@@ -1,5 +1,5 @@
+import { isValidSouthVnCoord } from './geoApi.js';
 import {
-  BUDGET_PER_PERSON_PER_DAY,
   defaultTripForm,
   derivePace,
   FORM_DIETARY,
@@ -8,9 +8,11 @@ import {
   MAX_AVOID_DISTRICTS,
   MAX_MUST_VISIT,
   migrateLegacyForm,
+  normalizeDaySchedules,
   rawSpecialNotes,
   sanitizeInterests,
-  validateDayHours
+  validateDayHours,
+  validateDaySchedules
 } from './tripFormLogic.js';
 import {
   DISTRICTS,
@@ -19,46 +21,44 @@ import {
 } from './tripOptions.js';
 
 export const DRAFT_STORAGE_KEY = 'saigon_guide_trip_draft_v1';
-// v3 (T-054): bỏ 2 thanh trượt vibe_energy/vibe_spend, dùng pace_override (null = tự động) + template_pace.
-export const DRAFT_VERSION = 3;
-const LEGACY_DRAFT_VERSIONS = [1, 2];
+// v5 adds per-day windows to the v4 wizard.
+// v4 (T-113): 4 trang tinh gọn (start, when_where, who, vibe), bỏ budget_preset, thêm start_lat/start_lng & self_drive.
+export const DRAFT_VERSION = 5;
+const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4];
 
-// Màn mở đầu (mẫu chuyến + 1 câu) đứng trước 4 bước, không tính vào thanh tiến độ.
+// Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 4 trang.
 export const INTRO_STEP = 'start';
 
 // Thứ tự = thứ tự hiển thị, để focus đúng ô lỗi đầu tiên.
 export const ERROR_ELEMENT_IDS = [
   ['days', 'trip-days'],
   ['travel_date', 'trip-travel-date'],
+  ['day_start', 'trip-day-start'],
+  ['day_end', 'trip-day-end'],
+  ['day_schedules', 'trip-day-1-start'],
   ['start_location', 'trip-start'],
   ['companions', 'trip-companions'],
   ['group_size', 'trip-group-size'],
-  ['interests', 'trip-interests'],
   ['budget', 'trip-budget'],
+  ['interests', 'trip-interests'],
   ['must_visit', 'trip-must-visit'],
   ['avoid_districts', 'trip-avoid-districts'],
-  ['day_start', 'trip-day-start'],
-  ['day_end', 'trip-day-end'],
   ['special_notes', 'trip-special-notes']
 ];
 
 export const WIZARD_STEPS = [
-  { id: 'when_where', fields: ['days', 'travel_date', 'start_location'] },
+  { id: 'start', optional: true, fields: [] },
+  { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'day_schedules', 'start_location'] },
+  { id: 'who', fields: ['companions', 'group_size', 'transport_mode'] },
   {
-    id: 'who',
-    fields: ['companions', 'group_size', 'has_children', 'has_elderly', 'mobility', 'transport_mode']
-  },
-  { id: 'vibe', fields: ['interests', 'budget', 'budget_preset'] },
-  {
-    id: 'finetune',
-    optional: true,
+    id: 'vibe',
     fields: [
+      'budget',
+      'interests',
       'pace_override',
       'must_visit',
       'avoid_districts',
       'dietary',
-      'day_start',
-      'day_end',
       'prefer_indoor',
       'custom_notes',
       'special_notes'
@@ -69,15 +69,20 @@ export const WIZARD_STEPS = [
 export const WIZARD_STEP_IDS = WIZARD_STEPS.map((step) => step.id);
 
 // Bước có nút "Tạo lịch trình ngay".
-export const SUBMIT_STEP_IDS = ['vibe', 'finetune'];
+export const SUBMIT_STEP_IDS = ['vibe'];
 
-const LEGACY_STEP_MAP = {
+export const LEGACY_STEP_MAP = {
+  start: 'start',
   trip: 'when_where',
+  when_where: 'when_where',
   group: 'who',
+  who: 'who',
   budget: 'vibe',
   style: 'vibe',
-  constraints: 'finetune',
-  review: 'vibe'
+  review: 'vibe',
+  vibe: 'vibe',
+  constraints: 'vibe',
+  finetune: 'vibe'
 };
 
 export function stepIndexOf(stepId) {
@@ -120,6 +125,9 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
   if (!form || typeof form !== 'object') return errors;
 
   switch (stepId) {
+    case 'start':
+      break;
+
     case 'when_where': {
       if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
         errors.days = 'days';
@@ -127,6 +135,8 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       if (!isValidTravelDate(form.travel_date, now)) {
         errors.travel_date = 'travel_date';
       }
+      Object.assign(errors, validateDayHours(form.day_start, form.day_end));
+      Object.assign(errors, validateDaySchedules(form.day_schedules, form.days));
       const start = String(form.start_location || '').trim();
       if (!start || start.length > 200) {
         errors.start_location = 'start';
@@ -157,17 +167,12 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       if (budgetError(form, budgetDraft)) {
         errors.budget = 'budget';
       }
-      break;
-    }
-
-    case 'finetune': {
       if (Array.isArray(form.must_visit) && form.must_visit.length > MAX_MUST_VISIT) {
         errors.must_visit = 'must_visit';
       }
       if (Array.isArray(form.avoid_districts) && form.avoid_districts.length > MAX_AVOID_DISTRICTS) {
         errors.avoid_districts = 'avoid_districts';
       }
-      Object.assign(errors, validateDayHours(form.day_start, form.day_end));
       if (rawSpecialNotes(form.custom_notes).length > 500) {
         errors.special_notes = 'special_notes';
       }
@@ -216,7 +221,7 @@ export function findStepForErrors(errors) {
   for (const step of WIZARD_STEPS) {
     if (step.fields.some((field) => errorKeys.includes(field))) return step.id;
   }
-  return WIZARD_STEPS[0].id;
+  return 'when_where';
 }
 
 export function autoAdjustments(prev, next) {
@@ -276,10 +281,10 @@ export function parseDraft(raw, fallbackStartLocation) {
   if (!data.form || typeof data.form !== 'object' || Array.isArray(data.form)) return null;
 
   const base = defaultTripForm(fallbackStartLocation);
-  // Draft v1 (preferences/pace/quick_notes) và v2 (vibe_energy/vibe_spend) → chuyển sang v3 trước khi kiểm.
+  // v5 adds per-day windows. Older drafts receive an empty list during normalization.
   const f = LEGACY_DRAFT_VERSIONS.includes(data.version) ? migrateLegacyForm(data.form) : data.form;
-  const rawStep = data.version === 1 ? LEGACY_STEP_MAP[data.step] : data.step;
-  const step = WIZARD_STEP_IDS.includes(rawStep) || rawStep === INTRO_STEP ? rawStep : INTRO_STEP;
+  const rawStep = typeof data.step === 'string' ? LEGACY_STEP_MAP[data.step] ?? data.step : INTRO_STEP;
+  const step = WIZARD_STEP_IDS.includes(rawStep) ? rawStep : INTRO_STEP;
 
   const mustVisit = Array.isArray(f.must_visit)
     ? f.must_visit
@@ -290,10 +295,18 @@ export function parseDraft(raw, fallbackStartLocation) {
     : [];
 
   const interests = sanitizeInterests(f.interests);
+  const hasValidCoords =
+    f.start_lat !== null &&
+    f.start_lat !== undefined &&
+    f.start_lng !== null &&
+    f.start_lng !== undefined &&
+    isValidSouthVnCoord(f.start_lat, f.start_lng);
 
   const form = {
     ...base,
     start_location: typeof f.start_location === 'string' ? f.start_location : base.start_location,
+    start_lat: hasValidCoords ? Number(f.start_lat) : null,
+    start_lng: hasValidCoords ? Number(f.start_lng) : null,
     days: Number.isInteger(f.days) && f.days >= 1 && f.days <= 14 ? f.days : base.days,
     travel_date: typeof f.travel_date === 'string' ? f.travel_date : '',
     companions: TRIP_OPTION_VALUES.companions.includes(f.companions) ? f.companions : base.companions,
@@ -308,15 +321,12 @@ export function parseDraft(raw, fallbackStartLocation) {
       Number.isFinite(Number(f.budget)) && Number(f.budget) >= 0
         ? Math.round(Number(f.budget))
         : base.budget,
-    budget_preset:
-      f.budget_preset === null || BUDGET_PER_PERSON_PER_DAY.includes(f.budget_preset)
-        ? f.budget_preset
-        : null,
     interests: Array.isArray(f.interests) ? interests : base.interests,
     pace_override: TRIP_OPTION_VALUES.pace.includes(f.pace_override) ? f.pace_override : null,
     template_pace: TRIP_OPTION_VALUES.pace.includes(f.template_pace) ? f.template_pace : null,
     day_start: typeof f.day_start === 'string' ? f.day_start : '',
     day_end: typeof f.day_end === 'string' ? f.day_end : '',
+    day_schedules: normalizeDaySchedules(f.day_schedules, Number.isInteger(f.days) ? f.days : base.days),
     prefer_indoor: Boolean(f.prefer_indoor),
     transport_mode: TRIP_OPTION_VALUES.transport_mode.includes(f.transport_mode)
       ? f.transport_mode
@@ -367,6 +377,90 @@ export function clearSessionDraft() {
 export function focusFirstErrorField(errors) {
   const match = ERROR_ELEMENT_IDS.find(([key]) => errors?.[key]);
   if (match && typeof document !== 'undefined') {
-    requestAnimationFrame(() => document.getElementById(match[1])?.focus());
+    requestAnimationFrame(() => {
+      if (match[0] === 'day_schedules') {
+        const invalidEl =
+          document.querySelector('[id^="trip-day-"][aria-invalid="true"]') ||
+          document.getElementById(match[1]);
+        invalidEl?.focus();
+        return;
+      }
+      document.getElementById(match[1])?.focus();
+    });
+  }
+}
+
+function findNextEnabledOption(options, startIndex, delta) {
+  const count = options.length;
+  if (count === 0) return -1;
+  for (let step = 0; step < count; step += 1) {
+    const idx = (startIndex + delta * step + count * count) % count;
+    if (!options[idx]?.disabled) return idx;
+  }
+  return -1;
+}
+
+export function stepOptionSelectKey(key, { open, activeIndex, selectedIndex, options = [] }) {
+  const count = options.length;
+  if (count === 0) return { action: 'none', nextIndex: -1, preventDefault: false };
+
+  const firstEnabled = options.findIndex((opt) => !opt?.disabled);
+  let lastEnabled = -1;
+  for (let i = count - 1; i >= 0; i -= 1) {
+    if (!options[i]?.disabled) {
+      lastEnabled = i;
+      break;
+    }
+  }
+  const fallbackIndex =
+    selectedIndex >= 0 && selectedIndex < count && !options[selectedIndex]?.disabled
+      ? selectedIndex
+      : firstEnabled;
+  const safeActive =
+    activeIndex >= 0 && activeIndex < count && !options[activeIndex]?.disabled
+      ? activeIndex
+      : fallbackIndex;
+
+  if (!open) {
+    switch (key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+      case 'Enter':
+      case ' ':
+        return { action: 'open', nextIndex: fallbackIndex, preventDefault: true };
+      case 'Home':
+        return { action: 'open', nextIndex: firstEnabled, preventDefault: true };
+      case 'End':
+        return { action: 'open', nextIndex: lastEnabled, preventDefault: true };
+      default:
+        return { action: 'none', nextIndex: fallbackIndex, preventDefault: false };
+    }
+  }
+
+  switch (key) {
+    case 'ArrowDown': {
+      const next = findNextEnabledOption(options, (safeActive + 1) % count, 1);
+      return { action: 'move', nextIndex: next >= 0 ? next : safeActive, preventDefault: true };
+    }
+    case 'ArrowUp': {
+      const next = findNextEnabledOption(options, (safeActive - 1 + count) % count, -1);
+      return { action: 'move', nextIndex: next >= 0 ? next : safeActive, preventDefault: true };
+    }
+    case 'Home':
+      return { action: 'move', nextIndex: firstEnabled, preventDefault: true };
+    case 'End':
+      return { action: 'move', nextIndex: lastEnabled, preventDefault: true };
+    case 'Enter':
+    case ' ':
+      if (safeActive >= 0 && !options[safeActive]?.disabled) {
+        return { action: 'select', nextIndex: safeActive, preventDefault: true };
+      }
+      return { action: 'none', nextIndex: safeActive, preventDefault: true };
+    case 'Escape':
+      return { action: 'close', nextIndex: fallbackIndex, preventDefault: true };
+    case 'Tab':
+      return { action: 'dismiss', nextIndex: fallbackIndex, preventDefault: false };
+    default:
+      return { action: 'none', nextIndex: safeActive, preventDefault: false };
   }
 }

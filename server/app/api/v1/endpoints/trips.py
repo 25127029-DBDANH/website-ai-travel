@@ -28,6 +28,7 @@ from app.schemas.trip import (
     TripOut,
     TripUpdate,
 )
+from app.services.billing_service import enforce_saved_trips_limit
 from app.services.notification_service import safe_create_notification
 from app.utils.time import utc_now
 
@@ -67,17 +68,63 @@ def _public_items(items: list[dict]) -> list[dict]:
 
     def clean(value):
         if isinstance(value, dict):
-            return {
-                key: clean(item)
-                for key, item in value.items()
-                if key.lower() not in {"note", "notes"}
-                and not any(fragment in key.lower() for fragment in private_fragments)
-            }
+            cleaned = {}
+            for key, item in value.items():
+                key_lower = key.lower()
+                if key_lower == "visited":
+                    cleaned[key] = False
+                elif key_lower in {"note", "notes"}:
+                    continue
+                elif key_lower != "estimated_cost" and any(
+                    fragment in key_lower for fragment in private_fragments
+                ):
+                    continue
+                else:
+                    cleaned[key] = clean(item)
+            return cleaned
         if isinstance(value, list):
             return [clean(item) for item in value]
         return value
 
-    return [clean(item) for item in items]
+    result = []
+    for item in items:
+        cleaned = clean(item)
+        if isinstance(cleaned, dict):
+            cleaned["visited"] = False
+        result.append(cleaned)
+    return result
+
+
+def _clone_items(items: list[dict]) -> list[dict]:
+    """Reset per-stop execution state (visited & check-in media/notes) when cloning."""
+    cloned = []
+    for item in items:
+        if not isinstance(item, dict):
+            cloned.append(item)
+            continue
+        copy_item = {key: value for key, value in item.items() if "checkin" not in key.lower()}
+        copy_item["visited"] = False
+        cloned.append(copy_item)
+    return cloned
+
+
+def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
+    """Return the shared-trip view used by both public reads and clones."""
+    public_items = _public_items(_parse_items(trip))
+    public_trip = _trip_out(trip, public_items).model_copy(
+        update={
+            "budget": 0,
+            "total_estimated": 0,
+            "place_count": len(public_items),
+            "special_notes": None,
+            "travel_date": None,
+            # The start address can be the owner's home (street, alley): never share it.
+            "start_location": None,
+            "start_lat": None,
+            "start_lng": None,
+        }
+    )
+    return public_trip, public_items
 
 
 def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
@@ -95,7 +142,7 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
                 transit_total += fare * member_count
             else:
                 transit_total += fare
-    transit_total += len(items) * 5000
+    transit_total = 0 if trip.transport_mode == "self_drive" else transit_total + len(items) * 5000
 
     total = activities_total + transit_total
     target = trip.budget or 0
@@ -140,6 +187,8 @@ def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
         start_time=trip.start_time,
         end_time=trip.end_time,
         start_location=trip.start_location,
+        start_lat=trip.start_lat,
+        start_lng=trip.start_lng,
         preferences=_parse_prefs(trip),
         special_notes=trip.special_notes,
         travel_date=trip.travel_date,
@@ -221,6 +270,8 @@ def _demo_trip_response() -> TripDetailOut:
         member_count=4,
         transport_mode="grab_bike",
         start_location="Quận 1, TP. Hồ Chí Minh",
+        start_lat=10.7769,
+        start_lng=106.7009,
         preferences=["food", "culture"],
         source="demo",
     )
@@ -288,9 +339,10 @@ async def create_trip(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ):
+    await enforce_saved_trips_limit(db, owner)
     await _enforce_guest_trip_limit(owner, db)
 
-    items = payload.itinerary_items or []
+    items = [item.as_stored_item() for item in payload.itinerary_items]
     cover_photo = items[0].get("photo_url") if items else None
     cover_place_name = items[0].get("place_name") if items else None
 
@@ -306,6 +358,8 @@ async def create_trip(
         start_time=payload.start_time,
         end_time=payload.end_time,
         start_location=payload.start_location,
+        start_lat=payload.start_lat,
+        start_lng=payload.start_lng,
         preferences=json.dumps(payload.preferences),
         special_notes=payload.special_notes,
         travel_date=payload.travel_date,
@@ -397,6 +451,36 @@ async def get_trip(
 # ---------------------------------------------------------------------------
 # PUT /{trip_id} — Update trip
 # ---------------------------------------------------------------------------
+def _ensure_visited_items_locked(
+    existing_items: list[dict],
+    incoming_items: list[dict],
+) -> None:
+    """Reject duplicate slots (422) and any PUT mutating/unchecking a visited stop (409)."""
+    incoming_by_key: dict[tuple[object, object], dict] = {}
+    for item in incoming_items:
+        day_num = item.get("day_number")
+        order_idx = item.get("order_index")
+        if day_num is not None and order_idx is not None:
+            key = (day_num, order_idx)
+            if key in incoming_by_key:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="DUPLICATE_ITINERARY_SLOT",
+                )
+            incoming_by_key[key] = item
+
+    for old_item in existing_items:
+        if not old_item.get("visited"):
+            continue
+        key = (old_item.get("day_number"), old_item.get("order_index"))
+        new_item = incoming_by_key.get(key)
+        if new_item is None or not new_item.get("visited") or new_item != old_item:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="ITEM_VISITED_LOCKED",
+            )
+
+
 @router.put("/{trip_id}", response_model=TripOut)
 async def update_trip(
     trip_id: str,
@@ -410,14 +494,26 @@ async def update_trip(
     if payload.status is not None:
         trip.status = payload.status
     if payload.itinerary_items is not None:
-        trip.itinerary_json = json.dumps(payload.itinerary_items)
-        trip.place_count = len(payload.itinerary_items)
-        if payload.itinerary_items:
-            trip.cover_photo = payload.itinerary_items[0].get("photo_url") or trip.cover_photo
-            trip.cover_place_name = (
-                payload.itinerary_items[0].get("place_name") or trip.cover_place_name
-            )
-        trip.total_estimated = _compute_budget(trip, payload.itinerary_items).total_estimated
+        existing_items = _parse_items(trip)
+        incoming_items = [item.as_stored_item() for item in payload.itinerary_items]
+        _ensure_visited_items_locked(existing_items, incoming_items)
+        existing_by_key = {
+            (it.get("day_number"), it.get("order_index")): it
+            for it in existing_items
+            if it.get("day_number") is not None and it.get("order_index") is not None
+        }
+        now_iso = datetime.now(timezone.utc).isoformat()
+        for item in incoming_items:
+            old_item = existing_by_key.get((item.get("day_number"), item.get("order_index")))
+            newly_visited = item.get("visited") and not (old_item and old_item.get("visited"))
+            if newly_visited and not item.get("checkin_time"):
+                item["checkin_time"] = now_iso
+        trip.itinerary_json = json.dumps(incoming_items)
+        trip.place_count = len(incoming_items)
+        if incoming_items:
+            trip.cover_photo = incoming_items[0].get("photo_url") or trip.cover_photo
+            trip.cover_place_name = incoming_items[0].get("place_name") or trip.cover_place_name
+        trip.total_estimated = _compute_budget(trip, incoming_items).total_estimated
     trip.updated_at = utc_now()
     await db.flush()
     await db.refresh(trip)
@@ -441,14 +537,27 @@ async def update_trip_item(
         (
             value
             for value in items
-            if value.get("day_number") == day_number and value.get("order_index") == order_index
+            if str(value.get("day_number")) == str(day_number)
+            and str(value.get("order_index")) == str(order_index)
         ),
         None,
     )
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="TRIP_ITEM_NOT_FOUND")
-
     updates = payload.model_dump(exclude_unset=True)
+    if item.get("visited"):
+        is_idempotent_retry = (
+            updates.get("visited") is True
+            and ("is_accepted" not in updates or updates["is_accepted"] == item.get("is_accepted"))
+            and ("photo_url" not in updates or updates["photo_url"] == item.get("checkin_photo"))
+            and ("note" not in updates or updates["note"] == item.get("checkin_note"))
+        )
+        if is_idempotent_retry:
+            return {"items": items}
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="ITEM_VISITED_LOCKED",
+        )
     if "visited" in updates:
         item["visited"] = updates["visited"]
     if "is_accepted" in updates:
@@ -498,6 +607,7 @@ async def clone_trip(
     db: AsyncSession = Depends(get_db),
 ):
     source = await _get_owned_trip(trip_id, owner, db)
+    await enforce_saved_trips_limit(db, owner)
     await _enforce_guest_trip_limit(owner, db)
     new_trip = Trip(
         **_owner_fields(owner),
@@ -513,12 +623,14 @@ async def clone_trip(
         start_time=source.start_time,
         end_time=source.end_time,
         start_location=source.start_location,
+        start_lat=source.start_lat,
+        start_lng=source.start_lng,
         preferences=source.preferences,
         special_notes=source.special_notes,
         travel_date=source.travel_date,
         ai_source=source.ai_source,
         status="completed",
-        itinerary_json=source.itinerary_json,
+        itinerary_json=json.dumps(_clone_items(_parse_items(source))),
         cover_photo=source.cover_photo,
         cover_place_name=source.cover_place_name,
     )
@@ -578,19 +690,8 @@ async def get_shared_trip(token: str, db: AsyncSession = Depends(get_db)):
     if trip is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SHARE_TOKEN_INVALID")
 
-    items = _parse_items(trip)
-    public_items = _public_items(items)
-
     # Do not expose budget or other account details on the public page.
-    trip_data = _trip_out(trip, public_items).model_copy(
-        update={
-            "budget": 0,
-            "total_estimated": 0,
-            "place_count": len(public_items),
-            "special_notes": None,
-            "travel_date": None,
-        }
-    )
+    trip_data, public_items = _public_trip_projection(trip)
 
     return TripDetailOut(
         trip=trip_data,
@@ -613,30 +714,41 @@ async def clone_shared_trip(
     if source is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SHARE_TOKEN_INVALID")
 
+    public_trip, public_items = _public_trip_projection(source)
     owner = TripOwner(user=user)
+    await enforce_saved_trips_limit(db, owner)
     new_trip = Trip(
         **_owner_fields(owner),
-        title=await _next_clone_title(source.title, owner, db),
-        days=source.days,
-        budget=source.budget,
-        total_estimated=source.total_estimated,
-        place_count=source.place_count,
-        places_per_day=source.places_per_day,
-        companion=source.companion,
-        member_count=source.member_count,
-        transport_mode=source.transport_mode,
-        start_time=source.start_time,
-        end_time=source.end_time,
-        start_location=source.start_location,
-        preferences=source.preferences,
-        special_notes=source.special_notes,
+        title=await _next_clone_title(public_trip.title, owner, db),
+        days=public_trip.days,
+        # The public view hides the owner's budget; set a usable one below.
+        budget=0,
+        total_estimated=public_trip.total_estimated,
+        place_count=public_trip.place_count,
+        places_per_day=public_trip.places_per_day,
+        companion=public_trip.companion,
+        member_count=public_trip.member_count,
+        transport_mode=public_trip.transport_mode,
+        start_time=public_trip.start_time,
+        end_time=public_trip.end_time,
+        start_location=public_trip.start_location,
+        start_lat=public_trip.start_lat,
+        start_lng=public_trip.start_lng,
+        preferences=json.dumps(public_trip.preferences, ensure_ascii=False),
+        special_notes=public_trip.special_notes,
         status="completed",
-        itinerary_json=json.dumps(_public_items(_parse_items(source))),
+        itinerary_json=json.dumps(public_items, ensure_ascii=False),
         travel_date=None,
-        ai_source=source.ai_source,
-        cover_photo=source.cover_photo,
-        cover_place_name=source.cover_place_name,
+        ai_source=public_trip.ai_source,
+        cover_photo=public_trip.cover_photo,
+        cover_place_name=public_trip.cover_place_name,
     )
+    # Recalculate the account copy from the sanitized public itinerary. In
+    # particular, do not persist the public-view placeholder total of zero.
+    new_trip.total_estimated = _compute_budget(new_trip, public_items).total_estimated
+    # Private copy budget: at least 5M VND and 20% above the recomputed estimate
+    # (rounded up to 100k) so large trips do not start as over_budget.
+    new_trip.budget = max(5_000_000, (new_trip.total_estimated * 12 // 10 // 100_000 + 1) * 100_000)
     db.add(new_trip)
     await db.flush()
     await db.refresh(new_trip)

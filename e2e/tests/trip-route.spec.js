@@ -1,0 +1,95 @@
+import { test, expect } from './fixtures.js';
+
+const origin = [10.77, 106.69];
+const destination = [10.78, 106.70];
+const geometry = [origin, [10.776, 106.6905], [10.774, 106.697], destination];
+const trip = { id: 't114', title: 'District 1', days: 1, member_count: 1, budget: 300000,
+  status: 'generated', transport_mode: 'self_drive', start_lat: origin[0], start_lng: origin[1] };
+const stop = { day_number: 1, order_index: 1, place_id: 'market', place_name: 'Market',
+  latitude: destination[0], longitude: destination[1], estimated_cost: 0 };
+
+for (const source of ['osrm', 'straight', 'unavailable']) {
+  test(`trip map renders ${source} geometry and self-drive actions`, async ({ page }) => {
+    const errors = [];
+    const fareRequests = [];
+    page.on('request', request => {
+      if (request.url().endsWith('/transit/estimate')) fareRequests.push(request.url());
+    });
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (message.type() === 'error') errors.push(message.text());
+    });
+    // Keep third-party map tiles and their network errors out of this routing test.
+    await page.route(/(?:tile\.openstreetmap\.org|basemaps\.cartocdn\.com|arcgisonline\.com)\//, route =>
+      route.fulfill({ contentType: 'image/png', body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6xkAAAAASUVORK5CYII=', 'base64') }));
+    await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
+      ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: [stop] } }));
+    let calls = 0;
+    await page.route('**/geo/route', route => {
+      if (route.request().method() === 'OPTIONS') return route.fallback();
+      calls++;
+      expect(route.request().postDataJSON()).toEqual({ mode: 'self_drive', points: [
+        { lat: origin[0], lng: origin[1] }, { lat: destination[0], lng: destination[1] }
+      ] });
+      // A broken upstream payload exercises the failure path without Chromium's HTTP error log.
+      return route.fulfill({ json: source === 'unavailable' ? {} : {
+        source, legs: [{ distance_km: 2.75, duration_min: 8,
+          geometry: source === 'osrm' ? geometry : [origin, destination] }]
+      } });
+    });
+    await page.goto('/trip/t114');
+    const path = page.locator('.leaflet-overlay-pane path');
+    const markers = page.locator('.trip-map-marker');
+    await expect(markers).toHaveCount(2);
+    await expect(path).toHaveCount(1);
+    const vertices = async () => ((await path.getAttribute('d'))?.match(/[ML]/gi) || []).length;
+    await expect.poll(() => calls).toBe(1);
+    if (source === 'osrm') {
+      await expect.poll(vertices).toBeGreaterThan(await markers.count());
+      await expect(page.getByText(/2\.75 km/)).toBeVisible();
+    } else {
+      await expect.poll(vertices).toBe(2);
+      await expect(page.getByText('Estimated route', { exact: true })).toBeVisible();
+    }
+    const link = page.getByRole('link', { name: /Directions on Google Maps/i });
+    const params = new URL(await link.getAttribute('href')).searchParams;
+    expect(params.get('origin')).toBe(origin.join(','));
+    expect(params.get('destination')).toBe(destination.join(','));
+    expect(params.get('travelmode')).toBe('driving');
+    await page.getByRole('button', { name: /More actions for this stop/ }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: /Book a ride/i })).toHaveCount(0);
+    expect(fareRequests).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+}
+
+test('three legs share numbers and colors between map and itinerary', async ({ page }) => {
+  const points = [origin, destination, [10.785, 106.709], [10.79, 106.705]];
+  const stops = points.slice(1).map(([latitude, longitude], i) => ({
+    ...stop, latitude, longitude, order_index: i + 1, place_id: String(i), place_name: 'Stop ' + (i + 1)
+  }));
+  await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
+    ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: stops } }));
+  await page.route('**/geo/route', route => route.request().method() === 'OPTIONS'
+    ? route.fallback() : route.fulfill({ json: {
+      source: 'osrm', legs: stops.map((_, i) => ({
+        geometry: [points[i], points[i + 1]], distance_km: 1, duration_min: 3
+      }))
+    } }));
+  await page.goto('/trip/t114');
+  const paths = page.locator('.trip-leg-line');
+  const badges = page.locator('.trip-leg-marker .trip-leg-badge');
+  await expect(paths).toHaveCount(3);
+  await expect(paths.first()).not.toHaveAttribute('stroke-dasharray', /.+/);
+  await expect(badges).toHaveText(['1', '2', '3']);
+  const strokes = await paths.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).stroke));
+  expect(new Set(strokes).size).toBe(3);
+  for (const [i, color] of strokes.entries()) {
+    const badge = page.locator(`#stop-1-${i + 1} .trip-leg-badge`);
+    await expect(badge.locator('[aria-hidden]')).toHaveText(String(i + 1));
+    await expect(badge).toHaveCSS('background-color', color);
+    await expect(badges.nth(i)).toHaveCSS('background-color', color);
+  }
+});

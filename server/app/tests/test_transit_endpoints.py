@@ -59,6 +59,7 @@ async def test_estimate_transit_ride_with_rush_hour_and_rain(client: AsyncClient
     base = base_resp.json()
     assert base["mode"] == "ride"
     assert base["distance_km"] > 6.0
+    assert base["estimated_fare_vnd"] == 40_008
     assert base["is_rush_hour"] is False
     assert base["is_rain_mode"] is False
     assert f"{base['duration_min']} min ride" in base["label"]
@@ -76,6 +77,7 @@ async def test_estimate_transit_ride_with_rush_hour_and_rain(client: AsyncClient
     )
     assert rush_rain_resp.status_code == 200
     rush_rain = rush_rain_resp.json()
+    assert rush_rain["estimated_fare_vnd"] == 146_280
     assert rush_rain["is_rush_hour"] is True
     assert rush_rain["is_rain_mode"] is True
     assert rush_rain["duration_min"] == base["duration_min"] + 20
@@ -276,7 +278,7 @@ async def test_adapt_itinerary_rain_prefers_same_district_and_category_and_resto
     assert swapped_stop["place_name"] == "Bảo tàng Mỹ thuật TP.HCM"
     assert swapped_stop["transit_info"]["mode"] == "grab_car"
     assert swapped_stop["transit_info"]["is_rain_mode"] is True
-    assert swapped_stop["transit_info"]["estimated_fare_vnd"] == 35000
+    assert swapped_stop["transit_info"]["estimated_fare_vnd"] == 48_000
 
     # Cần Giờ stop kept in Cần Giờ (did NOT jump to Quận 3), leg recalculated & switched to car
     cangio_stop = data1["items"][2]
@@ -284,8 +286,8 @@ async def test_adapt_itinerary_rain_prefers_same_district_and_category_and_resto
     assert cangio_stop["district"] == "Cần Giờ"
     assert cangio_stop["transit_info"]["is_rain_mode"] is True
     cangio_original_fare = cangio_stop["transit_info"]["original_fare_vnd"]
-    expected_cangio_rain_fare = max(35000, round(cangio_original_fare * 1.5))
-    assert cangio_original_fare > 20000
+    expected_cangio_rain_fare = 871_320  # GrabCar at 47.74 km, including rain surcharge
+    assert cangio_original_fare == 233_352
     assert cangio_stop["transit_info"]["estimated_fare_vnd"] == expected_cangio_rain_fare
 
     # Calling again is idempotent
@@ -308,7 +310,7 @@ async def test_adapt_itinerary_rain_prefers_same_district_and_category_and_resto
     assert off_resp.status_code == 200
     restored = off_resp.json()["items"][2]["transit_info"]
     assert restored["is_rain_mode"] is False
-    assert restored["mode"] == "ride"
+    assert restored["mode"] == "grab_bike"
     assert restored["estimated_fare_vnd"] == cangio_original_fare
 
 
@@ -441,7 +443,7 @@ async def test_adapt_replace_outdoor_false_and_nullable_fields_safe(
     assert item["transit_info"]["is_rain_mode"] is True
     assert item["transit_info"]["is_rush_hour"] is True
     assert item["transit_info"]["duration_min"] == 35
-    assert item["transit_info"]["estimated_fare_vnd"] == 35000
+    assert item["transit_info"]["estimated_fare_vnd"] == 48_000
 
 
 @pytest.mark.integration
@@ -972,3 +974,28 @@ async def test_adapt_accepts_blank_string_transit_numbers(client: AsyncClient) -
         },
     )
     assert bad_resp.status_code == 422
+
+
+@pytest.mark.integration
+async def test_adapt_self_drive_in_rain_keeps_zero_fare_and_no_ride_suggestions(
+    client: AsyncClient,
+) -> None:
+    response = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "is_raining": True,
+            "is_traffic": True,
+            "replace_outdoor": False,
+            "default_transport_mode": "self_drive",
+            "member_count": 5,
+            "items": [{"transit_info": {"mode": "self_drive", "duration_min": 10}}],
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["recommended_vehicles"] == []
+    leg = data["items"][0]["transit_info"]
+    assert leg["mode"] == "self_drive"
+    assert leg["estimated_fare_vnd"] == 0
+    assert leg["duration_min"] == 30
+    assert leg["is_rain_mode"] is True

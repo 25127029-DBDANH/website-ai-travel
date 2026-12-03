@@ -15,13 +15,14 @@ from pydantic import BaseModel, Field
 # Constants
 # ---------------------------------------------------------------------------
 EARTH_RADIUS_KM: float = 6371.0
-# ASSUMPTION: Hệ số đường nội đô TP.HCM ~1.3 so với đường chim bay (theo docs kiến trúc).
-HCMC_ROAD_FACTOR: float = 1.3
-WALK_THRESHOLD_KM: float = 0.8
-WALK_SPEED_KMH: float = 5.0
-RIDE_SPEED_KMH: float = 20.0
-BIKE_SPEED_KMH: float = 22.0
-CAR_SPEED_KMH: float = 18.0
+ROAD_DISTANCE_FACTOR: float = 1.3
+WALK_THRESHOLD_KM: float = 0.5
+# Automatic walk/ride suggestions also cover short landmark-to-landmark walks.
+AUTO_WALK_MAX_KM = 0.8
+WALK_SPEED_KMH = 5.0
+RIDE_SPEED_KMH = 20.0
+BIKE_SPEED_KMH = 22.0
+CAR_SPEED_KMH = 18.0
 
 
 # ---------------------------------------------------------------------------
@@ -69,44 +70,44 @@ FARE_RULES: tuple[VehiclePricing, ...] = (
     VehiclePricing(
         brand="Grab",
         vehicle_type="GrabCar",
-        base_fare_vnd=29000,
+        base_fare_vnd=32000,
         base_km=2.0,
-        per_km_vnd=11000,
-        min_fare_vnd=29000,
+        per_km_vnd=12000,
+        min_fare_vnd=32000,
     ),
     # ── Xanh SM ────────────────────────────────────────────────────────────
     VehiclePricing(
         brand="Xanh SM",
         vehicle_type="Bike điện",
-        base_fare_vnd=14000,
+        base_fare_vnd=14500,
         base_km=2.0,
         per_km_vnd=4800,
-        min_fare_vnd=14000,
+        min_fare_vnd=14500,
     ),
     VehiclePricing(
         brand="Xanh SM",
         vehicle_type="Taxi điện",
-        base_fare_vnd=25000,
+        base_fare_vnd=27000,
         base_km=2.0,
-        per_km_vnd=12500,
-        min_fare_vnd=25000,
+        per_km_vnd=13000,
+        min_fare_vnd=27000,
     ),
     # ── Be ─────────────────────────────────────────────────────────────────
     VehiclePricing(
         brand="Be",
         vehicle_type="BeBike",
-        base_fare_vnd=13000,
+        base_fare_vnd=12500,
         base_km=2.0,
         per_km_vnd=4500,
-        min_fare_vnd=13000,
+        min_fare_vnd=12500,
     ),
     VehiclePricing(
         brand="Be",
         vehicle_type="BeCar",
-        base_fare_vnd=27000,
+        base_fare_vnd=29000,
         base_km=2.0,
-        per_km_vnd=10500,
-        min_fare_vnd=27000,
+        per_km_vnd=11000,
+        min_fare_vnd=29000,
     ),
 )
 
@@ -180,6 +181,24 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return EARTH_RADIUS_KM * c
 
 
+def estimate_road_distance_km(
+    lat1: float,
+    lon1: float,
+    lat2: float,
+    lon2: float,
+    *,
+    factor: float = ROAD_DISTANCE_FACTOR,
+) -> float:
+    """Estimate urban road distance in km by scaling Haversine distance."""
+    straight_km = haversine_km(lat1, lon1, lat2, lon2)
+    return round(straight_km * factor, 2)
+
+
+def cars_needed_for_group(member_count: int = 1) -> int:
+    """Return number of standard 4-seat cars required for a group."""
+    return max(1, math.ceil(max(1, int(member_count)) / 4))
+
+
 def calculate_single_fare(pricing: VehiclePricing, distance_km: float) -> int:
     """
     Calculate fare for a specific pricing rule and distance.
@@ -210,7 +229,21 @@ def _estimate_duration_min(distance_km: float, speed_kmh: float) -> int:
     return max(5, round((distance_km / speed_kmh) * 60.0))
 
 
-def estimate_ride_fares(distance_km: float) -> list[VehicleFare]:
+def rain_fare(base_fare: int, *, car: bool) -> int:
+    return max(35000 if car else 0, math.floor(base_fare * 1.5 + 0.5))
+
+
+def grab_fare(distance_km: float, mode: str, *, raining: bool = False, cars: int = 1) -> int:
+    if mode in {"walk", "self_drive"}:
+        return 0
+    car = mode == "grab_car"
+    distance_km = math.floor(distance_km * 100 + 0.5) / 100
+    base = calculate_single_fare(FARE_RULES[1 if car else 0], distance_km)
+    fare = rain_fare(base, car=car) if raining else base
+    return fare * (cars if car else 1)
+
+
+def estimate_ride_fares(distance_km: float, *, is_raining: bool = False) -> list[VehicleFare]:
     """
     Estimate ride fares in parallel across 3 brands (Grab, Xanh SM, Be)
     covering 6 vehicle types (bikes & cars).
@@ -235,6 +268,8 @@ def estimate_ride_fares(distance_km: float) -> list[VehicleFare]:
     for rule in FARE_RULES:
         fare = calculate_single_fare(rule, dist_rounded)
         speed = BIKE_SPEED_KMH if "bike" in rule.vehicle_type.lower() else CAR_SPEED_KMH
+        if is_raining:
+            fare = rain_fare(fare, car=speed == CAR_SPEED_KMH)
         duration = _estimate_duration_min(dist_rounded, speed)
         results.append(
             VehicleFare(
@@ -264,10 +299,9 @@ def calculate_transit(
     if from_lat is None or from_lng is None or to_lat is None or to_lng is None:
         return None
 
-    straight_km = haversine_km(float(from_lat), float(from_lng), float(to_lat), float(to_lng))
-    road_distance_km = round(straight_km * HCMC_ROAD_FACTOR, 2)
+    road_distance_km = estimate_road_distance_km(from_lat, from_lng, to_lat, to_lng)
 
-    if road_distance_km <= WALK_THRESHOLD_KM:
+    if road_distance_km <= AUTO_WALK_MAX_KM:
         walk_minutes = max(2, round((road_distance_km / WALK_SPEED_KMH) * 60.0))
         return {
             "mode": "walk",
@@ -278,9 +312,7 @@ def calculate_transit(
         }
 
     ride_minutes = max(5, round((road_distance_km / RIDE_SPEED_KMH) * 60.0))
-    # ASSUMPTION: Giá cước tham chiếu làm tròn lên bội 5.000 VND (docs/02-architecture-db-ai.md).
-    raw_fare = 18000 + max(0.0, road_distance_km - 2.0) * 5500
-    rounded_fare = int(math.ceil(raw_fare / 5000.0) * 5000)
+    rounded_fare = grab_fare(road_distance_km, "ride")
     return {
         "mode": "ride",
         "distance_km": road_distance_km,

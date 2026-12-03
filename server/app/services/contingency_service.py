@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import time
 from typing import Any
 
+from app.utils.transit_calculator import grab_fare
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -126,14 +128,30 @@ def adapt_transit_info(
         adapted["is_rush_hour"] = False
 
     # Rain mode
-    if is_raining:
+    if adapted.get("mode") == "self_drive":
+        adapted["estimated_fare_vnd"] = 0
+        adapted["is_rain_mode"] = is_raining
+    elif is_raining:
         # Idempotent: lưu giá & mode gốc trước khi chuyển sang xe có mái che + nhân 1.5x
         if not adapted.get("is_rain_mode", False):
             raw_fare = adapted.get("estimated_fare_vnd")
-            original_fare = int(raw_fare) if raw_fare is not None else 20000
+            original_fare = (
+                int(raw_fare)
+                if raw_fare is not None
+                else grab_fare(
+                    float(adapted.get("distance_km") or 0),
+                    adapted.get("mode") or "grab_bike",
+                    cars=int(adapted.get("cars_needed") or 1),
+                )
+            )
             adapted["original_fare_vnd"] = original_fare
             adapted["original_mode"] = str(adapted.get("mode") or "grab_bike")
-            adapted["estimated_fare_vnd"] = max(35000, round(original_fare * 1.5))
+            adapted["estimated_fare_vnd"] = grab_fare(
+                float(adapted.get("distance_km") or 0),
+                "grab_car",
+                raining=True,
+                cars=int(adapted.get("cars_needed") or 1),
+            )
         adapted["mode"] = RAIN_DEFAULT_MODE
         adapted["is_rain_mode"] = True
     else:
@@ -163,6 +181,11 @@ def adapt_itinerary_items(
     adapted_items: list[dict[str, Any]] = []
 
     for item in items:
+        # Checked-in stops ("Đã đến") are locked and never removed or altered
+        if item.get("visited"):
+            adapted_items.append(dict(item))
+            continue
+
         # Check if outdoor item should be filtered out
         if is_raining and filter_outdoor and not item.get("is_indoor", False):
             continue

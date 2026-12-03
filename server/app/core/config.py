@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_FROM: str = ""
     PUBLIC_WEB_URL: str = "http://localhost:5173"
+    BILLING_ENFORCE: bool = True
+    PAYMENT_PROVIDER: str = "mock"
 
     @field_validator("SMTP_HOST", "SMTP_PORT", "PUBLIC_WEB_URL", mode="before")
     @classmethod
@@ -52,6 +54,16 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return cls.model_fields[info.field_name].default
         return value
+
+    @field_validator("PAYMENT_PROVIDER", mode="before")
+    @classmethod
+    def _normalize_payment_provider(cls, value):
+        if value is None:
+            return "mock"
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            return normalized or "mock"
+        return str(value).strip().lower() or "mock"
 
     @property
     def email_recovery_enabled(self) -> bool:

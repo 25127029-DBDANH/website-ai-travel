@@ -34,12 +34,12 @@ from app.services.contingency_service import (
     is_rush_hour,
 )
 from app.utils.transit_calculator import (
-    FARE_RULES,
     WALK_THRESHOLD_KM,
     VehicleFare,
-    calculate_single_fare,
     calculate_transit,
+    cars_needed_for_group,
     estimate_ride_fares,
+    grab_fare,
     haversine_km,
 )
 
@@ -146,6 +146,8 @@ def _format_transit_label(
 ) -> str:
     if mode == "walk":
         return f"🚶 {duration_min} min walk ({int(distance_km * 1000)}m)"
+    if mode == "self_drive":
+        return f"🚗 {duration_min} min"
     return f"🚕 {duration_min} min ride (~₫{estimated_fare_vnd:,})"
 
 
@@ -239,20 +241,15 @@ def _pick_same_district_indoor(
     return unused[0]
 
 
-def _recalculate_non_rain_fare(transit: dict[str, Any], default_mode: str) -> int:
+def _recalculate_non_rain_fare(
+    transit: dict[str, Any], default_mode: str, member_count: int
+) -> int:
     """Recalculate non-rain fare from distance_km for legacy stops missing original_fare_vnd."""
-    raw_dist = transit.get("distance_km")
-    dist_km = float(raw_dist) if raw_dist is not None else None
-    if default_mode == "walk" or (dist_km is not None and dist_km <= WALK_THRESHOLD_KM):
-        return 0
-    if dist_km is None or dist_km < 0:
-        return 18000
-    if default_mode == "grab_bike":
-        return calculate_single_fare(FARE_RULES[0], dist_km)
-    if default_mode == "grab_car":
-        return calculate_single_fare(FARE_RULES[1], dist_km)
-    raw_fare = 18000 + max(0.0, dist_km - 2.0) * 5500
-    return int(math.ceil(raw_fare / 5000.0) * 5000)
+    return grab_fare(
+        float(transit.get("distance_km") or 0),
+        default_mode,
+        cars=cars_needed_for_group(member_count),
+    )
 
 
 def _sync_transit_label(transit: dict[str, Any]) -> None:
@@ -276,19 +273,32 @@ def _apply_transit_flags(
     rush_active: bool,
     effective_time: time | None,
     default_transport_mode: str,
+    member_count: int,
 ) -> dict[str, Any]:
     """Update a single stop's transit_info for rain & rush hour (idempotent + exact revert)."""
     transit = dict(transit_raw)
 
+    self_drive = default_transport_mode == "self_drive" or transit.get("mode") == "self_drive"
+    if is_raining and not self_drive:
+        transit["cars_needed"] = cars_needed_for_group(member_count)
     if not is_raining and transit.get("is_rain_mode"):
         original_mode = transit.pop("original_mode", None)
         original_fare = transit.pop("original_fare_vnd", None)
-        restored_mode = str(original_mode or default_transport_mode)
+        restored_mode = str(
+            original_mode or transit.pop("previous_mode", None) or default_transport_mode
+        )
+        if restored_mode == "walk" and float(transit.get("distance_km") or 0) >= WALK_THRESHOLD_KM:
+            restored_mode = (
+                "grab_bike" if default_transport_mode == "walk" else default_transport_mode
+            )
+            original_fare = None
         transit["mode"] = restored_mode
         if original_fare is not None:
             transit["estimated_fare_vnd"] = int(original_fare)
         else:
-            transit["estimated_fare_vnd"] = _recalculate_non_rain_fare(transit, restored_mode)
+            transit["estimated_fare_vnd"] = _recalculate_non_rain_fare(
+                transit, restored_mode, member_count
+            )
         transit["is_rain_mode"] = False
 
     if not rush_active and transit.get("is_rush_hour"):
@@ -297,6 +307,8 @@ def _apply_transit_flags(
         transit["duration_min"] = max(0, cur_dur - RUSH_HOUR_BUFFER_MINUTES)
         transit["is_rush_hour"] = False
 
+    if self_drive:
+        transit.update(mode="self_drive", estimated_fare_vnd=0)
     if is_raining or rush_active:
         transit = adapt_transit_info(
             transit,
@@ -347,9 +359,12 @@ async def estimate_transit(
     if rush_active:
         duration_min += RUSH_HOUR_BUFFER_MINUTES
 
+    if payload.is_raining:
+        mode = "ride"
+        estimated_fare_vnd = grab_fare(road_km, "grab_car", raining=True)
     label = _format_transit_label(mode, road_km, duration_min, estimated_fare_vnd)
 
-    raw_fares = estimate_ride_fares(road_km)
+    raw_fares = estimate_ride_fares(road_km, is_raining=payload.is_raining)
     fares = [
         fare.model_copy(update={"duration_min": fare.duration_min + RUSH_HOUR_BUFFER_MINUTES})
         if rush_active
@@ -534,6 +549,20 @@ async def adapt_itinerary(
                     _coerce_float(item_copy.get("longitude")),
                 )
                 if recalc is not None:
+                    preferred = transit_dict.get("original_mode") or transit_dict.get("mode")
+                    if preferred == "self_drive" or payload.default_transport_mode == "self_drive":
+                        recalc["mode"] = "self_drive"
+                    elif recalc["mode"] == "ride":
+                        recalc["mode"] = (
+                            preferred
+                            if preferred in {"grab_car", "grab_bike"}
+                            else payload.default_transport_mode
+                        )
+                    recalc["estimated_fare_vnd"] = grab_fare(
+                        recalc["distance_km"],
+                        recalc["mode"],
+                        cars=cars_needed_for_group(payload.member_count),
+                    )
                     transit_dict = {
                         **transit_dict,
                         **recalc,
@@ -549,9 +578,17 @@ async def adapt_itinerary(
             rush_active=rush_active,
             effective_time=effective_time,
             default_transport_mode=payload.default_transport_mode,
+            member_count=payload.member_count,
         )
 
-    if payload.is_raining and rush_active:
+    self_drive = payload.default_transport_mode == "self_drive"
+    if payload.is_raining and self_drive:
+        summary_msg = (
+            f"Đã bật chế độ trời mưa và giữ phương tiện tự lái. Đã đổi {len(replaced_stops)} điểm."
+        )
+        if rush_active:
+            summary_msg += " Đã cộng 20 phút dự phòng di chuyển."
+    elif payload.is_raining and rush_active:
         summary_msg = (
             "Đã bật chế độ trời mưa (ưu tiên điểm trong nhà cùng quận & xe có mái che) "
             "và kẹt xe (+20 phút)."
@@ -574,7 +611,9 @@ async def adapt_itinerary(
         items=adapted_items,
         is_raining=payload.is_raining,
         is_rush_hour=rush_active,
-        recommended_vehicles=get_rain_transport_modes() if payload.is_raining else [],
+        recommended_vehicles=get_rain_transport_modes()
+        if payload.is_raining and not self_drive
+        else [],
         replaced_stops=replaced_stops,
         summary_message=summary_msg,
     )

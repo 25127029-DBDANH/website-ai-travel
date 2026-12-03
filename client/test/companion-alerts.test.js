@@ -18,7 +18,10 @@ test('CompanionAlerts publishes through pushLocal and never sends coordinates an
   const src = readSrc('components/companion/CompanionAlerts.jsx');
   assert.match(src, /useArrivalCheck\(\{ enabled, target, onNotify, lang \}\)/);
   assert.match(src, /onNotify=\{pushLocal\}/);
-  assert.match(src, /useTripReminders\(\{\s*dayItems, travelDate, dayNumber, enabled: Boolean\(travelDate\), rainMode, onNotify: pushLocal, lang\s*\}\)/);
+  assert.match(
+    src,
+    /useTripReminders\(\{\s*dayItems, travelDate, dayNumber, enabled: Boolean\(travelDate\) && prefs\.tripReminders,\s*rainMode, onNotify: pushLocal, lang, leadMinutes: prefs\.reminderLeadMinutes, timeFormat: prefs\.timeFormat\s*\}\)/
+  );
   // Arrival action reuses the same handler as the itinerary checkbox.
   assert.match(src, /onToggleVisited\?\.\(target\)/);
   for (const forbidden of ['lib/api', 'fetch(', 'console.', 'localStorage', 'sessionStorage']) {

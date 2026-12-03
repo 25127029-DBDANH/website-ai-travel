@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Briefcase,
   Calendar,
+  Car,
   Check,
   CloudRain,
   Copy,
@@ -16,7 +17,9 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { DEMO } from '../../demo.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { api, downloadIcsFile, isBackendEnabled } from '../../lib/api.js';
+import { api, downloadIcsFile } from '../../lib/api.js';
+import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../../lib/externalApps.js';
+import { dayRouteKey, fetchDayRoute } from '../../lib/routeApi.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import {
@@ -35,6 +38,7 @@ import EmptyItinerary from './EmptyItinerary.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import PlanLoading from './PlanLoading.jsx';
 import TimelineItem from './TimelineItem.jsx';
+import { legColor } from '../../lib/routeColors.js';
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
@@ -52,7 +56,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 30000,
     editorial_score: 4.8,
     is_indoor: true,
-    distance_note: 'Cách 450m · Trong nhà'
+    distance_note: 'Cách 450m · Trong nhà',
+    distance_note_en: '450m away · Indoor'
   },
   {
     place_id: 'p-dinh-doc-lap-indoor',
@@ -66,7 +71,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 65000,
     editorial_score: 4.8,
     is_indoor: true,
-    distance_note: 'Cách 600m · Có mái che'
+    distance_note: 'Cách 600m · Có mái che',
+    distance_note_en: '600m away · Covered'
   },
   {
     place_id: 'p-saigon-centre-takashimaya',
@@ -80,7 +86,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 80000,
     editorial_score: 4.7,
     is_indoor: true,
-    distance_note: 'Cách 500m · Máy lạnh'
+    distance_note: 'Cách 500m · Máy lạnh',
+    distance_note_en: '500m away · Air-conditioned'
   }
 ];
 
@@ -96,7 +103,8 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.698,
     estimated_cost: 95000,
     editorial_score: 4.6,
-    distance_note: 'Cách 500m · Đi bộ 6 phút'
+    distance_note: 'Cách 500m · Đi bộ 6 phút',
+    distance_note_en: '500m away · 6 min walk'
   },
   {
     place_id: 'p-quan-bui',
@@ -109,7 +117,8 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.704,
     estimated_cost: 90000,
     editorial_score: 4.5,
-    distance_note: 'Cách 750m · Gần bờ sông'
+    distance_note: 'Cách 750m · Gần bờ sông',
+    distance_note_en: '750m away · Riverside'
   },
   {
     place_id: 'p-bep-me-in',
@@ -122,9 +131,24 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.697,
     estimated_cost: 85000,
     editorial_score: 4.7,
-    distance_note: 'Cách 600m · Đi bộ 7 phút'
+    distance_note: 'Cách 600m · Đi bộ 7 phút',
+    distance_note_en: '600m away · 7 min walk'
   }
 ];
+
+function formatAltDistanceNote(alt, lang) {
+  if (alt?.distance_km != null && Number.isFinite(Number(alt.distance_km))) {
+    const distKm = Number(alt.distance_km);
+    const distText =
+      distKm < 1 ? `${Math.max(50, Math.round(distKm * 1000))}m` : `${distKm.toFixed(1)} km`;
+    return lang === 'vi' ? `Cách ~${distText} · Trong nhà` : `~${distText} away · Indoor`;
+  }
+  if (lang === 'en') {
+    if (alt?.distance_note_en) return alt.distance_note_en;
+    if (alt?.district) return `${alt.district} · Indoor`;
+  }
+  return alt?.distance_note || '';
+}
 
 const BUDGET_REPLACEMENT = {
   place_id: 'p-com-tam-ba-ghien',
@@ -157,15 +181,7 @@ const ROUTE_STOP = {
   })
 };
 
-const PACKING_ITEMS = [
-  { id: '1', text: 'Áo khoác chống nắng & kính mát (nắng gắt buổi trưa)' },
-  { id: '2', text: 'Ô gấp nhỏ hoặc áo mưa (phòng mưa rào chiều)' },
-  { id: '3', text: 'Giày đế mềm dễ đi bộ' },
-  { id: '4', text: 'Túi đeo trước ngực đựng điện thoại và ví' },
-  { id: '5', text: 'Pin sạc dự phòng 10.000mAh' },
-  { id: '6', text: 'Tiền mặt mệnh giá nhỏ (10k, 20k, 50k)' },
-  { id: '7', text: 'CCCD / giấy tờ tùy thân để mua vé di tích' }
-];
+const PACKING_ITEM_IDS = ['1', '2', '3', '4', '5', '6', '7'];
 
 export default function ItineraryPanel({
   trip,
@@ -237,6 +253,7 @@ export default function ItineraryPanel({
   const [focusRequest, setFocusRequest] = useState(null);
   const [rainMode, setRainMode] = useState(false);
   const [trafficMode, setTrafficMode] = useState(false);
+  const [highlight, setHighlight] = useState(null);
   const [showRainModal, setShowRainModal] = useState(false);
   const [rainAlternatives, setRainAlternatives] = useState([]);
   const [rainAlternativesLoading, setRainAlternativesLoading] = useState(false);
@@ -283,8 +300,9 @@ export default function ItineraryPanel({
   const itemsByDay = useMemo(() => {
     const map = new Map();
     for (const item of items) {
-      if (!map.has(item.day_number)) map.set(item.day_number, []);
-      map.get(item.day_number).push(item);
+      const day = Number(item.day_number);
+      if (!map.has(day)) map.set(day, []);
+      map.get(day).push(item);
     }
     for (const list of map.values()) {
       list.sort((a, b) => a.order_index - b.order_index);
@@ -293,27 +311,102 @@ export default function ItineraryPanel({
   }, [items]);
 
   const dayItems = itemsByDay.get(activeDay) || [];
+  const mode = trip?.transport_mode || dayItems.find(item => item.transit_info?.mode)?.transit_info.mode || 'grab_bike';
+  const start = useMemo(() => Number(activeDay) === 1
+    ? resolveCoords(trip?.start_lat, trip?.start_lng) : null, [activeDay, trip?.start_lat, trip?.start_lng]);
+  const entries = dayItems.map((item, index) => ({ index, point: resolveCoords(item.latitude, item.longitude) }))
+    .filter(entry => entry.point);
+  if (start) entries.unshift({ index: -1, point: start });
+  const points = entries.map(entry => entry.point);
+  const requestKey = dayRouteKey(points, mode);
+  const [result, setResult] = useState(null);
+  const route = !demo && result?.key === requestKey ? result.route : null;
+  useEffect(() => {
+    if (demo) return;
+    const [transport, coordinates] = JSON.parse(requestKey);
+    const controller = new AbortController();
+    Promise.resolve().then(() => fetchDayRoute(
+      coordinates.map(([lat, lng]) => ({ lat, lng })), transport, controller.signal
+    ))
+      .then(route => {
+        if (!controller.signal.aborted) setResult({ key: requestKey, route });
+      });
+    return () => controller.abort();
+  }, [requestKey, activeDay, demo]);
+  const directions = (destination, origin, waypoints) => googleMapsDirectionsUrl({
+    ...destination, origin, waypoints, transportMode: mode
+  });
+  const mapsLink = (href, label, extraClass = '') => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-vn-lacquer-deep underline underline-offset-2 transition-colors hover:bg-vn-lacquer/5',
+        extraClass
+      )}
+    >
+      <ExternalLink size={14} aria-hidden="true" />
+      <span>{t(label)}</span>
+      <span className="sr-only"> ({t('trip.route.newTab')})</span>
+    </a>
+  );
   const dayCount = Number(trip?.days) || 1;
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
 
+  const allDayVisited = useMemo(
+    () => dayItems.length > 0 && dayItems.every((it) => it.visited),
+    [dayItems]
+  );
+  const hasUnvisitedTransitLeg = useMemo(
+    () => dayItems.some((it) => !it.visited && Boolean(it.transit_info)),
+    [dayItems]
+  );
+  const rainTargetStop = useMemo(() => selectRainTargetStop(dayItems), [dayItems]);
+
+  const hasOnlyVisitedOutdoor = useMemo(
+    () => !rainTargetStop && dayItems.some((it) => !it.is_indoor),
+    [rainTargetStop, dayItems]
+  );
+  const rideOriginStop = useMemo(() => {
+    if (!rideTargetPlace) return null;
+    const idx = dayItems.findIndex(
+      (it) =>
+        it.day_number === rideTargetPlace.day_number &&
+        it.order_index === rideTargetPlace.order_index
+    );
+    return idx > 0 ? dayItems[idx - 1] : null;
+  }, [dayItems, rideTargetPlace]);
+
   const buildPlaceActions = useCallback(
-    (stop) => ({
-      stop,
-      memberCount,
-      swapping: Boolean(swappingKey),
-      onToggleAccept,
-      onSwap,
-      onToggleVisited,
-      onLocate: handleLocate,
-      allowBookRide: true,
-      onOpenCheckin: onOpenLiveMode
-        ? () => {
-            onOpenLiveMode();
-          }
-        : undefined
-    }),
+    (stop) => {
+      const dayList = itemsByDay.get(Number(stop?.day_number)) || [];
+      const stopIdx = dayList.findIndex(
+        (it) => it.day_number === stop?.day_number && it.order_index === stop?.order_index
+      );
+      const originStop = stopIdx > 0 ? dayList[stopIdx - 1] : null;
+      return {
+        stop,
+        originStop,
+        memberCount,
+        transportMode: trip?.transport_mode,
+        swapping: Boolean(swappingKey),
+        onToggleAccept,
+        onSwap,
+        onToggleVisited,
+        onLocate: handleLocate,
+        allowBookRide: !stop.visited && trip?.transport_mode !== 'self_drive' && stop.transit_info?.mode !== 'self_drive',
+        onOpenCheckin: onOpenLiveMode
+          ? () => {
+              onOpenLiveMode();
+            }
+          : undefined
+      };
+    },
     [
+      itemsByDay,
       memberCount,
+      trip?.transport_mode,
       swappingKey,
       onToggleAccept,
       onSwap,
@@ -355,8 +448,8 @@ export default function ItineraryPanel({
       const fare = Number(it.transit_info?.estimated_fare_vnd || 0);
       return it.transit_info?.mode === 'grab_bike' ? acc + fare * memberCount : acc + fare;
     }, 0);
-    return acts + trans;
-  }, [dayItems, memberCount]);
+    return acts + (mode === 'self_drive' ? 0 : trans);
+  }, [dayItems, memberCount, mode]);
 
   const saveAdaptiveState = useCallback(
     (day, nextRain, nextTraffic) => {
@@ -382,8 +475,6 @@ export default function ItineraryPanel({
     setTrafficMode(stored.trafficMode);
   }, [activeDay, dayItems, readAdaptiveDayState]);
 
-  const rainTargetStop = useMemo(() => selectRainTargetStop(dayItems), [dayItems]);
-
   const rushTargetStop = useMemo(() => selectRushTargetStop(dayItems), [dayItems]);
 
   const rushAlternatives = useMemo(
@@ -394,9 +485,10 @@ export default function ItineraryPanel({
   const budgetOptions = useMemo(
     () => ({
       memberCount,
+      startPoint: { lat: trip?.start_lat, lng: trip?.start_lng },
       defaultTransportMode: trip?.transport_mode || 'grab_bike'
     }),
-    [memberCount, trip?.transport_mode]
+    [memberCount, trip?.transport_mode, trip?.start_lat, trip?.start_lng]
   );
 
   const budgetTargetStop = useMemo(
@@ -427,7 +519,7 @@ export default function ItineraryPanel({
       lang
     });
 
-    if (!isBackendEnabled() || typeof api.searchPlaces !== 'function') {
+    if (!rainTargetStop.district) {
       setRainAlternativesLoading(false);
       setRainAlternatives(offlineFallback);
       return;
@@ -464,76 +556,31 @@ export default function ItineraryPanel({
     };
   }, [showRainModal, rainTargetStop, items, lang]);
 
-  const handleToggleRainMode = async () => {
-    if (rainMode) {
-      const ok = onToggleRain
-        ? await onToggleRain(activeDay, false, { replaceOutdoor: false, isTraffic: trafficMode })
-        : true;
-      if (ok !== false) {
-        setRainMode(false);
-        saveAdaptiveState(activeDay, false, trafficMode);
-      }
-    } else {
-      setShowRainModal(true);
-    }
-  };
-
-  const handleKeepOriginalRain = async () => {
-    setShowRainModal(false);
-    const ok = onToggleRain
-      ? await onToggleRain(activeDay, true, { replaceOutdoor: false, isTraffic: trafficMode })
-      : true;
+  const setDayRain = async (enabled, swap = {}) => {
+    const ok = await onToggleRain?.(activeDay, enabled, { isTraffic: trafficMode, ...swap });
     if (ok !== false) {
-      setRainMode(true);
-      saveAdaptiveState(activeDay, true, trafficMode);
+      setRainMode(enabled);
+      saveAdaptiveState(activeDay, enabled, trafficMode);
+      setShowRainModal(false);
     }
   };
+  const handleToggleRainMode = () => rainMode ? setDayRain(false) : setShowRainModal(true);
+  const handleKeepOriginalRain = () => setDayRain(true);
+  const handleSelectRainAlternative = (replacement) =>
+    setDayRain(true, { target: rainTargetStop, replacement });
 
-  const handleSelectRainAlternative = async (alt) => {
-    setShowRainModal(false);
-    if (rainTargetStop && onSwap) {
-      await onSwap(rainTargetStop, alt);
-    }
-    const ok = onToggleRain
-      ? await onToggleRain(activeDay, true, { replaceOutdoor: false, isTraffic: trafficMode })
-      : true;
+  const setDayTraffic = async (enabled, swap = {}) => {
+    const ok = await onToggleTraffic?.(activeDay, enabled, { isRaining: rainMode, ...swap });
     if (ok !== false) {
-      setRainMode(true);
-      saveAdaptiveState(activeDay, true, trafficMode);
+      setTrafficMode(enabled);
+      saveAdaptiveState(activeDay, rainMode, enabled);
+      setShowTrafficModal(false);
     }
   };
-
-  const handleToggleTrafficMode = async () => {
-    if (trafficMode) {
-      const ok = onToggleTraffic
-        ? await onToggleTraffic(activeDay, false, { isRaining: rainMode })
-        : true;
-      if (ok !== false) {
-        setTrafficMode(false);
-        saveAdaptiveState(activeDay, rainMode, false);
-      }
-    } else {
-      setShowTrafficModal(true);
-    }
-  };
-
-  const handleKeepOriginalTraffic = async () => {
-    setShowTrafficModal(false);
-    const ok = onToggleTraffic
-      ? await onToggleTraffic(activeDay, true, { isRaining: rainMode })
-      : true;
-    if (ok !== false) {
-      setTrafficMode(true);
-      saveAdaptiveState(activeDay, rainMode, true);
-    }
-  };
-
-  const handleSelectRushAlternative = async (alt) => {
-    setShowTrafficModal(false);
-    if (rushTargetStop && onSwap) {
-      await onSwap(rushTargetStop, alt);
-    }
-  };
+  const handleToggleTrafficMode = () => trafficMode ? setDayTraffic(false) : setShowTrafficModal(true);
+  const handleKeepOriginalTraffic = () => setDayTraffic(true);
+  const handleSelectRushAlternative = (replacement) =>
+    setDayTraffic(true, { target: rushTargetStop, replacement });
 
   const handleOpenBudgetOptimizer = () => {
     setShowBudgetModal(true);
@@ -617,17 +664,17 @@ export default function ItineraryPanel({
     <>
       <section
         className={cn(
-          'relative flex h-full flex-col overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-card',
+          'relative flex h-full flex-col overflow-hidden rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card',
           className
         )}
         aria-label={t('itinerary.title')}
       >
         {/* THANH CÔNG CỤ GỌN: Chọn ngày + Chia sẻ + Xuất lịch + Menu tiện ích */}
-        <header className="relative z-20 shrink-0 border-b border-slate-200/90 bg-white px-3.5 py-2.5 sm:px-5">
+        <header className="relative z-20 shrink-0 border-b border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Chọn ngày */}
             <nav
-              aria-label={lang === 'vi' ? 'Chọn ngày' : 'Select day'}
+              aria-label={t('itinerary.panel.selectDay')}
               className="scrollbar-thin flex items-center gap-1.5 overflow-x-auto py-0.5"
             >
               {Array.from({ length: dayCount }, (_, index) => index + 1).map((day) => {
@@ -644,8 +691,8 @@ export default function ItineraryPanel({
                     className={cn(
                       'min-h-9 shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors active:scale-[0.98]',
                       isActive
-                        ? 'border-brand-600 bg-brand-600 text-white'
-                        : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900'
+                        ? 'border-vn-lacquer bg-vn-lacquer text-white'
+                        : 'border-vn-rule bg-vn-paper text-vn-ink-2 hover:border-vn-ink-2 hover:text-vn-ink'
                     )}
                   >
                     {label}
@@ -653,7 +700,7 @@ export default function ItineraryPanel({
                       aria-hidden="true"
                       className={cn(
                         'ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
-                        isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        isActive ? 'bg-white/20 text-white' : 'bg-vn-paper-2 text-vn-ink-2'
                       )}
                     >
                       {count}
@@ -672,9 +719,9 @@ export default function ItineraryPanel({
                   type="button"
                   onClick={onShare}
                   aria-label={t('trip.actions.share')}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98]"
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink active:scale-[0.98]"
                 >
-                  <Share2 className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+                  <Share2 className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
                   <span className="hidden sm:inline">{t('trip.actions.share')}</span>
                 </button>
               ) : null}
@@ -683,7 +730,7 @@ export default function ItineraryPanel({
                 type="button"
                 onClick={() => setShowCalendarModal(true)}
                 aria-label={t('itinerary.toolbar.exportCalendar')}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100 active:scale-[0.98]"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1.5 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/15 active:scale-[0.98]"
               >
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">{t('itinerary.toolbar.exportCalendar')}</span>
@@ -692,7 +739,7 @@ export default function ItineraryPanel({
               <OverflowMenu
                 items={toolsMenuItems}
                 label={t('itinerary.toolbar.moreTools')}
-                triggerLabel={lang === 'vi' ? 'Tiện ích' : 'Tools'}
+                triggerLabel={t('itinerary.panel.tools')}
                 triggerIcon={SlidersHorizontal}
                 indicator={rainMode || trafficMode}
               />
@@ -712,19 +759,22 @@ export default function ItineraryPanel({
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-12">
             {/* Bản đồ trong ngày */}
-            <div className="flex h-full min-h-[320px] flex-col overflow-hidden border-b border-slate-200 bg-slate-50/50 md:col-span-5 md:min-h-0 md:border-b-0 md:border-r">
+            <div className="flex h-full min-h-[320px] flex-col overflow-hidden border-b border-vn-rule bg-vn-map md:col-span-5 md:min-h-0 md:border-b-0 md:border-r">
               <Suspense
                 fallback={
-                  <div className="h-full w-full animate-pulse bg-slate-100 p-6 text-xs text-slate-400">
-                    {lang === 'vi' ? 'Đang tải bản đồ...' : 'Loading map...'}
+                  <div className="h-full w-full animate-pulse bg-vn-paper-2 p-6 text-xs text-vn-muted">
+                    {t('itinerary.panel.loadingMap')}
                   </div>
                 }
               >
                 <TripMap
                   stops={dayItems}
+                  start={start}
+                  route={route}
                   activeDay={activeDay}
                   focusRequest={focusRequest}
                   onOpenDetail={handleOpenDetail}
+                  highlightedLeg={highlight?.day === activeDay ? highlight.index : null}
                   trafficMode={trafficMode}
                   isPanelMode={true}
                   className="h-full w-full"
@@ -733,7 +783,7 @@ export default function ItineraryPanel({
             </div>
 
             {/* Danh sách điểm dừng */}
-            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-white md:col-span-7">
+            <div className="flex h-full min-h-0 flex-col overflow-hidden bg-vn-paper-hi md:col-span-7">
               {/* Tổng ngân sách 1 dòng (bấm để mở chi tiết) */}
               <BudgetOverview
                 budget={budget}
@@ -744,16 +794,19 @@ export default function ItineraryPanel({
               />
 
               {/* Dòng tóm tắt ngày */}
-              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-2 text-xs">
-                <span className="font-display font-bold text-slate-900">
+              <div className="flex shrink-0 items-center justify-between border-b border-vn-rule/70 px-4 py-2 text-xs">
+                <span className="font-display font-bold text-vn-ink">
                   {formatDayLabel(lang, activeDay)}
-                  <span className="ml-1.5 font-sans font-normal text-slate-500">
+                  <span className="ml-1.5 font-sans font-normal text-vn-muted">
                     · {t('itinerary.stops', { count: dayItems.length })}
                   </span>
                 </span>
-                <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-                  {acceptedCount}/{dayItems.length} {lang === 'vi' ? 'đã chốt' : 'confirmed'} ·{' '}
-                  {visitedCount}/{dayItems.length} {lang === 'vi' ? 'đã đến' : 'visited'}
+                <span className="text-[11px] font-medium text-vn-muted tabular-nums">
+                  {t('itinerary.panel.dayCounts', {
+                    accepted: acceptedCount,
+                    visited: visitedCount,
+                    total: dayItems.length
+                  })}
                 </span>
               </div>
 
@@ -762,18 +815,14 @@ export default function ItineraryPanel({
                 <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-900">
                   <span className="flex items-center gap-1.5">
                     <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-700" aria-hidden="true" />
-                    <span>
-                      {lang === 'vi'
-                        ? 'Đang bật chế độ trời mưa (ưu tiên trong nhà và GrabCar).'
-                        : 'Rain mode active (indoor spots & GrabCar).'}
-                    </span>
+                    <span>{t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainBanner')}</span>
                   </span>
                   <button
                     type="button"
                     onClick={handleToggleRainMode}
                     className="shrink-0 font-semibold text-sky-800 underline hover:text-sky-950"
                   >
-                    {lang === 'vi' ? 'Tắt' : 'Turn off'}
+                    {t('itinerary.panel.turnOff')}
                   </button>
                 </div>
               ) : null}
@@ -782,52 +831,99 @@ export default function ItineraryPanel({
                 <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
                   <span className="flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-                    <span>
-                      {lang === 'vi'
-                        ? 'Đang bật giờ cao điểm (+20 phút dự phòng di chuyển).'
-                        : 'Rush hour mode active (+20m buffer).'}
-                    </span>
+                    <span>{t('itinerary.panel.trafficBanner')}</span>
                   </span>
                   <button
                     type="button"
                     onClick={handleToggleTrafficMode}
                     className="shrink-0 font-semibold text-amber-900 underline hover:text-amber-950"
                   >
-                    {lang === 'vi' ? 'Tắt' : 'Turn off'}
+                    {t('itinerary.panel.turnOff')}
                   </button>
                 </div>
               ) : null}
 
               {/* Danh sách điểm dừng cuộn */}
               <div className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
+                {points.length > 1 && (
+                  <div className="mb-3 space-y-0.5">
+                    {mapsLink(directions(points.at(-1), points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
+                    {points.length - 2 > MAX_MAPS_WAYPOINTS && (
+                      <p className="text-xs text-vn-muted">{t('trip.route.limit')}</p>
+                    )}
+                    <p className="text-xs text-vn-muted">{t('trip.route.hint')}</p>
+                  </div>
+                )}
                 <div className="relative">
                   <motion.div
                     aria-hidden="true"
                     variants={ROUTE_LINE}
                     initial={drawRoute ? 'hidden' : false}
                     animate="visible"
-                    className="absolute bottom-5 left-[15px] top-4 hidden w-px origin-top bg-slate-200 sm:block"
+                    className="absolute bottom-5 left-[15px] top-4 hidden w-px origin-top bg-vn-rule sm:block"
                   />
 
                   {dayItems.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-4 py-8 text-center">
-                      <p className="text-xs font-bold text-slate-600">{t('itinerary.noStops')}</p>
-                      <p className="mx-auto mt-1 max-w-xs text-xs text-slate-500">
+                    <div className="rounded-2xl border border-dashed border-vn-rule bg-vn-paper px-4 py-8 text-center">
+                      <p className="text-xs font-bold text-vn-ink-2">{t('itinerary.noStops')}</p>
+                      <p className="mx-auto mt-1 max-w-xs text-xs text-vn-muted">
                         {t('itinerary.noStopsBody')}
                       </p>
                     </div>
                   ) : (
                     dayItems.map((item, index) => {
                       const key = `${item.day_number}-${item.order_index}`;
+                      const position = entries.findIndex(entry => entry.index === index);
+                      const previous = entries[position - 1];
+                      const leg = route?.legs[position - 1];
+                      const transit = leg ? { ...item.transit_info, mode: item.transit_info?.mode || mode, distance_km: leg.distance_km,
+                        duration_min: Math.max(1, Math.round(leg.duration_min)), start_time: null } : item.transit_info;
                       return (
                         <div
                           key={key}
                           id={`stop-${item.day_number}-${item.order_index}`}
                           className="scroll-mt-3"
                         >
-                          {index > 0 ? (
-                            <TransitConnector transit={item.transit_info} memberCount={memberCount} />
-                          ) : null}
+                          {(index > 0 || previous) && (
+                            <div className="flex min-w-0 items-center gap-1.5"
+                              onPointerEnter={() => previous && setHighlight({ day: activeDay, index: position - 1 })}
+                              onPointerLeave={() => setHighlight(null)}
+                              onFocus={() => previous && setHighlight({ day: activeDay, index: position - 1 })}
+                              onBlur={() => setHighlight(null)}>
+                              {previous && (
+                                <button type="button" className="trip-leg-badge min-h-6 min-w-6 focus-visible:outline"
+                                  style={{ backgroundColor: legColor(position - 1) }}
+                                  onClick={() => setHighlight({ day: activeDay, index: position - 1 })}>
+                                  <span aria-hidden="true">{position}</span>
+                                  <span className="sr-only">{t('trip.route.leg', { n: position })}</span>
+                                </button>
+                              )}
+                              {mode === 'self_drive' || item.transit_info?.mode === 'self_drive' ? (
+                            <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
+                              <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-1.5 text-xs text-vn-ink-2">
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-vn-ink">
+                                  <Car className="h-3.5 w-3.5 shrink-0 text-vn-muted" aria-hidden="true" />
+                                  <span>{t('trip.route.self')}</span>
+                                </span>
+                                {transit && (
+                                  <>
+                                    <span className="text-vn-rule" aria-hidden="true">·</span>
+                                    <span className="tabular-nums">
+                                      {transit.distance_km} km · {t('itinerary.transit.durationMin', { min: transit.duration_min })}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          ) : <TransitConnector transit={transit} memberCount={memberCount} />}
+                            </div>
+                          )}
+                          {previous && (
+                            <div className="mb-1.5 flex items-center sm:pl-10">
+                              {mapsLink(directions(entries[position].point, previous.point), 'trip.route.go', '-ml-2')}
+                            </div>
+                          )}
                           <motion.div
                             className="relative sm:pl-10"
                             variants={ROUTE_STOP}
@@ -837,17 +933,18 @@ export default function ItineraryPanel({
                           >
                             <span
                               aria-hidden="true"
-                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-white bg-brand-600 sm:block"
+                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi bg-vn-lacquer sm:block"
                             />
                             <TimelineItem
                               item={item}
+                              tripId={trip?.id}
                               memberCount={memberCount}
                               onSwap={onSwap}
                               onToggleAccept={onToggleAccept}
                               onToggleVisited={onToggleVisited}
                               onOpenDetail={handleOpenDetail}
                               onLocate={handleLocate}
-                              onBookRide={(it) => setRideTargetPlace(it)}
+                              onBookRide={mode === 'self_drive' || item.transit_info?.mode === 'self_drive' ? undefined : setRideTargetPlace}
                               swapping={swappingKey === key}
                               disabled={Boolean(swappingKey)}
                             />
@@ -866,16 +963,9 @@ export default function ItineraryPanel({
       {/* GỌI XE TRỰC TIẾP TỪ MENU "⋯" */}
       <RidePickerModal
         stop={rideTargetPlace}
-        originStop={(() => {
-          if (!rideTargetPlace) return null;
-          const idx = dayItems.findIndex(
-            (it) =>
-              it === rideTargetPlace ||
-              (it.day_number === rideTargetPlace.day_number &&
-                it.order_index === rideTargetPlace.order_index)
-          );
-          return idx > 0 ? dayItems[idx - 1] : null;
-        })()}
+        originStop={rideOriginStop}
+        memberCount={memberCount}
+        transportMode={mode}
         isOpen={Boolean(rideTargetPlace)}
         onClose={() => setRideTargetPlace(null)}
       />
@@ -884,85 +974,74 @@ export default function ItineraryPanel({
       <Modal
         open={showRainModal}
         onClose={() => setShowRainModal(false)}
-        title={lang === 'vi' ? 'Chế độ trời mưa' : 'Rain mode'}
+        title={t('itinerary.toolbar.rainMode')}
         className="max-w-lg"
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
-            {rainTargetStop ? (
+            {allDayVisited ? (
+              <p className="font-semibold">{t('itinerary.budget.allVisitedDay')}</p>
+            ) : rainTargetStop ? (
               <p>
-                {lang === 'vi' ? 'Điểm ngoài trời bị ảnh hưởng: ' : 'Outdoor stop affected: '}
+                {t('itinerary.panel.rainOutdoorAffected')}{' '}
                 <strong className="font-bold">
                   {rainTargetStop.place_name}
                 </strong>
-                .{' '}
-                {lang === 'vi'
-                  ? 'Bạn có thể đổi sang điểm trong nhà gần đây hoặc giữ nguyên và đi GrabCar.'
-                  : 'Swap to a nearby indoor place or keep the stop with GrabCar.'}
+                {rainTargetStop.district ? ` (${rainTargetStop.district})` : ''}. {t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainOutdoorHint')}
               </p>
+            ) : hasOnlyVisitedOutdoor ? (
+              <p>{t('itinerary.rain.allVisitedError')}</p>
+            ) : !hasUnvisitedTransitLeg ? (
+              <p>{t('itinerary.rain.noTransitLegs')}</p>
             ) : (
-              <p>
-                {lang === 'vi'
-                  ? 'Không còn điểm ngoài trời chưa ghé thăm trong ngày. Bật chế độ này sẽ chuyển các chặng chưa đi sang GrabCar.'
-                  : 'No unvisited outdoor stops left today. Enabling rain mode switches remaining transit to GrabCar.'}
-              </p>
+              <p>{t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainAllIndoor')}</p>
             )}
           </div>
 
-          {rainTargetStop && rainAlternativesLoading ? (
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600"
-            >
-              <Loader2 className="h-4 w-4 animate-spin text-brand-600" aria-hidden="true" />
-              <span>
-                {lang === 'vi'
-                  ? 'Đang tìm điểm trong nhà cùng quận...'
-                  : 'Finding indoor spots in the same district...'}
-              </span>
-            </div>
-          ) : rainTargetStop && rainAlternatives.length > 0 ? (
+          {rainTargetStop ? (
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-700">
-                {lang === 'vi' ? 'Đổi sang điểm trong nhà gần đây' : 'Swap to a nearby indoor spot'}
+                {t('itinerary.panel.rainSwapHeading')}
               </p>
-              {rainAlternatives.map((alt) => (
-                <button
-                  key={alt.place_id}
-                  type="button"
-                  onClick={() => handleSelectRainAlternative(alt)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-slate-900">
-                      {alt.place_name}{' '}
-                      <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                      {alt.address} · {alt.distance_note}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
-                    {formatVnd(alt.estimated_cost, lang)}
-                  </span>
-                </button>
-              ))}
+              {rainAlternativesLoading ? (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
+                  {t('itinerary.rain.loadingAlternatives')}
+                </p>
+              ) : (
+                rainAlternatives.map((alt) => (
+                  <button
+                    key={alt.place_id}
+                    type="button"
+                    onClick={() => handleSelectRainAlternative(alt)}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900">
+                        {alt.place_name}{' '}
+                        <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                        {alt.address} · {formatAltDistanceNote(alt, lang)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
+                      {formatVnd(alt.estimated_cost, lang)}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           ) : null}
 
-          <div className="border-t border-slate-100 pt-3">
+          <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
+              disabled={allDayVisited || !hasUnvisitedTransitLeg}
               onClick={handleKeepOriginalRain}
-              className="btn-primary w-full !py-2.5 text-xs"
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CloudRain className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {lang === 'vi'
-                  ? 'Giữ nguyên điểm cũ và chuyển sang GrabCar'
-                  : 'Keep stops and switch to GrabCar'}
-              </span>
+              <span>{t(mode === 'self_drive' ? 'itinerary.panel.keepSelfDrive' : 'itinerary.panel.rainKeepBtn')}</span>
             </button>
           </div>
         </div>
@@ -972,69 +1051,62 @@ export default function ItineraryPanel({
       <Modal
         open={showTrafficModal}
         onClose={() => setShowTrafficModal(false)}
-        title={lang === 'vi' ? 'Giờ cao điểm (17h–19h)' : 'Rush hour (17:00–19:00)'}
+        title={t('itinerary.toolbar.trafficMode')}
         className="max-w-lg"
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
             <p className="font-semibold">
-              {dayItems[1]?.place_name || 'Phố đi bộ Nguyễn Huệ'} →{' '}
-              {dayItems[2]?.place_name || 'Phở Hòa Pasteur'}
+              {dayItems[1]?.place_name || 'Nguyen Hue Walking Street'} →{' '}
+              {dayItems[2]?.place_name || 'Pho Hoa Pasteur'}
             </p>
             <p className="mt-1 text-amber-900">
-              {lang === 'vi'
-                ? 'Di chuyển liên quận khung 17h–19h thường chậm thêm 20–30 phút.'
-                : 'Cross-district travel during 17:00–19:00 adds 20–30 minutes.'}
+              {t('itinerary.panel.trafficDelayHint')}
             </p>
+            {allDayVisited ? (
+              <p className="mt-2 font-semibold text-amber-950">
+                {t('itinerary.budget.allVisitedDay')}
+              </p>
+            ) : null}
           </div>
 
-          {rushTargetStop && rushAlternatives.length > 0 ? (
-            <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-700">
-                {lang === 'vi' ? 'Đổi sang điểm gần hơn (< 800m)' : 'Swap to a closer spot (< 800m)'}
-              </p>
-              {rushAlternatives.map((alt) => (
-                <button
-                  key={alt.place_id}
-                  type="button"
-                  onClick={() => handleSelectRushAlternative(alt)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-slate-900">
-                      {alt.place_name}{' '}
-                      <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                      {alt.address} · {alt.distance_note}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
-                    {formatVnd(alt.estimated_cost, lang)}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-              {lang === 'vi'
-                ? 'Không còn điểm chưa check-in phù hợp để đổi. Bạn có thể cộng thêm 20 phút dự phòng.'
-                : 'No unvisited stops available to swap. You can keep the route with a 20-minute buffer.'}
-            </div>
-          )}
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-vn-ink-2">
+              {t('itinerary.panel.trafficSwapHeading')}
+            </p>
+            {rushAlternatives.map((alt) => (
+              <button
+                key={alt.place_id}
+                type="button"
+                disabled={allDayVisited}
+                onClick={() => handleSelectRushAlternative(alt)}
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-vn-ink">
+                    {alt.place_name}{' '}
+                    <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {alt.address} · {formatAltDistanceNote(alt, lang)}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
+                  {formatVnd(alt.estimated_cost, lang)}
+                </span>
+              </button>
+            ))}
+          </div>
 
-          <div className="border-t border-slate-100 pt-3">
+          <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
+              disabled={allDayVisited || !hasUnvisitedTransitLeg}
               onClick={handleKeepOriginalTraffic}
-              className="btn-primary w-full !py-2.5 text-xs"
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {lang === 'vi'
-                  ? 'Giữ nguyên lộ trình và cộng 20 phút dự phòng'
-                  : 'Keep route and add 20-minute buffer'}
-              </span>
+              <span>{t('itinerary.panel.trafficKeepBtn')}</span>
             </button>
           </div>
         </div>
@@ -1044,7 +1116,7 @@ export default function ItineraryPanel({
       <Modal
         open={showBudgetModal}
         onClose={() => setShowBudgetModal(false)}
-        title={lang === 'vi' ? 'Tối ưu chi phí (-20%)' : 'Optimize budget (-20%)'}
+        title={t('itinerary.toolbar.optimizeBudget')}
         className="max-w-md"
         footer={
           <>
@@ -1053,7 +1125,7 @@ export default function ItineraryPanel({
               onClick={() => setShowBudgetModal(false)}
               className="btn-secondary !px-4 !py-2 text-xs"
             >
-              {lang === 'vi' ? 'Giữ nguyên' : 'Keep original'}
+              {t('itinerary.panel.keepOriginal')}
             </button>
             <button
               type="button"
@@ -1062,7 +1134,7 @@ export default function ItineraryPanel({
               className="btn-primary !px-4 !py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'vi' ? 'Áp dụng đổi điểm' : 'Apply swap'}</span>
+              <span>{t('itinerary.panel.applySwap')}</span>
             </button>
           </>
         }
@@ -1071,50 +1143,36 @@ export default function ItineraryPanel({
           {budgetTargetStop ? (
             <>
               <p className="leading-relaxed">
-                {lang === 'vi'
-                  ? 'Đổi điểm chi phí cao chưa check-in trong ngày sang quán đặc sản bình dân tương đương:'
-                  : 'Swap an unvisited stop today for a well-rated local spot:'}
+                {t('itinerary.panel.budgetModalBody')}
               </p>
 
               <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
+                  <span className="text-slate-500">{t('itinerary.panel.budgetCurrent')}</span>
                   <span className="font-semibold text-slate-700 line-through">
-                    {budgetTargetStop.place_name} ({formatVnd(budgetTargetStop.estimated_cost || 0, lang)})
+                    {budgetTargetStop.place_name} ({formatVnd(budgetTargetStop.estimated_cost, lang)})
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
                   <span className="font-semibold text-emerald-800">
-                    {lang === 'vi' ? 'Thay bằng' : 'Replace with'}
+                    {t('itinerary.panel.budgetReplaceWith')}
                   </span>
                   <span className="font-bold text-emerald-900">
-                    Cơm Tấm Ba Ghiền ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
+                    {BUDGET_REPLACEMENT.place_name} ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
                   </span>
                 </div>
-                {budgetSwapImpact && budgetSwapImpact.netSavings > 0 ? (
-                  <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
-                    <span>
-                      {lang === 'vi' ? 'Tiết kiệm dự kiến (vé + xe)' : 'Est. net savings (ticket + ride)'}
-                    </span>
-                    <span>-{formatVnd(budgetSwapImpact.netSavings, lang)}</span>
-                  </div>
-                ) : null}
+                <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
+                  <span>{t('itinerary.panel.budgetSavings')}</span>
+                  <span>
+                    -{formatVnd(budgetSwapImpact.netSavings, lang)}
+                  </span>
+                </div>
               </div>
             </>
           ) : (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-slate-700">
-              {dayItems.length === 0
-                ? lang === 'vi'
-                  ? 'Ngày này chưa có điểm dừng để tối ưu chi phí.'
-                  : 'No stops scheduled for this day yet.'
-                : dayItems.length > 0 && dayItems.every((it) => it.visited)
-                ? lang === 'vi'
-                  ? 'Tất cả điểm dừng trong ngày đã được check-in nên không thể đổi.'
-                  : 'All stops today have already been checked in and cannot be swapped.'
-                : lang === 'vi'
-                ? 'Không có điểm chưa check-in nào giúp giảm tổng chi phí (vé + di chuyển) khi đổi sang Cơm Tấm Ba Ghiền (55.000 đ).'
-                : 'No unvisited stop reduces total cost (tickets + transit) when swapped to Cơm Tấm Ba Ghiền (55,000 VND).'}
-            </div>
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-medium text-amber-950">
+              {allDayVisited ? t('itinerary.budget.allVisitedDay') : t('itinerary.budget.noCheaperStop')}
+            </p>
           )}
         </div>
       </Modal>
@@ -1130,26 +1188,18 @@ export default function ItineraryPanel({
         className="max-w-md"
       >
         <div className="space-y-4">
-          <p className="text-xs leading-relaxed text-slate-600">
-            {lang === 'vi'
-              ? `Xuất ${items.length} điểm trong lịch trình sang ứng dụng Lịch (Google Calendar hoặc Apple Calendar).`
-              : `Export all ${items.length} stops to Google Calendar or Apple Calendar.`}
+          <p className="text-xs leading-relaxed text-vn-ink-2">
+            {t('itinerary.panel.calendarBody', { count: items.length })}
           </p>
 
-          <ul className="space-y-1.5 rounded-xl border border-slate-100 bg-slate-50 p-3 text-xs text-slate-700">
+          <ul className="space-y-1.5 rounded-xl border border-vn-rule/80 bg-vn-paper p-3 text-xs text-vn-ink-2">
             <li className="flex items-center gap-2">
-              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span>
-                {lang === 'vi' ? 'Nhắc trước 30 phút cho mỗi điểm' : '30-minute reminder per stop'}
-              </span>
+              <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
+              <span>{t('itinerary.panel.calendarBullet1')}</span>
             </li>
             <li className="flex items-center gap-2">
-              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
-              <span>
-                {lang === 'vi'
-                  ? 'Kèm địa chỉ, chi phí dự kiến và ghi chú'
-                  : 'Includes address, estimated cost, and notes'}
-              </span>
+              <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
+              <span>{t('itinerary.panel.calendarBullet2')}</span>
             </li>
           </ul>
 
@@ -1158,9 +1208,7 @@ export default function ItineraryPanel({
               role="status"
               className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
             >
-              {lang === 'vi'
-                ? 'Đã tải file .ICS. Mở file để thêm lịch trình vào ứng dụng Lịch.'
-                : '.ICS file downloaded. Open it to import into your calendar.'}
+              {t('itinerary.panel.calendarDownloaded')}
             </p>
           ) : null}
 
@@ -1171,9 +1219,7 @@ export default function ItineraryPanel({
               className="btn-primary w-full !py-2.5 text-xs"
             >
               <Calendar className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {lang === 'vi' ? 'Tải file .ICS (Google / Apple Calendar)' : 'Download .ICS file'}
-              </span>
+              <span>{t('itinerary.panel.calendarDownloadBtn')}</span>
             </button>
 
             <button
@@ -1185,9 +1231,7 @@ export default function ItineraryPanel({
               className="btn-secondary w-full !py-2.5 text-xs"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {lang === 'vi' ? 'Đồng bộ qua tài khoản Google' : 'Sync with Google Account'}
-              </span>
+              <span>{t('itinerary.panel.calendarGoogleBtn')}</span>
             </button>
           </div>
         </div>
@@ -1205,36 +1249,34 @@ export default function ItineraryPanel({
             onClick={() => setShowChecklistModal(false)}
             className="btn-primary !px-4 !py-2 text-xs"
           >
-            {lang === 'vi' ? 'Xong' : 'Done'}
+            {t('itinerary.panel.done')}
           </button>
         }
       >
         <div className="space-y-2">
-          <p className="text-xs text-slate-500">
-            {lang === 'vi'
-              ? 'Đánh dấu các vật dụng bạn đã chuẩn bị:'
-              : 'Check off items as you pack:'}
+          <p className="text-xs text-vn-muted">
+            {t('itinerary.panel.packingHint')}
           </p>
           <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
-            {PACKING_ITEMS.map((item) => {
-              const isChecked = checkedItems.includes(item.id);
+            {PACKING_ITEM_IDS.map((itemId) => {
+              const isChecked = checkedItems.includes(itemId);
               return (
                 <label
-                  key={item.id}
+                  key={itemId}
                   className={cn(
                     'flex cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-xs font-medium transition-colors',
                     isChecked
-                      ? 'border-emerald-200 bg-emerald-50/60 text-emerald-900 line-through'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'border-vn-jade-soft bg-vn-jade-soft/25 text-vn-jade-ink line-through'
+                      : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:bg-vn-paper'
                   )}
                 >
                   <input
                     type="checkbox"
                     checked={isChecked}
-                    onChange={() => handleToggleCheckItem(item.id)}
-                    className="h-4 w-4 rounded text-brand-600 focus:ring-brand-500"
+                    onChange={() => handleToggleCheckItem(itemId)}
+                    className="h-4 w-4 rounded accent-vn-lacquer"
                   />
-                  <span>{item.text}</span>
+                  <span>{t(`itinerary.packing.${itemId}`)}</span>
                 </label>
               );
             })}

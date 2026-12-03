@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 
 // T-069d: notification bell (guest), badge after creating a trip, read / read-all,
 // and the full-screen panel on a 390×844 phone viewport.
@@ -19,7 +19,7 @@ async function unreadCount(bell) {
 async function createTripAsGuest(page) {
   const introHeading = page.getByRole('heading', {
     level: 3,
-    name: 'Start from a trip idea',
+    name: 'Describe your trip',
     exact: true,
   });
   await introHeading.scrollIntoViewIfNeeded();
@@ -27,18 +27,18 @@ async function createTripAsGuest(page) {
 
   await page.getByRole('button', { name: 'Choose step by step', exact: true }).click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'When & where', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })
   ).toBeVisible();
 
   await page.getByRole('button', { name: '2 days, 1 night', exact: true }).click();
   const nextButton = page.getByRole('button', { name: 'Next', exact: true });
   await nextButton.click();
   await expect(
-    page.getByRole('heading', { level: 3, name: "Who's coming", exact: true })
+    page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })
   ).toBeVisible();
   await nextButton.click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'Your vibe', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();

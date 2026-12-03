@@ -73,6 +73,7 @@ step 'Smoke API redaction' in_dir server python -m doctest scripts/smoke_api.py 
 step 'pytest' in_dir server python -m pytest -q || :
 step 'Frontend tests' in_dir client npm test || :
 step 'Vite build' build_client || :
+step 'Bundle budget and static imports' node client/scripts/check-bundle.mjs "$tmp/dist" || :
 if command -v gitleaks >/dev/null 2>&1; then
   step 'Gitleaks (staged)' gitleaks git --staged --config .gitleaks.toml --redact || :
   step 'Gitleaks (commit local)' gitleaks git --log-opts='HEAD --not --remotes=origin' \

@@ -8,21 +8,21 @@ export default function NotFoundPage() {
   const { t } = useI18n();
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-screen flex-col bg-vn-paper">
       <SiteHeader />
       <main className="flex flex-1 items-center justify-center px-4 py-16">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center">
-          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-700">
+        <div className="w-full max-w-md rounded-2xl border border-vn-rule bg-vn-paper-hi p-8 text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
             <MapPin className="h-7 w-7" />
           </span>
-          <p className="mt-5 text-[10px] font-extrabold uppercase tracking-[0.22em] text-slate-500">
+          <p className="mt-5 text-[10px] font-extrabold uppercase tracking-[0.22em] text-vn-muted">
             404
           </p>
-          <h1 className="mt-2 font-display text-xl font-extrabold text-slate-900">
+          <h1 className="mt-2 font-serif text-xl font-bold text-vn-ink">
             {t('itinerary.notFound.title')}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-slate-500">{t('itinerary.notFound.body')}</p>
-          <Link to="/" className="btn-primary mt-6">
+          <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">{t('itinerary.notFound.body')}</p>
+          <Link to="/" className="btn-lacquer mt-6 !min-h-[44px] !px-6 !text-sm">
             {t('nav.backHome')}
           </Link>
         </div>

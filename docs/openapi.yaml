@@ -94,6 +94,195 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
       - OAuth2PasswordBearer: []
+  /api/v1/billing/plans:
+    get:
+      tags:
+      - billing
+      summary: Danh sách gói dịch vụ
+      description: Public catalog of Free / Plus / Pro plans loaded from plans.json.
+      operationId: get_billing_plans_api_v1_billing_plans_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingPlansOut'
+  /api/v1/billing/me:
+    get:
+      tags:
+      - billing
+      summary: Gói và hạn mức hiện tại
+      description: Return current plan, subscription, limits, features, and usage for user or guest.
+      operationId: get_billing_me_api_v1_billing_me_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Session-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingMeOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/billing/checkout:
+    post:
+      tags:
+      - billing
+      summary: Tạo phiên thanh toán nâng cấp gói
+      description: Create (or idempotently replay) a payment session priced strictly from plans.json.
+      operationId: create_billing_checkout_api_v1_billing_checkout_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/billing/payments:
+    get:
+      tags:
+      - billing
+      summary: Lịch sử thanh toán
+      description: Return the authenticated user's payment history (newest first).
+      operationId: list_billing_payments_api_v1_billing_payments_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentListOut'
+      security:
+      - OAuth2PasswordBearer: []
+  /api/v1/billing/payments/{payment_id}:
+    get:
+      tags:
+      - billing
+      summary: Chi tiết giao dịch thanh toán
+      description: Return payment summary for the checkout screen (owner-only).
+      operationId: get_billing_payment_api_v1_billing_payments__payment_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: payment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Payment Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentDetailOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/billing/mock/{payment_id}/complete:
+    post:
+      tags:
+      - billing
+      summary: Hoàn tất thanh toán giả lập (mock)
+      description: Complete a mock checkout session when PAYMENT_PROVIDER=mock.
+      operationId: complete_mock_payment_api_v1_billing_mock__payment_id__complete_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: payment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Payment Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MockCompleteRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MockCompleteResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/billing/webhook/{provider}:
+    post:
+      tags:
+      - billing
+      summary: Webhook nhận kết quả từ cổng thanh toán
+      description: Gateway webhook entrypoint; returns 501 for adapters not implemented yet.
+      operationId: billing_webhook_api_v1_billing_webhook__provider__post
+      parameters:
+      - name: provider
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Provider
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookAckOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/trips/:
     post:
       tags:
@@ -119,6 +308,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '402': &id001
+          description: Plan limit reached (PLAN_LIMIT_REACHED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanLimitErrorOut'
       security:
       - OAuth2PasswordBearer: []
   /api/v1/trips/me:
@@ -311,6 +506,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '402': *id001
   /api/v1/trips/{trip_id}/share:
     post:
       tags:
@@ -419,6 +615,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '402': *id001
   /api/v1/places/search:
     get:
       tags:
@@ -677,13 +874,25 @@ paths:
       tags:
       - AI
       summary: Đề xuất concept chuyến đi
+      description: Kiểm tra số ngày và lượt AI còn lại. Bước đề xuất concept không trừ lượt.
       operationId: suggest_trip_concept_api_v1_ai_concept_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Session-Id
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/TripConceptRequest'
-        required: true
       responses:
         '200':
           description: Successful Response
@@ -691,6 +900,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConceptResponse'
+        '402':
+          description: Số ngày vượt giới hạn của gói hoặc đã hết lượt AI trong tháng.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanLimitErrorOut'
         '422':
           description: Validation Error
           content:
@@ -703,12 +918,23 @@ paths:
       - AI
       summary: Tạo lịch trình chi tiết
       operationId: generate_trip_itinerary_api_v1_ai_generate_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Session-Id
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/TripGenerationRequest'
-        required: true
       responses:
         '200':
           description: Successful Response
@@ -722,18 +948,30 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '402': *id001
   /api/v1/ai/swap:
     post:
       tags:
       - AI
       summary: Gợi ý địa điểm thay thế
       operationId: suggest_place_swaps_api_v1_ai_swap_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: X-Session-Id
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/SmartSwapRequest'
-        required: true
       responses:
         '200':
           description: Successful Response
@@ -747,6 +985,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '402': *id001
   /api/v1/transit/estimate:
     post:
       tags:
@@ -816,8 +1055,8 @@ paths:
       tags:
       - notifications
       summary: Danh sách thông báo của người dùng hoặc phiên khách
-      description: Trả thông báo cá nhân và broadcast, mới nhất trước. Xác thực bằng Bearer
-        token hoặc header x-session-id (UUID).
+      description: Trả thông báo cá nhân và broadcast, mới nhất trước. Xác thực bằng Bearer token hoặc header x-session-id
+        (UUID).
       operationId: get_notifications_api_v1_notifications_get
       security:
       - OAuth2PasswordBearer: []
@@ -911,8 +1150,7 @@ paths:
       tags:
       - notifications
       summary: Đánh dấu đã đọc một thông báo
-      description: Trả 404 NOTIFICATION_NOT_FOUND nếu thông báo không tồn tại hoặc thuộc
-        người khác (chống IDOR).
+      description: Trả 404 NOTIFICATION_NOT_FOUND nếu thông báo không tồn tại hoặc thuộc người khác (chống IDOR).
       operationId: read_notification_api_v1_notifications__notification_id__read_post
       security:
       - OAuth2PasswordBearer: []
@@ -964,6 +1202,142 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SystemStatusOut'
+  /api/v1/geo/search:
+    get:
+      tags:
+      - geo
+      summary: Gợi ý địa chỉ tại TP.HCM (Photon)
+      operationId: geo_search_api_v1_geo_search_get
+      parameters:
+      - name: q
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 3
+          maxLength: 200
+          title: Q
+          description: Từ khoá địa chỉ (tối thiểu 3 ký tự)
+        description: Từ khoá địa chỉ (tối thiểu 3 ký tự)
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 8
+          default: 5
+          title: Limit
+          description: Số kết quả tối đa (1..8)
+        description: Số kết quả tối đa (1..8)
+      - name: lang
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 10
+          default: vi
+          title: Lang
+          description: Mã ngôn ngữ (mặc định vi)
+        description: Mã ngôn ngữ (mặc định vi)
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoSearchResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: GEO_RATE_LIMITED (tối đa 30 request/phút theo IP)
+  /api/v1/geo/reverse:
+    get:
+      tags:
+      - geo
+      summary: Tra ngược địa chỉ từ toạ độ (Photon)
+      operationId: geo_reverse_api_v1_geo_reverse_get
+      parameters:
+      - name: lat
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: 8.0
+          maximum: 12.0
+          title: Lat
+          description: Vĩ độ vùng phía Nam VN (8..12)
+        description: Vĩ độ vùng phía Nam VN (8..12)
+      - name: lng
+        in: query
+        required: true
+        schema:
+          type: number
+          minimum: 104.0
+          maximum: 108.0
+          title: Lng
+          description: Kinh độ vùng phía Nam VN (104..108)
+        description: Kinh độ vùng phía Nam VN (104..108)
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoLocationOut'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: GEO_RATE_LIMITED (tối đa 30 request/phút theo IP)
+  /api/v1/geo/route:
+    post:
+      tags:
+      - geo
+      summary: Tính đường đi thật qua các điểm (OSRM)
+      operationId: geo_route_api_v1_geo_route_post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GeoRouteRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeoRouteResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: GEO_RATE_LIMITED (tối đa 30 request/phút theo IP)
+  /api/v1/fx/rates:
+    get:
+      tags:
+      - fx
+      summary: Lấy tỷ giá ngoại tệ theo VND (cache 24h)
+      operationId: get_fx_rates_api_v1_fx_rates_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FxRatesResponse'
   /:
     get:
       summary: Root
@@ -988,6 +1362,38 @@ paths:
               schema: {}
 components:
   schemas:
+    AiStatusOut:
+      properties:
+        state:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - quota
+          title: State
+        since:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Since
+          examples:
+          - '2026-12-01T17:30:00Z'
+          description: Thời điểm UTC mà trạng thái hiện tại bắt đầu.
+        active_model:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Model Gemini gần nhất trả kết quả thành công.
+        last_error_kind:
+          type: string
+          title: Last Error Kind
+          description: none, not_configured, quota_exceeded, rate_limited, local_rate_limited, timeout, service_unavailable, invalid_response.
+      type: object
+      required:
+      - state
+      - last_error_kind
+      title: AiStatusOut
     AuthResponse:
       properties:
         user:
@@ -1004,6 +1410,60 @@ components:
       - user
       - token
       title: AuthResponse
+    BillingMeOut:
+      properties:
+        plan:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan
+        plan_name_vi:
+          type: string
+          title: Plan Name Vi
+        plan_name_en:
+          type: string
+          title: Plan Name En
+        subscription:
+          anyOf:
+          - $ref: '#/components/schemas/SubscriptionOut'
+          - type: 'null'
+        limits:
+          $ref: '#/components/schemas/PlanLimits'
+        features:
+          $ref: '#/components/schemas/PlanFeatures'
+        usage:
+          $ref: '#/components/schemas/UsageSummaryOut'
+      type: object
+      required:
+      - plan
+      - plan_name_vi
+      - plan_name_en
+      - limits
+      - features
+      - usage
+      title: BillingMeOut
+      description: Resolved plan, subscription, limits, features, and usage for the caller.
+    BillingPlansOut:
+      properties:
+        plans:
+          items:
+            $ref: '#/components/schemas/PlanDefinition'
+          type: array
+          title: Plans
+        payment_provider:
+          type: string
+          title: Payment Provider
+        is_mock:
+          type: boolean
+          title: Is Mock
+      type: object
+      required:
+      - plans
+      - payment_provider
+      - is_mock
+      title: BillingPlansOut
+      description: Public plan catalog plus current payment provider mode.
     BudgetSummary:
       properties:
         total_budget:
@@ -1040,6 +1500,70 @@ components:
           default: under_budget
       type: object
       title: BudgetSummary
+    CheckoutRequest:
+      properties:
+        plan_code:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan Code
+        billing:
+          type: string
+          enum:
+          - monthly
+          - yearly
+          title: Billing
+      type: object
+      required:
+      - plan_code
+      - billing
+      title: CheckoutRequest
+      description: Checkout creation payload (price is always resolved server-side from plans.json).
+    CheckoutResponse:
+      properties:
+        payment_id:
+          type: string
+          title: Payment Id
+        checkout_url:
+          type: string
+          title: Checkout Url
+        status:
+          type: string
+          enum:
+          - pending
+          - paid
+          - failed
+          title: Status
+        plan_code:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan Code
+        billing:
+          type: string
+          enum:
+          - monthly
+          - yearly
+          title: Billing
+        amount_vnd:
+          type: integer
+          title: Amount Vnd
+        provider:
+          type: string
+          title: Provider
+      type: object
+      required:
+      - payment_id
+      - checkout_url
+      - status
+      - plan_code
+      - billing
+      - amount_vnd
+      - provider
+      title: CheckoutResponse
+      description: Checkout session created by the active payment provider.
     CloneResponse:
       properties:
         id:
@@ -1196,33 +1720,72 @@ components:
       - end_time
       title: ItineraryItemResponse
       description: Một địa điểm đã được xếp vào ngày và khung giờ cụ thể.
-    AiStatusOut:
+    MockCompleteRequest:
       properties:
-        state:
+        result:
           type: string
           enum:
-          - ok
-          - degraded
-          - quota
-          title: State
-        since:
-          anyOf:
-          - type: string
-            format: date-time
-          - type: 'null'
-          title: Since
-          examples: ['2026-12-01T17:30:00Z']
-          description: Thời điểm UTC mà trạng thái hiện tại bắt đầu.
-        last_error_kind:
-          type: string
-          title: Last Error Kind
-          description: none, not_configured, quota_exceeded, rate_limited, timeout, service_unavailable,
-            invalid_response.
+          - success
+          - fail
+          title: Result
       type: object
       required:
-      - state
-      - last_error_kind
-      title: AiStatusOut
+      - result
+      title: MockCompleteRequest
+      description: Mock checkout completion payload.
+    MockCompleteResponse:
+      properties:
+        payment:
+          $ref: '#/components/schemas/PaymentOut'
+        subscription:
+          anyOf:
+          - $ref: '#/components/schemas/SubscriptionOut'
+          - type: 'null'
+        plan:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan
+      type: object
+      required:
+      - payment
+      - plan
+      title: MockCompleteResponse
+      description: Result of completing a mock checkout.
+    NotificationListOut:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/NotificationOut'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        unread_count:
+          type: integer
+          title: Unread Count
+        limit:
+          type: integer
+          title: Limit
+        offset:
+          type: integer
+          title: Offset
+        has_more:
+          type: boolean
+          title: Has More
+      type: object
+      required:
+      - items
+      - total
+      - unread_count
+      - limit
+      - offset
+      - has_more
+      title: NotificationListOut
+      description: total đếm các thông báo khớp bộ lọc trước khi phân trang. unread_count đếm toàn bộ thông báo chưa đọc của
+        người nhận.
     NotificationOut:
       properties:
         id:
@@ -1258,7 +1821,8 @@ components:
             format: date-time
           - type: 'null'
           title: Read At
-          examples: ['2026-12-01T17:30:00Z']
+          examples:
+          - '2026-12-01T17:30:00Z'
         is_read:
           type: boolean
           title: Is Read
@@ -1267,7 +1831,8 @@ components:
           type: string
           format: date-time
           title: Created At
-          examples: ['2026-12-01T17:30:00Z']
+          examples:
+          - '2026-12-01T17:30:00Z'
       type: object
       required:
       - id
@@ -1279,38 +1844,6 @@ components:
       - created_at
       title: NotificationOut
       description: Các mốc thời gian dùng UTC.
-    NotificationListOut:
-      properties:
-        items:
-          items:
-            $ref: '#/components/schemas/NotificationOut'
-          type: array
-          title: Items
-        total:
-          type: integer
-          title: Total
-        unread_count:
-          type: integer
-          title: Unread Count
-        limit:
-          type: integer
-          title: Limit
-        offset:
-          type: integer
-          title: Offset
-        has_more:
-          type: boolean
-          title: Has More
-      type: object
-      required:
-      - items
-      - total
-      - unread_count
-      - limit
-      - offset
-      - has_more
-      title: NotificationListOut
-      description: total đếm các thông báo khớp bộ lọc trước khi phân trang. unread_count đếm toàn bộ thông báo chưa đọc của người nhận.
     NotificationReadAllOut:
       properties:
         updated:
@@ -1336,7 +1869,8 @@ components:
           type: string
           format: date-time
           title: Read At
-          examples: ['2026-12-01T17:30:00Z']
+          examples:
+          - '2026-12-01T17:30:00Z'
         unread_count:
           type: integer
           title: Unread Count
@@ -1347,14 +1881,332 @@ components:
       - read_at
       - unread_count
       title: NotificationReadOut
-    SystemStatusOut:
+    PaymentDetailOut:
       properties:
-        ai:
-          $ref: '#/components/schemas/AiStatusOut'
+        id:
+          type: string
+          title: Id
+        plan_code:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan Code
+        billing:
+          type: string
+          title: Billing
+        amount_vnd:
+          type: integer
+          title: Amount Vnd
+        provider:
+          type: string
+          title: Provider
+        status:
+          type: string
+          title: Status
+        provider_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider Ref
+        checkout_url:
+          type: string
+          title: Checkout Url
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        paid_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Paid At
+        plan_name_vi:
+          type: string
+          title: Plan Name Vi
+        plan_name_en:
+          type: string
+          title: Plan Name En
+        duration_days:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Duration Days
       type: object
       required:
-      - ai
-      title: SystemStatusOut
+      - id
+      - plan_code
+      - billing
+      - amount_vnd
+      - provider
+      - status
+      - checkout_url
+      - created_at
+      - plan_name_vi
+      - plan_name_en
+      title: PaymentDetailOut
+      description: Detailed payment summary used by the checkout confirmation screen.
+    PaymentListOut:
+      properties:
+        payments:
+          items:
+            $ref: '#/components/schemas/PaymentOut'
+          type: array
+          title: Payments
+        total:
+          type: integer
+          title: Total
+      type: object
+      required:
+      - payments
+      - total
+      title: PaymentListOut
+      description: Authenticated user's payment history.
+    PaymentOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        plan_code:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan Code
+        billing:
+          type: string
+          title: Billing
+        amount_vnd:
+          type: integer
+          title: Amount Vnd
+        provider:
+          type: string
+          title: Provider
+        status:
+          type: string
+          title: Status
+        provider_ref:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider Ref
+        checkout_url:
+          type: string
+          title: Checkout Url
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        paid_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Paid At
+      type: object
+      required:
+      - id
+      - plan_code
+      - billing
+      - amount_vnd
+      - provider
+      - status
+      - checkout_url
+      - created_at
+      title: PaymentOut
+      description: Payment history entry owned by the authenticated user.
+    PlanDefinition:
+      properties:
+        code:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Code
+        name_vi:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Name Vi
+        name_en:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Name En
+        tagline_vi:
+          type: string
+          maxLength: 240
+          minLength: 1
+          title: Tagline Vi
+        tagline_en:
+          type: string
+          maxLength: 240
+          minLength: 1
+          title: Tagline En
+        prices:
+          additionalProperties:
+            $ref: '#/components/schemas/PlanPrice'
+          propertyNames:
+            enum:
+            - monthly
+            - yearly
+          type: object
+          title: Prices
+        max_members:
+          type: integer
+          minimum: 1.0
+          title: Max Members
+        limits:
+          $ref: '#/components/schemas/PlanLimits'
+        features:
+          $ref: '#/components/schemas/PlanFeatures'
+      type: object
+      required:
+      - code
+      - name_vi
+      - name_en
+      - tagline_vi
+      - tagline_en
+      - max_members
+      - limits
+      - features
+      title: PlanDefinition
+      description: Complete definition of a subscription tier.
+    PlanFeatures:
+      properties:
+        adaptive_rain_budget:
+          type: boolean
+          title: Adaptive Rain Budget
+        pdf_export:
+          type: boolean
+          title: Pdf Export
+        offline:
+          type: boolean
+          title: Offline
+        group_trips:
+          type: boolean
+          title: Group Trips
+        ai_chat_quota:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Ai Chat Quota
+        no_ads:
+          type: boolean
+          title: No Ads
+        share_without_badge:
+          type: boolean
+          title: Share Without Badge
+      type: object
+      required:
+      - adaptive_rain_budget
+      - pdf_export
+      - offline
+      - group_trips
+      - no_ads
+      - share_without_badge
+      title: PlanFeatures
+      description: Boolean and quota feature flags enabled by a plan.
+    PlanLimitErrorOut:
+      properties:
+        code:
+          type: string
+          const: PLAN_LIMIT_REACHED
+          title: Code
+          default: PLAN_LIMIT_REACHED
+        metric:
+          type: string
+          title: Metric
+        limit:
+          type: integer
+          title: Limit
+        used:
+          type: integer
+          title: Used
+        plan:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan
+        upgrade_to:
+          anyOf:
+          - type: string
+            const: plus
+          - type: 'null'
+          title: Upgrade To
+        scope:
+          anyOf:
+          - type: string
+            enum:
+            - ip
+            - session
+            - user
+          - type: 'null'
+          title: Scope
+      type: object
+      required:
+      - metric
+      - limit
+      - used
+      - plan
+      - upgrade_to
+      title: PlanLimitErrorOut
+      description: Standardized HTTP 402 response body when a plan limit is reached.
+    PlanLimits:
+      properties:
+        ai_trips_per_month:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Ai Trips Per Month
+        guest_ip_ai_trips_per_month:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Guest Ip Ai Trips Per Month
+        max_days:
+          type: integer
+          maximum: 365.0
+          minimum: 1.0
+          title: Max Days
+        swaps_per_trip:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Swaps Per Trip
+        saved_trips:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Saved Trips
+      type: object
+      required:
+      - max_days
+      title: PlanLimits
+      description: Quantitative usage limits for a plan (None means unlimited).
+    PlanPrice:
+      properties:
+        amount_vnd:
+          type: integer
+          minimum: 0.0
+          title: Amount Vnd
+        duration_days:
+          type: integer
+          exclusiveMinimum: 0.0
+          title: Duration Days
+      type: object
+      required:
+      - amount_vnd
+      - duration_days
+      title: PlanPrice
+      description: Single billing cycle price definition for a plan.
     ShareResponse:
       properties:
         token:
@@ -1445,6 +2297,12 @@ components:
           - type: string
           - type: 'null'
           title: Reason
+        trip_id:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Trip Id
       type: object
       required:
       - current_item
@@ -1464,6 +2322,50 @@ components:
       - alternatives
       title: SmartSwapResponse
       description: Hai hoặc ba lựa chọn thay thế để người dùng chọn.
+    SubscriptionOut:
+      properties:
+        id:
+          type: string
+          title: Id
+        plan_code:
+          type: string
+          enum:
+          - free
+          - plus
+          title: Plan Code
+        status:
+          type: string
+          title: Status
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+        payment_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Payment Id
+      type: object
+      required:
+      - id
+      - plan_code
+      - status
+      - started_at
+      - expires_at
+      title: SubscriptionOut
+      description: Active or historical subscription summary.
+    SystemStatusOut:
+      properties:
+        ai:
+          $ref: '#/components/schemas/AiStatusOut'
+      type: object
+      required:
+      - ai
+      title: SystemStatusOut
     TransitInfoResponse:
       properties:
         duration_min:
@@ -1479,6 +2381,7 @@ components:
           - grab_bike
           - grab_car
           - public
+          - self_drive
           title: Mode
         estimated_fare_vnd:
           type: integer
@@ -1505,6 +2408,20 @@ components:
           type: string
           minLength: 1
           title: Start Location
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         budget:
           type: integer
           exclusiveMinimum: 0.0
@@ -1544,6 +2461,7 @@ components:
           - grab_bike
           - grab_car
           - public
+          - self_drive
           title: Transport Mode
         preferences:
           items:
@@ -1625,6 +2543,20 @@ components:
           type: string
           title: Start Location
           default: Quận 1, TP. Hồ Chí Minh
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         preferences:
           items:
             type: string
@@ -1683,6 +2615,20 @@ components:
           type: string
           minLength: 1
           title: Start Location
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         budget:
           type: integer
           exclusiveMinimum: 0.0
@@ -1722,6 +2668,7 @@ components:
           - grab_bike
           - grab_car
           - public
+          - self_drive
           title: Transport Mode
         preferences:
           items:
@@ -1877,6 +2824,20 @@ components:
           type: string
           title: Start Location
           default: Quận 1, TP. Hồ Chí Minh
+        start_lat:
+          anyOf:
+          - type: number
+            minimum: 8.0
+            maximum: 12.0
+          - type: 'null'
+          title: Start Lat
+        start_lng:
+          anyOf:
+          - type: number
+            minimum: 104.0
+            maximum: 108.0
+          - type: 'null'
+          title: Start Lng
         preferences:
           items:
             type: string
@@ -1933,6 +2894,29 @@ components:
           title: Itinerary Items
       type: object
       title: TripUpdate
+    UsageSummaryOut:
+      properties:
+        ai_trips_per_month:
+          type: integer
+          title: Ai Trips Per Month
+          default: 0
+        ai_trips_per_month_ip:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Ai Trips Per Month Ip
+        saved_trips:
+          type: integer
+          title: Saved Trips
+          default: 0
+        period:
+          type: string
+          title: Period
+      type: object
+      required:
+      - period
+      title: UsageSummaryOut
+      description: Current usage snapshot for the caller.
     UserCreate:
       properties:
         username:
@@ -2018,6 +3002,184 @@ components:
       - msg
       - type
       title: ValidationError
+    WebhookAckOut:
+      properties:
+        received:
+          type: boolean
+          title: Received
+          default: true
+        provider:
+          type: string
+          title: Provider
+        payment_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Payment Id
+      type: object
+      required:
+      - provider
+      title: WebhookAckOut
+      description: Acknowledgement returned to payment gateway webhooks.
+    FxRatesResponse:
+      properties:
+        base:
+          type: string
+          const: VND
+          default: VND
+          title: Base
+        rates:
+          type: object
+          additionalProperties:
+            type: number
+          title: Rates
+        updated_at:
+          type: string
+          title: Updated At
+        source:
+          type: string
+          enum:
+          - live
+          - fallback
+          title: Source
+      type: object
+      required:
+      - rates
+      - updated_at
+      - source
+      title: FxRatesResponse
+    GeoLocationOut:
+      properties:
+        label:
+          type: string
+          title: Label
+        street:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Street
+        housenumber:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Housenumber
+        ward:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ward
+        district:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: District
+        city:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: City
+        lat:
+          type: number
+          title: Lat
+        lng:
+          type: number
+          title: Lng
+      type: object
+      required:
+      - label
+      - lat
+      - lng
+      title: GeoLocationOut
+    GeoRouteRequest:
+      properties:
+        points:
+          type: array
+          minItems: 2
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/RoutePointIn'
+          title: Points
+        mode:
+          type: string
+          enum:
+          - walk
+          - grab_bike
+          - grab_car
+          - public
+          - self_drive
+          default: grab_bike
+          title: Mode
+      type: object
+      required:
+      - points
+      title: GeoRouteRequest
+    GeoRouteResponse:
+      properties:
+        legs:
+          type: array
+          items:
+            $ref: '#/components/schemas/RouteLegOut'
+          title: Legs
+        source:
+          type: string
+          enum:
+          - osrm
+          - straight
+          title: Source
+      type: object
+      required:
+      - legs
+      - source
+      title: GeoRouteResponse
+    GeoSearchResponse:
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GeoLocationOut'
+          title: Results
+      type: object
+      required:
+      - results
+      title: GeoSearchResponse
+    RouteLegOut:
+      properties:
+        distance_km:
+          type: number
+          title: Distance Km
+        duration_min:
+          type: number
+          title: Duration Min
+        geometry:
+          type: array
+          items:
+            type: array
+            items:
+              type: number
+          title: Geometry
+      type: object
+      required:
+      - distance_km
+      - duration_min
+      - geometry
+      title: RouteLegOut
+    RoutePointIn:
+      properties:
+        lat:
+          type: number
+          minimum: -90.0
+          maximum: 90.0
+          title: Lat
+        lng:
+          type: number
+          minimum: -180.0
+          maximum: 180.0
+          title: Lng
+      type: object
+      required:
+      - lat
+      - lng
+      title: RoutePointIn
     VehicleFare:
       properties:
         brand:
@@ -2343,6 +3505,11 @@ components:
           type: boolean
           default: true
           title: Replace Outdoor
+        member_count:
+          type: integer
+          minimum: 1
+          default: 1
+          description: Số người cùng di chuyển
         default_transport_mode:
           type: string
           default: grab_bike

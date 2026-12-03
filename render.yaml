@@ -42,6 +42,8 @@ services:
       - key: JWT_EXPIRE_MINUTES
         value: "10080"
       # Model Gemini mặc định
+      - key: GEMINI_MODELS
+        value: gemini-3.5-flash,gemini-3.5-flash-lite,gemini-2.5-flash
       - key: GEMINI_MODEL
         value: gemini-3.5-flash
       # Các biến bí mật & cấu hình theo môi trường — nhập thủ công trên dashboard
@@ -71,3 +73,10 @@ services:
       # ^https://website-ai-travel-[a-z0-9-]+-<team-slug>\.vercel\.app$  (KHÔNG dùng .*\.vercel\.app)
       - key: CORS_ORIGIN_REGEX
         sync: false
+      # Dịch vụ miễn phí cho gợi ý địa chỉ, đường đi thật trên bản đồ và tỷ giá ngoại tệ
+      - key: GEO_PHOTON_URL
+        value: https://photon.komoot.io
+      - key: GEO_OSRM_URL
+        value: https://router.project-osrm.org
+      - key: FX_API_URL
+        value: https://open.er-api.com/v6/latest/VND

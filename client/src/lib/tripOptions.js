@@ -16,6 +16,8 @@ export const AI_TRANSPORT_MODE = {
   grab: 'grab_bike',
   grab_car: 'grab_car',
   car: 'grab_car',
+  self_drive: 'self_drive',
+  own_vehicle: 'self_drive',
   public: 'public',
   bus: 'public',
   metro_walking: 'public'
@@ -29,7 +31,7 @@ export const PLACES_PER_DAY_BY_PACE = {
 
 export const TRIP_OPTION_VALUES = {
   companions: ['solo', 'couple', 'friends', 'family'],
-  transport_mode: ['grab_bike', 'grab_car', 'public', 'walk'],
+  transport_mode: ['grab_bike', 'grab_car', 'self_drive', 'public', 'walk'],
   pace: ['relaxed', 'moderate', 'packed'],
   dietary: ['vegetarian', 'vegan', 'no_seafood', 'no_spicy', 'halal', 'nut_allergy']
 };
@@ -78,88 +80,7 @@ export function interestImage(key) {
   return `/images/form/interest-${key}.webp`;
 }
 
-export function templateImage(key) {
-  return `/images/form/template-${key}.webp`;
-}
-
-// Mục 4: khu lưu trú. Giá trị gửi lên `"<Khu>, TP. Hồ Chí Minh"`, chỉ dùng quận có trong catalog.
-export const STAY_AREAS = [
-  { key: 'd1', district: 'Quận 1' },
-  { key: 'd3', district: 'Quận 3' },
-  { key: 'd5', district: 'Quận 5' },
-  { key: 'binh_thanh', district: 'Bình Thạnh' },
-  { key: 'phu_nhuan', district: 'Phú Nhuận' },
-  { key: 'd7', district: 'Quận 7' },
-  { key: 'thu_duc', district: 'Thủ Đức' }
-].map((area) => ({ ...area, value: `${area.district}, TP. Hồ Chí Minh` }));
-
-export const DEFAULT_STAY_LOCATION = STAY_AREAS[0].value;
-
-export function stayAreaForLocation(location) {
-  const value = String(location || '').trim();
-  return STAY_AREAS.find((area) => area.value === value)?.key || null;
-}
-
-// Mục 3: 6 mẫu chuyến. Field không khai báo thì giữ giá trị hiện tại của form.
-export const TRIP_TEMPLATES = [
-  {
-    key: 'first_time',
-    days: 2,
-    district: 'Quận 1',
-    companions: 'solo',
-    interests: ['french_architecture', 'history', 'street_food', 'riverside'],
-    pace: 'moderate',
-    budget_preset: 1_000_000
-  },
-  {
-    key: 'food_tour',
-    days: 1,
-    district: 'Quận 1',
-    interests: ['street_food', 'local_classics', 'seafood_nhau', 'chinatown'],
-    pace: 'packed',
-    budget_preset: 500_000
-  },
-  {
-    key: 'couple',
-    days: 2,
-    district: 'Quận 1',
-    companions: 'couple',
-    interests: ['cafe_hopping', 'rooftop_night', 'riverside', 'photo_spots'],
-    pace: 'moderate',
-    budget_preset: 1_000_000
-  },
-  {
-    key: 'family',
-    days: 2,
-    district: 'Quận 7',
-    companions: 'family',
-    group_size: 4,
-    has_children: true,
-    interests: ['family_fun', 'parks', 'markets'],
-    pace: 'relaxed',
-    budget_preset: 1_000_000
-  },
-  {
-    key: 'night',
-    days: 1,
-    district: 'Quận 1',
-    companions: 'friends',
-    group_size: 4,
-    interests: ['nightlife_street', 'rooftop_night', 'seafood_nhau', 'street_food'],
-    pace: 'packed',
-    budget_preset: 1_000_000,
-    day_start: '16:00',
-    day_end: '23:30'
-  },
-  {
-    key: 'culture',
-    days: 2,
-    district: 'Quận 1',
-    interests: ['history', 'museums_art', 'temples_churches', 'french_architecture'],
-    pace: 'moderate',
-    budget_preset: 1_000_000
-  }
-];
+export const DEFAULT_STAY_LOCATION = 'Quận 1, TP. Hồ Chí Minh';
 
 export const DAY_PRESETS = [1, 2, 3];
 

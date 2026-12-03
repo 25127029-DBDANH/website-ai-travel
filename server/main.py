@@ -24,9 +24,11 @@ load_dotenv()
 
 from app.api.v1.api import api_router  # noqa: E402
 from app.core.config import settings  # noqa: E402
+from app.core.plans import load_plans_config  # noqa: E402
 from app.core.trip_migrations import upgrade_trip_ownership_schema  # noqa: E402
 from app.db.models import Place  # noqa: E402
 from app.db.session import create_tables, engine, get_db  # noqa: E402
+from app.services.billing_service import PlanLimitReachedError  # noqa: E402
 from app.services.gemini_service import GeminiService  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,7 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     settings.validate_runtime_config()
+    load_plans_config(reload=True)
     application.state.gemini_service = GeminiService(
         api_key=os.getenv("GEMINI_API_KEY"),
         model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
@@ -145,6 +148,21 @@ app.include_router(api_router)
 # ---------------------------------------------------------------------------
 # Global exception handler — return consistent JSON error responses
 # ---------------------------------------------------------------------------
+@app.exception_handler(PlanLimitReachedError)
+async def plan_limit_reached_handler(request: Request, exc: PlanLimitReachedError):
+    return JSONResponse(
+        status_code=402,
+        content={
+            "code": "PLAN_LIMIT_REACHED",
+            "metric": exc.metric,
+            "limit": exc.limit,
+            "used": exc.used,
+            "plan": exc.plan,
+            "upgrade_to": exc.upgrade_to,
+        },
+    )
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(

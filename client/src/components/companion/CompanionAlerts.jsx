@@ -1,5 +1,6 @@
 import { Check, LocateFixed, MapPin, RotateCcw } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { usePreferences } from '../../context/PreferencesContext.jsx';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useNotifications } from '../../context/NotificationContext.jsx';
 import { useArrivalCheck } from '../../hooks/useArrivalCheck.js';
 import { useTripReminders } from '../../hooks/useTripReminders.js';
@@ -33,17 +34,17 @@ function ArrivalStatus({ target, enabled, onNotify, onToggleVisited, onRetry }) 
       <p
         role="status"
         aria-live="polite"
-        className={arrived ? 'sr-only' : blocked ? 'text-xs font-semibold text-rose-700' : 'text-xs text-slate-700'}
+        className={arrived ? 'sr-only' : blocked ? 'text-xs font-semibold text-rose-700' : 'text-xs text-vn-ink-2'}
       >
         {announce}
       </p>
       {showDistance ? (
-        <p className="text-xs font-semibold tabular-nums text-brand-700">
+        <p className="text-xs font-semibold tabular-nums text-vn-lacquer-deep">
           {t('notify.geo.distance', { distance: formatDistanceMeters(distance, lang), name })}
         </p>
       ) : null}
       {status === 'denied' ? (
-        <button type="button" onClick={onRetry} className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50`}>
+        <button type="button" onClick={onRetry} className={`${BUTTON} border border-vn-rule bg-vn-paper-hi text-vn-ink hover:bg-vn-paper`}>
           <RotateCcw className="h-4 w-4" aria-hidden="true" />
           {t('notify.geo.retry')}
         </button>
@@ -73,7 +74,9 @@ function ArrivalStatus({ target, enabled, onNotify, onToggleVisited, onRetry }) 
 export default function CompanionAlerts({ dayItems, travelDate, dayNumber, onToggleVisited }) {
   const { lang, t } = useI18n();
   const { pushLocal } = useNotifications();
-  const [geoOn, setGeoOn] = useState(false);
+  const { prefs } = usePreferences();
+  const [geoOn, setGeoOn] = useState(prefs.arrivalCheckDefault);
+  useEffect(() => setGeoOn(prefs.arrivalCheckDefault), [prefs.arrivalCheckDefault]);
   const [attempt, setAttempt] = useState(0);
   const titleId = useId();
 
@@ -82,27 +85,28 @@ export default function CompanionAlerts({ dayItems, travelDate, dayNumber, onTog
   const rainMode = dayItems.some((it) => it.transit_info?.is_rain_mode);
   // Reminders follow the trip's own calendar: travel_date + (dayNumber − 1), HCMC time.
   useTripReminders({
-    dayItems, travelDate, dayNumber, enabled: Boolean(travelDate), rainMode, onNotify: pushLocal, lang
+    dayItems, travelDate, dayNumber, enabled: Boolean(travelDate) && prefs.tripReminders,
+    rainMode, onNotify: pushLocal, lang, leadMinutes: prefs.reminderLeadMinutes, timeFormat: prefs.timeFormat
   });
 
   if (!target || !hasCoordinates(target)) return null;
 
   return (
-    <section aria-labelledby={titleId} className="rounded-2xl border border-slate-200 bg-white p-4">
+    <section aria-labelledby={titleId} className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <h4 id={titleId} className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
-            <MapPin className="h-4 w-4 text-brand-600" aria-hidden="true" />
+          <h4 id={titleId} className="flex items-center gap-1.5 text-sm font-extrabold text-vn-ink">
+            <MapPin className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
             {t('notify.geo.title')}
           </h4>
-          <p className="mt-0.5 text-xs text-slate-600">{t('notify.geo.privacy')}</p>
+          <p className="mt-0.5 text-xs text-vn-ink-2">{t('notify.geo.privacy')}</p>
         </div>
         {/* Toggle button: the name stays fixed and aria-pressed carries the on/off state. */}
         <button
           type="button"
           aria-pressed={geoOn}
           onClick={() => setGeoOn((on) => !on)}
-          className={`${BUTTON} border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 aria-pressed:border-brand-600 aria-pressed:bg-brand-50 aria-pressed:text-brand-800`}
+          className={`${BUTTON} border border-vn-rule bg-vn-paper-hi text-vn-ink hover:bg-vn-paper aria-pressed:border-vn-lacquer aria-pressed:bg-vn-lacquer/10 aria-pressed:text-vn-ink-2`}
         >
           <LocateFixed className="h-4 w-4" aria-hidden="true" />
           {t('notify.geo.enable')}
