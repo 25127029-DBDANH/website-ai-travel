@@ -18,6 +18,7 @@ import TripRecapModal from '../components/companion/TripRecapModal.jsx';
 import TripSummaryView from '../components/companion/TripSummaryView.jsx';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import OverflowMenu from '../components/itinerary/OverflowMenu.jsx';
+import Modal from '../components/Modal.jsx';
 import SaveTripPrompt from '../components/SaveTripPrompt.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
@@ -75,6 +76,7 @@ export default function TripPage() {
   // Chế độ xem: 'itinerary' | 'live' | 'expense' | 'summary'
   const [viewMode, setViewMode] = useState('itinerary');
   const [showRecapModal, setShowRecapModal] = useState(false);
+  const [confirmVisitedStop, setConfirmVisitedStop] = useState(null);
 
   const requestIdRef = useRef(0);
   const aiNoticeHandledRef = useRef(false);
@@ -166,84 +168,94 @@ export default function TripPage() {
     }
   };
 
-  // Kịch bản Trời mưa
-  const handleToggleRain = async (day, enable) => {
+  // Kịch bản Trời mưa (gộp swap điểm + bật/tắt GrabCar trong 1 lần gọi atomic)
+  const handleToggleRain = async (day, enable, replacementSwap = null) => {
     try {
-      const res = await api.applyRainMode(id, day, enable);
+      const res = await api.applyRainMode(id, day, enable, replacementSwap);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
         message: enable
-          ? lang === 'vi'
-            ? 'Đã bật chế độ trời mưa: ưu tiên điểm trong nhà và GrabCar.'
-            : 'Rain mode enabled.'
+          ? replacementSwap?.replacement
+            ? lang === 'vi'
+              ? `Đã đổi sang "${replacementSwap.replacement.place_name}" và bật chế độ trời mưa.`
+              : `Swapped to ${replacementSwap.replacement.place_name} with rain mode.`
+            : lang === 'vi'
+              ? 'Đã bật chế độ trời mưa: ưu tiên điểm trong nhà và GrabCar.'
+              : 'Rain mode enabled.'
           : lang === 'vi'
-          ? 'Đã tắt chế độ trời mưa.'
-          : 'Rain mode disabled.',
+            ? 'Đã tắt chế độ trời mưa.'
+            : 'Rain mode disabled.',
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
-  // Kịch bản Giờ cao điểm
-  const handleToggleTraffic = async (day, enable) => {
+  // Kịch bản Giờ cao điểm (gộp swap + buffer 20 phút trong 1 lần gọi atomic)
+  const handleToggleTraffic = async (day, enable, replacementSwap = null) => {
     try {
-      const res = await api.applyTrafficMode(id, day, enable);
+      const res = await api.applyTrafficMode(id, day, enable, replacementSwap);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
         message: enable
-          ? lang === 'vi'
-            ? 'Đã bật chế độ giờ cao điểm và cộng 20 phút dự phòng.'
-            : 'Rush hour mode enabled.'
+          ? replacementSwap?.replacement
+            ? lang === 'vi'
+              ? `Đã đổi sang "${replacementSwap.replacement.place_name}" và cộng 20 phút dự phòng.`
+              : `Swapped to ${replacementSwap.replacement.place_name} with rush-hour buffer.`
+            : lang === 'vi'
+              ? 'Đã bật chế độ giờ cao điểm và cộng 20 phút dự phòng.'
+              : 'Rush hour mode enabled.'
           : lang === 'vi'
-          ? 'Đã tắt chế độ giờ cao điểm.'
-          : 'Rush hour mode disabled.',
+            ? 'Đã tắt chế độ giờ cao điểm.'
+            : 'Rush hour mode disabled.',
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
-  // Tinh chỉnh AI: Giảm 20% chi phí
-  const handleOptimizeBudget = async () => {
+  // Tinh chỉnh AI: Giảm chi phí (bỏ qua các điểm đã check-in)
+  const handleOptimizeBudget = async (day = null) => {
     try {
-      const res = await api.optimizeBudget(id);
+      const res = await api.optimizeBudget(id, day);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
         message:
           lang === 'vi'
-            ? 'Đã đổi sang Cơm Tấm Ba Ghiền (55.000 đ), tiết kiệm 40.000 đ.'
-            : 'Budget optimized.',
+            ? 'Đã tối ưu ngân sách và cập nhật lại cước di chuyển.'
+            : 'Budget optimized and transit fares updated.',
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
-  // Check-in (Companion)
-  const handleToggleVisited = async (item) => {
+  // Check-in (Companion - 1 chiều, xác nhận trước khi khóa điểm)
+  const executeToggleVisited = async (item) => {
     try {
       const res = await api.toggleVisited(id, item.day_number, item.order_index);
       setItems([...res.items]);
       setToast({
-        message: item.visited
-          ? lang === 'vi'
-            ? `Đã bỏ đánh dấu "${item.place_name}".`
-            : `Unchecked ${item.place_name}.`
-          : lang === 'vi'
-          ? `Đã đánh dấu đến "${item.place_name}".`
-          : `Checked in at ${item.place_name}.`,
+        message:
+          lang === 'vi'
+            ? `Đã đánh dấu đến "${item.place_name}". Điểm này đã được khóa.`
+            : `Checked in at ${item.place_name}. Stop locked.`,
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
+  };
+
+  const handleToggleVisited = (item) => {
+    if (!item || item.visited) return;
+    setConfirmVisitedStop(item);
   };
 
   // Chốt địa điểm / Phê duyệt (Accept stop)
@@ -260,12 +272,12 @@ export default function TripPage() {
             ? `Đã chốt "${item.place_name}".`
             : `Confirmed ${item.place_name}.`
           : lang === 'vi'
-          ? `Đã bỏ chốt "${item.place_name}".`
-          : `Unconfirmed ${item.place_name}.`,
+            ? `Đã bỏ chốt "${item.place_name}".`
+            : `Unconfirmed ${item.place_name}.`,
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
@@ -281,8 +293,10 @@ export default function TripPage() {
             : `Saved check-in photo for ${item.place_name}.`,
         tone: 'success'
       });
+      return true;
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
+      return false;
     }
   };
 
@@ -546,6 +560,55 @@ export default function TripPage() {
         onClose={() => setShareOpen(false)}
         onToast={setToast}
       />
+
+      <Modal
+        open={Boolean(confirmVisitedStop)}
+        onClose={() => setConfirmVisitedStop(null)}
+        title={t('itinerary.visitedConfirm.title')}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmVisitedStop(null)}
+              className="btn-secondary !px-3.5 !py-2 text-xs"
+            >
+              {t('common.cancel')}
+            </button>
+            {viewMode !== 'live' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmVisitedStop;
+                  setConfirmVisitedStop(null);
+                  if (target?.day_number) setActiveDay(target.day_number);
+                  setViewMode('live');
+                }}
+                className="btn-secondary !px-3.5 !py-2 text-xs"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('itinerary.visitedConfirm.addPhotoFirst')}</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={async () => {
+                const target = confirmVisitedStop;
+                setConfirmVisitedStop(null);
+                if (target) await executeToggleVisited(target);
+              }}
+              className="btn-primary !px-3.5 !py-2 text-xs"
+            >
+              {t('itinerary.visitedConfirm.confirm')}
+            </button>
+          </>
+        }
+      >
+        <p className="text-xs leading-relaxed text-slate-700">
+          {t('itinerary.visitedConfirm.body', {
+            name: confirmVisitedStop?.place_name || ''
+          })}
+        </p>
+      </Modal>
 
       <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
     </div>

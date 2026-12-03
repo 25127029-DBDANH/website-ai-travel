@@ -3,7 +3,14 @@
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
+import { namesMatch } from './placeDetail.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
+import {
+  estimateRoadDistanceKm,
+  recalculateDayTransits,
+  resolvePointCoords,
+  WALK_THRESHOLD_KM
+} from './transitPricing.js';
 
 const RAW_API_BASE = (import.meta.env?.VITE_API_BASE || 'http://localhost:8000').replace(/\/$/, '');
 const API_ORIGIN = RAW_API_BASE.replace(/\/api\/v1$/, '');
@@ -38,6 +45,39 @@ export class ApiError extends Error {
   }
 }
 
+export function parseErrorDetail(detail, fallbackMessage = 'Request failed', fallbackCode = 'default') {
+  if (typeof detail === 'string' && detail.trim()) {
+    return { message: detail, code: detail };
+  }
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((entry) => {
+        if (typeof entry === 'string') return entry;
+        if (!entry || typeof entry !== 'object') return String(entry || '');
+        const msg = entry.msg || entry.message || '';
+        const locParts = Array.isArray(entry.loc)
+          ? entry.loc.filter((part) => part !== 'body')
+          : [];
+        const field = locParts.length ? String(locParts[locParts.length - 1]) : '';
+        if (field && msg) return `${field}: ${msg}`;
+        return msg || JSON.stringify(entry);
+      })
+      .filter(Boolean);
+    return {
+      message: messages.join('; ') || fallbackMessage,
+      code: 'VALIDATION_ERROR'
+    };
+  }
+  if (detail && typeof detail === 'object') {
+    const msg = detail.message || detail.detail;
+    return {
+      message: typeof msg === 'string' && msg.trim() ? msg : JSON.stringify(detail),
+      code: detail.code || fallbackCode
+    };
+  }
+  return { message: fallbackMessage, code: fallbackCode };
+}
+
 async function postAiRequest(path, payload) {
   let response;
   try {
@@ -55,8 +95,8 @@ async function postAiRequest(path, payload) {
 
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const detail = typeof result.detail === 'string' ? result.detail : 'Yêu cầu AI không thành công.';
-    throw new ApiError(detail, 'AI_REQUEST_FAILED', response.status);
+    const parsed = parseErrorDetail(result.detail, 'Yêu cầu AI không thành công.', 'AI_REQUEST_FAILED');
+    throw new ApiError(parsed.message, parsed.code === 'VALIDATION_ERROR' ? 'VALIDATION_ERROR' : 'AI_REQUEST_FAILED', response.status);
   }
   return result;
 }
@@ -95,16 +135,15 @@ async function request(method, path, body) {
       }
     }
     const data = await res.json().catch(() => ({}));
-    throw new ApiError(
-      data.detail || 'Unauthorized',
-      data.detail || (token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED'),
-      401
-    );
+    const fallbackAuthCode = token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
+    const parsed = parseErrorDetail(data.detail, 'Unauthorized', fallbackAuthCode);
+    throw new ApiError(parsed.message, parsed.code, 401);
   }
 
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new ApiError(data.detail || 'Request failed', data.detail || 'default', res.status);
+    const parsed = parseErrorDetail(data.detail, 'Request failed', 'default');
+    throw new ApiError(parsed.message, parsed.code, res.status);
   }
 
   return res.json();
@@ -1629,6 +1668,43 @@ async function updateBackendItem(tripId, dayNumber, orderIndex, updates) {
   return cacheBackendItems(tripId, result.items || []);
 }
 
+function stripCheckinFields(item) {
+  const next = { ...item, visited: false };
+  for (const key of Object.keys(next)) {
+    if (key.toLowerCase().includes('checkin')) {
+      delete next[key];
+    }
+  }
+  return next;
+}
+
+function replaceStopAt(items, dayNumber, orderIndex, replacement, { keepName = null } = {}) {
+  const targetIdx = items.findIndex(
+    (it) => it.day_number === Number(dayNumber) && it.order_index === Number(orderIndex)
+  );
+  if (targetIdx === -1) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
+  const original = items[targetIdx];
+  if (original.visited) {
+    throw new ApiError('Stop is already checked in and locked', 'ITEM_VISITED_LOCKED', 409);
+  }
+  const next = [...items];
+  next[targetIdx] = {
+    ...original,
+    ...replacement,
+    place_id: replacement.place_id || replacement.id || original.place_id,
+    place_name: keepName || replacement.place_name || replacement.name || original.place_name,
+    day_number: original.day_number,
+    order_index: original.order_index,
+    time_slot: original.time_slot,
+    start_time: original.start_time,
+    end_time: original.end_time,
+    transit_info: original.transit_info,
+    visited: false,
+    is_accepted: original.is_accepted || false
+  };
+  return next;
+}
+
 function missing() {
   return new ApiError('Không tìm thấy chuyến đi này.', 'NOT_FOUND', 404);
 }
@@ -2159,9 +2235,9 @@ export const api = {
         created_at: new Date().toISOString(),
         is_shared: false,
       };
-      const clonedItems = (entry.items || []).map((it) => ({ ...it, visited: false }));
+      const clonedItems = (entry.items || []).map(stripCheckinFields);
       cacheBackendTrip(clonedTrip, clonedItems);
-      return { new_trip_id: newId, trip: clonedTrip };
+      return { id: newId, new_trip_id: newId, trip: clonedTrip };
     }
     return request('POST', `/api/v1/trips/${id}/clone`);
   },
@@ -2198,7 +2274,9 @@ export const api = {
     if (!isBackendEnabled()) {
       const state = readState();
       const tripId = state.shares?.[token] || (String(token).startsWith('share-') ? String(token).slice(6) : 'demo');
-      return getLocalTripData(tripId);
+      const local = getLocalTripData(tripId);
+      const publicItems = (local.itinerary_items || []).map(stripCheckinFields);
+      return { ...local, itinerary_items: publicItems };
     }
     return request('GET', `/api/v1/trips/shared/${token}`);
   },
@@ -2238,7 +2316,7 @@ export const api = {
   },
 
   // =====================================================================
-  // LOCAL-ONLY operations (used by other team members' components)
+  // LOCAL-ONLY operations & Atomic Itinerary Mutations
   // =====================================================================
   // Lấy danh sách địa điểm thay thế tương đương
   getAlternatives: (item) => {
@@ -2254,39 +2332,145 @@ export const api = {
     return [...sameCat, ...sameDist, ...others].slice(0, 4);
   },
 
-  // Đổi địa điểm trực tiếp trên giao diện
-  swapPlace: async (tripId, dayNumber, orderIndex, replacement) => {
-    const data = await getBackendTrip(tripId);
-    const items = data.itinerary_items || [];
-
-    const targetIdx = items.findIndex(
-      (it) => it.day_number === Number(dayNumber) && it.order_index === Number(orderIndex)
+  // Lấy danh sách địa điểm trong nhà cùng quận/gần nhất cho chế độ Trời mưa
+  getIndoorAlternatives: async (stop, excludeStopsOrIds = []) => {
+    const rawExcludes = Array.isArray(excludeStopsOrIds) ? excludeStopsOrIds : [];
+    const excludedIds = new Set(
+      [
+        stop?.place_id,
+        stop?.id,
+        ...rawExcludes.map((entry) =>
+          entry && typeof entry === 'object' ? entry.place_id || entry.id : entry
+        )
+      ].filter(Boolean)
     );
-    if (targetIdx === -1) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
+    const excludedNames = [
+      stop?.place_name,
+      stop?.name_vi,
+      stop?.name,
+      ...rawExcludes.flatMap((entry) =>
+        entry && typeof entry === 'object' ? [entry.place_name, entry.name_vi, entry.name] : []
+      )
+    ]
+      .map((value) => String(value || '').trim())
+      .filter(Boolean);
+    const targetDistrict = String(stop?.district || '').trim().toLowerCase();
+    const stopCoords = resolvePointCoords(stop);
 
-    const original = items[targetIdx];
-    items[targetIdx] = {
-      ...replacement,
-      day_number: original.day_number,
-      order_index: original.order_index,
-      time_slot: original.time_slot,
-      start_time: original.start_time,
-      end_time: original.end_time,
-      transit_info: original.transit_info,
-      visited: original.visited || false,
-      is_accepted: original.is_accepted || false
+    const normalizeIndoorCandidate = (p) => {
+      const pid = p.place_id || p.id;
+      const pname = p.place_name || p.name_vi || p.name;
+      const candCoords = resolvePointCoords(p);
+      const distKm =
+        stopCoords && candCoords
+          ? estimateRoadDistanceKm(stopCoords.lat, stopCoords.lng, candCoords.lat, candCoords.lng)
+          : null;
+      return {
+        ...p,
+        place_id: pid,
+        place_name: pname,
+        editorial_score: p.editorial_score ?? p.average_rating ?? p.rating ?? 4.6,
+        is_indoor: true,
+        estimated_cost: Number(p.estimated_cost ?? p.entry_fee_vnd ?? 0),
+        description: p.description || '',
+        photo_url: p.photo_url || '',
+        distance_km: distKm,
+        distance_note:
+          distKm != null
+            ? distKm < 1
+              ? `Cách ~${Math.max(50, Math.round(distKm * 1000))}m · Trong nhà`
+              : `Cách ~${distKm.toFixed(1)} km · Trong nhà`
+            : `${p.district || 'Sài Gòn'} · Trong nhà`
+      };
     };
-    return saveBackendItems(tripId, items);
+
+    const pickBest = (pool) => {
+      const seenIds = new Set();
+      const seenNames = [];
+      const filtered = [];
+      for (const raw of pool) {
+        if (!raw || typeof raw !== 'object' || !raw.is_indoor || raw.is_active === false) {
+          continue;
+        }
+        const pid = raw.place_id || raw.id;
+        const candNames = [raw.place_name, raw.name_vi, raw.name]
+          .map((value) => String(value || '').trim())
+          .filter(Boolean);
+        const primaryName = candNames[0];
+        if (!primaryName) continue;
+        if (pid && (excludedIds.has(pid) || seenIds.has(pid))) continue;
+        if (candNames.some((cName) => excludedNames.some((exName) => namesMatch(cName, exName)))) {
+          continue;
+        }
+        if (candNames.some((cName) => seenNames.some((sName) => namesMatch(cName, sName)))) {
+          continue;
+        }
+        if (pid) seenIds.add(pid);
+        seenNames.push(...candNames);
+        filtered.push(normalizeIndoorCandidate(raw));
+      }
+      filtered.sort((a, b) => {
+        const aSameDist = targetDistrict && String(a.district || '').trim().toLowerCase() === targetDistrict ? 1 : 0;
+        const bSameDist = targetDistrict && String(b.district || '').trim().toLowerCase() === targetDistrict ? 1 : 0;
+        if (aSameDist !== bSameDist) return bSameDist - aSameDist;
+        const aDist = a.distance_km ?? 999;
+        const bDist = b.distance_km ?? 999;
+        if (aDist !== bDist) return aDist - bDist;
+        return Number(b.editorial_score || 0) - Number(a.editorial_score || 0);
+      });
+      return filtered.slice(0, 4);
+    };
+
+    if (isBackendEnabled()) {
+      try {
+        const params = new URLSearchParams({ is_indoor: 'true', limit: '40' });
+        if (stop?.district) params.set('district', stop.district);
+        const res = await request('GET', `/api/v1/places/search?${params.toString()}`);
+        const pool = Array.isArray(res?.results) ? res.results : [];
+        let ranked = pickBest(pool);
+        if (ranked.length < 3 && stop?.district) {
+          const wideParams = new URLSearchParams({ is_indoor: 'true', limit: '50' });
+          const wideRes = await request('GET', `/api/v1/places/search?${wideParams.toString()}`);
+          const widePool = Array.isArray(wideRes?.results) ? wideRes.results : [];
+          ranked = pickBest([...pool, ...widePool]);
+        }
+        if (ranked.length > 0) return ranked;
+      } catch {
+        // Fallback cleanly to local catalog below
+      }
+    }
+
+    return pickBest(PLACES);
   },
 
-  // Đánh dấu đã ghé thăm (Check-in Companion)
+  // Đổi địa điểm trực tiếp trên giao diện (kèm tính lại khoảng cách & cước 2 chặng liền kề)
+  swapPlace: async (tripId, dayNumber, orderIndex, replacement) => {
+    const data = await getBackendTrip(tripId);
+    const trip = data.trip || {};
+    const swapped = replaceStopAt(
+      data.itinerary_items || [],
+      dayNumber,
+      orderIndex,
+      replacement
+    );
+    const nextItems = recalculateDayTransits(swapped, dayNumber, {
+      defaultMode: trip.transport_mode || 'grab_bike',
+      memberCount: trip.member_count || 1
+    });
+    return saveBackendItems(tripId, nextItems);
+  },
+
+  // Đánh dấu đã ghé thăm (Check-in Companion - chỉ khóa 1 chiều, đã check-in không cho sửa)
   toggleVisited: async (tripId, dayNumber, orderIndex) => {
     const data = await getBackendTrip(tripId);
     const target = (data.itinerary_items || []).find(
       (it) => it.day_number === Number(dayNumber) && it.order_index === Number(orderIndex)
     );
     if (!target) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
-    return updateBackendItem(tripId, dayNumber, orderIndex, { visited: !target.visited });
+    if (target.visited) {
+      throw new ApiError('Stop is already checked in and locked', 'ITEM_VISITED_LOCKED', 409);
+    }
+    return updateBackendItem(tripId, dayNumber, orderIndex, { visited: true });
   },
 
   // Chốt / Chấp nhận địa điểm trong lịch trình (Accept stop)
@@ -2296,6 +2480,9 @@ export const api = {
       (it) => it.day_number === Number(dayNumber) && it.order_index === Number(orderIndex)
     );
     if (!target) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
+    if (target.visited) {
+      throw new ApiError('Stop is already checked in and locked', 'ITEM_VISITED_LOCKED', 409);
+    }
     return updateBackendItem(tripId, dayNumber, orderIndex, { is_accepted: !target.is_accepted });
   },
 
@@ -2306,6 +2493,9 @@ export const api = {
       (it) => it.day_number === Number(dayNumber) && it.order_index === Number(orderIndex)
     );
     if (!target) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
+    if (target.visited) {
+      throw new ApiError('Stop is already checked in and locked', 'ITEM_VISITED_LOCKED', 409);
+    }
     return updateBackendItem(tripId, dayNumber, orderIndex, {
       visited: true,
       ...(photoUrl ? { photo_url: photoUrl } : {}),
@@ -2313,98 +2503,238 @@ export const api = {
     });
   },
 
-  // Áp dụng Kịch bản Trời mưa (Rain Mode) cho 1 ngày
-  applyRainMode: async (tripId, dayNumber, enableRain) => {
+  // Áp dụng Kịch bản Trời mưa (Rain Mode) — gộp swap (nếu có) + bật GrabCar trong 1 lần lưu atomic
+  applyRainMode: async (tripId, dayNumber, enableRain, replacementSwap = null) => {
     const data = await getBackendTrip(tripId);
-    const trip = data.trip;
-    let items = data.itinerary_items || [];
+    const trip = data.trip || {};
+    const targetDay = Number(dayNumber);
+    let items = [...(data.itinerary_items || [])];
 
-    items = items.map((item) => {
-      if (item.day_number !== Number(dayNumber)) return item;
-
-      if (enableRain) {
-        let updated = { ...item };
-        // Đổi transit sang xe ô tô GrabCar có mái che
-        if (updated.transit_info) {
-          updated.transit_info = {
-            ...updated.transit_info,
-            mode: 'grab_car',
-            is_rain_mode: true,
-            estimated_fare_vnd: Math.max(35000, Math.round((updated.transit_info.estimated_fare_vnd || 18000) * 1.5))
-          };
-        }
-        return updated;
-      } else {
-        if (item.transit_info && item.transit_info.is_rain_mode) {
-          return {
-            ...item,
-            transit_info: {
-              ...item.transit_info,
-              mode: trip.transport_mode || 'grab_bike',
-              is_rain_mode: false,
-              estimated_fare_vnd: Math.round(item.transit_info.estimated_fare_vnd / 1.5)
-            }
-          };
-        }
-      }
-      return item;
-    });
-
-    return saveBackendItems(tripId, items);
-  },
-
-  // Áp dụng Kịch bản Giờ cao điểm (Rush-Hour Mode) cho 1 ngày
-  applyTrafficMode: async (tripId, dayNumber, enableTraffic) => {
-    const data = await getBackendTrip(tripId);
-    let items = data.itinerary_items || [];
-
-    items = items.map((item) => {
-      if (item.day_number !== Number(dayNumber)) return item;
-
-      if (enableTraffic && item.transit_info && !item.transit_info.is_rush_hour) {
-        // Tăng thêm 20 phút kẹt xe vào thời gian di chuyển
-        return {
-          ...item,
-          transit_info: {
-            ...item.transit_info,
-            duration_min: item.transit_info.duration_min + 20,
-            is_rush_hour: true
-          }
-        };
-      }
-      if (!enableTraffic && item.transit_info?.is_rush_hour) {
-        return {
-          ...item,
-          transit_info: {
-            ...item.transit_info,
-            duration_min: Math.max(0, item.transit_info.duration_min - 20),
-            is_rush_hour: false
-          }
-        };
-      }
-      return item;
-    });
-
-    return saveBackendItems(tripId, items);
-  },
-
-  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách 20% (Hoán đổi quán đặc sản bình dân thật sự)
-  optimizeBudget: async (tripId) => {
-    const data = await getBackendTrip(tripId);
-    const items = data.itinerary_items || [];
-
-    // Tìm điểm ăn uống có chi phí cao nhất để đổi sang quán đặc sản Michelin bình dân
-    const expensiveFood = items.find((it) => it.estimated_cost >= 80000 && it.category === 'food') || items[2];
-    if (expensiveFood) {
-      expensiveFood.place_id = 'p-com-tam-ba-ghien';
-      expensiveFood.place_name = 'Cơm Tấm Ba Ghiền';
-      expensiveFood.estimated_cost = 55000;
-      expensiveFood.description = 'Quán cơm tấm sườn nướng than hoa trứ danh Sài Gòn đạt chứng nhận Michelin Bib Gourmand giá bình dân.';
-      expensiveFood.address = '84 Đặng Văn Ngữ, Phường 10, Phú Nhuận';
-      expensiveFood.district = 'Phú Nhuận';
+    const hasUnvisitedDayStop = items.some((it) => it.day_number === targetDay && !it.visited);
+    if (!hasUnvisitedDayStop) {
+      throw new ApiError(
+        'All stops in this day are already checked in and locked',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
     }
 
-    return saveBackendItems(tripId, items);
+    let didSwap = false;
+    if (enableRain && replacementSwap?.target && replacementSwap?.replacement) {
+      items = replaceStopAt(
+        items,
+        replacementSwap.target.day_number ?? targetDay,
+        replacementSwap.target.order_index,
+        replacementSwap.replacement
+      );
+      didSwap = true;
+    }
+
+    const daySorted = items
+      .filter((it) => it.day_number === targetDay)
+      .toSorted((a, b) => Number(a.order_index) - Number(b.order_index));
+    const prevStopByOrder = new Map();
+    for (let i = 1; i < daySorted.length; i += 1) {
+      prevStopByOrder.set(daySorted[i].order_index, daySorted[i - 1]);
+    }
+
+    let transitChanged = 0;
+    items = items.map((item) => {
+      if (item.day_number !== targetDay || item.visited || !item.transit_info) return item;
+      if (enableRain) {
+        if (!item.transit_info.is_rain_mode || item.transit_info.mode !== 'grab_car') {
+          transitChanged += 1;
+        }
+        return {
+          ...item,
+          transit_info: {
+            ...item.transit_info,
+            previous_mode: item.transit_info.is_rain_mode
+              ? item.transit_info.previous_mode
+              : item.transit_info.mode || trip.transport_mode || 'grab_bike',
+            mode: 'grab_car',
+            is_rain_mode: true
+          }
+        };
+      }
+      if (item.transit_info.is_rain_mode) {
+        transitChanged += 1;
+        const {
+          previous_mode: prevMode,
+          previous_distance_km: _ignoredPrevDist,
+          ...restTransit
+        } = item.transit_info;
+        let restoredMode = prevMode || trip.transport_mode || 'grab_bike';
+        if (restoredMode === 'walk') {
+          const prevStop = prevStopByOrder.get(item.order_index);
+          const prevCoords = resolvePointCoords(prevStop);
+          const currCoords = resolvePointCoords(item);
+          const legDistKm =
+            prevCoords && currCoords
+              ? estimateRoadDistanceKm(prevCoords.lat, prevCoords.lng, currCoords.lat, currCoords.lng)
+              : Number(item.transit_info.distance_km) || 0;
+          if (legDistKm >= WALK_THRESHOLD_KM) {
+            restoredMode =
+              trip.transport_mode && trip.transport_mode !== 'walk'
+                ? trip.transport_mode
+                : 'grab_bike';
+          }
+        }
+        return {
+          ...item,
+          transit_info: {
+            ...restTransit,
+            mode: restoredMode,
+            is_rain_mode: false
+          }
+        };
+      }
+      return item;
+    });
+
+    if (!didSwap && transitChanged === 0) {
+      throw new ApiError(
+        'No unvisited transit legs or stops to update in this day',
+        'NO_APPLICABLE_STOPS',
+        409
+      );
+    }
+
+    const nextItems = recalculateDayTransits(items, targetDay, {
+      defaultMode: trip.transport_mode || 'grab_bike',
+      memberCount: trip.member_count || 1
+    });
+    return saveBackendItems(tripId, nextItems);
+  },
+
+  // Áp dụng Kịch bản Giờ cao điểm (Rush-Hour Mode) — gộp swap + buffer 20 phút trong 1 lần lưu atomic
+  applyTrafficMode: async (tripId, dayNumber, enableTraffic, replacementSwap = null) => {
+    const data = await getBackendTrip(tripId);
+    const trip = data.trip || {};
+    const targetDay = Number(dayNumber);
+    let items = [...(data.itinerary_items || [])];
+
+    const hasUnvisitedDayStop = items.some((it) => it.day_number === targetDay && !it.visited);
+    if (!hasUnvisitedDayStop) {
+      throw new ApiError(
+        'All stops in this day are already checked in and locked',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
+    }
+
+    let didSwap = false;
+    if (enableTraffic && replacementSwap?.target && replacementSwap?.replacement) {
+      items = replaceStopAt(
+        items,
+        replacementSwap.target.day_number ?? targetDay,
+        replacementSwap.target.order_index,
+        replacementSwap.replacement
+      );
+      didSwap = true;
+    }
+
+    let transitChanged = 0;
+    items = items.map((item) => {
+      if (item.day_number !== targetDay || item.visited || !item.transit_info) return item;
+      if (Boolean(item.transit_info.is_rush_hour) !== Boolean(enableTraffic)) {
+        transitChanged += 1;
+      }
+      return {
+        ...item,
+        transit_info: { ...item.transit_info, is_rush_hour: Boolean(enableTraffic) }
+      };
+    });
+
+    if (!didSwap && transitChanged === 0) {
+      throw new ApiError(
+        'No unvisited transit legs or stops to update in this day',
+        'NO_APPLICABLE_STOPS',
+        409
+      );
+    }
+
+    const nextItems = recalculateDayTransits(items, targetDay, {
+      defaultMode: trip.transport_mode || 'grab_bike',
+      memberCount: trip.member_count || 1
+    });
+    return saveBackendItems(tripId, nextItems);
+  },
+
+  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách (chỉ đổi điểm chưa check-in trong ngày và tính lại cước)
+  optimizeBudget: async (tripId, dayNumber = null) => {
+    const data = await getBackendTrip(tripId);
+    const trip = data.trip || {};
+    const items = [...(data.itinerary_items || [])];
+
+    const candidatePool = dayNumber != null
+      ? items.filter((it) => it.day_number === Number(dayNumber) && !it.visited)
+      : items.filter((it) => !it.visited);
+    if (candidatePool.length === 0) {
+      throw new ApiError(
+        'All stops in this day are already checked in and locked',
+        'ITEM_VISITED_LOCKED',
+        409
+      );
+    }
+
+    const budgetCatalogSpot =
+      PLACES.find((p) => p.place_id === 'p-com-tam-ba-ghien') || {
+        place_id: 'p-com-tam-ba-ghien',
+        place_name: 'Cơm Tấm Ba Ghiền Đặng Văn Ngữ',
+        category: 'food',
+        description: 'Quán cơm tấm sườn nướng than hoa trứ danh Sài Gòn đạt chứng nhận Michelin Bib Gourmand giá bình dân.',
+        address: '84 Đặng Văn Ngữ, Phường 10, Phú Nhuận',
+        district: 'Phú Nhuận',
+        latitude: 10.7925,
+        longitude: 106.6710,
+        estimated_cost: 55000,
+        is_indoor: true
+      };
+    const replacementCost = 55000;
+
+    const cheaperCandidates = candidatePool.filter(
+      (it) =>
+        Number(it.estimated_cost || 0) > replacementCost &&
+        it.place_id !== budgetCatalogSpot.place_id
+    );
+    if (cheaperCandidates.length === 0) {
+      throw new ApiError(
+        'No more expensive unvisited stop to optimize in this day',
+        'BUDGET_ALREADY_OPTIMAL',
+        409
+      );
+    }
+
+    const targetStop =
+      cheaperCandidates
+        .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
+        .toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
+      cheaperCandidates.toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0];
+
+    const swapped = replaceStopAt(
+      items,
+      targetStop.day_number,
+      targetStop.order_index,
+      { ...budgetCatalogSpot, estimated_cost: replacementCost },
+      { keepName: 'Cơm Tấm Ba Ghiền' }
+    );
+    const nextItems = recalculateDayTransits(swapped, targetStop.day_number, {
+      defaultMode: trip.transport_mode || 'grab_bike',
+      memberCount: trip.member_count || 1
+    });
+
+    const beforeTotal = budgetFor(trip, items).total_estimated;
+    const afterTotal = budgetFor(trip, nextItems).total_estimated;
+    if (afterTotal >= beforeTotal) {
+      throw new ApiError(
+        'Swapping this stop would not reduce total estimated cost',
+        'BUDGET_ALREADY_OPTIMAL',
+        409
+      );
+    }
+
+    return saveBackendItems(tripId, nextItems);
   },
 
   getMessages: async (id) => {

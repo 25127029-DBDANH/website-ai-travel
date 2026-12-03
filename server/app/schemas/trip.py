@@ -8,7 +8,78 @@ import re
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+_SAFE_DATA_IMAGE_RE = re.compile(
+    r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$",
+    re.IGNORECASE,
+)
+_MAX_PHOTO_DATA_CHARS = 2_800_000
+
+
+def _validate_safe_photo_url(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Photo URL must be a string.")
+    cleaned = value.strip()
+    if not cleaned:
+        return value
+    if len(cleaned) > _MAX_PHOTO_DATA_CHARS:
+        raise ValueError("Photo data exceeds maximum allowed size.")
+    if cleaned.startswith(("http://", "https://")) or (
+        cleaned.startswith("/") and not cleaned.startswith("//")
+    ):
+        return value
+    if _SAFE_DATA_IMAGE_RE.fullmatch(cleaned):
+        return value
+    raise ValueError("Unsupported or unsafe photo URL scheme.")
+
+
+def _reject_bool_value(value: Any) -> Any:
+    if isinstance(value, bool):
+        raise ValueError("Boolean value is not valid for numeric field.")
+    return value
+
+
+class ItineraryItemIn(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    day_number: int = Field(default=1, ge=1, le=14)
+    order_index: int = Field(default=0, ge=0)
+    place_id: str | None = Field(default=None, max_length=128)
+    place_name: str | None = Field(default=None, max_length=255)
+    estimated_cost: int | None = Field(default=0, ge=0)
+    latitude: float | None = Field(default=None, ge=-90.0, le=90.0)
+    longitude: float | None = Field(default=None, ge=-180.0, le=180.0)
+    visited: bool = False
+    is_accepted: bool = False
+    checkin_note: str | None = Field(default=None, max_length=500)
+    checkin_photo: str | None = None
+    photo_url: str | None = None
+
+    @field_validator("day_number", "order_index", "estimated_cost", mode="before")
+    @classmethod
+    def _reject_bool_ints(cls, value: Any) -> Any:
+        return _reject_bool_value(value)
+
+    @field_validator("checkin_photo", "photo_url", mode="before")
+    @classmethod
+    def _validate_photos(cls, value: Any) -> str | None:
+        return _validate_safe_photo_url(value)
+
+
+def _validate_unique_slots(items: list[ItineraryItemIn] | None) -> list[ItineraryItemIn] | None:
+    if not items:
+        return items
+    seen: set[tuple[int, int]] = set()
+    for item in items:
+        if "day_number" in item.model_fields_set and "order_index" in item.model_fields_set:
+            slot = (item.day_number, item.order_index)
+            if slot in seen:
+                raise ValueError("DUPLICATE_ITINERARY_SLOT")
+            seen.add(slot)
+    return items
 
 
 # ---------------------------------------------------------------------------
@@ -31,7 +102,12 @@ class TripCreate(BaseModel):
     source: str | None = None
     ai_source: str | None = None
     # Full itinerary items array from AI or form generation
-    itinerary_items: list[dict[str, Any]] = Field(default_factory=list)
+    itinerary_items: list[ItineraryItemIn] = Field(default_factory=list)
+
+    @field_validator("itinerary_items")
+    @classmethod
+    def _unique_itinerary_slots(cls, value: list[ItineraryItemIn]) -> list[ItineraryItemIn]:
+        return _validate_unique_slots(value) or []
 
     @field_validator("travel_date", mode="before")
     @classmethod
@@ -54,14 +130,26 @@ class TripCreate(BaseModel):
 class TripUpdate(BaseModel):
     title: str | None = None
     status: str | None = None
-    itinerary_items: list[dict[str, Any]] | None = None
+    itinerary_items: list[ItineraryItemIn] | None = None
+
+    @field_validator("itinerary_items")
+    @classmethod
+    def _unique_itinerary_slots(
+        cls, value: list[ItineraryItemIn] | None
+    ) -> list[ItineraryItemIn] | None:
+        return _validate_unique_slots(value)
 
 
 class TripItemUpdate(BaseModel):
     visited: bool | None = None
     is_accepted: bool | None = None
     photo_url: str | None = None
-    note: str | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+    @field_validator("photo_url", mode="before")
+    @classmethod
+    def _validate_photo_url(cls, value: Any) -> str | None:
+        return _validate_safe_photo_url(value)
 
 
 # ---------------------------------------------------------------------------
