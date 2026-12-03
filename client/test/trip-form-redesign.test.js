@@ -5,6 +5,8 @@ import test from 'node:test';
 import { translations } from '../src/i18n/translations.js';
 import {
   buildAiRequest,
+  dayHoursSummaryText,
+  daysPatch,
   defaultTripForm,
   derivePace,
   interestsFromPreferences,
@@ -76,7 +78,7 @@ test('paceFromEnergy boundaries (v2 migration) and pace_override → pace, place
   assert.deepEqual([withOverride('packed').pace, withOverride('packed').places_per_day, withOverride('packed').vibe_energy], ['packed', 6, 80]);
 });
 
-test('v1, v2 and v3 drafts are migrated cleanly to v4 without crashing', () => {
+test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
   const v1 = JSON.stringify({
     version: 1,
     step: 'style',
@@ -120,7 +122,7 @@ test('v1, v2 and v3 drafts are migrated cleanly to v4 without crashing', () => {
     })
   );
   assert.ok(v2Packed);
-  assert.equal(v2Packed.version, 4);
+  assert.equal(v2Packed.version, 5);
   assert.equal(v2Packed.step, 'vibe');
   assert.equal(v2Packed.form.pace_override, 'packed');
   assert.equal('vibe_energy' in v2Packed.form, false);
@@ -135,7 +137,7 @@ test('v1, v2 and v3 drafts are migrated cleanly to v4 without crashing', () => {
     })
   );
   assert.ok(v3Finetune);
-  assert.equal(v3Finetune.version, 4);
+  assert.equal(v3Finetune.version, 5);
   assert.equal(v3Finetune.step, 'vibe');
   assert.equal(v3Finetune.form.budget, 2_000_000);
   assert.equal('budget_preset' in v3Finetune.form, false);
@@ -363,4 +365,27 @@ test('WizardFooter gives distinct keys to submit and next buttons so React never
   assert.ok(nextKey, 'next button in WizardFooter must have a key prop');
   assert.notEqual(submitKey, nextKey, 'submit and next buttons must have distinct keys');
   assert.match(nextMatch[0], /\btype="button"/, 'next button must explicitly set type="button"');
+});
+
+test('expanding a late-start 1-day trip to 2 days moves evening hours to Day 1 day_schedules', () => {
+  const nightForm = { ...defaultTripForm(), days: 1, day_start: '16:00', day_end: '23:30' };
+  assert.equal(nightForm.days, 1);
+  assert.equal(nightForm.day_start, '16:00');
+  assert.equal(nightForm.day_end, '23:30');
+
+  const twoDayForm = { ...nightForm, ...daysPatch(nightForm, 2) };
+  assert.equal(twoDayForm.days, 2);
+  assert.equal(twoDayForm.day_start, '');
+  assert.equal(twoDayForm.day_end, '');
+  assert.deepEqual(twoDayForm.day_schedules, [
+    { day_number: 1, day_start: '16:00', day_end: '23:30' }
+  ]);
+
+  const req = buildAiRequest(twoDayForm);
+  assert.deepEqual(req.day_schedules, [
+    { day_number: 1, day_start: '16:00', day_end: '23:30' }
+  ]);
+
+  const summary = dayHoursSummaryText(twoDayForm, (k, vars) => (vars ? `${k}:${vars.day}` : k));
+  assert.ok(summary.includes('16:00–23:30'));
 });

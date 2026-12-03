@@ -34,7 +34,7 @@ export default function LiveCompanionView({
   const dayItems = useMemo(() => {
     return items
       .filter((it) => it.day_number === activeDay)
-      .sort((a, b) => a.order_index - b.order_index);
+      .toSorted((a, b) => a.order_index - b.order_index);
   }, [items, activeDay]);
 
   // Tìm điểm tiếp theo chưa được check-in
@@ -43,6 +43,17 @@ export default function LiveCompanionView({
   }, [dayItems]);
 
   const visitedCount = dayItems.filter((it) => it.visited).length;
+  const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
+  const rideOriginStop = useMemo(() => {
+    if (!ridePickerStop) return null;
+    const idx = dayItems.findIndex(
+      (it) =>
+        it.day_number === ridePickerStop.day_number &&
+        it.order_index === ridePickerStop.order_index
+    );
+    return idx > 0 ? dayItems[idx - 1] : null;
+  }, [dayItems, ridePickerStop]);
+
   const progressPercent = dayItems.length > 0 ? Math.round((visitedCount / dayItems.length) * 100) : 0;
   const nextPhotoSrc = nextStop?.checkin_photo || (nextStop?.photo_url ? assetUrl(nextStop.photo_url) : null);
   const showNextPhoto = Boolean(nextPhotoSrc && nextPhotoSrc !== failedPhotoUrl);
@@ -62,10 +73,13 @@ export default function LiveCompanionView({
     });
   };
 
-  const handleConfirmCheckin = (data) => {
-    if (!checkinModalStop || !onSaveCheckin) return;
-    onSaveCheckin(checkinModalStop, data);
-    setCheckinModalStop(null);
+  const handleConfirmCheckin = async (data) => {
+    if (!checkinModalStop || checkinModalStop.visited || !onSaveCheckin) return false;
+    const ok = await onSaveCheckin(checkinModalStop, data);
+    if (ok !== false) {
+      setCheckinModalStop(null);
+    }
+    return ok;
   };
 
   return (
@@ -95,7 +109,7 @@ export default function LiveCompanionView({
                 aria-pressed={activeDay === day}
                 onClick={() => onSelectDay(day)}
                 className={cn(
-                  'min-h-8 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
+                  'min-h-11 sm:min-h-8 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
                   activeDay === day
                     ? 'bg-emerald-700 text-white'
                     : 'border border-emerald-200 bg-vn-paper-hi text-vn-ink-2 hover:bg-emerald-100/60'
@@ -110,7 +124,7 @@ export default function LiveCompanionView({
             <button
               type="button"
               onClick={onFinishTrip}
-              className="inline-flex min-h-8 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.97]"
+              className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.97]"
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('companion.live.finishTrip')}</span>
@@ -243,7 +257,7 @@ export default function LiveCompanionView({
                   href={getStopDirectionsUrl(nextStop) || 'https://www.google.com/maps'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 text-xs font-bold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
+                  className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 text-xs font-bold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
                 >
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-vn-paper-hi p-0.5">
                     <img
@@ -257,7 +271,7 @@ export default function LiveCompanionView({
                 </a>
 
                 {/* NÚT ĐẶT XE DI CHUYỂN (GRAB / XANH SM / BE) */}
-                {(trip?.transport_mode || nextStop.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
+                {nextStop.visited ? null : (trip?.transport_mode || nextStop.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
                   type="button"
                   onClick={() => setRidePickerStop(nextStop)}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.98]"
@@ -267,19 +281,25 @@ export default function LiveCompanionView({
                   <span>{t('companion.live.bookRideBtn')}</span>
                 </button>)}
 
-                {/* NÚT CHỤP ẢNH CHECK-IN (BẰNG MÁY ẢNH HOẶC TẢI ẢNH LÊN) */}
-                <button
-                  type="button"
-                  onClick={() => setCheckinModalStop(nextStop)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3.5 py-2.5 text-xs font-bold text-vn-ink-2 hover:bg-vn-lacquer/15 active:scale-[0.98]"
-                >
-                  <Camera className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
-                  <span>
-                    {nextStop.checkin_photo
-                      ? t('companion.live.viewCheckinPhoto')
-                      : t('companion.checkin.title')}
+                {nextStop?.visited && !nextStop?.checkin_photo ? (
+                  <span className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800">
+                    <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                    <span>{t('itinerary.card.visitedLocked')}</span>
                   </span>
-                </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setCheckinModalStop(nextStop)}
+                    className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
+                  >
+                    <Camera className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                    <span>
+                      {nextStop.checkin_photo
+                        ? t('companion.live.viewCheckinPhoto')
+                        : t('companion.checkin.title')}
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -312,24 +332,27 @@ export default function LiveCompanionView({
                 <div className="flex min-w-0 flex-1 items-center gap-3">
                   <button
                     type="button"
+                    disabled={isDone}
                     aria-pressed={isDone}
                     aria-label={
                       isDone
-                        ? t('companion.live.unmarkVisitedAria', { name: item.place_name })
+                        ? `${t('itinerary.card.visitedLocked')}: ${item.place_name}`
                         : t('companion.live.markVisitedAria', { name: item.place_name })
                     }
-                    onClick={() => onToggleVisited && onToggleVisited(item)}
+                    onClick={() => {
+                      if (!isDone && onToggleVisited) onToggleVisited(item);
+                    }}
                     className={cn(
-                      'grid h-8 w-8 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors active:scale-95',
+                      'grid h-11 w-11 sm:h-8 sm:w-8 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors',
                       isDone
-                        ? 'bg-emerald-700 text-white'
+                        ? 'cursor-default bg-emerald-700 text-white'
                         : isNext
                         ? 'bg-vn-lacquer text-white hover:bg-emerald-700'
                         : 'bg-vn-paper-2 text-vn-ink-2 hover:bg-emerald-100 hover:text-emerald-800'
                     )}
                     title={
                       isDone
-                        ? t('companion.live.unmarkVisitedAria', { name: item.place_name })
+                        ? t('itinerary.card.visitedLocked')
                         : t('companion.live.markVisitedAria', { name: item.place_name })
                     }
                   >
@@ -374,7 +397,7 @@ export default function LiveCompanionView({
                     href={getStopDirectionsUrl(item) || 'https://www.google.com/maps'}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="grid h-8 w-8 place-items-center rounded-lg border border-vn-rule bg-vn-paper-hi text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10"
+                    className="grid h-11 w-11 sm:h-8 sm:w-8 place-items-center rounded-lg border border-vn-rule bg-vn-paper-hi text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10"
                     title={t('ride.googleMapsDirections')}
                     aria-label={`${t('ride.googleMapsDirections')}: ${item.place_name} (${t('trip.route.newTab')})`}
                   >
@@ -387,7 +410,7 @@ export default function LiveCompanionView({
                   </a>
 
                   {/* Nút đặt xe mở modal 3 app */}
-                  {(trip?.transport_mode || item.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
+                  {isDone ? null : (trip?.transport_mode || item.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
                     type="button"
                     onClick={() => setRidePickerStop(item)}
                     className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
@@ -397,27 +420,30 @@ export default function LiveCompanionView({
                     <Bike className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>)}
 
-                  <button
-                    type="button"
-                    onClick={() => setCheckinModalStop(item)}
-                    className={cn(
-                      'inline-flex min-h-8 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors sm:px-3',
-                      item.checkin_photo
-                        ? 'border border-emerald-300 bg-emerald-100 text-emerald-800'
-                        : isDone
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'border border-vn-rule bg-vn-paper text-vn-ink-2 hover:bg-vn-paper-2'
-                    )}
-                  >
-                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {item.checkin_photo
-                        ? t('companion.live.hasPhotoBadge')
-                        : isDone
-                          ? t('itinerary.card.visited')
-                          : t('companion.live.checkinShort')}
+                {isDone && !item.checkin_photo ? (
+                    <span className="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-100 px-2.5 py-1.5 text-xs font-bold text-emerald-800 sm:px-3">
+                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('itinerary.card.visited')}</span>
                     </span>
-                  </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setCheckinModalStop(item)}
+                      className={cn(
+                        'inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors sm:px-3',
+                        item.checkin_photo
+                          ? 'border border-emerald-300 bg-emerald-100 text-emerald-800'
+                          : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                      )}
+                    >
+                      <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {item.checkin_photo
+                          ? t('companion.live.hasPhotoBadge')
+                          : t('companion.live.checkinShort')}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -452,6 +478,8 @@ export default function LiveCompanionView({
       {ridePickerStop && (
         <RidePickerModal
           stop={ridePickerStop}
+          originStop={rideOriginStop}
+          memberCount={memberCount}
           isOpen={Boolean(ridePickerStop)}
           transportMode={trip?.transport_mode}
           onClose={() => setRidePickerStop(null)}
@@ -462,6 +490,7 @@ export default function LiveCompanionView({
       {checkinModalStop && (
         <CheckinModal
           stop={checkinModalStop}
+          readOnly={Boolean(checkinModalStop?.visited)}
           onConfirm={handleConfirmCheckin}
           onClose={() => setCheckinModalStop(null)}
         />

@@ -12,6 +12,8 @@ import {
   daysPatch,
   defaultTripForm,
   groupSizeDropdownPatch,
+
+  getInvalidScheduleDays,
   groupSizePatch,
   nextBudget,
   validateTripForm
@@ -310,4 +312,17 @@ test('TripForm StrictMode mount guard only focuses heading on step change or exp
   assert.equal(tripFormSrc.includes('didMountRef'), false);
   assert.ok(tripFormSrc.includes('prevStepRef.current === step'));
   assert.ok(tripFormSrc.includes('focusPlanAfterScroll'));
+});
+
+test('getInvalidScheduleDays flags only the specific invalid day schedule', () => {
+  const invalid = getInvalidScheduleDays(
+    [
+      { day_number: 1, day_start: '08:00', day_end: '18:00' },
+      { day_number: 2, day_start: '17:00', day_end: '18:30' }
+    ],
+    3
+  );
+  assert.equal(invalid[1], undefined);
+  assert.deepEqual(invalid[2], { day_end: 'day_hours_min' });
+  assert.equal(invalid[3], undefined);
 });

@@ -18,6 +18,7 @@ import TripRecapModal from '../components/companion/TripRecapModal.jsx';
 import TripSummaryView from '../components/companion/TripSummaryView.jsx';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import OverflowMenu from '../components/itinerary/OverflowMenu.jsx';
+import Modal from '../components/Modal.jsx';
 import SaveTripPrompt from '../components/SaveTripPrompt.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
@@ -78,6 +79,7 @@ export default function TripPage() {
   // Chế độ xem: 'itinerary' | 'live' | 'expense' | 'summary'
   const [viewMode, setViewMode] = useState('itinerary');
   const [showRecapModal, setShowRecapModal] = useState(false);
+  const [confirmVisitedStop, setConfirmVisitedStop] = useState(null);
 
   const requestIdRef = useRef(0);
   const aiNoticeHandledRef = useRef(false);
@@ -162,40 +164,48 @@ export default function TripPage() {
     }
   };
 
-  // Kịch bản Trời mưa
-  const handleToggleRain = async (day, enable) => {
+  // Kịch bản Trời mưa (gộp swap điểm + bật/tắt GrabCar trong 1 lần gọi atomic)
+  const handleToggleRain = async (day, enable, replacementSwap = null) => {
     try {
-      const res = await api.applyRainMode(id, day, enable);
+      const res = await api.applyRainMode(id, day, enable, replacementSwap);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: enable ? t('trip.toast.rainOn') : t('trip.toast.rainOff'),
+        message: [
+          replacementSwap?.replacement && t('trip.toast.swapped', { name: replacementSwap.replacement.place_name }),
+          enable && trip?.transport_mode === 'self_drive'
+            ? t('itinerary.panel.selfDriveRain')
+            : t(enable ? 'trip.toast.rainOn' : 'trip.toast.rainOff')
+        ].filter(Boolean).join(' '),
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
-  // Kịch bản Giờ cao điểm
-  const handleToggleTraffic = async (day, enable) => {
+  // Kịch bản Giờ cao điểm (gộp swap + buffer 20 phút trong 1 lần gọi atomic)
+  const handleToggleTraffic = async (day, enable, replacementSwap = null) => {
     try {
-      const res = await api.applyTrafficMode(id, day, enable);
+      const res = await api.applyTrafficMode(id, day, enable, replacementSwap);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: enable ? t('trip.toast.trafficOn') : t('trip.toast.trafficOff'),
+        message: [
+          replacementSwap?.replacement && t('trip.toast.swapped', { name: replacementSwap.replacement.place_name }),
+          t(enable ? 'trip.toast.trafficOn' : 'trip.toast.trafficOff')
+        ].filter(Boolean).join(' '),
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
-  // Tinh chỉnh AI: Giảm 20% chi phí
-  const handleOptimizeBudget = async () => {
+  // Tinh chỉnh AI: Giảm chi phí (bỏ qua các điểm đã check-in)
+  const handleOptimizeBudget = async (day = null) => {
     try {
-      const res = await api.optimizeBudget(id);
+      const res = await api.optimizeBudget(id, day);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
@@ -203,24 +213,27 @@ export default function TripPage() {
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
-  // Check-in (Companion)
-  const handleToggleVisited = async (item) => {
+  // Check-in (Companion - 1 chiều, xác nhận trước khi khóa điểm)
+  const executeToggleVisited = async (item) => {
     try {
       const res = await api.toggleVisited(id, item.day_number, item.order_index);
       setItems([...res.items]);
       setToast({
-        message: item.visited
-          ? t('trip.toast.uncheckedIn', { name: item.place_name })
-          : t('trip.toast.checkedIn', { name: item.place_name }),
+        message: t('trip.toast.checkedIn', { name: item.place_name }),
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
+  };
+
+  const handleToggleVisited = (item) => {
+    if (!item || item.visited) return;
+    setConfirmVisitedStop(item);
   };
 
   // Chốt địa điểm / Phê duyệt (Accept stop)
@@ -238,7 +251,7 @@ export default function TripPage() {
         tone: 'success'
       });
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
     }
   };
 
@@ -251,8 +264,10 @@ export default function TripPage() {
         message: t('trip.toast.checkinSaved', { name: item.place_name }),
         tone: 'success'
       });
+      return true;
     } catch (err) {
-      console.error(err);
+      setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
+      return false;
     }
   };
 
@@ -515,6 +530,55 @@ export default function TripPage() {
         onClose={() => setShareOpen(false)}
         onToast={setToast}
       />
+
+      <Modal
+        open={Boolean(confirmVisitedStop)}
+        onClose={() => setConfirmVisitedStop(null)}
+        title={t('itinerary.visitedConfirm.title')}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmVisitedStop(null)}
+              className="btn-secondary !px-3.5 !py-2 text-xs"
+            >
+              {t('common.cancel')}
+            </button>
+            {viewMode !== 'live' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = confirmVisitedStop;
+                  setConfirmVisitedStop(null);
+                  if (target?.day_number) setActiveDay(target.day_number);
+                  setViewMode('live');
+                }}
+                className="btn-secondary !px-3.5 !py-2 text-xs"
+              >
+                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{t('itinerary.visitedConfirm.addPhotoFirst')}</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={async () => {
+                const target = confirmVisitedStop;
+                setConfirmVisitedStop(null);
+                if (target) await executeToggleVisited(target);
+              }}
+              className="btn-primary !px-3.5 !py-2 text-xs"
+            >
+              {t('itinerary.visitedConfirm.confirm')}
+            </button>
+          </>
+        }
+      >
+        <p className="text-xs leading-relaxed text-slate-700">
+          {t('itinerary.visitedConfirm.body', {
+            name: confirmVisitedStop?.place_name || ''
+          })}
+        </p>
+      </Modal>
 
       <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
     </div>

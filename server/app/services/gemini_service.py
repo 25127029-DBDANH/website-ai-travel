@@ -32,7 +32,12 @@ from app.schemas.ai import (
 )
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
 from app.utils.time import utc_now
-from app.utils.transit_calculator import estimate_ride_fares, haversine_km
+from app.utils.transit_calculator import (
+    cars_needed_for_group,
+    estimate_ride_fares,
+    estimate_road_distance_km,
+    haversine_km,
+)
 
 logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
@@ -175,6 +180,78 @@ def _is_open_during_window(
     start = 0 if window_start is None else window_start
     end = 24 * 60 if window_end is None else window_end
     return any(start < close_min and open_min < end for open_min, close_min in intervals)
+
+
+def _is_ready_during_slot(
+    place: PlaceResponse,
+    slot_start: int | None,
+    slot_end: int | None,
+) -> bool:
+    """True when the venue is open near arrival and covers at least half the slot."""
+    if slot_start is None or slot_end is None:
+        return True
+    intervals = _parse_opening_intervals(place.opening_hours)
+    if not intervals:
+        return True
+    min_overlap = min(60, max(1, (slot_end - slot_start) // 2))
+    return any(
+        open_min <= slot_start + 15
+        and (min(close_min, slot_end) - max(open_min, slot_start)) >= min_overlap
+        for open_min, close_min in intervals
+    )
+
+
+def _format_hhmm(total_minutes: int) -> str:
+    clamped = max(0, min(23 * 60 + 59, total_minutes))
+    hours, minutes = divmod(clamped, 60)
+    return f"{hours:02d}:{minutes:02d}"
+
+
+def _build_day_time_slots(
+    places_per_day: int,
+    day_start: str | None,
+    day_end: str | None,
+) -> list[tuple[str, str]]:
+    """Build evenly spaced schedule slots inside [day_start, day_end] or default slots."""
+    if day_start is None and day_end is None:
+        return list(_TIME_SLOTS[:places_per_day])
+
+    start_min = _parse_hhmm(day_start)
+    end_min = _parse_hhmm(day_end)
+    explicit_end = end_min
+    if start_min is None and end_min is None:
+        return list(_TIME_SLOTS[:places_per_day])
+    min_window = max(240, places_per_day * 60)
+    if start_min is None:
+        start_min = min(8 * 60 + 30, max(0, end_min - min_window))
+    if end_min is None:
+        end_min = max(22 * 60, min(23 * 60 + 59, start_min + min_window))
+    if end_min <= start_min and explicit_end is None:
+        end_min = min(23 * 60 + 59, start_min + min_window)
+
+    span = max(0, end_min - start_min)
+    gap = 15 if span >= places_per_day * 45 + max(0, places_per_day - 1) * 15 else 10
+    total_gaps = max(0, places_per_day - 1) * gap
+    usable = max(places_per_day * 30, span - total_gaps)
+    per_stop = min(120, usable // places_per_day)
+
+    slots: list[tuple[str, str]] = []
+    cursor = start_min
+    for _ in range(places_per_day):
+        slot_end = min(end_min, 23 * 60 + 59, cursor + per_stop)
+        slots.append((_format_hhmm(cursor), _format_hhmm(slot_end)))
+        cursor = slot_end + gap
+    return slots
+
+
+def _resolve_day_window(
+    request: TripConceptRequest,
+    day_number: int,
+) -> tuple[str | None, str | None]:
+    for entry in getattr(request, "day_schedules", None) or []:
+        if entry.day_number == day_number:
+            return entry.day_start, entry.day_end
+    return getattr(request, "day_start", None), getattr(request, "day_end", None)
 
 
 class GeminiServiceError(RuntimeError):
@@ -555,6 +632,7 @@ class GeminiService:
             result.itinerary_items,
             request.transport_mode,
             start_coords=start_coords,
+            member_count=request.member_count,
         )
         self._log_step_metrics("generate", len(places), len(prompt), started_at, source)
         return self._with_source(result, source)
@@ -806,9 +884,16 @@ class GeminiService:
         avoid_districts = getattr(request, "avoid_districts", None) or []
         normalized_avoid = {_normalize_district(d) for d in avoid_districts if d and d.strip()}
 
-        window_start = _parse_hhmm(getattr(request, "day_start", None))
-        window_end = _parse_hhmm(getattr(request, "day_end", None))
-        has_time_window = window_start is not None or window_end is not None
+        day_windows = [
+            (_parse_hhmm(start), _parse_hhmm(end))
+            for start, end in (
+                _resolve_day_window(request, day) for day in range(1, request.days + 1)
+            )
+        ]
+        # Only filter places by opening hours when every day in the trip is bounded;
+        # otherwise flexible days still need full daytime/evening catalog coverage.
+        bounded_windows = [(ws, we) for ws, we in day_windows if ws is not None or we is not None]
+        has_time_window = bool(day_windows) and len(bounded_windows) == len(day_windows)
 
         filtered = [
             place
@@ -816,7 +901,10 @@ class GeminiService:
             if place.place_id in must_visit_set
             or (
                 _normalize_district(place.district) not in normalized_avoid
-                and (not has_time_window or _is_open_during_window(place, window_start, window_end))
+                and (
+                    not has_time_window
+                    or any(_is_open_during_window(place, ws, we) for ws, we in bounded_windows)
+                )
             )
         ]
 
@@ -920,7 +1008,26 @@ class GeminiService:
         day_end = getattr(request, "day_end", None)
         valid_start = day_start if _parse_hhmm(day_start) is not None else None
         valid_end = day_end if _parse_hhmm(day_end) is not None else None
-        if valid_start and valid_end:
+        day_schedules = sorted(
+            getattr(request, "day_schedules", None) or [],
+            key=lambda w: w.day_number,
+        )
+        if day_schedules:
+            by_day = {w.day_number: f"{w.day_start} - {w.day_end}" for w in day_schedules}
+            default_label = (
+                f"{valid_start} - {valid_end}"
+                if valid_start and valid_end
+                else "linh hoạt (08:30 - 20:00)"
+            )
+            per_day_parts = [
+                f"Ngày {d}: {by_day.get(d, default_label)}" for d in range(1, request.days + 1)
+            ]
+            constraints.append(
+                "Khung giờ theo từng ngày: "
+                + "; ".join(per_day_parts)
+                + " (xếp từng ngày đúng khung giờ riêng, không ép các ngày giống nhau)"
+            )
+        elif valid_start and valid_end:
             constraints.append(
                 f"Khung giờ mỗi ngày: {valid_start} - {valid_end} "
                 "(xếp các điểm trong khung giờ này)"
@@ -1056,28 +1163,91 @@ class GeminiService:
                 place.estimated_cost,
             ),
         )
+        slots_by_day = {
+            day: _build_day_time_slots(request.places_per_day, *_resolve_day_window(request, day))
+            for day in range(1, request.days + 1)
+        }
+        day_windows_min = {
+            day: tuple(_parse_hhmm(part) for part in _resolve_day_window(request, day))
+            for day in range(1, request.days + 1)
+        }
+        future_slots_by_day = {
+            day: [
+                (_parse_hhmm(start), _parse_hhmm(end))
+                for future_day in range(day + 1, request.days + 1)
+                for start, end in slots_by_day[future_day]
+            ]
+            for day in range(1, request.days + 1)
+        }
+
         total_slots = request.days * request.places_per_day
         selected: list[PlaceResponse] = []
         used_place_ids: set[str] = set()
-        for _day in range(request.days):
+        for day_number in range(1, request.days + 1):
             day_places: list[PlaceResponse] = []
+            day_start_min, day_end_min = day_windows_min[day_number]
+            later_day_slots = future_slots_by_day[day_number]
             for order_index in range(1, request.places_per_day + 1):
-                candidates = [
+                slot_start_str, slot_end_str = slots_by_day[day_number][order_index - 1]
+                slot_start_min = _parse_hhmm(slot_start_str)
+                slot_end_min = _parse_hhmm(slot_end_str)
+
+                all_candidates = [
                     place for place in ordered_places if place.place_id not in used_place_ids
                 ]
+                slot_ready = [
+                    place
+                    for place in all_candidates
+                    if _is_ready_during_slot(place, slot_start_min, slot_end_min)
+                ]
+                slot_open = [
+                    place
+                    for place in all_candidates
+                    if _is_open_during_window(place, slot_start_min, slot_end_min)
+                ]
+                day_open = (
+                    [
+                        place
+                        for place in all_candidates
+                        if _is_open_during_window(place, day_start_min, day_end_min)
+                    ]
+                    if (day_start_min is not None or day_end_min is not None)
+                    else all_candidates
+                )
+                candidates = slot_ready or slot_open or day_open or all_candidates
+                if later_day_slots and len(candidates) > 1:
+                    # Prefer stops that only fit today so all-day stops stay available later.
+                    candidates = sorted(
+                        candidates,
+                        key=lambda place: (
+                            place.place_id not in must_visit_rank,
+                            any(
+                                _is_ready_during_slot(place, f_start, f_end)
+                                for f_start, f_end in later_day_slots
+                            ),
+                        ),
+                    )
+
                 remaining_slots_after = total_slots - len(selected) - len(day_places) - 1
-                remaining_must_visits = [
+                remaining_must_visits_open = [
                     place for place in candidates if place.place_id in must_visit_rank
+                ]
+                remaining_must_visits_all = [
+                    place for place in all_candidates if place.place_id in must_visit_rank
                 ]
                 if order_index == 3:
                     must_visit_food = next(
-                        (place for place in remaining_must_visits if place.category == "food"),
+                        (place for place in remaining_must_visits_open if place.category == "food"),
                         None,
                     )
                     if must_visit_food is not None:
                         place = must_visit_food
-                    elif len(remaining_must_visits) > remaining_slots_after:
-                        place = remaining_must_visits[0]
+                    elif len(remaining_must_visits_all) > remaining_slots_after:
+                        place = (
+                            remaining_must_visits_open[0]
+                            if remaining_must_visits_open
+                            else remaining_must_visits_all[0]
+                        )
                     else:
                         food = next(
                             (place for place in candidates if place.category == "food"), None
@@ -1097,7 +1267,8 @@ class GeminiService:
         for index, place in enumerate(selected):
             day_number = index // request.places_per_day + 1
             order_index = index % request.places_per_day + 1
-            start_time, end_time = _TIME_SLOTS[order_index - 1]
+            start_time, end_time = slots_by_day[day_number][order_index - 1]
+            start_min = _parse_hhmm(start_time) or 0
             items.append(
                 ItineraryItemResponse(
                     **_model_dict(place),
@@ -1106,7 +1277,7 @@ class GeminiService:
                     time_slot=f"{start_time} - {end_time}",
                     start_time=start_time,
                     end_time=end_time,
-                    is_lunch=place.category == "food" and order_index == 3,
+                    is_lunch=place.category == "food" and order_index == 3 and start_min < 15 * 60,
                     transit_info=None,
                     visited=False,
                 )
@@ -1152,8 +1323,10 @@ class GeminiService:
         items: list[ItineraryItemResponse],
         transport_mode: str,
         start_coords: tuple[float, float] | None = None,
+        *,
+        member_count: int = 1,
     ) -> list[ItineraryItemResponse]:
-        """Fill ``transit_info`` for itinerary stops using haversine + fare estimation."""
+        """Estimate each leg from the departure point or the preceding stop."""
 
         speed_kmh = _MODE_SPEED_KMH.get(transport_mode, 20.0)
         _MODE_FARE_MAP: dict[str, str] = {
@@ -1164,23 +1337,21 @@ class GeminiService:
             "public": "Bike",
         }
         fare_keyword = _MODE_FARE_MAP.get(transport_mode, "Bike")
+        cars_needed = cars_needed_for_group(member_count) if transport_mode == "grab_car" else 1
 
         def _build_leg(
-            orig_lat: float,
-            orig_lng: float,
-            dest_lat: float,
-            dest_lng: float,
+            dist_km: float,
             start_hhmm: str | None,
             end_hhmm: str,
         ) -> TransitInfoResponse:
-            dist_km = round(haversine_km(orig_lat, orig_lng, dest_lat, dest_lng), 2)
-            duration_min = max(1, round(dist_km / speed_kmh * 60))
+            duration_min = max(2, round(dist_km / speed_kmh * 60))
             if transport_mode in {"walk", "self_drive"}:
                 fare_vnd = 0
             else:
                 fares = estimate_ride_fares(dist_km)
                 matched = [f for f in fares if fare_keyword.lower() in f.vehicle_type.lower()]
-                fare_vnd = matched[0].estimated_fare_vnd if matched else 0
+                base_fare = matched[0].estimated_fare_vnd if matched else 0
+                fare_vnd = base_fare * cars_needed if transport_mode == "grab_car" else base_fare
             if start_hhmm is None:
                 parsed_end = _parse_hhmm(end_hhmm)
                 if parsed_end is not None:
@@ -1193,6 +1364,7 @@ class GeminiService:
                 duration_min=duration_min,
                 mode=transport_mode,
                 estimated_fare_vnd=fare_vnd,
+                cars_needed=cars_needed,
                 start_time=start_hhmm,
                 end_time=end_hhmm,
             )
@@ -1204,10 +1376,7 @@ class GeminiService:
             if prev is None or item.day_number != prev.day_number:
                 if start_coords is not None:
                     first_transit = _build_leg(
-                        start_coords[0],
-                        start_coords[1],
-                        item.latitude,
-                        item.longitude,
+                        round(haversine_km(*start_coords, item.latitude, item.longitude), 2),
                         None,
                         item.start_time,
                     )
@@ -1218,10 +1387,9 @@ class GeminiService:
                 continue
 
             transit = _build_leg(
-                prev.latitude,
-                prev.longitude,
-                item.latitude,
-                item.longitude,
+                estimate_road_distance_km(
+                    prev.latitude, prev.longitude, item.latitude, item.longitude
+                ),
                 prev.end_time,
                 item.start_time,
             )

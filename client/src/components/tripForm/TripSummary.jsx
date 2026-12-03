@@ -2,7 +2,7 @@ import { ChevronUp, MapPinned, Pencil } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
-import { compactVnd, derivePace } from '../../lib/tripFormLogic.js';
+import { compactVnd, dayHoursSummaryText, derivePace } from '../../lib/tripFormLogic.js';
 
 export function stayLabel(form, t) {
   const value = String(form.start_location || '').trim();
@@ -20,7 +20,7 @@ function buildRows(form, t, lang) {
   const timeParts = [
     t('common.days', { count: form.days }),
     form.travel_date || t('form.review.flexibleDate'),
-    form.day_start && form.day_end ? `${form.day_start} – ${form.day_end}` : null
+    dayHoursSummaryText(form, t)
   ].filter(Boolean);
   const groupTags = [
     t(`form.option.companions.${form.companions}`),

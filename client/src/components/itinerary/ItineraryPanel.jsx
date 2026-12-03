@@ -16,7 +16,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { DEMO } from '../../demo.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { downloadIcsFile } from '../../lib/api.js';
+import { api, downloadIcsFile } from '../../lib/api.js';
 import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../../lib/externalApps.js';
 import { dayRouteKey, fetchDayRoute } from '../../lib/routeApi.js';
 import { cn } from '../../lib/cn.js';
@@ -46,7 +46,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 30000,
     editorial_score: 4.8,
     is_indoor: true,
-    distance_note: 'Cách 450m · Trong nhà'
+    distance_note: 'Cách 450m · Trong nhà',
+    distance_note_en: '450m away · Indoor'
   },
   {
     place_id: 'p-dinh-doc-lap-indoor',
@@ -60,7 +61,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 65000,
     editorial_score: 4.8,
     is_indoor: true,
-    distance_note: 'Cách 600m · Có mái che'
+    distance_note: 'Cách 600m · Có mái che',
+    distance_note_en: '600m away · Covered'
   },
   {
     place_id: 'p-saigon-centre-takashimaya',
@@ -74,7 +76,8 @@ const NEARBY_RAIN_ALTERNATIVES = [
     estimated_cost: 80000,
     editorial_score: 4.7,
     is_indoor: true,
-    distance_note: 'Cách 500m · Máy lạnh'
+    distance_note: 'Cách 500m · Máy lạnh',
+    distance_note_en: '500m away · Air-conditioned'
   }
 ];
 
@@ -90,7 +93,8 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.698,
     estimated_cost: 95000,
     editorial_score: 4.6,
-    distance_note: 'Cách 500m · Đi bộ 6 phút'
+    distance_note: 'Cách 500m · Đi bộ 6 phút',
+    distance_note_en: '500m away · 6 min walk'
   },
   {
     place_id: 'p-quan-bui',
@@ -103,7 +107,8 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.704,
     estimated_cost: 90000,
     editorial_score: 4.5,
-    distance_note: 'Cách 750m · Gần bờ sông'
+    distance_note: 'Cách 750m · Gần bờ sông',
+    distance_note_en: '750m away · Riverside'
   },
   {
     place_id: 'p-bep-me-in',
@@ -116,9 +121,24 @@ const NEARBY_RUSH_ALTERNATIVES = [
     longitude: 106.697,
     estimated_cost: 85000,
     editorial_score: 4.7,
-    distance_note: 'Cách 600m · Đi bộ 7 phút'
+    distance_note: 'Cách 600m · Đi bộ 7 phút',
+    distance_note_en: '600m away · 7 min walk'
   }
 ];
+
+function formatAltDistanceNote(alt, lang) {
+  if (alt?.distance_km != null && Number.isFinite(Number(alt.distance_km))) {
+    const distKm = Number(alt.distance_km);
+    const distText =
+      distKm < 1 ? `${Math.max(50, Math.round(distKm * 1000))}m` : `${distKm.toFixed(1)} km`;
+    return lang === 'vi' ? `Cách ~${distText} · Trong nhà` : `~${distText} away · Indoor`;
+  }
+  if (lang === 'en') {
+    if (alt?.distance_note_en) return alt.distance_note_en;
+    if (alt?.district) return `${alt.district} · Indoor`;
+  }
+  return alt?.distance_note || '';
+}
 
 const BUDGET_REPLACEMENT = {
   place_id: 'p-com-tam-ba-ghien',
@@ -183,10 +203,10 @@ export default function ItineraryPanel({
   const openPlace = useOpenPlace();
   const { syncStopItems } = usePlaceDrawer();
   const [focusRequest, setFocusRequest] = useState(null);
-  const [rainMode, setRainMode] = useState(false);
   const [highlight, setHighlight] = useState(null);
-  const [trafficMode, setTrafficMode] = useState(false);
   const [showRainModal, setShowRainModal] = useState(false);
+  const [rainAlternatives, setRainAlternatives] = useState([]);
+  const [loadingRainAlts, setLoadingRainAlts] = useState(false);
   const [showTrafficModal, setShowTrafficModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
@@ -283,23 +303,112 @@ export default function ItineraryPanel({
   const dayCount = Number(trip?.days) || 1;
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
 
+  const allDayVisited = useMemo(
+    () => dayItems.length > 0 && dayItems.every((it) => it.visited),
+    [dayItems]
+  );
+  const hasUnvisitedTransitLeg = useMemo(
+    () => dayItems.some((it) => !it.visited && Boolean(it.transit_info)),
+    [dayItems]
+  );
+  const targetOutdoor = useMemo(
+    () => dayItems.find((it) => !it.visited && !it.is_indoor) || null,
+    [dayItems]
+  );
+  const hasOnlyVisitedOutdoor = useMemo(
+    () => !targetOutdoor && dayItems.some((it) => !it.is_indoor),
+    [targetOutdoor, dayItems]
+  );
+  const budgetCandidateStop = useMemo(() => {
+    const unvisited = dayItems.filter(
+      (it) =>
+        !it.visited &&
+        Number(it.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost &&
+        it.place_id !== BUDGET_REPLACEMENT.place_id
+    );
+    return (
+      unvisited
+        .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
+        .toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
+      unvisited.toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
+      null
+    );
+  }, [dayItems]);
+  const rideOriginStop = useMemo(() => {
+    if (!rideTargetPlace) return null;
+    const idx = dayItems.findIndex(
+      (it) =>
+        it.day_number === rideTargetPlace.day_number &&
+        it.order_index === rideTargetPlace.order_index
+    );
+    return idx > 0 ? dayItems[idx - 1] : null;
+  }, [dayItems, rideTargetPlace]);
+
+  const rainMode = useMemo(
+    () => dayItems.some((it) => !it.visited && it.transit_info?.is_rain_mode),
+    [dayItems]
+  );
+  const trafficMode = useMemo(
+    () => dayItems.some((it) => !it.visited && it.transit_info?.is_rush_hour),
+    [dayItems]
+  );
+
+  useEffect(() => {
+    if (!showRainModal) return undefined;
+    let cancelled = false;
+    const anchorStop = targetOutdoor || dayItems.find((it) => !it.visited) || dayItems[0];
+    if (!anchorStop) {
+      setRainAlternatives([]);
+      return undefined;
+    }
+    setLoadingRainAlts(true);
+    api
+      .getIndoorAlternatives(anchorStop, items)
+      .then((list) => {
+        if (!cancelled) {
+          setRainAlternatives(
+            Array.isArray(list) && list.length > 0 ? list : NEARBY_RAIN_ALTERNATIVES
+          );
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRainAlternatives(NEARBY_RAIN_ALTERNATIVES);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRainAlts(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showRainModal, targetOutdoor, dayItems, items]);
+
   const buildPlaceActions = useCallback(
-    (stop) => ({
-      stop,
-      memberCount,
-      swapping: Boolean(swappingKey),
-      onToggleAccept,
-      onSwap,
-      onToggleVisited,
-      onLocate: handleLocate,
-      allowBookRide: (trip?.transport_mode || stop.transit_info?.mode) !== 'self_drive',
-      onOpenCheckin: onOpenLiveMode
-        ? () => {
-            onOpenLiveMode();
-          }
-        : undefined
-    }),
+    (stop) => {
+      const dayList = itemsByDay.get(stop?.day_number) || [];
+      const stopIdx = dayList.findIndex(
+        (it) => it.day_number === stop?.day_number && it.order_index === stop?.order_index
+      );
+      const originStop = stopIdx > 0 ? dayList[stopIdx - 1] : null;
+      return {
+        stop,
+        originStop,
+        memberCount,
+        transportMode: trip?.transport_mode,
+        swapping: Boolean(swappingKey),
+        onToggleAccept,
+        onSwap,
+        onToggleVisited,
+        onLocate: handleLocate,
+        allowBookRide: !stop.visited && (trip?.transport_mode || stop.transit_info?.mode) !== 'self_drive',
+        onOpenCheckin: onOpenLiveMode
+          ? () => {
+              onOpenLiveMode();
+            }
+          : undefined
+      };
+    },
     [
+      itemsByDay,
       memberCount,
       trip?.transport_mode,
       swappingKey,
@@ -346,51 +455,58 @@ export default function ItineraryPanel({
     return acts + (mode === 'self_drive' ? 0 : trans);
   }, [dayItems, memberCount, mode]);
 
-  const handleToggleRainMode = () => {
+  const handleToggleRainMode = async () => {
     if (rainMode) {
-      setRainMode(false);
-      if (onToggleRain) onToggleRain(activeDay, false);
+      if (onToggleRain) await onToggleRain(activeDay, false);
     } else {
       setShowRainModal(true);
     }
   };
 
-  const handleKeepOriginalRain = () => {
+  const handleKeepOriginalRain = async () => {
+    if (allDayVisited || !hasUnvisitedTransitLeg) return;
     setShowRainModal(false);
-    setRainMode(true);
-    if (onToggleRain) onToggleRain(activeDay, true);
+    if (onToggleRain) await onToggleRain(activeDay, true);
   };
 
-  const handleSelectRainAlternative = (alt) => {
+  const handleSelectRainAlternative = async (alt) => {
+    if (allDayVisited) return;
     setShowRainModal(false);
-    const targetOutdoor = dayItems.find((it) => !it.is_indoor) || dayItems[0];
-    if (targetOutdoor && onSwap) {
-      onSwap(targetOutdoor, alt);
+    if (onToggleRain) {
+      await onToggleRain(
+        activeDay,
+        true,
+        targetOutdoor ? { target: targetOutdoor, replacement: alt } : null
+      );
     }
-    setRainMode(true);
-    if (onToggleRain) onToggleRain(activeDay, true);
   };
 
-  const handleToggleTrafficMode = () => {
+  const handleToggleTrafficMode = async () => {
     if (trafficMode) {
-      setTrafficMode(false);
-      if (onToggleTraffic) onToggleTraffic(activeDay, false);
+      if (onToggleTraffic) await onToggleTraffic(activeDay, false);
     } else {
       setShowTrafficModal(true);
     }
   };
 
-  const handleKeepOriginalTraffic = () => {
+  const handleKeepOriginalTraffic = async () => {
+    if (allDayVisited || !hasUnvisitedTransitLeg) return;
     setShowTrafficModal(false);
-    setTrafficMode(true);
-    if (onToggleTraffic) onToggleTraffic(activeDay, true);
+    if (onToggleTraffic) await onToggleTraffic(activeDay, true);
   };
 
-  const handleSelectRushAlternative = (alt) => {
+  const handleSelectRushAlternative = async (alt) => {
+    if (allDayVisited) return;
     setShowTrafficModal(false);
-    const target = dayItems.find((it) => it.order_index >= 3) || dayItems[dayItems.length - 1];
-    if (target && onSwap) {
-      onSwap(target, alt);
+    const target =
+      dayItems.find((it) => !it.visited && it.order_index >= 3) ||
+      dayItems.findLast((it) => !it.visited);
+    if (onToggleTraffic) {
+      await onToggleTraffic(
+        activeDay,
+        true,
+        target ? { target, replacement: alt } : null
+      );
     }
   };
 
@@ -398,14 +514,10 @@ export default function ItineraryPanel({
     setShowBudgetModal(true);
   };
 
-  const handleConfirmBudgetOptimization = () => {
+  const handleConfirmBudgetOptimization = async () => {
     setShowBudgetModal(false);
-    const target = dayItems.find((it) => it.estimated_cost >= 80000) || dayItems[2];
-    if (target && onSwap) {
-      onSwap(target, BUDGET_REPLACEMENT);
-    }
     if (onOptimizeBudget) {
-      onOptimizeBudget();
+      await onOptimizeBudget(activeDay);
     }
   };
 
@@ -628,7 +740,7 @@ export default function ItineraryPanel({
                 <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-900">
                   <span className="flex items-center gap-1.5">
                     <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-700" aria-hidden="true" />
-                    <span>{t('itinerary.panel.rainBanner')}</span>
+                    <span>{t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainBanner')}</span>
                   </span>
                   <button
                     type="button"
@@ -776,6 +888,8 @@ export default function ItineraryPanel({
       {/* GỌI XE TRỰC TIẾP TỪ MENU "⋯" */}
       <RidePickerModal
         stop={rideTargetPlace}
+        originStop={rideOriginStop}
+        memberCount={memberCount}
         transportMode={mode}
         isOpen={Boolean(rideTargetPlace)}
         onClose={() => setRideTargetPlace(null)}
@@ -790,54 +904,69 @@ export default function ItineraryPanel({
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
-            {dayItems.some((it) => !it.is_indoor) ? (
+            {allDayVisited ? (
+              <p className="font-semibold">{t('itinerary.budget.allVisitedDay')}</p>
+            ) : targetOutdoor ? (
               <p>
                 {t('itinerary.panel.rainOutdoorAffected')}{' '}
                 <strong className="font-bold">
-                  {dayItems.find((it) => !it.is_indoor)?.place_name}
+                  {targetOutdoor.place_name}
                 </strong>
-                . {t('itinerary.panel.rainOutdoorHint')}
+                {targetOutdoor.district ? ` (${targetOutdoor.district})` : ''}. {t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainOutdoorHint')}
               </p>
+            ) : hasOnlyVisitedOutdoor ? (
+              <p>{t('itinerary.rain.allVisitedError')}</p>
+            ) : !hasUnvisitedTransitLeg ? (
+              <p>{t('itinerary.rain.noTransitLegs')}</p>
             ) : (
-              <p>{t('itinerary.panel.rainAllIndoor')}</p>
+              <p>{t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainAllIndoor')}</p>
             )}
           </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-vn-ink-2">
-              {t('itinerary.panel.rainSwapHeading')}
-            </p>
-            {NEARBY_RAIN_ALTERNATIVES.map((alt) => (
-              <button
-                key={alt.place_id}
-                type="button"
-                onClick={() => handleSelectRainAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-vn-ink">
-                    {alt.place_name}{' '}
-                    <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-vn-muted">
-                    {alt.address}
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
-                  {formatVnd(alt.estimated_cost, lang)}
-                </span>
-              </button>
-            ))}
-          </div>
+          {targetOutdoor ? (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-700">
+                {t('itinerary.panel.rainSwapHeading')}
+              </p>
+              {loadingRainAlts ? (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
+                  {t('itinerary.rain.loadingAlternatives')}
+                </p>
+              ) : (
+                rainAlternatives.map((alt) => (
+                  <button
+                    key={alt.place_id}
+                    type="button"
+                    onClick={() => handleSelectRainAlternative(alt)}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900">
+                        {alt.place_name}{' '}
+                        <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                        {alt.address} · {formatAltDistanceNote(alt, lang)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
+                      {formatVnd(alt.estimated_cost, lang)}
+                    </span>
+                  </button>
+                ))
+              )}
+            </div>
+          ) : null}
 
           <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
+              disabled={allDayVisited || !hasUnvisitedTransitLeg}
               onClick={handleKeepOriginalRain}
-              className="btn-primary w-full !py-2.5 text-xs"
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <CloudRain className="h-4 w-4" aria-hidden="true" />
-              <span>{t('itinerary.panel.rainKeepBtn')}</span>
+              <span>{t(mode === 'self_drive' ? 'itinerary.panel.keepSelfDrive' : 'itinerary.panel.rainKeepBtn')}</span>
             </button>
           </div>
         </div>
@@ -859,6 +988,11 @@ export default function ItineraryPanel({
             <p className="mt-1 text-amber-900">
               {t('itinerary.panel.trafficDelayHint')}
             </p>
+            {allDayVisited ? (
+              <p className="mt-2 font-semibold text-amber-950">
+                {t('itinerary.budget.allVisitedDay')}
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
@@ -869,16 +1003,17 @@ export default function ItineraryPanel({
               <button
                 key={alt.place_id}
                 type="button"
+                disabled={allDayVisited}
                 onClick={() => handleSelectRushAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper"
+                className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <div className="min-w-0">
                   <p className="truncate text-xs font-bold text-vn-ink">
                     {alt.place_name}{' '}
                     <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                   </p>
-                  <p className="mt-0.5 truncate text-[11px] text-vn-muted">
-                    {alt.address}
+                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    {alt.address} · {formatAltDistanceNote(alt, lang)}
                   </p>
                 </div>
                 <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
@@ -891,8 +1026,9 @@ export default function ItineraryPanel({
           <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
+              disabled={allDayVisited || !hasUnvisitedTransitLeg}
               onClick={handleKeepOriginalTraffic}
-              className="btn-primary w-full !py-2.5 text-xs"
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
               <span>{t('itinerary.panel.trafficKeepBtn')}</span>
@@ -918,8 +1054,9 @@ export default function ItineraryPanel({
             </button>
             <button
               type="button"
+              disabled={!budgetCandidateStop}
               onClick={handleConfirmBudgetOptimization}
-              className="btn-primary !px-4 !py-2 text-xs"
+              className="btn-primary !px-4 !py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('itinerary.panel.applySwap')}</span>
@@ -927,31 +1064,43 @@ export default function ItineraryPanel({
           </>
         }
       >
-        <div className="space-y-3 text-xs text-vn-ink-2">
-          <p className="leading-relaxed">
-            {t('itinerary.panel.budgetModalBody')}
-          </p>
+        <div className="space-y-3 text-xs text-slate-600">
+          {budgetCandidateStop ? (
+            <>
+              <p className="leading-relaxed">
+                {t('itinerary.panel.budgetModalBody')}
+              </p>
 
-          <div className="space-y-2 rounded-xl border border-vn-rule bg-vn-paper p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-vn-muted">{t('itinerary.panel.budgetCurrent')}</span>
-              <span className="font-semibold text-vn-ink-2 line-through">
-                Phở Hòa Pasteur ({formatVnd(95000, lang)})
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-vn-rule/80 pt-2">
-              <span className="font-semibold text-vn-jade-ink">
-                {t('itinerary.panel.budgetReplaceWith')}
-              </span>
-              <span className="font-bold text-vn-ink">
-                Cơm Tấm Ba Ghiền ({formatVnd(55000, lang)})
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 border-t border-dashed border-vn-jade-soft pt-2 font-bold text-vn-jade-ink">
-              <span>{t('itinerary.panel.budgetSavings')}</span>
-              <span>-{formatVnd(40000, lang)}</span>
-            </div>
-          </div>
+              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">{t('itinerary.panel.budgetCurrent')}</span>
+                  <span className="font-semibold text-slate-700 line-through">
+                    {budgetCandidateStop.place_name} ({formatVnd(budgetCandidateStop.estimated_cost, lang)})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
+                  <span className="font-semibold text-emerald-800">
+                    {t('itinerary.panel.budgetReplaceWith')}
+                  </span>
+                  <span className="font-bold text-emerald-900">
+                    {BUDGET_REPLACEMENT.place_name} ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
+                  <span>{t('itinerary.panel.budgetSavings')}</span>
+                  <span>
+                    {Number(budgetCandidateStop.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost
+                      ? `-${formatVnd(Number(budgetCandidateStop.estimated_cost) - BUDGET_REPLACEMENT.estimated_cost, lang)}`
+                      : '0 đ'}
+                  </span>
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-medium text-amber-950">
+              {allDayVisited ? t('itinerary.budget.allVisitedDay') : t('itinerary.budget.noCheaperStop')}
+            </p>
+          )}
         </div>
       </Modal>
 

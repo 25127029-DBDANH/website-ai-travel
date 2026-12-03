@@ -34,7 +34,15 @@ test('T-113: 4-page wizard structure, legacy draft migration, and removed UI/i18
     ['start', 'when_where', 'who', 'vibe']
   );
   assert.deepEqual(SUBMIT_STEP_IDS, ['vibe']);
-  assert.equal(DRAFT_VERSION, 4);
+  assert.equal(DRAFT_VERSION, 5);
+
+  const legacyForm = { ...defaultTripForm(), transport_mode: 'self_drive' };
+  delete legacyForm.day_schedules;
+  const v4 = parseDraft(JSON.stringify({ version: 4, form: legacyForm, step: 'when_where' }));
+  assert.equal(v4.version, 5);
+  assert.deepEqual(v4.form.day_schedules, []);
+  assert.equal(v4.step, 'when_where');
+  assert.equal(v4.form.transport_mode, 'self_drive');
 
   // Legacy v3 draft on finetune maps cleanly to page 4 (vibe) and preserves coordinates if valid
   const migrated = parseDraft(

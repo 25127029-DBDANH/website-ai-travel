@@ -210,7 +210,7 @@ test('serializeDraft and parseDraft round-trip valid drafts and return null on c
   const parsed = parseDraft(serialized);
 
   assert.ok(parsed);
-  assert.equal(DRAFT_VERSION, 4);
+  assert.equal(DRAFT_VERSION, 5);
   assert.equal(parsed.version, DRAFT_VERSION);
   assert.equal(parsed.step, 'vibe');
   assert.equal(parsed.sentence, '4 ngày 25/12 có con nhỏ');

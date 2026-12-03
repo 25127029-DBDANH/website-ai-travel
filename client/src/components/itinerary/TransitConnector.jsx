@@ -2,6 +2,7 @@ import { AlertTriangle, Car, CloudRain, Footprints, Navigation } from 'lucide-re
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { formatDistance, formatVnd } from '../../lib/format.js';
+import { carsNeededForGroup, MIN_FARE_KM } from '../../lib/transitPricing.js';
 
 export default function TransitConnector({ transit, memberCount = 1 }) {
   const { lang, t } = useI18n();
@@ -21,6 +22,11 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
       ? `${transit.start_time}–${transit.end_time}`
       : t('itinerary.transit.durationMin', { min: transit.duration_min });
   const baseFare = Number(transit.estimated_fare_vnd || 0);
+  const distanceKm = Number(transit.distance_km || 0);
+  const storedCars = Number(transit.cars_needed || 0);
+  const carsNeeded = isCar ? (storedCars > 0 ? storedCars : carsNeededForGroup(memberCount)) : 1;
+  const displayCarFare = isCar && storedCars === 0 && carsNeeded > 1 ? baseFare * carsNeeded : baseFare;
+  const isMinFare = !isWalk && baseFare > 0 && (Boolean(transit.is_min_fare) || distanceKm <= MIN_FARE_KM);
 
   return (
     <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
@@ -52,7 +58,7 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
         <span className="text-vn-rule" aria-hidden="true">·</span>
         <span className="tabular-nums">{timeSlot}</span>
         <span className="text-vn-rule" aria-hidden="true">·</span>
-        <span className="tabular-nums">{formatDistance(transit.distance_km)}</span>
+        <span className="tabular-nums">{formatDistance(distanceKm)}</span>
         <span className="text-vn-rule" aria-hidden="true">·</span>
 
         {baseFare === 0 || isWalk ? (
@@ -65,13 +71,23 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
           </span>
         ) : isCar ? (
           <span className="font-semibold text-vn-ink tabular-nums">
-            {formatVnd(baseFare, lang)}/{t('itinerary.transit.perRide')}
+            {formatVnd(displayCarFare, lang)}/{t('itinerary.transit.perRide')}
+            {carsNeeded > 1 ? ` (${t('ride.carsCount', { cars: carsNeeded })})` : ''}
           </span>
         ) : (
           <span className="font-semibold text-vn-ink tabular-nums">
             {formatVnd(baseFare, lang)}
           </span>
         )}
+
+        {isMinFare ? (
+          <span
+            title={isRain ? t('ride.minFareRainNote') : t('ride.minFareNote')}
+            className="inline-flex items-center rounded-md bg-slate-200/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+          >
+            {t('ride.minFareShort')}
+          </span>
+        ) : null}
 
         {transit.is_rush_hour ? (
           <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">

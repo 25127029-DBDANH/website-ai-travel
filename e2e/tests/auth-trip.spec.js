@@ -268,6 +268,13 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   await expect(plan.locator('#trip-day-start')).toBeVisible();
   await expect(plan.locator('#trip-day-end')).toBeVisible();
 
+  await plan.getByRole('button', { name: '2N1Đ', exact: true }).click();
+  const dayHours = plan.getByRole('button', { name: 'Giờ riêng từng ngày' });
+  await expect(dayHours).toHaveAttribute('aria-expanded', 'false');
+  await dayHours.click();
+  await plan.locator('#trip-day-2-start').fill('10:00');
+  await plan.locator('#trip-day-2-end').fill('16:00');
+
   // Type address -> deduped combobox suggestions -> pick -> Leaflet mini-map with pin appears
   const addressInput = plan.locator('#trip-start');
   await expect(addressInput).toHaveAttribute('role', 'combobox');
@@ -347,4 +354,7 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   expect(capturedConceptBody.start_lat).toBeCloseTo(10.7542, 4);
   expect(capturedConceptBody.start_lng).toBeCloseTo(106.6784, 4);
   expect(capturedConceptBody.transport_mode).toBe('self_drive');
+  expect(capturedConceptBody.day_schedules).toEqual([
+    { day_number: 2, day_start: '10:00', day_end: '16:00' }
+  ]);
 });

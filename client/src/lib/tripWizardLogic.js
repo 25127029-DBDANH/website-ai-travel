@@ -8,9 +8,11 @@ import {
   MAX_AVOID_DISTRICTS,
   MAX_MUST_VISIT,
   migrateLegacyForm,
+  normalizeDaySchedules,
   rawSpecialNotes,
   sanitizeInterests,
-  validateDayHours
+  validateDayHours,
+  validateDaySchedules
 } from './tripFormLogic.js';
 import {
   DISTRICTS,
@@ -19,9 +21,10 @@ import {
 } from './tripOptions.js';
 
 export const DRAFT_STORAGE_KEY = 'saigon_guide_trip_draft_v1';
+// v5 adds per-day windows to the v4 wizard.
 // v4 (T-113): 4 trang tinh gọn (start, when_where, who, vibe), bỏ budget_preset, thêm start_lat/start_lng & self_drive.
-export const DRAFT_VERSION = 4;
-const LEGACY_DRAFT_VERSIONS = [1, 2, 3];
+export const DRAFT_VERSION = 5;
+const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4];
 
 // Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 4 trang.
 export const INTRO_STEP = 'start';
@@ -32,6 +35,7 @@ export const ERROR_ELEMENT_IDS = [
   ['travel_date', 'trip-travel-date'],
   ['day_start', 'trip-day-start'],
   ['day_end', 'trip-day-end'],
+  ['day_schedules', 'trip-day-1-start'],
   ['start_location', 'trip-start'],
   ['companions', 'trip-companions'],
   ['group_size', 'trip-group-size'],
@@ -44,7 +48,7 @@ export const ERROR_ELEMENT_IDS = [
 
 export const WIZARD_STEPS = [
   { id: 'start', optional: true, fields: [] },
-  { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'start_location'] },
+  { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'day_schedules', 'start_location'] },
   { id: 'who', fields: ['companions', 'group_size', 'transport_mode'] },
   {
     id: 'vibe',
@@ -132,6 +136,7 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
         errors.travel_date = 'travel_date';
       }
       Object.assign(errors, validateDayHours(form.day_start, form.day_end));
+      Object.assign(errors, validateDaySchedules(form.day_schedules, form.days));
       const start = String(form.start_location || '').trim();
       if (!start || start.length > 200) {
         errors.start_location = 'start';
@@ -276,7 +281,7 @@ export function parseDraft(raw, fallbackStartLocation) {
   if (!data.form || typeof data.form !== 'object' || Array.isArray(data.form)) return null;
 
   const base = defaultTripForm(fallbackStartLocation);
-  // Draft v1/v2/v3 → chuyển sang v4 trước khi kiểm.
+  // v5 adds per-day windows. Older drafts receive an empty list during normalization.
   const f = LEGACY_DRAFT_VERSIONS.includes(data.version) ? migrateLegacyForm(data.form) : data.form;
   const rawStep = typeof data.step === 'string' ? LEGACY_STEP_MAP[data.step] ?? data.step : INTRO_STEP;
   const step = WIZARD_STEP_IDS.includes(rawStep) ? rawStep : INTRO_STEP;
@@ -321,6 +326,7 @@ export function parseDraft(raw, fallbackStartLocation) {
     template_pace: TRIP_OPTION_VALUES.pace.includes(f.template_pace) ? f.template_pace : null,
     day_start: typeof f.day_start === 'string' ? f.day_start : '',
     day_end: typeof f.day_end === 'string' ? f.day_end : '',
+    day_schedules: normalizeDaySchedules(f.day_schedules, Number.isInteger(f.days) ? f.days : base.days),
     prefer_indoor: Boolean(f.prefer_indoor),
     transport_mode: TRIP_OPTION_VALUES.transport_mode.includes(f.transport_mode)
       ? f.transport_mode
@@ -371,7 +377,16 @@ export function clearSessionDraft() {
 export function focusFirstErrorField(errors) {
   const match = ERROR_ELEMENT_IDS.find(([key]) => errors?.[key]);
   if (match && typeof document !== 'undefined') {
-    requestAnimationFrame(() => document.getElementById(match[1])?.focus());
+    requestAnimationFrame(() => {
+      if (match[0] === 'day_schedules') {
+        const invalidEl =
+          document.querySelector('[id^="trip-day-"][aria-invalid="true"]') ||
+          document.getElementById(match[1]);
+        invalidEl?.focus();
+        return;
+      }
+      document.getElementById(match[1])?.focus();
+    });
   }
 }
 

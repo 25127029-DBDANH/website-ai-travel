@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useEntitlements } from '../../context/EntitlementsContext.jsx';
 import { isDayLocked } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
-import { daysPatch, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
+import { dayHoursSummaryText, daysPatch, getInvalidScheduleDays, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
 import { addDateDays, DAY_PRESETS, hcmcDate } from '../../lib/tripOptions.js';
 import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper } from './controls.jsx';
 import StartAddressField from './StartAddressField.jsx';
@@ -27,6 +27,35 @@ export default function StepWhenWhere({ form, onPatch, errors, t, lang = 'vi', h
   const showDayPlanHint = !errors?.days && (currentDaysLocked || anyPresetLocked);
   const dayPlanHintKey = 'billing.form.daysLockedPlus';
   const dayHoursError = errorText('day_start') || errorText('day_end');
+
+  const activeHoursSummary = dayHoursSummaryText(form, t);
+
+  const daySchedules = form.day_schedules || [];
+  const invalidScheduleDays = getInvalidScheduleDays(daySchedules, form.days);
+  const daySchedulesError = errorText('day_schedules');
+  const [showSchedules, setShowSchedules] = useState(() => daySchedules.length > 0);
+  const updateDayWindow = (dayNumber, field, value) => {
+    const existing = daySchedules.find((entry) => entry.day_number === dayNumber) || {
+      day_number: dayNumber,
+      day_start: '',
+      day_end: ''
+    };
+    const updatedEntry = { ...existing, [field]: value };
+    const others = daySchedules.filter((entry) => entry.day_number !== dayNumber);
+    if (!updatedEntry.day_start && !updatedEntry.day_end) {
+      onPatch({ day_schedules: others });
+    } else {
+      onPatch({
+        day_schedules: [...others, updatedEntry].sort((a, b) => a.day_number - b.day_number)
+      });
+    }
+  };
+
+  const clearDayWindow = (dayNumber) => {
+    onPatch({
+      day_schedules: daySchedules.filter((entry) => entry.day_number !== dayNumber)
+    });
+  };
 
   const today = hcmcDate();
   const minDate = addDateDays(today, -1);
@@ -140,6 +169,22 @@ export default function StepWhenWhere({ form, onPatch, errors, t, lang = 'vi', h
             {t('form.daysLongHint')}
           </p>
         )}
+        {activeHoursSummary && (
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            <span className="flex min-w-0 items-center gap-1.5 font-medium">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+              <span>{t('form.dayHoursActiveNotice', { summary: activeHoursSummary })}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => onPatch({ day_start: '', day_end: '', day_schedules: [] })}
+              className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-100"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+              <span>{t('form.dayHoursClear')}</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-5 sm:grid-cols-2">
@@ -203,6 +248,7 @@ export default function StepWhenWhere({ form, onPatch, errors, t, lang = 'vi', h
               </button>
             )}
           </div>
+          {form.days > 1 && <p className="mb-1 text-xs text-vn-ink-2">{t('form.dayHoursAllDaysTitle')}</p>}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="min-w-0">
               <label htmlFor="trip-day-start" className="sr-only">
@@ -240,6 +286,78 @@ export default function StepWhenWhere({ form, onPatch, errors, t, lang = 'vi', h
             <p id="trip-day-hours-hint" className="mt-1.5 text-xs text-vn-ink-2">
               {t('form.dayHoursHint')}
             </p>
+          )}
+          {(form.days > 1 || daySchedules.length > 0) && (
+            <div className="mt-3 border-t border-vn-rule pt-2">
+              <button type="button" aria-expanded={showSchedules || Boolean(daySchedulesError)}
+                aria-controls="trip-day-schedules" className="min-h-11 text-sm font-semibold text-vn-ink"
+                onClick={() => setShowSchedules(!showSchedules)}>
+                {t('form.dayHoursByDayTitle')} <span aria-hidden="true">{showSchedules || daySchedulesError ? '▴' : '▾'}</span>
+              </button>
+              <div id="trip-day-schedules" hidden={!showSchedules && !daySchedulesError}>
+                <p id="trip-day-schedules-hint" className="mb-2 text-xs text-vn-muted">{t('form.dayHoursByDayHint')}</p>
+                <div className="space-y-2">
+                  {Array.from({ length: form.days }, (_, idx) => idx + 1).map((dayNum) => {
+                    const entry = daySchedules.find((item) => item.day_number === dayNum);
+                    const dayErr = invalidScheduleDays[dayNum] || null;
+                    const startInvalid = Boolean(dayErr?.day_start);
+                    const endInvalid = Boolean(dayErr?.day_end);
+                    return (
+                      <div
+                        key={dayNum}
+                        className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2"
+                      >
+                        <span className="min-w-16 text-xs font-bold text-slate-800">
+                          {t('form.dayHoursDayItem', { day: dayNum })}
+                        </span>
+                        <input
+                          id={`trip-day-${dayNum}-start`}
+                          type="time"
+                          aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayStartLabel')}`}
+                          aria-invalid={startInvalid || undefined}
+                          aria-describedby={startInvalid ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
+                          value={entry?.day_start || ''}
+                          onChange={(event) => updateDayWindow(dayNum, 'day_start', event.target.value)}
+                          className={cn(
+                            'input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs',
+                            startInvalid && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                          )}
+                        />
+                        <span className="text-xs text-slate-400">–</span>
+                        <input
+                          id={`trip-day-${dayNum}-end`}
+                          type="time"
+                          aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayEndLabel')}`}
+                          aria-invalid={endInvalid || undefined}
+                          aria-describedby={endInvalid ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
+                          value={entry?.day_end || ''}
+                          onChange={(event) => updateDayWindow(dayNum, 'day_end', event.target.value)}
+                          className={cn(
+                            'input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs',
+                            endInvalid && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                          )}
+                        />
+                        {entry ? (
+                          <button
+                            type="button"
+                            onClick={() => clearDayWindow(dayNum)}
+                            className="inline-flex min-h-11 sm:min-h-8 items-center gap-0.5 rounded-lg px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                            <span>{t('form.dayHoursFlexibleDay')}</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-medium text-slate-500">
+                            {t('form.dayHoursFlexibleDay')}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <FieldError id="trip-day-schedules-error" message={daySchedulesError} />
+              </div>
+            </div>
           )}
         </fieldset>
       </div>
