@@ -771,6 +771,24 @@ class GeminiService:
                         except Exception as error:
                             pending_model = None
                             state, kind = self._classify_error(error)
+                            # Chỉ log loại lỗi, mã và lý do enum của Google; không log nội dung.
+                            body = getattr(error, "details", None)
+                            body = body.get("error", body) if isinstance(body, dict) else {}
+                            reasons = [
+                                str(d["reason"])
+                                for d in (
+                                    body.get("details") or [] if isinstance(body, dict) else []
+                                )
+                                if isinstance(d, dict) and d.get("reason")
+                            ]
+                            if state != "quota":  # quota đã có cảnh báo riêng bên dưới
+                                logger.warning(
+                                    "Gemini %s failed: %s %s reason=%s",
+                                    model,
+                                    self._safe_error_message(error),
+                                    getattr(error, "status", "") or "",
+                                    ",".join(reasons) or "-",
+                                )
                             delay = 60.0
                             retry = attempt + 1 < attempts and self._is_retryable(error)
                             if state == "quota":

@@ -1740,3 +1740,48 @@ async def test_fallback_itinerary_excludes_night_only_venues_from_daytime_slots(
     assert len(day3_items) == 3
     assert day3_items[0].start_time == "08:00"
     assert day3_items[-1].end_time <= "17:00"
+
+
+@pytest.mark.asyncio
+async def test_gemini_failure_logs_status_and_reason_without_secret(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Production 04/12: mọi model lỗi mà log trống, không biết do key, model hay vùng."""
+    from app.schemas.ai import ConceptResponse
+    from app.services.gemini_service import GeminiService
+
+    fake_key = "AI" + "za" + "FakeSecretKey12345678901234567890"
+
+    class _DeniedError(Exception):
+        code = 403
+        status = "PERMISSION_DENIED"
+        details = {
+            "error": {
+                "message": f"key {fake_key} blocked",
+                "details": [
+                    {
+                        "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                        "reason": "API_KEY_SERVICE_BLOCKED",
+                    }
+                ],
+            }
+        }
+
+        def __str__(self) -> str:
+            return f"403 PERMISSION_DENIED key={fake_key}"
+
+    class _FakeModels:
+        def generate_content(self, **_: Any) -> Any:
+            raise _DeniedError()
+
+    class _FakeClient:
+        models = _FakeModels()
+
+    service = GeminiService(api_key=fake_key, client=_FakeClient())
+    with caplog.at_level(logging.WARNING, logger="app.services.gemini_service"):
+        assert await service._generate("prompt", ConceptResponse) is None
+
+    assert "status=403" in caplog.text
+    assert "PERMISSION_DENIED" in caplog.text
+    assert "API_KEY_SERVICE_BLOCKED" in caplog.text
+    assert fake_key not in caplog.text
