@@ -1427,7 +1427,7 @@ async def test_inflight_503_during_quota_circuit(monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("code, cooldown", [(503, 60), (429, 900)])
+@pytest.mark.parametrize("code, cooldown", [(503, 60), (429, 900), (404, 3600), (403, 900)])
 async def test_model_cooldown_failover(monkeypatch, code, cooldown):
     from types import SimpleNamespace
     from unittest.mock import Mock
@@ -1781,7 +1781,56 @@ async def test_gemini_failure_logs_status_and_reason_without_secret(
     with caplog.at_level(logging.WARNING, logger="app.services.gemini_service"):
         assert await service._generate("prompt", ConceptResponse) is None
 
-    assert "status=403" in caplog.text
+    assert service.get_status()["last_error_kind"] == "auth_error"
+    assert caplog.text.count("auth_error, status=403") == len(service.models)
     assert "PERMISSION_DENIED" in caplog.text
     assert "API_KEY_SERVICE_BLOCKED" in caplog.text
     assert fake_key not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        " fake-key\n",
+        '"fake-key"',
+        "'fake-key'",
+        # Tách chuỗi để hook pre-commit không coi là key thật.
+        "GEMINI_API_KEY" + "=fake-key",
+        "GEMINI_API_KEY" + '="fake-key"',
+        "fake-key",
+    ],
+)
+def test_startup_normalizes_gemini_key(raw, caplog, monkeypatch):
+    from unittest.mock import Mock
+
+    from google import genai
+
+    from app.services.gemini_service import GeminiService
+
+    factory = Mock()
+    monkeypatch.setattr(genai, "Client", factory)
+    GeminiService(api_key=raw)
+    assert factory.call_args.kwargs["api_key"] == "fake-key"
+    assert ("key đã được làm sạch" in caplog.text) == (raw != "fake-key")
+    assert "fake-key" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("name", "code", "kind", "reason"),
+    [
+        ("ClientError", 400, "auth_error", "API_KEY_INVALID"),
+        # 400 do request sai (schema, prompt) không phải lỗi key: không khoá model 15 phút.
+        ("ClientError", 400, "service_unavailable", None),
+        ("ClientError", 401, "auth_error", None),
+        ("ClientError", 403, "auth_error", None),
+        ("ClientError", 404, "model_not_found", None),
+        ("PermissionDenied", None, "auth_error", None),
+        ("Unauthenticated", None, "auth_error", None),
+    ],
+)
+def test_gemini_configuration_error_kind(name, code, kind, reason):
+    from app.services.gemini_service import GeminiService
+
+    details = {"error": {"details": [{"reason": reason}]}} if reason else None
+    error = type(name, (Exception,), {"code": code, "details": details})()
+    assert GeminiService._classify_error(error) == ("degraded", kind)
