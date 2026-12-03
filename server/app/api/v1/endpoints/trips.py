@@ -68,12 +68,20 @@ def _public_items(items: list[dict]) -> list[dict]:
 
     def clean(value):
         if isinstance(value, dict):
-            return {
-                key: clean(item)
-                for key, item in value.items()
-                if key.lower() not in {"note", "notes"}
-                and not any(fragment in key.lower() for fragment in private_fragments)
-            }
+            cleaned = {}
+            for key, item in value.items():
+                key_lower = key.lower()
+                if key_lower == "visited":
+                    cleaned[key] = False
+                elif key_lower in {"note", "notes"}:
+                    continue
+                elif key_lower != "estimated_cost" and any(
+                    fragment in key_lower for fragment in private_fragments
+                ):
+                    continue
+                else:
+                    cleaned[key] = clean(item)
+            return cleaned
         if isinstance(value, list):
             return [clean(item) for item in value]
         return value
@@ -94,14 +102,29 @@ def _clone_items(items: list[dict]) -> list[dict]:
         if not isinstance(item, dict):
             cloned.append(item)
             continue
-        copy_item = {
-            key: value
-            for key, value in item.items()
-            if "checkin" not in key.lower()
-        }
+        copy_item = {key: value for key, value in item.items() if "checkin" not in key.lower()}
         copy_item["visited"] = False
         cloned.append(copy_item)
     return cloned
+
+
+def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
+    """Return the shared-trip view used by both public reads and clones."""
+    public_items = _public_items(_parse_items(trip))
+    public_trip = _trip_out(trip, public_items).model_copy(
+        update={
+            "budget": 0,
+            "total_estimated": 0,
+            "place_count": len(public_items),
+            "special_notes": None,
+            "travel_date": None,
+            # The start address can be the owner's home (street, alley): never share it.
+            "start_location": None,
+            "start_lat": None,
+            "start_lng": None,
+        }
+    )
+    return public_trip, public_items
 
 
 def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
@@ -489,9 +512,7 @@ async def update_trip(
         trip.place_count = len(incoming_items)
         if incoming_items:
             trip.cover_photo = incoming_items[0].get("photo_url") or trip.cover_photo
-            trip.cover_place_name = (
-                incoming_items[0].get("place_name") or trip.cover_place_name
-            )
+            trip.cover_place_name = incoming_items[0].get("place_name") or trip.cover_place_name
         trip.total_estimated = _compute_budget(trip, incoming_items).total_estimated
     trip.updated_at = utc_now()
     await db.flush()
@@ -668,19 +689,8 @@ async def get_shared_trip(token: str, db: AsyncSession = Depends(get_db)):
     if trip is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SHARE_TOKEN_INVALID")
 
-    items = _parse_items(trip)
-    public_items = _public_items(items)
-
     # Do not expose budget or other account details on the public page.
-    trip_data = _trip_out(trip, public_items).model_copy(
-        update={
-            "budget": 0,
-            "total_estimated": 0,
-            "place_count": len(public_items),
-            "special_notes": None,
-            "travel_date": None,
-        }
-    )
+    trip_data, public_items = _public_trip_projection(trip)
 
     return TripDetailOut(
         trip=trip_data,
@@ -703,33 +713,41 @@ async def clone_shared_trip(
     if source is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="SHARE_TOKEN_INVALID")
 
+    public_trip, public_items = _public_trip_projection(source)
     owner = TripOwner(user=user)
     await enforce_saved_trips_limit(db, owner)
     new_trip = Trip(
         **_owner_fields(owner),
-        title=await _next_clone_title(source.title, owner, db),
-        days=source.days,
-        budget=source.budget,
-        total_estimated=source.total_estimated,
-        place_count=source.place_count,
-        places_per_day=source.places_per_day,
-        companion=source.companion,
-        member_count=source.member_count,
-        transport_mode=source.transport_mode,
-        start_time=source.start_time,
-        end_time=source.end_time,
-        start_location=source.start_location,
-        start_lat=source.start_lat,
-        start_lng=source.start_lng,
-        preferences=source.preferences,
-        special_notes=source.special_notes,
+        title=await _next_clone_title(public_trip.title, owner, db),
+        days=public_trip.days,
+        # The public view hides the owner's budget; set a usable one below.
+        budget=0,
+        total_estimated=public_trip.total_estimated,
+        place_count=public_trip.place_count,
+        places_per_day=public_trip.places_per_day,
+        companion=public_trip.companion,
+        member_count=public_trip.member_count,
+        transport_mode=public_trip.transport_mode,
+        start_time=public_trip.start_time,
+        end_time=public_trip.end_time,
+        start_location=public_trip.start_location,
+        start_lat=public_trip.start_lat,
+        start_lng=public_trip.start_lng,
+        preferences=json.dumps(public_trip.preferences, ensure_ascii=False),
+        special_notes=public_trip.special_notes,
         status="completed",
-        itinerary_json=json.dumps(_public_items(_parse_items(source))),
+        itinerary_json=json.dumps(public_items, ensure_ascii=False),
         travel_date=None,
-        ai_source=source.ai_source,
-        cover_photo=source.cover_photo,
-        cover_place_name=source.cover_place_name,
+        ai_source=public_trip.ai_source,
+        cover_photo=public_trip.cover_photo,
+        cover_place_name=public_trip.cover_place_name,
     )
+    # Recalculate the account copy from the sanitized public itinerary. In
+    # particular, do not persist the public-view placeholder total of zero.
+    new_trip.total_estimated = _compute_budget(new_trip, public_items).total_estimated
+    # Private copy budget: at least 5M VND and 20% above the recomputed estimate
+    # (rounded up to 100k) so large trips do not start as over_budget.
+    new_trip.budget = max(5_000_000, (new_trip.total_estimated * 12 // 10 // 100_000 + 1) * 100_000)
     db.add(new_trip)
     await db.flush()
     await db.refresh(new_trip)
