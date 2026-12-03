@@ -29,7 +29,7 @@ async def test_shared_read_and_clone_hide_private_data_but_keep_public_prices(
                     "place_name": "Bảo tàng Thành phố",
                     "estimated_cost": 45_000,
                     "expense_amount": 65_000,
-                    "checkin_photo": "private-checkin.jpg",
+                    "checkin_photo": "https://example.com/private-checkin.jpg",
                     "note": "Ghi chú riêng của chủ chuyến",
                     "visited": True,
                     "checkin_time": "2026-12-01T10:30:00",
