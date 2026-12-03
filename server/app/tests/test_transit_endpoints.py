@@ -905,3 +905,70 @@ async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
     assert persisted[0]["estimated_cost"] == ""
     assert persisted[0]["day_number"] == "1"
     assert persisted[1]["place_id"] == "q1-legacy-indoor-swap"
+
+
+@pytest.mark.integration
+async def test_adapt_accepts_blank_string_transit_numbers(client: AsyncClient) -> None:
+    """Blank numeric strings inside transit_info coerce to None instead of returning 422."""
+    visited_with_blank_transit = {
+        "day_number": 1,
+        "order_index": 1,
+        "place_id": "p-blank-visited",
+        "place_name": "Nhà thờ Đức Bà",
+        "is_indoor": False,
+        "visited": True,
+        "transit_info": {
+            "mode": "grab_bike",
+            "distance_km": "",
+            "duration_min": "",
+            "estimated_fare_vnd": "",
+            "original_fare_vnd": "",
+        },
+    }
+    open_with_blank_transit = {
+        "day_number": 1,
+        "order_index": 2,
+        "place_id": "p-blank-open",
+        "place_name": "Chợ Bến Thành",
+        "is_indoor": True,
+        "visited": False,
+        "transit_info": {
+            "mode": "grab_bike",
+            "distance_km": "",
+            "duration_min": "",
+            "estimated_fare_vnd": "",
+        },
+    }
+    resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": True,
+            "is_traffic": False,
+            "replace_outdoor": False,
+            "items": [visited_with_blank_transit, open_with_blank_transit],
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    items = resp.json()["items"]
+    assert items[0] == visited_with_blank_transit
+    assert items[1]["transit_info"]["is_rain_mode"] is True
+    assert items[1]["transit_info"]["mode"] == "grab_car"
+
+    # Non-empty invalid text still yields 422 validation error
+    bad_resp = await client.post(
+        "/api/v1/transit/adapt",
+        json={
+            "day_number": 1,
+            "is_raining": False,
+            "items": [
+                {
+                    "day_number": 1,
+                    "order_index": 1,
+                    "place_name": "Chợ Bến Thành",
+                    "transit_info": {"distance_km": "abc"},
+                }
+            ],
+        },
+    )
+    assert bad_resp.status_code == 422

@@ -2,7 +2,14 @@
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
-import { effectiveLegFare, estimateBudgetSwapImpact } from './itineraryAdaptive.js';
+import {
+  calcHaversineKm,
+  effectiveLegFare,
+  estimateBudgetSwapImpact,
+  estimateLocalLegTransit,
+  finalizeLegTransit,
+  resolveHcmcPoint
+} from './itineraryAdaptive.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
 
@@ -1734,25 +1741,6 @@ function triggerBrowserIcsDownload(icsText, tripId) {
   URL.revokeObjectURL(url);
 }
 
-function calcHaversineKm(lat1, lng1, lat2, lng2) {
-  const toRad = (deg) => (Number(deg) * Math.PI) / 180;
-  const dLat = toRad(Number(lat2) - Number(lat1));
-  const dLng = toRad(Number(lng2) - Number(lng1));
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
-  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
-}
-
-function resolveHcmcPoint(point) {
-  if (!point || typeof point !== 'object') return null;
-  const lat = Number(point.latitude ?? point.lat);
-  const lng = Number(point.longitude ?? point.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  if (lat < 10.35 || lat > 11.2 || lng < 106.35 || lng > 107.05) return null;
-  return { lat, lng };
-}
-
 function formatTransitLabel(transit) {
   if (!transit || typeof transit !== 'object') return undefined;
   const mode = String(transit.mode || 'ride');
@@ -1889,44 +1877,10 @@ async function recomputeLegTransit(prevStop, currStop, existingTransit) {
     }
   }
 
-  if (!baseLeg) {
-    const roadKm = Math.round(calcHaversineKm(p1.lat, p1.lng, p2.lat, p2.lng) * 1.3 * 100) / 100;
-    if (roadKm <= 0.8) {
-      const walkMin = Math.max(2, Math.round((roadKm / 5) * 60));
-      baseLeg = {
-        mode: 'walk',
-        distance_km: roadKm,
-        duration_min: walkMin,
-        estimated_fare_vnd: 0
-      };
-    } else {
-      const rideMin = Math.max(5, Math.round((roadKm / 20) * 60));
-      const fare = Math.ceil((18000 + Math.max(0, roadKm - 2) * 5500) / 5000) * 5000;
-      baseLeg = {
-        mode: 'ride',
-        distance_km: roadKm,
-        duration_min: rideMin,
-        estimated_fare_vnd: fare
-      };
-    }
-  }
-
-  const nextTransit = {
-    ...(existingTransit || {}),
-    ...baseLeg,
-    is_rain_mode: Boolean(existingTransit?.is_rain_mode),
-    is_rush_hour: Boolean(existingTransit?.is_rush_hour)
-  };
-  if (nextTransit.is_rush_hour) {
-    nextTransit.duration_min = Number(nextTransit.duration_min || 0) + 20;
-  }
-  if (nextTransit.is_rain_mode) {
-    const origFare = Number(nextTransit.estimated_fare_vnd || 0);
-    nextTransit.original_fare_vnd = origFare;
-    nextTransit.original_mode = baseLeg.mode;
-    nextTransit.mode = 'grab_car';
-    nextTransit.estimated_fare_vnd = Math.max(35000, Math.round(origFare * 1.5));
-  }
+  const nextTransit = baseLeg
+    ? finalizeLegTransit(baseLeg, existingTransit)
+    : estimateLocalLegTransit(prevStop, currStop, existingTransit);
+  if (!nextTransit) return nextTransit;
   nextTransit.label = formatTransitLabel(nextTransit);
   return nextTransit;
 }
@@ -2237,7 +2191,7 @@ export const api = {
   // =====================================================================
   // PLACES — FastAPI Places (Đạt) when VITE_USE_BACKEND=true, Mock Data when false
   // =====================================================================
-  searchPlaces: async ({ q = '', district = '', category = '', limit = 20 } = {}) => {
+  searchPlaces: async ({ q = '', district = '', category = '', is_indoor, limit = 20 } = {}) => {
     if (!isBackendEnabled()) {
       const kw = String(q || '').trim().toLowerCase();
       const dist = String(district || '').replace(/^tp\.\s*/i, '').trim().toLowerCase();
@@ -2246,6 +2200,7 @@ export const api = {
         if (kw && !p.place_name.toLowerCase().includes(kw) && !(p.description || '').toLowerCase().includes(kw)) return false;
         if (dist && !p.district.toLowerCase().includes(dist)) return false;
         if (cat && p.category.toLowerCase() !== cat) return false;
+        if (typeof is_indoor === 'boolean' && Boolean(p.is_indoor) !== is_indoor) return false;
         return true;
       }).slice(0, Number(limit) || 20);
       return { total: results.length, results };
@@ -2254,6 +2209,7 @@ export const api = {
     if (q) params.set('q', q);
     if (district) params.set('district', district);
     if (category) params.set('category', category);
+    if (typeof is_indoor === 'boolean') params.set('is_indoor', String(is_indoor));
     if (limit) params.set('limit', String(limit));
     return request('GET', `/api/v1/places/search?${params.toString()}`);
   },

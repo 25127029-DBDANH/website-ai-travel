@@ -111,6 +111,19 @@ class AdaptTransitInfo(BaseModel):
     def _coerce_null_bool(cls, value: Any) -> Any:
         return False if value is None else value
 
+    @field_validator(
+        "distance_km",
+        "duration_min",
+        "estimated_fare_vnd",
+        "original_fare_vnd",
+        mode="before",
+    )
+    @classmethod
+    def _coerce_blank_str_to_none(cls, value: Any) -> Any:
+        if isinstance(value, str) and value.strip() == "":
+            return None
+        return value
+
 
 class AdaptItineraryItem(BaseModel):
     """Typed itinerary stop accepted by POST /api/v1/transit/adapt."""

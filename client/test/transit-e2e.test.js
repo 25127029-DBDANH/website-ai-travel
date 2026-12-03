@@ -829,11 +829,11 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
         ok: true,
         status: 200,
         json: async () => ({
-          mode: 'grab_bike',
+          mode: 'ride',
           distance_km: 4.2,
           duration_min: 14,
-          estimated_fare_vnd: 24500,
-          label: '🚕 14 min ride (~₫24,500)'
+          estimated_fare_vnd: 30000,
+          label: '🚕 14 min ride (~₫30,000)'
         })
       };
     }
@@ -855,7 +855,8 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
     assert.equal(stop1.visited, false);
     assert.equal(stop2.place_id, 'p-quan-2', 'order_index=2 must remain intact');
     assert.equal(stop2.transit_info.distance_km, 4.2, 'True-order next leg (1 -> 2) must be recalculated');
-    assert.equal(stop2.transit_info.estimated_fare_vnd, 24500);
+    assert.equal(stop2.transit_info.mode, 'ride');
+    assert.equal(stop2.transit_info.estimated_fare_vnd, 30000);
   } finally {
     globalThis.fetch = realFetch;
     setUseBackend(true);
@@ -1066,11 +1067,11 @@ test('optimizeBudget rejects swap that increases total cost (ticket + transit) f
         ok: true,
         status: 200,
         json: async () => ({
-          mode: 'grab_bike',
+          mode: 'ride',
           distance_km: 4.5,
           duration_min: 15,
-          estimated_fare_vnd: 26000,
-          label: '🚕 15 min ride (~₫26,000)'
+          estimated_fare_vnd: 35000,
+          label: '🚕 15 min ride (~₫35,000)'
         })
       };
     }
@@ -1105,4 +1106,135 @@ test('source scan: ItineraryPanel resets stale rainAlternatives while loading an
     panelSrc.includes('dayItems.length > 0 && dayItems.every((it) => it.visited)'),
     'ItineraryPanel must guard [].every with dayItems.length > 0'
   );
+  assert.ok(
+    /api\s*\.searchPlaces\(\{\s*district:\s*rainTargetStop\.district\s*\|\|\s*'',\s*is_indoor:\s*true/.test(
+      panelSrc
+    ),
+    'ItineraryPanel must pass is_indoor: true when searching rain alternatives'
+  );
+});
+
+test('modal and save stay in parity for both 1-person and 4-person trips using ride / 5k-rounded fares', async () => {
+  const realFetch = globalThis.fetch;
+  const stops = [
+    {
+      day_number: 1,
+      order_index: 1,
+      place_id: 'p-q1-dinh',
+      place_name: 'Dinh Độc Lập',
+      district: 'Quận 1',
+      latitude: 10.7769,
+      longitude: 106.6956,
+      estimated_cost: 0,
+      visited: false
+    },
+    {
+      day_number: 1,
+      order_index: 2,
+      place_id: 'p-q1-pho-95k',
+      place_name: 'Quán Phở Q1 95k',
+      category: 'food',
+      district: 'Quận 1',
+      latitude: 10.7775,
+      longitude: 106.6975,
+      estimated_cost: 95000,
+      visited: false,
+      transit_info: {
+        mode: 'walk',
+        distance_km: 0.3,
+        duration_min: 4,
+        estimated_fare_vnd: 0
+      }
+    }
+  ];
+
+  // For 1 person: 95k + 0 = 95k vs Cơm Tấm Ba Ghiền 55k + ride (~35k) = 90k -> positive net savings (5k)
+  const onePersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 1 });
+  const fourPersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 4 });
+  assert.ok(onePersonImpact.netSavings > 0, `Expected >0 savings for 1 person, got ${onePersonImpact.netSavings}`);
+  assert.ok(fourPersonImpact.netSavings > 100000, `Expected >100k savings for 4 people, got ${fourPersonImpact.netSavings}`);
+
+  const target4 = selectBudgetTargetStop(stops, { memberCount: 4 });
+  assert.equal(target4.place_id, 'p-q1-pho-95k');
+
+  // Verify 4-person save path calls PUT with expected ride / 35k leg
+  let persistedItems = [...stops];
+  const putPayloads = [];
+  setUseBackend(true);
+  globalThis.fetch = async (url, init = {}) => {
+    const parsedBody = init.body ? JSON.parse(init.body) : null;
+    if (String(url).includes('/api/v1/trips/trip-4p-parity') && (init.method || 'GET') === 'GET') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          trip: { id: 'trip-4p-parity', days: 1, member_count: 4, transport_mode: 'grab_bike' },
+          itinerary_items: persistedItems
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/estimate')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          mode: 'ride',
+          distance_km: 4.3,
+          duration_min: 14,
+          estimated_fare_vnd: 35000,
+          label: '🚕 14 min ride (~₫35,000)'
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/trips/trip-4p-parity') && init.method === 'PUT') {
+      putPayloads.push(parsedBody);
+      persistedItems = parsedBody.itinerary_items;
+      return { ok: true, status: 200, json: async () => ({ id: 'trip-4p-parity', itinerary_items: persistedItems }) };
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+
+  try {
+    await api.optimizeBudget('trip-4p-parity', 1, target4.order_index);
+    assert.equal(putPayloads.length, 1);
+    assert.equal(putPayloads[0].itinerary_items[1].place_id, 'p-com-tam-ba-ghien');
+    assert.equal(putPayloads[0].itinerary_items[1].transit_info.mode, 'ride');
+    assert.equal(putPayloads[0].itinerary_items[1].transit_info.estimated_fare_vnd, 35000);
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(true);
+  }
+});
+
+test('api.searchPlaces sends is_indoor=true when backend enabled and filters is_indoor offline', async () => {
+  const realFetch = globalThis.fetch;
+  const requestedUrls = [];
+  setUseBackend(true);
+  globalThis.fetch = async (url) => {
+    requestedUrls.push(String(url));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ total: 0, results: [] })
+    };
+  };
+
+  try {
+    await api.searchPlaces({ district: 'Quận 3', is_indoor: true, limit: 20 });
+    assert.equal(requestedUrls.length, 1);
+    assert.ok(requestedUrls[0].includes('is_indoor=true'), `Missing is_indoor=true in URL: ${requestedUrls[0]}`);
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(true);
+  }
+
+  // Offline filtering must return only indoor stops when is_indoor: true
+  setUseBackend(false);
+  try {
+    const indoorOnly = await api.searchPlaces({ is_indoor: true, limit: 20 });
+    assert.ok(indoorOnly.results.length > 0);
+    assert.equal(indoorOnly.results.every((p) => Boolean(p.is_indoor) === true), true);
+  } finally {
+    setUseBackend(true);
+  }
 });

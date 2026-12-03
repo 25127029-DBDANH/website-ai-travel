@@ -437,7 +437,7 @@ export default function ItineraryPanel({
     setRainAlternatives([]);
     setRainAlternativesLoading(true);
     api
-      .searchPlaces({ district: rainTargetStop.district || '', limit: 20 })
+      .searchPlaces({ district: rainTargetStop.district || '', is_indoor: true, limit: 20 })
       .then((res) => {
         if (cancelled) return;
         const results = Array.isArray(res?.results) ? res.results : [];
