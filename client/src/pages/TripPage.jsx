@@ -131,16 +131,12 @@ export default function TripPage() {
     const usedFallback = aiConceptSource === 'fallback' || aiGenerationSource === 'fallback';
     setToast({
       message: usedFallback
-        ? lang === 'vi'
-          ? 'Gemini chưa hoàn tất một bước nên lịch trình đang dùng dữ liệu dự phòng.'
-          : 'Gemini could not complete one step, so this itinerary uses fallback data.'
-        : lang === 'vi'
-        ? 'Đã tạo và lưu lịch trình.'
-        : 'Itinerary created and saved.',
+        ? t('trip.toast.createdFallback')
+        : t('trip.toast.createdSuccess'),
       tone: usedFallback ? 'error' : 'success'
     });
     navigate(location.pathname, { replace: true, state: null });
-  }, [lang, location.key, location.pathname, location.state, navigate]);
+  }, [t, location.key, location.pathname, location.state, navigate]);
 
   const displayTitle = useMemo(() => {
     if (!trip) return '';
@@ -156,10 +152,7 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message:
-          lang === 'vi'
-            ? `Đã đổi sang "${replacement.place_name}".`
-            : `Swapped to ${replacement.place_name}.`,
+        message: t('trip.toast.swapped', { name: replacement.place_name }),
         tone: 'success'
       });
     } catch (error) {
@@ -176,13 +169,7 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: enable
-          ? lang === 'vi'
-            ? 'Đã bật chế độ trời mưa: ưu tiên điểm trong nhà và GrabCar.'
-            : 'Rain mode enabled.'
-          : lang === 'vi'
-          ? 'Đã tắt chế độ trời mưa.'
-          : 'Rain mode disabled.',
+        message: enable ? t('trip.toast.rainOn') : t('trip.toast.rainOff'),
         tone: 'success'
       });
     } catch (err) {
@@ -197,13 +184,7 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: enable
-          ? lang === 'vi'
-            ? 'Đã bật chế độ giờ cao điểm và cộng 20 phút dự phòng.'
-            : 'Rush hour mode enabled.'
-          : lang === 'vi'
-          ? 'Đã tắt chế độ giờ cao điểm.'
-          : 'Rush hour mode disabled.',
+        message: enable ? t('trip.toast.trafficOn') : t('trip.toast.trafficOff'),
         tone: 'success'
       });
     } catch (err) {
@@ -218,10 +199,7 @@ export default function TripPage() {
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message:
-          lang === 'vi'
-            ? 'Đã đổi sang Cơm Tấm Ba Ghiền (55.000 đ), tiết kiệm 40.000 đ.'
-            : 'Budget optimized.',
+        message: t('trip.toast.budgetOptimized'),
         tone: 'success'
       });
     } catch (err) {
@@ -236,12 +214,8 @@ export default function TripPage() {
       setItems([...res.items]);
       setToast({
         message: item.visited
-          ? lang === 'vi'
-            ? `Đã bỏ đánh dấu "${item.place_name}".`
-            : `Unchecked ${item.place_name}.`
-          : lang === 'vi'
-          ? `Đã đánh dấu đến "${item.place_name}".`
-          : `Checked in at ${item.place_name}.`,
+          ? t('trip.toast.uncheckedIn', { name: item.place_name })
+          : t('trip.toast.checkedIn', { name: item.place_name }),
         tone: 'success'
       });
     } catch (err) {
@@ -259,12 +233,8 @@ export default function TripPage() {
       );
       setToast({
         message: updated?.is_accepted
-          ? lang === 'vi'
-            ? `Đã chốt "${item.place_name}".`
-            : `Confirmed ${item.place_name}.`
-          : lang === 'vi'
-          ? `Đã bỏ chốt "${item.place_name}".`
-          : `Unconfirmed ${item.place_name}.`,
+          ? t('trip.toast.confirmed', { name: item.place_name })
+          : t('trip.toast.unconfirmed', { name: item.place_name }),
         tone: 'success'
       });
     } catch (err) {
@@ -278,10 +248,7 @@ export default function TripPage() {
       const res = await api.saveCheckin(id, item.day_number, item.order_index, data);
       setItems([...res.items]);
       setToast({
-        message:
-          lang === 'vi'
-            ? `Đã lưu ảnh check-in tại "${item.place_name}".`
-            : `Saved check-in photo for ${item.place_name}.`,
+        message: t('trip.toast.checkinSaved', { name: item.place_name }),
         tone: 'success'
       });
     } catch (err) {
@@ -372,12 +339,8 @@ export default function TripPage() {
 
   const memberLabel =
     Number(trip.member_count) > 1
-      ? lang === 'vi'
-        ? `${trip.member_count} người`
-        : `${trip.member_count} people`
-      : lang === 'vi'
-      ? '1 người'
-      : '1 person';
+      ? t('trip.membersMany', { count: trip.member_count })
+      : t('trip.membersOne');
 
   return (
     <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
@@ -401,7 +364,7 @@ export default function TripPage() {
           <div className="flex items-center gap-2">
             <div
               role="tablist"
-              aria-label={lang === 'vi' ? 'Chế độ xem chuyến đi' : 'Trip views'}
+              aria-label={t('trip.viewsLabel')}
               className="scrollbar-thin flex items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1"
             >
               <button

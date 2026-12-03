@@ -1,4 +1,4 @@
-import { PreferencesProvider, usePreferences } from './context/PreferencesContext.jsx';
+import { PreferencesProvider } from './context/PreferencesContext.jsx';
 import Lenis from 'lenis';
 import { MotionConfig, useReducedMotion } from 'motion/react';
 import { useEffect, useRef } from 'react';
@@ -61,9 +61,7 @@ function WelcomeAuthPrompt() {
 }
 
 function SmoothScroll() {
-  const { prefs } = usePreferences();
-  const systemReduced = useReducedMotion();
-  const reduced = prefs.reducedMotion === 'system' ? systemReduced : prefs.reducedMotion === 'on';
+  const reduced = Boolean(useReducedMotion());
 
   useEffect(() => {
     if (reduced) return undefined;
@@ -91,12 +89,11 @@ export default function App() {
 }
 
 function Application() {
-  const { prefs } = usePreferences();
   return (
     <I18nProvider>
       <AuthProvider>
         <NotificationProvider>
-        <MotionConfig reducedMotion={prefs.reducedMotion === 'on' ? 'always' : prefs.reducedMotion === 'off' ? 'never' : 'user'}>
+        <MotionConfig reducedMotion="user">
           <BrowserRouter>
             <EntitlementsProvider>
               <PlaceDrawerProvider>

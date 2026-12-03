@@ -85,7 +85,8 @@ export default function CompanionAlerts({ dayItems, travelDate, dayNumber, onTog
   const rainMode = dayItems.some((it) => it.transit_info?.is_rain_mode);
   // Reminders follow the trip's own calendar: travel_date + (dayNumber − 1), HCMC time.
   useTripReminders({
-    dayItems, travelDate, dayNumber, enabled: Boolean(travelDate) && prefs.tripReminders, rainMode, onNotify: pushLocal, lang
+    dayItems, travelDate, dayNumber, enabled: Boolean(travelDate) && prefs.tripReminders,
+    rainMode, onNotify: pushLocal, lang, leadMinutes: prefs.reminderLeadMinutes, timeFormat: prefs.timeFormat
   });
 
   if (!target || !hasCoordinates(target)) return null;

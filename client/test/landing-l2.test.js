@@ -348,6 +348,7 @@ test('landing L2 contract: CTA banner removed, cta.* keys deleted, images have d
     'components/landing/HeroSignboard.jsx',
     'components/landing/DayRouteStory.jsx',
     'components/landing/ZonesSection.jsx',
+    'components/SiteHeader.jsx',
     'components/landing/LandingHeader.jsx',
     'components/landing/LandingFooter.jsx'
   ];
@@ -513,7 +514,9 @@ test('landing L2 T-089e: React 18 fetchpriority clean, distinct nav landmarks, >
   );
   assert.match(heroSrc, /\bfetchpriority=/);
 
-  const headerSrc = fs.readFileSync(path.join(ROOT, 'components/landing/LandingHeader.jsx'), 'utf8');
+  const landingHeaderSrc = fs.readFileSync(path.join(ROOT, 'components/landing/LandingHeader.jsx'), 'utf8');
+  assert.match(landingHeaderSrc, /<SiteHeader\s+variant="landing"/, 'LandingHeader must delegate to unified SiteHeader');
+  const headerSrc = fs.readFileSync(path.join(ROOT, 'components/SiteHeader.jsx'), 'utf8');
   const footerSrc = fs.readFileSync(path.join(ROOT, 'components/landing/LandingFooter.jsx'), 'utf8');
   const headerNav = headerSrc.match(/<nav\s+aria-label=\{([^}]+)\}/)?.[1];
   const footerNav = footerSrc.match(/<nav\s+aria-label=\{([^}]+)\}/)?.[1];

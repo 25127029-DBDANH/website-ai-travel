@@ -19,7 +19,6 @@ export default function ConceptDialog({
   const panelRef = useRef(null);
   const closeBtnRef = useRef(null);
   const waitingHeadingRef = useRef(null);
-  const vi = lang === 'vi';
   const handleDismiss = submitting ? onCancel : onClose;
 
   useFocusTrap({
@@ -53,22 +52,18 @@ export default function ConceptDialog({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-paper-hi px-2.5 py-1 text-[11px] font-bold text-vn-lacquer-deep">
               <Sparkles className="h-3 w-3" aria-hidden="true" />
               {concept.source === 'fallback'
-                ? vi
-                  ? 'Gợi ý dự phòng'
-                  : 'Fallback suggestion'
-                : vi
-                  ? 'Đề xuất từ Gemini'
-                  : 'Gemini suggestion'}
+                ? t('form.concept.badgeFallback')
+                : t('form.concept.badgeGemini')}
             </span>
             <h2 id="trip-concept-title" className="mt-2 font-serif text-xl font-bold text-vn-ink">
-              {vi ? 'Concept chuyến đi của bạn' : 'Your trip concept'}
+              {t('form.concept.title')}
             </h2>
           </div>
           <button
             ref={closeBtnRef}
             type="button"
             onClick={handleDismiss}
-            aria-label={submitting ? t('form.wait.closeCancel') : vi ? 'Đóng concept' : 'Close concept'}
+            aria-label={submitting ? t('form.wait.closeCancel') : t('form.concept.close')}
             className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-vn-ink-2 hover:bg-vn-paper-2 hover:text-vn-ink"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -92,19 +87,15 @@ export default function ConceptDialog({
                 className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900"
               >
                 {concept.fallback_reason
-                  ? vi
-                    ? 'Không kết nối được Gemini. Khi bạn đồng ý, hệ thống sẽ tạo lịch trình dự phòng và báo rõ nguồn kết quả.'
-                    : 'Could not reach Gemini. If you approve, the app will create a fallback itinerary and label its source.'
-                  : vi
-                    ? 'Gemini chưa trả lời được. Đây là concept dự phòng được tạo từ danh sách địa điểm có sẵn.'
-                    : 'Gemini did not respond. This fallback concept was created from the available place catalog.'}
+                  ? t('form.concept.fallbackUnreachable')
+                  : t('form.concept.fallbackNoReply')}
               </p>
             )}
             <p className="text-sm leading-relaxed text-vn-ink-2">{concept.summary}</p>
             {concept.highlights?.length > 0 && (
               <section>
                 <h3 className="text-xs font-bold uppercase tracking-wide text-vn-muted">
-                  {vi ? 'Điểm nổi bật' : 'Highlights'}
+                  {t('form.concept.highlights')}
                 </h3>
                 <ul className="mt-2 space-y-1.5">
                   {concept.highlights.map((highlight, index) => (
@@ -121,7 +112,7 @@ export default function ConceptDialog({
             {concept.recommended_districts?.length > 0 && (
               <section>
                 <h3 className="text-xs font-bold uppercase tracking-wide text-vn-muted">
-                  {vi ? 'Các quận dự kiến' : 'Recommended districts'}
+                  {t('form.concept.recommendedDistricts')}
                 </h3>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {concept.recommended_districts.map((district) => (
@@ -137,7 +128,7 @@ export default function ConceptDialog({
             )}
             <section>
               <h3 className="text-xs font-bold uppercase tracking-wide text-vn-muted">
-                {vi ? 'Lộ trình gợi ý' : 'Suggested route'}
+                {t('form.concept.routeOverview')}
               </h3>
               <p className="mt-1 text-sm text-vn-ink-2">{concept.route_overview}</p>
             </section>
@@ -158,17 +149,11 @@ export default function ConceptDialog({
 
         <footer className="flex flex-col-reverse gap-2 border-t border-vn-rule/80 p-5 sm:flex-row sm:justify-end sm:p-6">
           <button type="button" onClick={handleDismiss} className="btn-secondary min-h-11">
-            {submitting ? t('form.wait.cancel') : vi ? 'Để sau' : 'Not now'}
+            {submitting ? t('form.wait.cancel') : t('form.concept.later')}
           </button>
           <button type="button" disabled={submitting} onClick={onApprove} className="btn-primary min-h-11">
             {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {submitting
-              ? vi
-                ? 'Đang xử lý...'
-                : 'Working...'
-              : vi
-                ? 'Đồng ý, tạo lịch trình'
-                : 'Approve and create itinerary'}
+            {submitting ? t('form.concept.working') : t('form.concept.approve')}
             {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
           </button>
         </footer>

@@ -66,7 +66,7 @@ test.describe('Smoke checks', () => {
     await expect(page.getByRole('link', { name: 'My Trips' })).toBeVisible();
 
     await heroCta.click();
-    await expect(page.getByRole('heading', { name: 'Start from a trip idea' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeFocused();
     expect(pageErrors, 'Unexpected uncaught page errors on /').toEqual([]);
     expect(consoleErrors, 'Unexpected console.error logs on /').toEqual([]);
   });
@@ -203,8 +203,107 @@ test.describe('Smoke checks', () => {
     await page.goto('/');
     await expect(page.locator('#mot-ngay [data-stop="6"]')).toHaveAttribute('data-stop-active', 'true');
     await expect(page.locator('#route-draw line[transform="scale(1 1)"]')).toHaveCount(6);
+    const landmark = page.locator('[data-landmark-mode]');
+    await expect(landmark).toBeVisible();
+    await expect(landmark).toHaveAttribute('data-landmark-mode', 'svg');
+    await expect(landmark.locator('[data-landmark-svg="true"]')).toBeVisible();
+    await expect(landmark.locator('canvas')).toHaveCount(0);
+    await expect(page.locator('section[aria-labelledby="hero-heading"] figcaption')).toHaveCount(0);
+    const angleBefore = await landmark.getAttribute('data-angle');
+    await page.waitForTimeout(1100);
+    const angleAfter = await landmark.getAttribute('data-angle');
+    expect(angleAfter, 'Reduced motion must keep Landmark 81 angle fixed').toBe(angleBefore);
     await page.getByRole('link', { name: 'Plan my trip now', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Start from a trip idea' })).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeFocused();
+  });
+
+  test('hero centers noAccount under CTA at 1440/390/360 and Landmark 81 auto-rotates without caption', async ({ page }) => {
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (error) => {
+      pageErrors.push(error.message);
+    });
+
+    await page.addInitScript(() => {
+      localStorage.setItem('hcmc_lang', 'vi');
+      localStorage.setItem('hcmc_skip:welcome_auth', JSON.stringify({ forever: true }));
+    });
+
+    for (const [width, height] of [
+      [1440, 900],
+      [390, 844],
+      [360, 800]
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/', { waitUntil: 'load' });
+      await page.evaluate(() => document.fonts.ready);
+
+      const hero = page.locator('section[aria-labelledby="hero-heading"]');
+      const cta = hero.locator('a.btn-lacquer');
+      const noAccount = hero.getByText('Không cần tài khoản.', { exact: true });
+      await expect(cta).toBeVisible();
+      await expect(noAccount).toBeVisible();
+      await expect(hero.locator('figcaption')).toHaveCount(0);
+      await expect(hero.getByText(/Landmark 81/)).toHaveCount(0);
+
+      const metrics = await page.evaluate(() => {
+        const btn = document.querySelector('section[aria-labelledby="hero-heading"] a.btn-lacquer');
+        const note = btn?.parentElement?.querySelector('span.text-center');
+        const btnRect = btn?.getBoundingClientRect();
+        const noteRect = note?.getBoundingClientRect();
+        return {
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth,
+          centerDelta:
+            btnRect && noteRect
+              ? Math.abs(
+                  btnRect.left + btnRect.width / 2 - (noteRect.left + noteRect.width / 2)
+                )
+              : 999
+        };
+      });
+
+      expect(metrics.scrollWidth, `No horizontal overflow at ${width}px`).toBeLessThanOrEqual(
+        metrics.innerWidth
+      );
+      expect(metrics.centerDelta, `noAccount centered under CTA at ${width}px`).toBeLessThanOrEqual(2);
+    }
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/', { waitUntil: 'load' });
+    const stage = page.locator('[data-landmark-mode]');
+    await expect(stage).toBeVisible();
+    await expect(stage).toHaveAttribute('role', 'img');
+    await expect(stage).toHaveAttribute('aria-label', /Landmark 81/);
+
+    let is3d = false;
+    try {
+      await page.waitForSelector('[data-landmark-mode="3d"]', { timeout: 4000 });
+      is3d = true;
+    } catch {
+      is3d = false;
+    }
+
+    if (is3d) {
+      const angleStart = Number(await stage.getAttribute('data-angle'));
+      await page.waitForTimeout(1200);
+      const angleAfterIdle = Number(await stage.getAttribute('data-angle'));
+      expect(
+        Math.abs(angleAfterIdle - angleStart),
+        '3D Landmark 81 must auto-rotate after ~1s without interaction'
+      ).toBeGreaterThan(0.05);
+    }
+
+    await stage.focus();
+    await expect(stage).toBeFocused();
+    await stage.press('ArrowRight');
+    await stage.press('ArrowLeft');
+
+    expect(pageErrors, 'Zero page errors during Landmark 81 interaction').toEqual([]);
+    expect(consoleErrors, 'Zero console errors during Landmark 81 interaction').toEqual([]);
   });
 
   test('day route map lazy-loads Leaflet OSM container when scrolled into view', async ({ page }) => {

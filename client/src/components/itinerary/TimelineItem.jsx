@@ -9,12 +9,14 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useState } from 'react';
+import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { api, assetUrl } from '../../lib/api.js';
 import { isPlanLimitError } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
 import { googleMapsSearchUrl } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
+import { formatClockTime } from '../../lib/preferences.js';
 import CategoryTile from '../CategoryTile.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import StopSwapModal from './StopSwapModal.jsx';
@@ -33,6 +35,8 @@ export default function TimelineItem({
   disabled = false
 }) {
   const { lang, t } = useI18n();
+  const prefCtx = usePreferences();
+  const timeFormat = prefCtx?.prefs?.timeFormat || '24h';
   const [showSwapModal, setShowSwapModal] = useState(false);
   const [selectedReplacement, setSelectedReplacement] = useState(null);
   const [alternatives, setAlternatives] = useState([]);
@@ -52,7 +56,8 @@ export default function TimelineItem({
     name: item.place_name,
     address: item.address
   });
-  const timeSlot = item.time_slot || `${item.start_time || '08:30'} - ${item.end_time || '10:15'}`;
+  const rawTimeSlot = item.time_slot || `${item.start_time || '08:30'} - ${item.end_time || '10:15'}`;
+  const timeSlot = formatClockTime(rawTimeSlot, timeFormat);
 
   const loadSwapSuggestions = async (reason = null) => {
     setLoadingAlternatives(true);
@@ -75,10 +80,7 @@ export default function TimelineItem({
         setSwapError('');
       } else {
         setSwapError(
-          requestError.message ||
-            (lang === 'vi'
-              ? 'Không tải được gợi ý đổi điểm.'
-              : 'Could not load swap suggestions.')
+          requestError.message || t('itinerary.swap.loadError')
         );
       }
     } finally {
@@ -105,8 +107,7 @@ export default function TimelineItem({
       setShowSwapModal(false);
     } catch (requestError) {
       setSwapError(
-        requestError.message ||
-          (lang === 'vi' ? 'Không thể đổi địa điểm.' : 'Could not swap this place.')
+        requestError.message || t('itinerary.swap.applyError')
       );
     }
   };
@@ -244,12 +245,10 @@ export default function TimelineItem({
               >
                 {item.estimated_cost > 0
                   ? formatVnd(item.estimated_cost, lang)
-                  : lang === 'vi'
-                  ? 'Miễn phí'
-                  : 'Free'}
+                  : t('itinerary.free')}
                 {item.estimated_cost > 0 && memberCount > 1 ? (
                   <span className="ml-0.5 text-[11px] font-medium text-vn-muted">
-                    /{lang === 'vi' ? 'người' : 'pp'}
+                    /{t('itinerary.card.perPersonShort')}
                   </span>
                 ) : null}
               </span>

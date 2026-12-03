@@ -157,3 +157,29 @@ test('rain follows the next unvisited outdoor stop even without a time', () => {
   assert.match(notices[0].body, /Công viên/);
   assert.match(notices[1].body, /Vườn hoa/);
 });
+
+test('reminder leadMinutes (5, 15, 30) shifts remindAt and timeFormat formats notification time', () => {
+  const lunch = stop('Pho', '14:30');
+  assert.equal(computeNextReminder([lunch], at('13:00'), at('13:00'), null, 5).remindAt, at('14:25'));
+  assert.equal(computeNextReminder([lunch], at('13:00'), at('13:00'), null, 15).remindAt, at('14:15'));
+  assert.equal(computeNextReminder([lunch], at('13:00'), at('13:00'), null, 30).remindAt, at('14:00'));
+
+  const notices = [];
+  const cleanup = startTripReminders(
+    {
+      dayItems: [lunch],
+      travelDate: '2026-11-29',
+      now: at('14:05'),
+      enabled: true,
+      rainMode: false,
+      lang: 'en',
+      leadMinutes: 30,
+      timeFormat: '12h',
+      onNotify: (n) => notices.push(n)
+    },
+    new Set()
+  );
+  cleanup?.();
+  assert.equal(notices.length, 1);
+  assert.match(notices[0].body, /2:30 PM/);
+});

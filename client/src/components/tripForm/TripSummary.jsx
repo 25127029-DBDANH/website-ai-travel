@@ -1,15 +1,12 @@
 import { ChevronUp, MapPinned, Pencil } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
+import { formatDistrictLabel } from '../../lib/landingData.js';
 import { compactVnd, derivePace } from '../../lib/tripFormLogic.js';
-import { stayAreaForLocation } from '../../lib/tripOptions.js';
-
-const BUDGET_TIER_KEYS = { 500_000: 'saver', 1_000_000: 'comfort', 2_000_000: 'luxe' };
 
 export function stayLabel(form, t) {
-  const key = stayAreaForLocation(form.start_location);
-  if (key) return t(`form.stay.${key}.label`);
-  return String(form.start_location || '').split(',')[0].trim() || t('form.summary.none');
+  const value = String(form.start_location || '').trim();
+  return value || t('form.summary.none');
 }
 
 function buildRows(form, t, lang) {
@@ -20,20 +17,24 @@ function buildRows(form, t, lang) {
   const pace = derivePace(form);
   const paceLabel = t(`form.option.pace.${pace}`);
   const paceValue = form.pace_override ? paceLabel : t('form.summary.paceAuto', { pace: paceLabel });
-  const tierKey = BUDGET_TIER_KEYS[form.budget_preset];
-  const budgetTierLabel = tierKey ? t(`form.budgetTier.${tierKey}.title`) : t('form.budgetCustomTag');
+  const timeParts = [
+    t('common.days', { count: form.days }),
+    form.travel_date || t('form.review.flexibleDate'),
+    form.day_start && form.day_end ? `${form.day_start} – ${form.day_end}` : null
+  ].filter(Boolean);
   const groupTags = [
     t(`form.option.companions.${form.companions}`),
     t('form.options.groupCount', { count: form.group_size }),
-    form.has_children ? t('form.field.has_children') : null,
-    form.has_elderly ? t('form.field.has_elderly') : null,
     t(`form.option.transport_mode.${form.transport_mode}`)
   ].filter(Boolean);
   const extras = [
     form.must_visit?.length ? t('form.summary.mustVisitCount', { count: form.must_visit.length }) : null,
-    form.avoid_districts?.length ? t('form.field.avoid_districts', { value: form.avoid_districts.join(', ') }) : null,
+    form.avoid_districts?.length
+      ? t('form.field.avoid_districts', {
+          value: form.avoid_districts.map((d) => formatDistrictLabel(d, lang)).join(', ')
+        })
+      : null,
     form.dietary?.length ? form.dietary.map((item) => t(`form.option.dietary.${item}`)).join(', ') : null,
-    form.day_start && form.day_end ? `${form.day_start} – ${form.day_end}` : null,
     form.prefer_indoor ? t('form.finetune.indoorOn') : null
   ].filter(Boolean);
 
@@ -42,10 +43,17 @@ function buildRows(form, t, lang) {
       id: 'days',
       step: 'when_where',
       label: t('form.summary.days'),
-      value: `${t('common.days', { count: form.days })} · ${form.travel_date || t('form.review.flexibleDate')}`
+      value: timeParts.join(' · ')
     },
     { id: 'area', step: 'when_where', label: t('form.summary.area'), value: stayLabel(form, t) },
     { id: 'group', step: 'who', label: t('form.summary.group'), value: groupTags.join(' · ') },
+    {
+      id: 'budget',
+      step: 'vibe',
+      label: t('form.summary.budget'),
+      value: formatVnd(Number(form.budget) || 0, lang),
+      sub: t('form.summary.perPersonDay', { amount: compactVnd(perPersonPerDay, lang) })
+    },
     {
       id: 'interests',
       step: 'vibe',
@@ -54,19 +62,12 @@ function buildRows(form, t, lang) {
       chips: interests.map((key) => t(`form.interest.${key}`))
     },
     {
-      id: 'budget',
-      step: 'vibe',
-      label: t('form.summary.budget'),
-      value: `${budgetTierLabel} · ${formatVnd(Number(form.budget) || 0, lang)}`,
-      sub: t('form.summary.perPersonDay', { amount: compactVnd(perPersonPerDay, lang) })
-    },
-    {
       id: 'pace',
-      step: 'finetune',
+      step: 'vibe',
       label: t('form.summary.pace'),
       value: paceValue
     },
-    ...(extras.length ? [{ id: 'extras', step: 'finetune', label: t('form.summary.extras'), value: extras.join(' · ') }] : [])
+    ...(extras.length ? [{ id: 'extras', step: 'vibe', label: t('form.summary.extras'), value: extras.join(' · ') }] : [])
   ];
 }
 

@@ -8,7 +8,7 @@ import { useRef, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 
 export default function CheckinModal({ stop, onConfirm, onClose }) {
-  const { lang, t } = useI18n();
+  const { t } = useI18n();
   const [photoData, setPhotoData] = useState(stop?.checkin_photo || null);
   const [note, setNote] = useState(stop?.checkin_note || '');
   const [saving, setSaving] = useState(false);
@@ -39,15 +39,14 @@ export default function CheckinModal({ stop, onConfirm, onClose }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-vn-ink/60 p-4 animate-fade-in">
       <div className="w-full max-w-md overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 shadow-soft animate-scale-up">
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-vn-rule pb-3">
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-100 text-emerald-700 font-extrabold">
-              <Camera className="h-4 w-4" />
+              <Camera className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <h4 className="font-display text-base font-extrabold text-vn-ink">
-                {lang === 'vi' ? 'Chụp ảnh check-in' : 'Photo check-in'}
+                {t('companion.checkin.title')}
               </h4>
               <p className="text-[11px] font-semibold text-vn-muted">
                 {stop?.place_name}
@@ -60,17 +59,16 @@ export default function CheckinModal({ stop, onConfirm, onClose }) {
             aria-label={t('common.close')}
             className="grid h-8 w-8 place-items-center rounded-full bg-vn-paper-2 text-vn-muted hover:text-vn-ink-2"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Khung chụp / tải ảnh */}
         <div className="mt-4 space-y-4">
           {photoData ? (
             <div className="relative overflow-hidden rounded-2xl border border-emerald-300 bg-vn-paper-2">
               <img
                 src={photoData}
-                alt="Ảnh check-in"
+                alt={t('companion.checkin.photoBadge')}
                 className="max-h-60 w-full object-cover"
               />
               <button
@@ -78,28 +76,26 @@ export default function CheckinModal({ stop, onConfirm, onClose }) {
                 onClick={() => setPhotoData(null)}
                 className="absolute right-2 top-2 rounded-full bg-vn-ink/85 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-vn-ink"
               >
-                {lang === 'vi' ? 'Đổi ảnh khác' : 'Change photo'}
+                {t('companion.checkin.changePhoto')}
               </button>
               <div className="absolute bottom-2 left-2 flex items-center gap-1 rounded-lg bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
-                <Check className="h-3 w-3" />
-                <span>{lang === 'vi' ? 'Ảnh check-in đã chọn' : 'Check-in photo attached'}</span>
+                <Check className="h-3 w-3" aria-hidden="true" />
+                <span>{t('companion.checkin.photoAttached')}</span>
               </div>
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-vn-rule bg-vn-paper p-6 text-center">
               <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-emerald-50 text-emerald-700">
-                <Camera className="h-6 w-6" />
+                <Camera className="h-6 w-6" aria-hidden="true" />
               </div>
               <p className="mt-2 text-xs font-bold text-vn-ink">
-                {lang === 'vi' ? 'Chụp hoặc tải ảnh tại điểm dừng' : 'Take or upload a photo at this stop'}
+                {t('companion.checkin.promptTitle')}
               </p>
               <p className="mt-1 text-[11px] text-vn-muted">
-                {lang === 'vi' ? 'Ảnh được gắn vào mục tổng kết chuyến đi.' : 'Saved to your trip summary album.'}
+                {t('companion.checkin.promptHint')}
               </p>
 
-              {/* 2 Nút: Chụp camera & Tải thư viện */}
               <div className="mt-4 flex flex-col sm:flex-row gap-2 justify-center">
-                {/* 1. Mở camera chụp trực tiếp */}
                 <input
                   ref={cameraInputRef}
                   type="file"
@@ -113,11 +109,10 @@ export default function CheckinModal({ stop, onConfirm, onClose }) {
                   onClick={() => cameraInputRef.current?.click()}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 active:scale-[0.98]"
                 >
-                  <Camera className="h-3.5 w-3.5" />
-                  <span>{lang === 'vi' ? 'Chụp bằng máy ảnh' : 'Take with camera'}</span>
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('companion.checkin.takeCamera')}</span>
                 </button>
 
-                {/* 2. Tải ảnh từ thư viện */}
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -130,21 +125,21 @@ export default function CheckinModal({ stop, onConfirm, onClose }) {
                   onClick={() => fileInputRef.current?.click()}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-bold text-vn-ink-2 hover:bg-vn-paper-2 active:scale-[0.98]"
                 >
-                  <Upload className="h-3.5 w-3.5 text-vn-muted" />
-                  <span>{lang === 'vi' ? 'Tải ảnh từ máy' : 'Upload from device'}</span>
+                  <Upload className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
+                  <span>{t('companion.checkin.uploadDevice')}</span>
                 </button>
               </div>
             </div>
           )}
 
-          {/* Ô nhập cảm nghĩ nhanh */}
           <div>
-            <label className="label">
-              {lang === 'vi' ? 'Ghi chú tại điểm dừng (tùy chọn)' : 'Stop note (optional)'}
+            <label htmlFor="checkin-stop-note" className="label">
+              {t('companion.checkin.noteLabel')}
             </label>
             <input
+              id="checkin-stop-note"
               type="text"
-              placeholder={lang === 'vi' ? 'VD: Đông khách tầm 12h, phần ăn vừa miệng' : 'e.g. Busy around noon, good iced coffee'}
+              placeholder={t('companion.checkin.notePlaceholder')}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className="input text-xs"
@@ -153,7 +148,6 @@ export default function CheckinModal({ stop, onConfirm, onClose }) {
           </div>
         </div>
 
-        {/* Nút hoàn tất */}
         <div className="mt-5 flex gap-2 border-t border-vn-rule pt-3">
           <button
             type="button"
@@ -168,8 +162,8 @@ export default function CheckinModal({ stop, onConfirm, onClose }) {
             disabled={saving}
             className="btn flex-1 !py-2.5 bg-emerald-600 text-xs font-bold text-white hover:bg-emerald-700"
           >
-            <Check className="h-4 w-4" />
-            <span>{lang === 'vi' ? 'Lưu check-in' : 'Save check-in'}</span>
+            <Check className="h-4 w-4" aria-hidden="true" />
+            <span>{t('companion.checkin.save')}</span>
           </button>
         </div>
       </div>

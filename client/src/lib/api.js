@@ -2183,9 +2183,15 @@ export const api = {
       districts: payload.districts || [],
       pace: payload.pace || 'moderate',
       special_notes: specialNotes,
-      start_time: payload.start_time || '08:00',
-      end_time: payload.end_time || '21:30',
+      start_time: payload.start_time || payload.day_start || '08:00',
+      end_time: payload.end_time || payload.day_end || '21:30',
       start_location: payload.start_location || 'Quận 1, TP. Hồ Chí Minh',
+      ...(payload.start_lat !== null && payload.start_lat !== undefined && Number.isFinite(Number(payload.start_lat))
+        ? { start_lat: Number(payload.start_lat) }
+        : {}),
+      ...(payload.start_lng !== null && payload.start_lng !== undefined && Number.isFinite(Number(payload.start_lng))
+        ? { start_lng: Number(payload.start_lng) }
+        : {}),
       preferences: payload.preferences || ['food', 'culture'],
       travel_date: payload.travel_date || null, // T-079: live reminders anchor to this date
       itinerary_items: items,
@@ -2358,10 +2364,12 @@ export const api = {
   createBillingCheckout: async ({ plan_code, billing, idempotencyKey } = {}) => {
     const key = idempotencyKey || generateIdempotencyKey();
     if (!isBackendEnabled()) {
-      const planDef = DEFAULT_PLANS.find((item) => item.code === plan_code);
-      const price = planDef?.prices?.[billing];
+      const allowedCycles = billing === 'monthly' || billing === 'yearly';
+      const planDef =
+        plan_code === 'plus' ? DEFAULT_PLANS.find((item) => item.code === 'plus') : null;
+      const price = allowedCycles ? planDef?.prices?.[billing] : null;
       if (!planDef || !price) {
-        throw new ApiError('Invalid billing plan or cycle', 'BILLING_INVALID_PLAN', 400);
+        throw new ApiError('Invalid billing plan or cycle', 'BILLING_INVALID_PLAN', 422);
       }
       const state = readState();
       const paymentId = `mock-pay-${Date.now().toString(36)}`;

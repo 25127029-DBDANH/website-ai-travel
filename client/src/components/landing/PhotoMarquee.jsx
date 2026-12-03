@@ -7,6 +7,7 @@ import { api, assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { buildMarqueeTrack } from '../../lib/marqueePhotos.js';
 import { useOpenPlace } from '../../context/PlaceDrawerContext.jsx';
+import { usePreferences } from '../../context/PreferencesContext.jsx';
 
 const FALLBACK_SURFACES = [
   'bg-vn-paper-2',
@@ -61,8 +62,12 @@ function MarqueeCard({ card, onOpen, isCopy }) {
 
 export default function PhotoMarquee() {
   const { lang, t } = useI18n();
+  const prefCtx = usePreferences();
+  const prefs = prefCtx?.prefs;
   const [photos, setPhotos] = useState(null);
-  const reduced = useReducedMotion();
+  const systemReduced = useReducedMotion();
+  const reducedMotion = Boolean(systemReduced);
+  const marqueeDisabled = reducedMotion || prefs?.landingMarquee === false;
   const openPlace = useOpenPlace();
   const [inView, setInView] = useState(false);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
@@ -86,7 +91,7 @@ export default function PhotoMarquee() {
   }, []);
 
   // Dải ảnh tự chạy chỉ tốn khung hình khi đang thấy và tab đang mở.
-  const scrolling = !reduced && inView && pageVisible;
+  const scrolling = !marqueeDisabled && inView && pageVisible;
 
   useEffect(() => {
     let cancelled = false;
@@ -120,7 +125,7 @@ export default function PhotoMarquee() {
     }));
   }, [photos, lang]);
 
-  const track = useMemo(() => buildMarqueeTrack(cards, { reduced }), [cards, reduced]);
+  const track = useMemo(() => buildMarqueeTrack(cards, { reduced: marqueeDisabled }), [cards, marqueeDisabled]);
 
   if (DEMO) {
     return (
@@ -150,14 +155,21 @@ export default function PhotoMarquee() {
         </div>
 
         <div className="group relative mt-6 overflow-hidden">
-          <div className="flex w-max animate-marquee gap-4 px-4 group-hover:[animation-play-state:paused]">
-            {Array.from({ length: 6 }, (_, index) => (
-              <figure
-                key={index}
-                aria-hidden="true"
-                className="h-40 w-56 shrink-0 rounded-2xl border border-vn-rule bg-vn-ink sm:h-44 sm:w-64"
-              />
-            ))}
+          <div className={marqueeDisabled ? 'overflow-x-auto pb-1' : undefined}>
+            <div
+              className={cn(
+                'flex w-max gap-4 px-4',
+                !marqueeDisabled && 'animate-marquee group-hover:[animation-play-state:paused]'
+              )}
+            >
+              {Array.from({ length: 6 }, (_, index) => (
+                <figure
+                  key={index}
+                  aria-hidden="true"
+                  className="h-40 w-56 shrink-0 rounded-2xl border border-vn-rule bg-vn-ink sm:h-44 sm:w-64"
+                />
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -194,12 +206,13 @@ export default function PhotoMarquee() {
         className="group relative mt-6 overflow-hidden"
         aria-hidden={photos !== null && photos.length === 0}
       >
-        <div ref={stripRef} className={reduced ? 'overflow-x-auto pb-1' : undefined}>
+        <div ref={stripRef} className={marqueeDisabled ? 'overflow-x-auto pb-1' : undefined}>
           <div
+            data-marquee-running={scrolling ? 'true' : 'false'}
             className={cn(
               'flex gap-4 px-4',
-              reduced ? 'w-max' : 'w-max animate-marquee group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused]',
-              !scrolling && !reduced && '[animation-play-state:paused]'
+              marqueeDisabled ? 'w-max' : 'w-max animate-marquee group-hover:[animation-play-state:paused] group-focus-within:[animation-play-state:paused]',
+              !scrolling && !marqueeDisabled && '[animation-play-state:paused]'
             )}
           >
             {track.map((card, index) => (

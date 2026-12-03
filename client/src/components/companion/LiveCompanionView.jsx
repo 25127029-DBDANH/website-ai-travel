@@ -49,7 +49,11 @@ export default function LiveCompanionView({
 
   const getStopDirectionsUrl = (stop) => {
     if (!stop) return null;
+    const previous = dayItems[dayItems.indexOf(stop) - 1];
+    const origin = previous ? { lat: previous.latitude, lng: previous.longitude }
+      : Number(activeDay) === 1 ? { lat: trip?.start_lat, lng: trip?.start_lng } : undefined;
     return googleMapsDirectionsUrl({
+      origin,
       lat: stop.latitude ?? stop.lat,
       lng: stop.longitude ?? stop.lng,
       name: stop.place_name,
@@ -72,12 +76,10 @@ export default function LiveCompanionView({
           <span aria-hidden="true" className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
           <div>
             <h3 className="font-display text-sm font-extrabold text-emerald-950 sm:text-base">
-              {lang === 'vi' ? 'Chế độ đồng hành trong chuyến đi' : 'On-trip companion'}
+              {t('companion.live.bannerTitle')}
             </h3>
             <p className="text-xs text-emerald-800">
-              {lang === 'vi'
-                ? 'Theo dõi điểm tiếp theo, mở Google Maps, đặt xe và lưu ảnh check-in theo từng ngày.'
-                : 'Follow your next stop, open Google Maps, book a ride, and save check-in photos day by day.'}
+              {t('companion.live.bannerBody')}
             </p>
           </div>
         </div>
@@ -111,7 +113,7 @@ export default function LiveCompanionView({
               className="inline-flex min-h-8 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.97]"
             >
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'vi' ? 'Hoàn thành chuyến đi' : 'Finish trip'}</span>
+              <span>{t('companion.live.finishTrip')}</span>
             </button>
           )}
         </div>
@@ -122,16 +124,16 @@ export default function LiveCompanionView({
         <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
           <span className="flex items-center gap-1.5">
             <Compass className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
-            <span>{lang === 'vi' ? `Tiến độ ngày ${activeDay}:` : `Day ${activeDay} progress:`}</span>
+            <span>{t('companion.live.dayProgressLabel', { day: activeDay })}</span>
             <span className="tabular-nums text-vn-lacquer-deep">
-              {visitedCount} / {dayItems.length} {lang === 'vi' ? 'điểm đã ghé' : 'stops visited'}
+              {t('companion.live.stopsVisitedCount', { visited: visitedCount, total: dayItems.length })}
             </span>
           </span>
           <span className="font-mono tabular-nums text-emerald-700">{progressPercent}%</span>
         </div>
         <div
           role="progressbar"
-          aria-label={lang === 'vi' ? `Tiến độ ngày ${activeDay}` : `Day ${activeDay} progress`}
+          aria-label={t('companion.live.dayProgressAria', { day: activeDay })}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPercent}
@@ -153,7 +155,7 @@ export default function LiveCompanionView({
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1.5 text-xs font-bold">
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-                {lang === 'vi' ? 'Điểm dừng tiếp theo' : 'Next stop'}
+                {t('companion.live.nextStop')}
               </span>
               <span className="font-mono text-xs font-bold tabular-nums text-[#D8CFC0]">
                 {nextStop.time_slot}
@@ -183,7 +185,7 @@ export default function LiveCompanionView({
               {nextStop.checkin_photo && (
                 <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
                   <Camera className="h-3 w-3" aria-hidden="true" />
-                  {lang === 'vi' ? 'Ảnh check-in' : 'Check-in photo'}
+                  {t('companion.checkin.photoBadge')}
                 </span>
               )}
             </div>
@@ -196,7 +198,7 @@ export default function LiveCompanionView({
                   </h4>
                   {nextStop.is_lunch && (
                     <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                      {lang === 'vi' ? 'Bữa trưa' : 'Lunch'}
+                      {t('companion.live.lunchTag')}
                     </span>
                   )}
                 </div>
@@ -212,26 +214,24 @@ export default function LiveCompanionView({
 
                 {nextStop.checkin_note && (
                   <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
-                    <strong>{lang === 'vi' ? 'Ghi chú:' : 'Note:'}</strong> “{nextStop.checkin_note}”
+                    <strong>{t('companion.live.notePrefix')}</strong> “{nextStop.checkin_note}”
                   </div>
                 )}
 
                 <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-vn-ink-2">
                   <span>
-                    {lang === 'vi' ? 'Chi phí dự kiến:' : 'Estimated cost:'}{' '}
+                    {t('companion.live.estimatedCostPrefix')}{' '}
                     <strong className="text-vn-lacquer-deep">
                       {nextStop.estimated_cost > 0
                         ? formatVnd(nextStop.estimated_cost, lang)
-                        : lang === 'vi'
-                          ? 'Miễn phí'
-                          : 'Free'}
+                        : t('itinerary.free')}
                     </strong>
                   </span>
                   <span>·</span>
                   <span>
-                    {lang === 'vi' ? 'Thời lượng:' : 'Duration:'}{' '}
+                    {t('companion.live.durationPrefix')}{' '}
                     <strong>
-                      {nextStop.suggested_duration || 90} {lang === 'vi' ? 'phút' : 'min'}
+                      {t('itinerary.transit.durationMin', { min: nextStop.suggested_duration || 90 })}
                     </strong>
                   </span>
                 </div>
@@ -253,19 +253,19 @@ export default function LiveCompanionView({
                       className="h-3.5 w-3.5 object-contain"
                     />
                   </span>
-                  <span>{t('ride.googleMapsDirections')}</span>
+                  <span>{t('ride.googleMapsDirections')}</span><span className="sr-only"> ({t('trip.route.newTab')})</span>
                 </a>
 
                 {/* NÚT ĐẶT XE DI CHUYỂN (GRAB / XANH SM / BE) */}
-                <button
+                {(trip?.transport_mode || nextStop.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
                   type="button"
                   onClick={() => setRidePickerStop(nextStop)}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.98]"
-                  title={lang === 'vi' ? 'Chọn ứng dụng đặt xe: Grab, Xanh SM hoặc Be' : 'Choose ride app: Grab, Xanh SM or Be'}
+                  title={t('companion.live.chooseRideTitle')}
                 >
                   <Bike className="h-4 w-4" aria-hidden="true" />
-                  <span>{lang === 'vi' ? 'Đặt xe (Grab / Xanh SM / Be)' : 'Book ride (Grab / Xanh SM / Be)'}</span>
-                </button>
+                  <span>{t('companion.live.bookRideBtn')}</span>
+                </button>)}
 
                 {/* NÚT CHỤP ẢNH CHECK-IN (BẰNG MÁY ẢNH HOẶC TẢI ẢNH LÊN) */}
                 <button
@@ -276,12 +276,8 @@ export default function LiveCompanionView({
                   <Camera className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
                   <span>
                     {nextStop.checkin_photo
-                      ? lang === 'vi'
-                        ? 'Xem / đổi ảnh check-in'
-                        : 'View check-in photo'
-                      : lang === 'vi'
-                        ? 'Chụp ảnh check-in'
-                        : 'Photo check-in'}
+                      ? t('companion.live.viewCheckinPhoto')
+                      : t('companion.checkin.title')}
                   </span>
                 </button>
               </div>
@@ -293,7 +289,7 @@ export default function LiveCompanionView({
       {/* DANH SÁCH LỘ TRÌNH CHI TIẾT TRONG NGÀY */}
       <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
         <h4 className="font-display text-sm font-extrabold text-vn-ink">
-          {lang === 'vi' ? `Lịch trình ngày ${activeDay}` : `Day ${activeDay} schedule`}
+          {t('companion.live.dayScheduleTitle', { day: activeDay })}
         </h4>
 
         <div className="mt-4 space-y-3">
@@ -319,12 +315,8 @@ export default function LiveCompanionView({
                     aria-pressed={isDone}
                     aria-label={
                       isDone
-                        ? lang === 'vi'
-                          ? `Hủy đánh dấu đã đến: ${item.place_name}`
-                          : `Unmark visited: ${item.place_name}`
-                        : lang === 'vi'
-                          ? `Đánh dấu đã đến: ${item.place_name}`
-                          : `Mark visited: ${item.place_name}`
+                        ? t('companion.live.unmarkVisitedAria', { name: item.place_name })
+                        : t('companion.live.markVisitedAria', { name: item.place_name })
                     }
                     onClick={() => onToggleVisited && onToggleVisited(item)}
                     className={cn(
@@ -335,7 +327,11 @@ export default function LiveCompanionView({
                         ? 'bg-vn-lacquer text-white hover:bg-emerald-700'
                         : 'bg-vn-paper-2 text-vn-ink-2 hover:bg-emerald-100 hover:text-emerald-800'
                     )}
-                    title={isDone ? 'Bấm để hủy đánh dấu đã đến' : 'Bấm để đánh dấu đã đến điểm này'}
+                    title={
+                      isDone
+                        ? t('companion.live.unmarkVisitedAria', { name: item.place_name })
+                        : t('companion.live.markVisitedAria', { name: item.place_name })
+                    }
                   >
                     {isDone ? <Check className="h-4 w-4" aria-hidden="true" /> : item.order_index}
                   </button>
@@ -347,17 +343,17 @@ export default function LiveCompanionView({
                       </span>
                       {isDone ? (
                         <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                          {lang === 'vi' ? 'Đã ghé' : 'Visited'}
+                          {t('itinerary.card.visited')}
                         </span>
                       ) : isNext ? (
                         <span className="rounded-full bg-vn-lacquer px-2 py-0.5 text-[10px] font-bold text-white">
-                          {lang === 'vi' ? 'Tiếp theo' : 'Next'}
+                          {t('companion.live.nextBadge')}
                         </span>
                       ) : null}
                       {item.checkin_photo && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
                           <Camera className="h-2.5 w-2.5" aria-hidden="true" />
-                          {lang === 'vi' ? 'Có ảnh' : 'Photo'}
+                          {t('companion.live.hasPhotoBadge')}
                         </span>
                       )}
                     </div>
@@ -380,7 +376,7 @@ export default function LiveCompanionView({
                     rel="noopener noreferrer"
                     className="grid h-8 w-8 place-items-center rounded-lg border border-vn-rule bg-vn-paper-hi text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10"
                     title={t('ride.googleMapsDirections')}
-                    aria-label={`${t('ride.googleMapsDirections')}: ${item.place_name}`}
+                    aria-label={`${t('ride.googleMapsDirections')}: ${item.place_name} (${t('trip.route.newTab')})`}
                   >
                     <img
                       src={GOOGLE_MAPS_LOGO}
@@ -391,19 +387,15 @@ export default function LiveCompanionView({
                   </a>
 
                   {/* Nút đặt xe mở modal 3 app */}
-                  <button
+                  {(trip?.transport_mode || item.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
                     type="button"
                     onClick={() => setRidePickerStop(item)}
                     className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                    title={lang === 'vi' ? 'Đặt xe (Grab / Xanh SM / Be)' : 'Book ride (Grab / Xanh SM / Be)'}
-                    aria-label={
-                      lang === 'vi'
-                        ? `Đặt xe tới ${item.place_name}`
-                        : `Book ride to ${item.place_name}`
-                    }
+                    title={t('companion.live.bookRideBtn')}
+                    aria-label={t('companion.live.bookRideToAria', { name: item.place_name })}
                   >
                     <Bike className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
+                  </button>)}
 
                   <button
                     type="button"
@@ -420,14 +412,10 @@ export default function LiveCompanionView({
                     <Camera className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
                       {item.checkin_photo
-                        ? lang === 'vi'
-                          ? 'Xem ảnh'
-                          : 'Photo'
+                        ? t('companion.live.hasPhotoBadge')
                         : isDone
-                          ? lang === 'vi'
-                            ? 'Đã đến'
-                            : 'Visited'
-                          : 'Check-in'}
+                          ? t('itinerary.card.visited')
+                          : t('companion.live.checkinShort')}
                     </span>
                   </button>
                 </div>
@@ -441,12 +429,10 @@ export default function LiveCompanionView({
       <div className="flex flex-col gap-4 rounded-2xl bg-vn-ink p-6 text-white sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h4 className="font-display text-lg font-extrabold sm:text-xl">
-            {lang === 'vi' ? 'Kết thúc chuyến đi và xem tổng kết' : 'Finish trip and view summary'}
+            {t('companion.live.finishBannerTitle')}
           </h4>
           <p className="mt-1 max-w-xl text-xs leading-relaxed text-vn-rule">
-            {lang === 'vi'
-              ? 'Xem lại các điểm đã ghé, tổng hợp chi tiêu thực tế so với ngân sách và album ảnh check-in.'
-              : 'Review visited stops, actual expenses against your budget, and your check-in photo album.'}
+            {t('companion.live.finishBannerBody')}
           </p>
         </div>
 
@@ -456,8 +442,8 @@ export default function LiveCompanionView({
             onClick={onFinishTrip}
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-vn-paper-hi px-5 py-3 text-xs font-bold text-vn-ink hover:bg-vn-paper-2 active:scale-[0.97] sm:text-sm"
           >
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-            <span>{lang === 'vi' ? 'Hoàn thành chuyến đi' : 'Finish trip'}</span>
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+            <span>{t('companion.live.finishTrip')}</span>
           </button>
         )}
       </div>

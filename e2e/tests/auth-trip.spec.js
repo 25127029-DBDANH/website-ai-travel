@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { expect, test } from './fixtures.js';
 
 function makeCredentials() {
@@ -87,7 +88,7 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
   await test.step('Create a trip through the wizard and verify itinerary stops', async () => {
     const introHeading = page.getByRole('heading', {
       level: 3,
-      name: 'Start from a trip idea',
+      name: 'Describe your trip',
       exact: true,
     });
     await introHeading.scrollIntoViewIfNeeded();
@@ -95,7 +96,7 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
 
     await page.getByRole('button', { name: 'Choose step by step', exact: true }).click();
     await expect(
-      page.getByRole('heading', { level: 3, name: 'When & where', exact: true })
+      page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })
     ).toBeVisible();
 
     const twoDaysButton = page.getByRole('button', { name: '2 days, 1 night', exact: true });
@@ -106,12 +107,12 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
 
     await nextButton.click();
     await expect(
-      page.getByRole('heading', { level: 3, name: "Who's coming", exact: true })
+      page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })
     ).toBeVisible();
 
     await nextButton.click();
     await expect(
-      page.getByRole('heading', { level: 3, name: 'Your vibe', exact: true })
+      page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
@@ -146,31 +147,204 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
   });
 });
 
-test('pick a trip idea template, jump to vibe step, and trigger itinerary build', async ({
+test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyboard dropdowns with self_drive, multi-currency USD -> VND, and removed legacy blocks', async ({
   page,
 }) => {
-  await page.goto('/', { waitUntil: 'load' });
-
-  const introHeading = page.getByRole('heading', {
-    level: 3,
-    name: 'Start from a trip idea',
-    exact: true,
+  await page.addInitScript(() => {
+    window.localStorage.setItem('hcmc_lang', 'vi');
+    window.localStorage.removeItem('hcmc_budget_currency');
   });
-  await introHeading.scrollIntoViewIfNeeded();
-  await expect(introHeading).toBeVisible();
 
-  await page.getByRole('button', { name: 'Use the Budget food tour idea', exact: true }).click();
+  const transparentPng = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    'base64'
+  );
+  await page.route(
+    /^https:\/\/(?:tile\.openstreetmap\.org|server\.arcgisonline\.com|[abc]\.tile\.openstreetmap\.fr)\//,
+    (route) => route.fulfill({ status: 200, contentType: 'image/png', body: transparentPng })
+  );
 
+  await page.route('**/api/v1/geo/search**', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': new URL(page.url()).origin },
+      body: JSON.stringify({
+        results: [
+          {
+            label: 'Hẻm 51/25/1 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh',
+            street: 'Nguyễn Trãi',
+            housenumber: '51/25/1',
+            ward: 'Phường 2',
+            district: 'Quận 5',
+            city: 'TP. Hồ Chí Minh',
+            lat: 10.7542,
+            lng: 106.6784,
+          },
+          {
+            label: 'Hẻm 51/25/1 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh',
+            street: 'Nguyễn Trãi',
+            housenumber: '51/25/1',
+            ward: 'Phường 2',
+            district: 'Quận 5',
+            city: 'TP. Hồ Chí Minh',
+            lat: 10.7543,
+            lng: 106.6785,
+          },
+          {
+            label: '51 Nguyễn Trãi, Quận 1, TP. Hồ Chí Minh',
+            street: 'Nguyễn Trãi',
+            housenumber: '51',
+            ward: 'Phường Bến Thành',
+            district: 'Quận 1',
+            city: 'TP. Hồ Chí Minh',
+            lat: 10.7711,
+            lng: 106.6932,
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.route('**/api/v1/fx/rates**', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.continue();
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': new URL(page.url()).origin },
+      body: JSON.stringify({
+        base: 'VND',
+        rates: { USD: 1 / 26300, EUR: 0.00003731, JPY: 0.005917, KRW: 0.05525 },
+        updated_at: '2026-12-03T06:00:00Z',
+        source: 'live',
+      }),
+    });
+  });
+
+  let capturedConceptBody = null;
+  await page.route('**/api/v1/ai/concept', async (route) => {
+    if (route.request().method() === 'OPTIONS') {
+      await route.continue();
+      return;
+    }
+    capturedConceptBody = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': new URL(page.url()).origin },
+      body: JSON.stringify({
+        source: 'gemini',
+        summary: '2 ngày ăn uống Quận 5',
+        highlights: ['Chợ Lớn', 'Nguyễn Trãi'],
+        recommended_districts: ['Quận 5'],
+        route_overview: 'Quận 5 → Quận 1',
+        confirmation_question: 'Bạn đồng ý chứ?',
+      }),
+    });
+  });
+
+  await page.goto('/', { waitUntil: 'load' });
+  const plan = page.locator('#plan');
+
+  // Page 1: no trip templates, has 1-sentence quick-fill + "Tự điền từ mô tả"
+  const p1Heading = plan.getByRole('heading', { level: 3, name: 'Mô tả chuyến đi', exact: true });
+  await p1Heading.scrollIntoViewIfNeeded();
+  await expect(p1Heading).toBeVisible();
+  await expect(plan.getByText('Mẫu chuyến đi')).toHaveCount(0);
+  await expect(plan.getByRole('button', { name: 'Tự điền từ mô tả', exact: true })).toBeVisible();
+
+  // Go to Page 2: Time & starting point
+  await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'Your vibe', exact: true })
+    plan.getByRole('heading', { level: 3, name: 'Thời gian & điểm xuất phát', exact: true })
   ).toBeVisible();
+  await expect(plan.locator('#trip-day-start')).toBeVisible();
+  await expect(plan.locator('#trip-day-end')).toBeVisible();
+
+  // Type address -> deduped combobox suggestions -> pick -> Leaflet mini-map with pin appears
+  const addressInput = plan.locator('#trip-start');
+  await expect(addressInput).toHaveAttribute('role', 'combobox');
+  await addressInput.fill('Hẻm 51 Nguyễn Trãi');
+  const addressListbox = plan.getByRole('listbox', { name: 'Gợi ý địa chỉ' });
+  await expect(addressListbox).toBeVisible();
+  await expect(addressListbox.getByRole('option')).toHaveCount(2);
+  await addressInput.press('Enter');
+  await expect(addressListbox).toBeHidden();
+  await expect(addressInput).toHaveValue('Hẻm 51/25/1 Nguyễn Trãi, Phường 2, Quận 5, TP. Hồ Chí Minh');
+  await expect(plan.locator('[data-start-address-map="true"] .leaflet-container')).toBeVisible();
+  await expect(plan.locator('[data-start-address-map="true"] .leaflet-marker-icon')).toBeVisible();
+
+  // Go to Page 3: Travel party (no member care needs, dropdowns open via keyboard, includes self_drive)
+  const nextBtn = plan.getByRole('button', { name: 'Tiếp', exact: true });
+  await nextBtn.click();
   await expect(
-    page.getByRole('button', { name: 'Local classics', exact: true })
-  ).toHaveAttribute('aria-pressed', 'true');
+    plan.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })
+  ).toBeVisible();
+  await expect(plan.getByText('Lưu ý cho thành viên')).toHaveCount(0);
+  await expect(plan.getByText('Hạn chế đi bộ')).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
+  // Open group size dropdown via keyboard and pick 2 people
+  const groupSizeTrigger = plan.locator('#trip-group-size');
+  await groupSizeTrigger.focus();
+  await groupSizeTrigger.press('ArrowDown');
+  const groupListbox = plan.locator('[data-option-select="group-size"] [role="listbox"]');
+  await expect(groupListbox).toBeVisible();
+  await groupListbox.press('ArrowDown');
+  await groupListbox.press('Enter');
+  await expect(groupListbox).toBeHidden();
+  await expect(groupSizeTrigger).toContainText('2 người');
 
-  const waitingDialog = page.getByRole('dialog', { name: 'Building your Saigon trip' });
-  const conceptDialog = page.getByRole('dialog', { name: 'Your trip concept' });
-  await expect(waitingDialog.or(conceptDialog)).toBeVisible({ timeout: 30_000 });
+  // Open transport dropdown via keyboard and select "Tự túc (xe riêng)" (self_drive)
+  const transportTrigger = plan.locator('#trip-transport-mode');
+  await transportTrigger.focus();
+  await transportTrigger.press('ArrowDown');
+  const transportListbox = plan.locator('[data-option-select="transport-mode"] [role="listbox"]');
+  await expect(transportListbox).toBeVisible();
+  await transportListbox.getByRole('option', { name: /Tự túc \(xe riêng\)/ }).click();
+  await expect(transportListbox).toBeHidden();
+  await expect(transportTrigger).toContainText('Tự túc (xe riêng)');
+
+  // Go to Page 4: Multi-currency budget + interests + collapsed "Tuỳ chọn thêm"
+  await nextBtn.click();
+  await expect(
+    plan.getByRole('heading', { level: 3, name: 'Ngân sách & sở thích', exact: true })
+  ).toBeVisible();
+  await expect(plan.getByText('Tiết kiệm')).toHaveCount(0);
+  await expect(plan.getByText('Thoải mái')).toHaveCount(0);
+  await expect(plan.getByText('Sang chảnh')).toHaveCount(0);
+
+  // Advanced options collapsed by default
+  const advancedToggle = page.locator('#trip-advanced-toggle');
+  await expect(advancedToggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('#trip-advanced-panel')).toBeHidden();
+
+  // Select USD, enter 100 -> shows ≈ 2.630.000 ₫ and sends VND integer + start_lat/lng + self_drive
+  const currencyTrigger = page.locator('#trip-currency');
+  await currencyTrigger.click();
+  const currencyListbox = page.locator('[data-option-select="currency"] [role="listbox"]');
+  await expect(currencyListbox).toBeVisible();
+  await currencyListbox.getByRole('option', { name: /USD/ }).click();
+  await expect(currencyListbox).toBeHidden();
+
+  const budgetInput = page.locator('#trip-budget');
+  await budgetInput.fill('100');
+  await expect(page.locator('#trip-budget-approx')).toContainText('2.630.000');
+
+  await page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Concept chuyến đi của bạn' })).toBeVisible({
+    timeout: 20_000,
+  });
+
+  expect(capturedConceptBody).toBeTruthy();
+  expect(capturedConceptBody.budget).toBe(2_630_000);
+  expect(capturedConceptBody.start_lat).toBeCloseTo(10.7542, 4);
+  expect(capturedConceptBody.start_lng).toBeCloseTo(106.6784, 4);
+  expect(capturedConceptBody.transport_mode).toBe('self_drive');
 });

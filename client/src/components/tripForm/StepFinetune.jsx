@@ -1,6 +1,7 @@
-import { AlertTriangle, Check, Loader2, MapPin, Plus, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Loader2, MapPin, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '../../lib/cn.js';
+import { formatDistrictLabel } from '../../lib/landingData.js';
 import {
   CATALOG_DISTRICTS,
   derivePace,
@@ -11,7 +12,7 @@ import {
 } from '../../lib/tripFormLogic.js';
 import { TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
 import { isImeComposing, normalizePlaceResult } from '../../lib/tripWizardLogic.js';
-import { Accordion, FieldError, HIGHLIGHT_RING, OptionChips, StepHeader, ToggleOption } from './controls.jsx';
+import { Accordion, FieldError, HIGHLIGHT_RING, OptionChips, ToggleOption } from './controls.jsx';
 
 // Nhóm nào chứa field lỗi thì tự mở, để focusFirstErrorField tìm được ô cần sửa.
 const SECTION_FIELDS = {
@@ -19,22 +20,34 @@ const SECTION_FIELDS = {
   must_visit: ['must_visit'],
   avoid: ['avoid_districts'],
   dietary: ['dietary'],
-  hours: ['day_start', 'day_end'],
   notes: ['special_notes', 'custom_notes']
 };
 
-export default function StepFinetune({ form, onPatch, errors, t, highlighted, headingRef, onSearchPlaces }) {
+const ALL_ADVANCED_FIELDS = Object.values(SECTION_FIELDS).flat();
+
+export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', highlighted, onSearchPlaces }) {
   const [placeQuery, setPlaceQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
   const [userToggled, setUserToggled] = useState({});
 
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
   const errorText = (field) => (errors?.[field] ? t(`form.validation.${errors[field]}`) : '');
   const mustVisit = form.must_visit || [];
   const atLimit = mustVisit.length >= MAX_MUST_VISIT;
-  const dayHoursError = errorText('day_start') || errorText('day_end');
+
+  const hasAdvancedError = ALL_ADVANCED_FIELDS.some((field) => Boolean(errors?.[field]));
+  const isAdvancedOpen = panelOpen || hasAdvancedError;
+
+  const customizedCount = [
+    Boolean(form.pace_override),
+    mustVisit.length > 0,
+    (form.avoid_districts || []).length > 0,
+    (form.dietary || []).length > 0,
+    Boolean(form.prefer_indoor) || Boolean(String(form.custom_notes || '').trim())
+  ].filter(Boolean).length;
 
   const isOpen = (id) => {
     if (SECTION_FIELDS[id].some((field) => errors?.[field])) return true;
@@ -103,11 +116,12 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
   const summaries = {
     pace: form.pace_override ? currentPaceLabel : t('form.summary.paceAuto', { pace: currentPaceLabel }),
     must_visit: mustVisit.length ? mustVisit.map((p) => p.name).join(', ') : empty,
-    avoid: form.avoid_districts.length ? form.avoid_districts.join(', ') : empty,
+    avoid: form.avoid_districts.length
+      ? form.avoid_districts.map((d) => formatDistrictLabel(d, lang)).join(', ')
+      : empty,
     dietary: form.dietary.length
       ? form.dietary.map((item) => t(`form.option.dietary.${item}`)).join(', ')
       : empty,
-    hours: form.day_start && form.day_end ? `${form.day_start} – ${form.day_end}` : t('form.review.flexibleHours'),
     notes:
       [form.prefer_indoor ? t('form.finetune.indoorOn') : null, form.custom_notes.trim() || null]
         .filter(Boolean)
@@ -115,15 +129,47 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
   };
 
   return (
-    <div className="space-y-4">
-      <StepHeader
-        headingRef={headingRef}
-        title={t('form.step.finetune.title')}
-        hint={t('form.step.finetune.hint')}
-        badge={t('form.step.optional')}
-      />
+    <div className="border-t border-vn-rule pt-5">
+      <button
+        id="trip-advanced-toggle"
+        type="button"
+        aria-expanded={isAdvancedOpen}
+        aria-controls="trip-advanced-panel"
+        onClick={() => setPanelOpen((cur) => !cur)}
+        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-vn-rule bg-vn-paper px-4 py-3 text-left transition-colors hover:border-vn-lacquer-soft"
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          <SlidersHorizontal className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-bold text-vn-ink">{t('form.advanced')}</span>
+              {customizedCount > 0 ? (
+                <span className="rounded-full bg-vn-lacquer/10 px-2 py-0.5 text-[11px] font-bold text-vn-lacquer-deep">
+                  {t('form.advancedActive', { count: customizedCount })}
+                </span>
+              ) : null}
+            </span>
+            <span className="mt-0.5 block truncate text-xs text-vn-ink-2">
+              {t('form.advancedHint')}
+            </span>
+          </span>
+        </span>
+        <ChevronDown
+          aria-hidden="true"
+          className={cn(
+            'h-4 w-4 shrink-0 text-vn-muted transition-transform duration-200 ease-out-strong',
+            isAdvancedOpen && 'rotate-180 text-vn-lacquer-deep'
+          )}
+        />
+      </button>
 
-      <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi px-3 sm:px-4">
+      <div
+        id="trip-advanced-panel"
+        role="region"
+        aria-labelledby="trip-advanced-toggle"
+        hidden={!isAdvancedOpen}
+        className="mt-3 rounded-2xl border border-vn-rule bg-vn-paper-hi px-3 sm:px-4"
+      >
         <Accordion
           id="trip-ft-pace"
           title={t('form.finetune.paceSection')}
@@ -339,7 +385,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                         : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-rule'
                     )}
                   >
-                    {name}
+                    {formatDistrictLabel(name, lang)}
                   </button>
                 );
               })}
@@ -371,66 +417,6 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
             onChange={(dietary) => onPatch({ dietary })}
             t={t}
           />
-        </Accordion>
-
-        <Accordion
-          id="trip-ft-hours"
-          title={t('form.dayHoursLabel')}
-          summary={summaries.hours}
-          open={isOpen('hours')}
-          onToggle={() => toggle('hours')}
-        >
-          <fieldset className="min-w-0">
-            <legend className="sr-only">{t('form.dayHoursLabel')}</legend>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="trip-day-start" className="mb-1 block text-xs font-medium text-vn-ink-2">
-                  {t('form.dayStartLabel')}
-                </label>
-                <input
-                  id="trip-day-start"
-                  type="time"
-                  value={form.day_start}
-                  onChange={(event) => onPatch({ day_start: event.target.value })}
-                  aria-invalid={Boolean(errors?.day_start) || undefined}
-                  aria-describedby={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
-                  className={cn('input', errors?.day_start && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
-                />
-              </div>
-              <div>
-                <label htmlFor="trip-day-end" className="mb-1 block text-xs font-medium text-vn-ink-2">
-                  {t('form.dayEndLabel')}
-                </label>
-                <input
-                  id="trip-day-end"
-                  type="time"
-                  value={form.day_end}
-                  onChange={(event) => onPatch({ day_end: event.target.value })}
-                  aria-invalid={Boolean(errors?.day_end) || undefined}
-                  aria-describedby={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
-                  className={cn('input', errors?.day_end && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
-                />
-              </div>
-            </div>
-            <FieldError id="trip-day-hours-error" message={dayHoursError} />
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-              {!dayHoursError && (
-                <p id="trip-day-hours-hint" className="text-xs text-vn-ink-2">
-                  {t('form.dayHoursHint')}
-                </p>
-              )}
-              {(form.day_start || form.day_end) && (
-                <button
-                  type="button"
-                  onClick={() => onPatch({ day_start: '', day_end: '' })}
-                  className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                  {t('form.dayHoursClear')}
-                </button>
-              )}
-            </div>
-          </fieldset>
         </Accordion>
 
         <Accordion

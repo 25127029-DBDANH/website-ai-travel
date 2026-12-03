@@ -1,4 +1,4 @@
-// T-101b: G1 billing helpers, 402 PLAN_LIMIT_REACHED handling, API client, and EntitlementsStore.
+// T-102f: 2-plan billing helpers, dynamic yearly savings, 402 scope/fair-use, API mock, and UI invariants.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -7,6 +7,7 @@ import {
   DEFAULT_PLANS,
   PLAN_LIMIT_EVENT,
   calcUsagePercent,
+  calcYearlySavings,
   createEntitlementsStore,
   defaultFreeEntitlements,
   formatBillingDate,
@@ -18,6 +19,7 @@ import {
   isDayLocked,
   isPlanLimitError,
   normalizeEntitlements,
+  normalizePlanCode,
   normalizePlanLimitError,
   suggestedPlanForDays
 } from '../src/lib/billing.js';
@@ -72,108 +74,256 @@ function createFakeEventTarget() {
 globalThis.localStorage = createMemoryStorage();
 const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
 
-test('normalizePlanLimitError parses top-level and nested detail payloads', () => {
-  const top = normalizePlanLimitError({
+test('DEFAULT_PLANS defines exactly 2 plans (free, plus) synced with backend plans.json', () => {
+  assert.deepEqual(
+    DEFAULT_PLANS.map((p) => p.code),
+    ['free', 'plus']
+  );
+
+  const [free, plus] = DEFAULT_PLANS;
+  assert.equal(free.max_members, 1);
+  assert.deepEqual(free.limits, {
+    ai_trips_per_month: 10,
+    max_days: 7,
+    swaps_per_trip: null,
+    saved_trips: null,
+    guest_ip_ai_trips_per_month: 30
+  });
+  assert.equal(free.features.pdf_export, true);
+  assert.equal(free.features.offline, true);
+  assert.equal(free.features.group_trips, false);
+  assert.equal(free.features.ai_chat_quota, 20);
+
+  assert.equal(plus.max_members, 6);
+  assert.deepEqual(plus.prices, {
+    monthly: { amount_vnd: 99000, duration_days: 30 },
+    yearly: { amount_vnd: 799000, duration_days: 365 }
+  });
+  assert.deepEqual(plus.limits, {
+    ai_trips_per_month: 100,
+    max_days: 14,
+    swaps_per_trip: null,
+    saved_trips: null
+  });
+  assert.equal(plus.features.group_trips, true);
+  assert.equal(plus.features.ai_chat_quota, null);
+});
+
+test('calcYearlySavings derives savings dynamically from plan prices', () => {
+  const plus = DEFAULT_PLANS[1];
+  const savings = calcYearlySavings(plus.prices);
+  assert.equal(savings.savedVnd, 389000);
+  assert.equal(savings.percent, 33);
+  assert.equal(savings.monthlyEquivalentVnd, 66583);
+
+  const custom = calcYearlySavings({
+    monthly: { amount_vnd: 100000 },
+    yearly: { amount_vnd: 900000 }
+  });
+  assert.equal(custom.savedVnd, 300000);
+  assert.equal(custom.percent, 25);
+  assert.equal(custom.monthlyEquivalentVnd, 75000);
+
+  assert.deepEqual(calcYearlySavings({}), {
+    savedVnd: 0,
+    percent: 0,
+    monthlyEquivalentVnd: 0
+  });
+});
+
+test('normalizePlanCode and normalizeEntitlements handle legacy pro and guest IP quota safely', () => {
+  assert.equal(normalizePlanCode('free'), 'free');
+  assert.equal(normalizePlanCode('plus'), 'plus');
+  assert.equal(normalizePlanCode('pro'), 'plus');
+  assert.equal(normalizePlanCode('PRO'), 'plus');
+  assert.equal(normalizePlanCode(null), 'free');
+
+  const legacyPro = normalizeEntitlements({
+    plan: 'pro',
+    plan_name_vi: 'Pro Nhóm',
+    plan_name_en: 'Pro Group',
+    subscription: { id: 'sub-old', plan_code: 'pro', status: 'active' }
+  });
+  assert.equal(legacyPro.plan, 'plus');
+  assert.equal(legacyPro.plan_name_vi, 'Plus');
+  assert.equal(legacyPro.plan_name_en, 'Plus');
+  assert.equal(legacyPro.subscription.plan_code, 'plus');
+  assert.equal(legacyPro.limits.max_days, 14);
+
+  const guestMe = normalizeEntitlements({
+    plan: 'free',
+    limits: {
+      ai_trips_per_month: 10,
+      max_days: 7,
+      swaps_per_trip: null,
+      saved_trips: null,
+      guest_ip_ai_trips_per_month: 30
+    },
+    usage: {
+      ai_trips_per_month: 4,
+      ai_trips_per_month_ip: 12,
+      saved_trips: 1,
+      period: '2026-12'
+    }
+  });
+  assert.equal(guestMe.limits.guest_ip_ai_trips_per_month, 30);
+  assert.equal(guestMe.usage.ai_trips_per_month_ip, 12);
+});
+
+test('normalizePlanLimitError preserves scope and allows upgrade_to: null for fair-use', () => {
+  const ipLimit = normalizePlanLimitError({
     code: 'PLAN_LIMIT_REACHED',
     metric: 'ai_trips_per_month',
-    limit: 2,
-    used: 2,
+    scope: 'ip',
+    limit: 30,
+    used: 30,
     plan: 'free',
     upgrade_to: 'plus'
   });
-  assert.deepEqual(top, {
+  assert.deepEqual(ipLimit, {
     code: 'PLAN_LIMIT_REACHED',
     metric: 'ai_trips_per_month',
-    limit: 2,
-    used: 2,
+    scope: 'ip',
+    limit: 30,
+    used: 30,
     plan: 'free',
     upgrade_to: 'plus'
   });
 
-  const nested = normalizePlanLimitError({
+  const plusFairUse = normalizePlanLimitError({
     detail: {
       code: 'PLAN_LIMIT_REACHED',
-      metric: 'max_days',
-      limit: 7,
-      used: 10,
+      metric: 'ai_trips_per_month',
+      scope: 'user',
+      limit: 100,
+      used: 100,
       plan: 'plus',
-      upgrade_to: 'pro'
+      upgrade_to: null
     }
   });
-  assert.equal(nested.metric, 'max_days');
-  assert.equal(nested.upgrade_to, 'pro');
-  assert.equal(nested.used, 10);
+  assert.equal(plusFairUse.scope, 'user');
+  assert.equal(plusFairUse.plan, 'plus');
+  assert.equal(plusFairUse.upgrade_to, null);
 
   assert.equal(normalizePlanLimitError({ code: 'OTHER' }), null);
   assert.equal(normalizePlanLimitError(null), null);
 });
 
-test('getPlanLimitMessage renders all 4 metrics clearly in vi and en', () => {
+test('getPlanLimitMessage renders scope=ip, Plus fair-use, and standard metrics in vi and en', () => {
   const tVi = makeT('vi');
   const tEn = makeT('en');
 
-  assert.match(
+  assert.equal(
     getPlanLimitMessage(
-      { code: 'PLAN_LIMIT_REACHED', metric: 'ai_trips_per_month', used: 2, limit: 2, plan: 'free', upgrade_to: 'plus' },
+      {
+        code: 'PLAN_LIMIT_REACHED',
+        metric: 'ai_trips_per_month',
+        scope: 'ip',
+        used: 30,
+        limit: 30,
+        plan: 'free',
+        upgrade_to: 'plus'
+      },
       tVi,
       'vi'
     ),
-    /2\/2.*AI/
+    'Mạng này đã dùng hết lượt tạo lịch miễn phí tháng này, đăng nhập để dùng lượt của riêng bạn'
   );
+
+  assert.equal(
+    getPlanLimitMessage(
+      {
+        code: 'PLAN_LIMIT_REACHED',
+        metric: 'ai_trips_per_month',
+        scope: 'ip',
+        used: 30,
+        limit: 30,
+        plan: 'free',
+        upgrade_to: 'plus'
+      },
+      tEn,
+      'en'
+    ),
+    'This network has used all free itinerary generations this month. Sign in to use your own personal quota.'
+  );
+
+  const fairUseVi = getPlanLimitMessage(
+    {
+      code: 'PLAN_LIMIT_REACHED',
+      metric: 'ai_trips_per_month',
+      scope: 'user',
+      used: 100,
+      limit: 100,
+      plan: 'plus',
+      upgrade_to: null
+    },
+    tVi,
+    'vi'
+  );
+  assert.match(fairUseVi, /100\/100/);
+  assert.match(fairUseVi, /Plus/);
+
+  const fairUseEn = getPlanLimitMessage(
+    {
+      code: 'PLAN_LIMIT_REACHED',
+      metric: 'ai_trips_per_month',
+      scope: 'user',
+      used: 100,
+      limit: 100,
+      plan: 'plus',
+      upgrade_to: null
+    },
+    tEn,
+    'en'
+  );
+  assert.match(fairUseEn, /100\/100/);
+  assert.match(fairUseEn, /fair-use/i);
+
   assert.match(
     getPlanLimitMessage(
-      { code: 'PLAN_LIMIT_REACHED', metric: 'max_days', used: 5, limit: 2, plan: 'free', upgrade_to: 'plus' },
+      {
+        code: 'PLAN_LIMIT_REACHED',
+        metric: 'max_days',
+        used: 10,
+        limit: 7,
+        plan: 'free',
+        upgrade_to: 'plus'
+      },
       tVi,
       'vi'
     ),
-    /2 ngày.*5 ngày/
-  );
-  assert.match(
-    getPlanLimitMessage(
-      { code: 'PLAN_LIMIT_REACHED', metric: 'swaps_per_trip', used: 3, limit: 3, plan: 'free', upgrade_to: 'plus' },
-      tEn,
-      'en'
-    ),
-    /3\/3.*swaps/i
-  );
-  assert.match(
-    getPlanLimitMessage(
-      { code: 'PLAN_LIMIT_REACHED', metric: 'saved_trips', used: 2, limit: 2, plan: 'free', upgrade_to: 'plus' },
-      tEn,
-      'en'
-    ),
-    /2\/2.*trips/i
+    /7 ngày.*10 ngày/
   );
 });
 
 test('isDayLocked, suggestedPlanForDays, price & usage formatters behave accurately', () => {
-  assert.equal(isDayLocked(2, 2), false);
-  assert.equal(isDayLocked(3, 2), true);
-  assert.equal(isDayLocked(5, 7), false);
+  assert.equal(isDayLocked(7, 7), false);
   assert.equal(isDayLocked(8, 7), true);
+  assert.equal(isDayLocked(14, 14), false);
   assert.equal(isDayLocked(14, null), false);
 
-  assert.equal(suggestedPlanForDays(3), 'plus');
-  assert.equal(suggestedPlanForDays(7), 'plus');
-  assert.equal(suggestedPlanForDays(8), 'pro');
+  assert.equal(suggestedPlanForDays(8), 'plus');
+  assert.equal(suggestedPlanForDays(14), 'plus');
 
-  assert.equal(formatPlanPriceVnd(49000, 'vi'), '49.000đ');
+  assert.equal(formatPlanPriceVnd(99000, 'vi'), '99.000đ');
   assert.equal(formatPlanPriceVnd(799000, 'vi'), '799.000đ');
   assert.equal(formatPlanPriceVnd(99000, 'en'), '₫99,000');
 
-  assert.equal(calcUsagePercent(0, 2), 0);
-  assert.equal(calcUsagePercent(1, 2), 50);
-  assert.equal(calcUsagePercent(3, 2), 100);
+  assert.equal(calcUsagePercent(0, 10), 0);
+  assert.equal(calcUsagePercent(5, 10), 50);
+  assert.equal(calcUsagePercent(12, 10), 100);
   assert.equal(calcUsagePercent(5, null), 0);
 
-  assert.equal(formatUsageText(2, 2, 'Không giới hạn'), '2/2');
+  assert.equal(formatUsageText(10, 10, 'Không giới hạn'), '10/10');
   assert.equal(formatUsageText(4, null, 'Không giới hạn'), '4 · Không giới hạn');
 
   assert.equal(getPlanDisplayName('free', 'vi'), 'Miễn phí');
-  assert.equal(getPlanDisplayName('pro', 'en'), 'Pro Group');
+  assert.equal(getPlanDisplayName('plus', 'en'), 'Plus');
+  assert.equal(getPlanDisplayName('pro', 'vi'), 'Plus');
+  assert.equal(getPlanDisplayName('pro', 'en'), 'Plus');
   assert.equal(getPlanBadgeLabel('free'), 'Free');
   assert.equal(getPlanBadgeLabel('plus'), 'Plus');
-  assert.equal(getPlanBadgeLabel('pro'), 'Pro');
+  assert.equal(getPlanBadgeLabel('pro'), 'Plus');
 
   assert.equal(formatBillingDate('2026-12-01T17:30:00', 'vi'), '02/12/2026');
   assert.equal(formatBillingDate('invalid', 'vi'), '—');
@@ -181,43 +331,62 @@ test('isDayLocked, suggestedPlanForDays, price & usage formatters behave accurat
 
 test('canUseLocalItineraryFallback returns false for HTTP 402 PLAN_LIMIT_REACHED', () => {
   const err = new ApiError('Plan limit reached', 'PLAN_LIMIT_REACHED', 402);
-  err.planLimit = { code: 'PLAN_LIMIT_REACHED', metric: 'ai_trips_per_month', limit: 2, used: 2, plan: 'free', upgrade_to: 'plus' };
+  err.planLimit = {
+    code: 'PLAN_LIMIT_REACHED',
+    metric: 'ai_trips_per_month',
+    scope: 'session',
+    limit: 10,
+    used: 10,
+    plan: 'free',
+    upgrade_to: 'plus'
+  };
   assert.equal(isPlanLimitError(err), true);
   assert.equal(canUseLocalItineraryFallback(err), false);
   assert.equal(canUseLocalItineraryFallback(new ApiError('down', 'AI_UNAVAILABLE', 503)), true);
 });
 
-test('billing API works cleanly in mock mode (VITE_USE_BACKEND=false)', async () => {
+test('billing API works cleanly in mock mode and rejects legacy trip_pass checkout', async () => {
   globalThis.localStorage.clear();
   setUseBackend(false);
   try {
     const plansRes = await api.getBillingPlans();
     assert.equal(plansRes.is_mock, true);
-    assert.equal(plansRes.plans.length, 3);
+    assert.equal(plansRes.plans.length, 2);
     assert.deepEqual(
       plansRes.plans.map((p) => p.code),
-      DEFAULT_PLANS.map((p) => p.code)
+      ['free', 'plus']
     );
 
     const me = await api.getBillingMe();
     assert.equal(me.plan, 'free');
     assert.deepEqual(me.limits, {
-      ai_trips_per_month: 2,
-      max_days: 2,
-      swaps_per_trip: 3,
-      saved_trips: 2
+      ai_trips_per_month: 10,
+      max_days: 7,
+      swaps_per_trip: null,
+      saved_trips: null,
+      guest_ip_ai_trips_per_month: 30
     });
     assert.equal(me.usage.ai_trips_per_month, 0);
-    assert.equal(me.usage.saved_trips, 0);
+    assert.equal(me.usage.ai_trips_per_month_ip, 0);
 
-    const checkout = await api.createBillingCheckout({ plan_code: 'plus', billing: 'trip_pass' });
-    assert.equal(checkout.amount_vnd, 49000);
+    await assert.rejects(
+      () => api.createBillingCheckout({ plan_code: 'plus', billing: 'trip_pass' }),
+      (err) => err instanceof ApiError && err.status === 422 && err.code === 'BILLING_INVALID_PLAN'
+    );
+
+    await assert.rejects(
+      () => api.createBillingCheckout({ plan_code: 'pro', billing: 'monthly' }),
+      (err) => err instanceof ApiError && err.status === 422 && err.code === 'BILLING_INVALID_PLAN'
+    );
+
+    const checkout = await api.createBillingCheckout({ plan_code: 'plus', billing: 'yearly' });
+    assert.equal(checkout.amount_vnd, 799000);
     assert.equal(checkout.status, 'pending');
     assert.ok(checkout.checkout_url.startsWith('/billing/checkout/'));
 
     const detail = await api.getBillingPayment(checkout.payment_id);
     assert.equal(detail.plan_name_vi, 'Plus');
-    assert.equal(detail.duration_days, 30);
+    assert.equal(detail.duration_days, 365);
 
     const completed = await api.completeMockPayment(checkout.payment_id, 'success');
     assert.equal(completed.plan, 'plus');
@@ -255,8 +424,8 @@ test('HTTP 402 PLAN_LIMIT_REACHED from AI and Trips APIs throws ApiError and dis
           checkout_url: '/billing/checkout/pay-1',
           status: 'pending',
           plan_code: 'plus',
-          billing: 'trip_pass',
-          amount_vnd: 49000,
+          billing: 'monthly',
+          amount_vnd: 99000,
           provider: 'mock'
         })
       };
@@ -267,8 +436,9 @@ test('HTTP 402 PLAN_LIMIT_REACHED from AI and Trips APIs throws ApiError and dis
       json: async () => ({
         code: 'PLAN_LIMIT_REACHED',
         metric: String(url).includes('/ai/') ? 'ai_trips_per_month' : 'saved_trips',
-        limit: 2,
-        used: 2,
+        scope: 'ip',
+        limit: 30,
+        used: 30,
         plan: 'free',
         upgrade_to: 'plus'
       })
@@ -282,7 +452,8 @@ test('HTTP 402 PLAN_LIMIT_REACHED from AI and Trips APIs throws ApiError and dis
         err instanceof ApiError &&
         err.status === 402 &&
         err.code === 'PLAN_LIMIT_REACHED' &&
-        err.planLimit.metric === 'ai_trips_per_month'
+        err.planLimit.metric === 'ai_trips_per_month' &&
+        err.planLimit.scope === 'ip'
     );
 
     await assert.rejects(
@@ -302,7 +473,7 @@ test('HTTP 402 PLAN_LIMIT_REACHED from AI and Trips APIs throws ApiError and dis
 
     await api.createBillingCheckout({
       plan_code: 'plus',
-      billing: 'trip_pass',
+      billing: 'monthly',
       idempotencyKey: 'idem-fixed-123'
     });
     const checkoutCall = capturedHeaders.at(-1);
@@ -317,7 +488,6 @@ test('HTTP 402 PLAN_LIMIT_REACHED from AI and Trips APIs throws ApiError and dis
 });
 
 test('createEntitlementsStore: Free fallback in mock mode, opens paywall on event, refreshes after upgrade', async () => {
-  // 1. Mock mode -> Free without calling API
   let mockCalls = 0;
   const offlineStore = createEntitlementsStore(
     {
@@ -331,10 +501,9 @@ test('createEntitlementsStore: Free fallback in mock mode, opens paywall on even
   await offlineStore.refresh();
   assert.equal(mockCalls, 0);
   assert.equal(offlineStore.getState().plan, 'free');
-  assert.equal(offlineStore.getState().limits.max_days, 2);
+  assert.equal(offlineStore.getState().limits.max_days, 7);
   offlineStore.close();
 
-  // 2. Real mode -> listens to hcmc-plan-limit and refreshes to Plus after payment
   const target = createFakeEventTarget();
   let current = defaultFreeEntitlements();
   const store = createEntitlementsStore(
@@ -352,16 +521,17 @@ test('createEntitlementsStore: Free fallback in mock mode, opens paywall on even
     new CustomEvent(PLAN_LIMIT_EVENT, {
       detail: {
         code: 'PLAN_LIMIT_REACHED',
-        metric: 'max_days',
-        limit: 2,
-        used: 5,
+        metric: 'ai_trips_per_month',
+        scope: 'ip',
+        limit: 30,
+        used: 30,
         plan: 'free',
         upgrade_to: 'plus'
       }
     })
   );
-  assert.equal(store.getState().paywall?.metric, 'max_days');
-  assert.equal(store.getState().paywall?.used, 5);
+  assert.equal(store.getState().paywall?.scope, 'ip');
+  assert.equal(store.getState().paywall?.used, 30);
 
   store.closePaywall();
   assert.equal(store.getState().paywall, null);
@@ -378,29 +548,42 @@ test('createEntitlementsStore: Free fallback in mock mode, opens paywall on even
       expires_at: '2026-12-31T00:00:00',
       payment_id: 'pay-1'
     },
-    limits: { ai_trips_per_month: 10, max_days: 7, swaps_per_trip: null, saved_trips: null },
+    limits: { ai_trips_per_month: 100, max_days: 14, swaps_per_trip: null, saved_trips: null },
     usage: { ai_trips_per_month: 1, saved_trips: 2, period: '2026-12' }
   });
   await store.refresh();
   assert.equal(store.getState().plan, 'plus');
-  assert.equal(store.getState().limits.max_days, 7);
+  assert.equal(store.getState().limits.max_days, 14);
   assert.equal(store.getState().limits.saved_trips, null);
   store.close();
 });
 
-test('billing UI wiring keeps FE review gate invariants (Modal a11y, no transition-all/width, routes)', () => {
-  const files = [
-    'components/PaywallModal.jsx',
+test('billing UI wiring keeps editorial tokens (zero slate-/brand-, zero trip_pass) and a11y invariants', () => {
+  const noLegacyStyleFiles = [
     'pages/PricingPage.jsx',
     'pages/BillingCheckoutPage.jsx',
-    'pages/SettingsPage.jsx',
-    'components/SiteHeader.jsx'
+    'components/PaywallModal.jsx'
   ];
-  for (const rel of files) {
+  for (const rel of noLegacyStyleFiles) {
+    const src = readSrc(rel);
+    assert.equal(/\b(?:slate|brand)-/.test(src), false, `legacy slate-/brand- found in ${rel}`);
+    assert.equal(src.includes('transition-all'), false, `transition-all found in ${rel}`);
+    assert.equal(src.includes('transition-[width]'), false, `transition-[width] found in ${rel}`);
+  }
+
+  const noTripPassFiles = ['pages/PricingPage.jsx', 'components/PaywallModal.jsx', 'lib/billing.js'];
+  for (const rel of noTripPassFiles) {
+    const src = readSrc(rel);
+    assert.equal(src.includes('trip_pass'), false, `trip_pass found in ${rel}`);
+  }
+
+  const extraCheckedFiles = ['pages/SettingsPage.jsx', 'components/SiteHeader.jsx'];
+  for (const rel of extraCheckedFiles) {
     const src = readSrc(rel);
     assert.equal(src.includes('transition-all'), false, `transition-all found in ${rel}`);
     assert.equal(src.includes('transition-[width]'), false, `transition-[width] found in ${rel}`);
   }
+
   const app = readSrc('App.jsx');
   assert.ok(app.includes('<EntitlementsProvider>'));
   assert.ok(app.includes('<PaywallModal />'));
@@ -414,8 +597,9 @@ test('merge regression: 402 PLAN_LIMIT_REACHED skips fallback and abort in execu
   err402.planLimit = {
     code: 'PLAN_LIMIT_REACHED',
     metric: 'ai_trips_per_month',
-    limit: 2,
-    used: 2,
+    scope: 'ip',
+    limit: 30,
+    used: 30,
     plan: 'free',
     upgrade_to: 'plus'
   };

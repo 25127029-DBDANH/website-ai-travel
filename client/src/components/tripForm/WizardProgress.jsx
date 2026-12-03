@@ -16,7 +16,7 @@ export default function WizardProgress({ steps, currentStep, maxStepIndex, statu
           {t('form.wizard.progress', { current: currentIndex + 1, total: steps.length, title: currentTitle })}
         </p>
 
-        {onReset && (
+        {onReset && currentStep !== 'start' && (
           <button
             type="button"
             onClick={onReset}

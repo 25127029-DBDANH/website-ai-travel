@@ -31,7 +31,8 @@ import {
   formatBillingDate,
   formatPlanPriceVnd,
   formatUsageText,
-  getPlanDisplayName
+  getPlanDisplayName,
+  normalizePlanCode
 } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
@@ -479,35 +480,33 @@ export default function SettingsPage() {
 
             <section
               aria-labelledby="settings-billing-heading"
-              className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+              className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-700">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-vn-lacquer/10 text-vn-lacquer-deep">
                     <Crown className="h-4 w-4" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <h2
                         id="settings-billing-heading"
-                        className="font-display text-base font-extrabold text-slate-900"
+                        className="font-serif text-lg font-bold text-vn-ink"
                       >
                         {t('billing.settings.title')}
                       </h2>
                       <span
                         className={cn(
                           'rounded-full px-2.5 py-0.5 text-xs font-extrabold',
-                          plan === 'pro'
-                            ? 'bg-slate-900 text-white'
-                            : plan === 'plus'
-                              ? 'bg-brand-600 text-white'
-                              : 'bg-slate-100 text-slate-700'
+                          normalizePlanCode(plan) === 'plus'
+                            ? 'bg-vn-lacquer text-white'
+                            : 'bg-vn-paper-2 text-vn-ink'
                         )}
                       >
                         {getPlanDisplayName(plan, lang, { plan_name_vi, plan_name_en })}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-600">
+                    <p className="mt-0.5 text-xs text-vn-ink-2">
                       {billingLoading
                         ? t('common.loading')
                         : subscription?.expires_at
@@ -520,10 +519,10 @@ export default function SettingsPage() {
                 </div>
                 <Link
                   to="/pricing"
-                  className="btn-primary min-h-10 !px-4 !py-2 text-xs font-bold"
+                  className="btn-lacquer !min-h-[44px] !px-4 !py-2 !text-xs"
                 >
                   <span>{t('billing.settings.viewPlansCta')}</span>
-                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowRight className="btn-lacquer-arrow h-3.5 w-3.5" aria-hidden="true" />
                 </Link>
               </div>
 
@@ -552,16 +551,16 @@ export default function SettingsPage() {
                   return (
                     <div
                       key={meter.key}
-                      className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5"
+                      className="rounded-xl border border-vn-rule bg-vn-paper p-3.5"
                     >
                       <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-700">{meter.label}</span>
-                        <span className="shrink-0 text-xs font-extrabold tabular-nums text-slate-900">
+                        <span className="text-xs font-bold text-vn-ink-2">{meter.label}</span>
+                        <span className="shrink-0 text-xs font-extrabold tabular-nums text-vn-ink">
                           {ratioText}
                         </span>
                       </div>
                       <div
-                        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200"
+                        className="mt-2 h-2 w-full overflow-hidden rounded-full bg-vn-paper-2"
                         role="progressbar"
                         aria-label={meter.label}
                         aria-valuenow={unlimited ? 0 : meter.used}
@@ -573,12 +572,12 @@ export default function SettingsPage() {
                           className={cn(
                             'h-full w-full origin-left rounded-full',
                             unlimited
-                              ? 'bg-emerald-600'
+                              ? 'bg-vn-jade'
                               : percent >= 100
-                                ? 'bg-rose-600'
+                                ? 'bg-vn-lacquer'
                                 : percent >= 80
-                                  ? 'bg-amber-600'
-                                  : 'bg-brand-600'
+                                  ? 'bg-vn-saffron'
+                                  : 'bg-vn-ink'
                           )}
                           style={{
                             transform: `scaleX(${unlimited ? 0.18 : Math.max(0, percent) / 100})`
@@ -590,61 +589,78 @@ export default function SettingsPage() {
                 })}
               </div>
 
-              <div className="mt-5 border-t border-slate-100 pt-4">
+              <div className="mt-5 border-t border-vn-rule pt-4">
                 <div className="flex items-center gap-2">
-                  <Receipt className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                  <h3 className="text-sm font-bold text-slate-900">
+                  <Receipt className="h-4 w-4 text-vn-muted" aria-hidden="true" />
+                  <h3 className="text-sm font-bold text-vn-ink">
                     {t('billing.settings.historyTitle')}
                   </h3>
                 </div>
                 {paymentsLoading ? (
-                  <p className="mt-2 text-xs text-slate-600">{t('common.loading')}</p>
+                  <p className="mt-2 text-xs text-vn-muted">{t('common.loading')}</p>
                 ) : payments.length === 0 ? (
-                  <p className="mt-2 text-xs text-slate-600">
+                  <p className="mt-2 text-xs text-vn-muted">
                     {t('billing.settings.historyEmpty')}
                   </p>
                 ) : (
-                  <ul className="mt-3 divide-y divide-slate-100 rounded-xl border border-slate-200">
-                    {payments.map((item) => (
-                      <li
-                        key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900">
-                            {getPlanDisplayName(item.plan_code, lang)}
-                            <span className="ml-1.5 font-medium text-slate-600">
-                              · {formatBillingDate(item.created_at, lang)}
+                  <ul className="mt-3 divide-y divide-vn-rule/80 rounded-xl border border-vn-rule bg-vn-paper">
+                    {payments.map((item) => {
+                      const cycleText =
+                        item.billing === 'yearly'
+                          ? t('billing.cycle.yearly')
+                          : item.billing === 'monthly'
+                            ? t('billing.cycle.monthly')
+                            : item.billing === 'trip_pass'
+                              ? t('billing.cycle.tripPassDays', {
+                                  days: item.duration_days || 30
+                                })
+                              : null;
+                      return (
+                        <li
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-vn-ink">
+                              {getPlanDisplayName(item.plan_code, lang)}
+                              {cycleText ? (
+                                <span className="ml-1.5 font-medium text-vn-ink-2">
+                                  · {cycleText}
+                                </span>
+                              ) : null}
+                              <span className="ml-1.5 font-medium text-vn-muted">
+                                · {formatBillingDate(item.created_at, lang)}
+                              </span>
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold tabular-nums text-vn-ink">
+                              {formatPlanPriceVnd(item.amount_vnd, lang)}
                             </span>
-                          </p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-extrabold tabular-nums text-slate-900">
-                            {formatPlanPriceVnd(item.amount_vnd, lang)}
-                          </span>
-                          <span
-                            className={cn(
-                              'rounded-full px-2 py-0.5 text-[11px] font-bold',
-                              item.status === 'paid'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : item.status === 'failed'
-                                  ? 'bg-rose-100 text-rose-800'
-                                  : 'bg-amber-100 text-amber-900'
-                            )}
-                          >
-                            {t(`billing.status.${item.status}`)}
-                          </span>
-                          {item.status === 'pending' ? (
-                            <Link
-                              to={`/billing/checkout/${item.id}`}
-                              className="font-bold text-brand-700 underline underline-offset-2 hover:text-brand-800"
+                            <span
+                              className={cn(
+                                'rounded-full border px-2 py-0.5 text-[11px] font-bold',
+                                item.status === 'paid'
+                                  ? 'border-vn-jade/40 bg-vn-jade-soft/50 text-vn-jade-ink'
+                                  : item.status === 'failed'
+                                    ? 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep'
+                                    : 'border-vn-saffron bg-vn-saffron-soft/45 text-vn-ink'
+                              )}
                             >
-                              {t('billing.settings.continuePayment')}
-                            </Link>
-                          ) : null}
-                        </div>
-                      </li>
-                    ))}
+                              {t(`billing.status.${item.status}`)}
+                            </span>
+                            {item.status === 'pending' ? (
+                              <Link
+                                to={`/billing/checkout/${item.id}`}
+                                className="font-bold text-vn-lacquer-deep underline underline-offset-2 hover:text-vn-lacquer"
+                              >
+                                {t('billing.settings.continuePayment')}
+                              </Link>
+                            ) : null}
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </div>

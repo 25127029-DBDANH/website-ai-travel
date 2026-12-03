@@ -144,6 +144,16 @@ export default function RidePickerModal({
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
 
+        {(transportMode || stop.transit_info?.mode) === 'self_drive' ? (
+          <div className="space-y-2 pr-10">
+            <h3 id={titleId} className="font-bold">{t('trip.route.self')}</h3>
+            <p>{destinationText}</p>
+            {directionsUrl && <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="btn-secondary">
+              <ExternalLink size={16} aria-hidden="true" />{t('trip.route.go')}
+              <span className="sr-only"> ({t('trip.route.newTab')})</span>
+            </a>}
+          </div>
+        ) : <>
         {/* Tiêu đề Modal */}
         <div className="flex items-center gap-2.5 border-b border-vn-rule pb-3.5 pr-10">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-vn-lacquer text-white">
@@ -408,6 +418,7 @@ export default function RidePickerModal({
             </a>
           ) : null}
         </div>
+        </>}
       </div>
     </div>
   );

@@ -21,14 +21,14 @@ export default function StopSwapModal({
   swapping = false,
   onConfirmSwap
 }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   if (!item) return null;
 
   return (
     <Modal
       open={open}
       onClose={onClose}
-      title={lang === 'vi' ? 'Đổi điểm dừng' : 'Swap stop'}
+      title={t('itinerary.swap.title')}
       className="max-w-lg"
       footer={
         <>
@@ -37,7 +37,7 @@ export default function StopSwapModal({
             onClick={onClose}
             className="btn-secondary !px-4 !py-2 text-xs"
           >
-            {lang === 'vi' ? 'Đóng' : 'Close'}
+            {t('common.close')}
           </button>
           <button
             type="button"
@@ -50,14 +50,14 @@ export default function StopSwapModal({
             ) : (
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             )}
-            <span>{lang === 'vi' ? 'Đổi sang điểm này' : 'Confirm swap'}</span>
+            <span>{t('itinerary.swap.confirm')}</span>
           </button>
         </>
       }
     >
       <div className="space-y-3.5">
         <p className="text-xs text-vn-ink-2">
-          {lang === 'vi' ? 'Đang thay thế: ' : 'Replacing: '}
+          {t('itinerary.swap.replacing')}{' '}
           <strong className="font-semibold text-vn-ink">{item.place_name}</strong>
           {item.time_slot ? ` (${item.time_slot})` : ''}
         </p>
@@ -67,7 +67,7 @@ export default function StopSwapModal({
             className="block text-xs font-semibold text-vn-ink-2"
             htmlFor={`swap-reason-${item.place_id || item.order_index}`}
           >
-            {lang === 'vi' ? 'Lý do muốn đổi (không bắt buộc)' : 'Reason for swapping (optional)'}
+            {t('itinerary.swap.reasonLabel')}
           </label>
           <div className="mt-1.5 flex gap-2">
             <input
@@ -76,11 +76,7 @@ export default function StopSwapModal({
               value={swapReason}
               onChange={(event) => onSwapReasonChange(event.target.value)}
               maxLength={300}
-              placeholder={
-                lang === 'vi'
-                  ? 'VD: muốn chỗ trong nhà hoặc gần hơn'
-                  : 'e.g. indoor spot or closer by'
-              }
+              placeholder={t('itinerary.swap.reasonPlaceholder')}
               className="input !py-2 text-xs"
             />
             <button
@@ -89,7 +85,7 @@ export default function StopSwapModal({
               disabled={loadingAlternatives}
               className="btn-secondary shrink-0 !px-3 !py-2 text-xs"
             >
-              {lang === 'vi' ? 'Tìm gợi ý' : 'Search'}
+              {t('itinerary.swap.search')}
             </button>
           </div>
         </div>
@@ -99,9 +95,7 @@ export default function StopSwapModal({
             role="status"
             className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
           >
-            {lang === 'vi'
-              ? 'Gợi ý tạm lấy từ danh mục địa điểm vì AI chưa phản hồi.'
-              : 'Showing catalog alternatives while AI is unavailable.'}
+            {t('itinerary.swap.fallbackNotice')}
           </p>
         ) : null}
 
@@ -109,7 +103,7 @@ export default function StopSwapModal({
           {loadingAlternatives ? (
             <div className="flex items-center justify-center gap-2 py-8 text-xs font-medium text-vn-muted">
               <Loader2 className="h-4 w-4 animate-spin text-vn-lacquer" aria-hidden="true" />
-              <span>{lang === 'vi' ? 'Đang tìm địa điểm phù hợp...' : 'Finding alternatives...'}</span>
+              <span>{t('itinerary.swap.loading')}</span>
             </div>
           ) : swapError ? (
             <p
@@ -120,7 +114,7 @@ export default function StopSwapModal({
             </p>
           ) : alternatives.length === 0 ? (
             <p className="py-6 text-center text-xs text-vn-muted">
-              {lang === 'vi' ? 'Chưa tìm thấy điểm thay thế phù hợp.' : 'No alternatives found.'}
+              {t('itinerary.swap.empty')}
             </p>
           ) : (
             alternatives.map((alt) => {
@@ -170,9 +164,7 @@ export default function StopSwapModal({
                         <span className="text-vn-ink">
                           {alt.estimated_cost > 0
                             ? formatVnd(alt.estimated_cost, lang)
-                            : lang === 'vi'
-                            ? 'Miễn phí'
-                            : 'Free'}
+                            : t('itinerary.free')}
                         </span>
                       </p>
                     </div>

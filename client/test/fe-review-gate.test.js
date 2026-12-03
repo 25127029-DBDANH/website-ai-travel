@@ -35,8 +35,11 @@ test('in-scope modals trap focus and expose aria-labelledby without non-keyboard
 test('in-scope files avoid transition-all and layout-animating progress bars', () => {
   const files = [
     'components/TripForm.jsx',
+    'components/form/OptionSelect.jsx',
     'components/tripForm/TripIntro.jsx',
     'components/tripForm/StepWhenWhere.jsx',
+    'components/tripForm/StartAddressField.jsx',
+    'components/tripForm/StartAddressMap.jsx',
     'components/tripForm/StepWho.jsx',
     'components/tripForm/StepVibe.jsx',
     'components/tripForm/StepFinetune.jsx',

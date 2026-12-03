@@ -112,7 +112,7 @@ export default function BudgetOverview({
                 ? ` · ~${formatVnd(
                     summary.per_person_estimated || Math.round(summary.total_estimated / effectiveMembers),
                     lang
-                  )}/${lang === 'vi' ? 'người' : 'person'}`
+                  )}/${t('itinerary.card.perPerson')}`
                 : ''}
             </span>
             {summary ? (
@@ -166,7 +166,7 @@ export default function BudgetOverview({
               {dayEstimated !== null && activeDay ? (
                 <div className="col-span-2 sm:col-span-1">
                   <dt className="text-[11px] font-medium text-vn-muted">
-                    {lang === 'vi' ? `Dự kiến Ngày ${activeDay}` : `Day ${activeDay} est.`}
+                    {t('itinerary.budget.dayEstimated', { day: activeDay })}
                   </dt>
                   <dd className="mt-0.5 font-semibold text-vn-lacquer-deep tabular-nums">
                     {formatVnd(dayEstimated, lang)}

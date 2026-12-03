@@ -1,3 +1,4 @@
+import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { preferenceOptions } from '../i18n/translations.js';
 import {
   addDateDays,
@@ -16,14 +17,13 @@ import {
   normalizeTransportMode,
   paceFromEnergy,
   PLACES_PER_DAY_BY_PACE,
-  TRIP_OPTION_VALUES,
-  TRIP_TEMPLATES
+  TRIP_OPTION_VALUES
 } from './tripOptions.js';
+import { isValidSouthVnCoord } from './geoApi.js';
 
 export { AI_TRANSPORT_MODE, CATALOG_DISTRICTS, PLACES_PER_DAY_BY_PACE };
 
-export const BUDGET_PER_PERSON_PER_DAY = [500_000, 1_000_000, 2_000_000];
-export const DEFAULT_BUDGET_PER_PERSON_PER_DAY = 1_000_000;
+export const DEFAULT_BUDGET_VND = 3_000_000;
 export const FORM_DIETARY = ['vegetarian', 'vegan', 'no_seafood', 'no_spicy', 'nut_allergy'];
 export const MAX_AVOID_DISTRICTS = 3;
 export const MAX_MUST_VISIT = 5;
@@ -34,7 +34,7 @@ export const LONG_TRIP_DAYS = 5;
 export const DEFAULT_INTERESTS = ['street_food', 'cafe_hopping'];
 
 export function compactVnd(value, lang = 'vi') {
-  return new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US', {
+  return new Intl.NumberFormat(localeTag(lang), {
     notation: 'compact',
     maximumFractionDigits: 1
   }).format(value);
@@ -141,33 +141,7 @@ export function migrateLegacyForm(form) {
   delete next.pace;
   delete next.vibe_energy;
   delete next.vibe_spend;
-  return next;
-}
-
-// Áp mẫu chuyến (mục 3 hợp đồng) lên form hiện tại.
-export function applyTripTemplate(form, templateKey) {
-  const template = TRIP_TEMPLATES.find((item) => item.key === templateKey);
-  if (!template) return form;
-  const base = migrateLegacyForm(form);
-  const next = {
-    ...base,
-    days: template.days,
-    start_location: `${template.district}, TP. Hồ Chí Minh`,
-    interests: [...template.interests],
-    template_pace: template.pace || null,
-    pace_override: null,
-    day_start: template.day_start || '',
-    day_end: template.day_end || ''
-  };
-  if (template.companions) {
-    next.companions = template.companions;
-    next.group_size = clampGroupSize(template.companions, template.group_size ?? 4);
-    next.has_children = Boolean(template.has_children);
-    next.has_elderly = Boolean(template.has_elderly);
-  }
-  const tier = template.budget_preset ?? DEFAULT_BUDGET_PER_PERSON_PER_DAY;
-  next.budget_preset = tier;
-  next.budget = budgetPresetTotal(tier, next.days, next.group_size || 1);
+  delete next.budget_preset;
   return next;
 }
 
@@ -224,17 +198,14 @@ export function missingParsedLabels(parsed, t) {
   ].filter(Boolean);
 }
 
-export function budgetPresetTotal(perPersonPerDay, days, groupSize) {
-  return perPersonPerDay * Math.max(1, Math.round(days)) * Math.max(1, Math.round(groupSize));
-}
-
 export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
   const days = 3;
   const group_size = 1;
-  const budget_preset = DEFAULT_BUDGET_PER_PERSON_PER_DAY;
   return {
     ...defaultTripOptions(),
     start_location: startLocation,
+    start_lat: null,
+    start_lng: null,
     days,
     travel_date: '',
     day_start: '',
@@ -246,8 +217,7 @@ export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
     transport_manual: false,
     must_visit: [],
     group_size,
-    budget_preset,
-    budget: budgetPresetTotal(budget_preset, days, group_size),
+    budget: DEFAULT_BUDGET_VND,
     interests: [...DEFAULT_INTERESTS],
     pace_override: null,
     template_pace: null
@@ -275,41 +245,39 @@ export function companionsPatch(current, nextCompanions) {
   const currentCompanion = normalizeCompanion(current.companions);
   const keepSize = GROUP_COMPANIONS.includes(currentCompanion) && GROUP_COMPANIONS.includes(companions);
   const group_size = keepSize ? clampGroupSize(companions, current.group_size) : clampGroupSize(companions, 4);
-  const patch = { companions, group_size };
-  if (current.budget_preset != null) {
-    patch.budget = budgetPresetTotal(current.budget_preset, current.days || 1, group_size);
-  }
-  return patch;
+  return { companions, group_size };
 }
 
-export function daysPatch(current, nextDays) {
+export function daysPatch(_current, nextDays) {
   const days = Math.min(14, Math.max(1, Math.round(Number(nextDays) || 1)));
-  const patch = { days };
-  if (current.budget_preset != null) {
-    patch.budget = budgetPresetTotal(current.budget_preset, days, current.group_size || 1);
-  }
-  return patch;
+  return { days };
 }
 
 export function groupSizePatch(current, nextSize) {
   const group_size = clampGroupSize(current.companions, nextSize);
-  const patch = { group_size };
-  if (current.budget_preset != null) {
-    patch.budget = budgetPresetTotal(current.budget_preset, current.days || 1, group_size);
-  }
-  return patch;
+  return { group_size };
 }
 
-export function budgetPresetPatch(current, perPersonPerDay) {
+export function groupSizeDropdownPatch(current, nextSize) {
+  const size = Math.min(20, Math.max(1, Math.round(Number(nextSize) || 1)));
+  if (size === 1) {
+    return { companions: 'solo', group_size: 1 };
+  }
+  const currentCompanion = normalizeCompanion(current?.companions);
+  if (size === 2) {
+    return {
+      companions: GROUP_COMPANIONS.includes(currentCompanion) ? currentCompanion : 'couple',
+      group_size: 2
+    };
+  }
   return {
-    budget_preset: perPersonPerDay,
-    budget: budgetPresetTotal(perPersonPerDay, current.days || 1, current.group_size || 1)
+    companions: GROUP_COMPANIONS.includes(currentCompanion) ? currentCompanion : 'friends',
+    group_size: size
   };
 }
 
 export function customBudgetPatch(current, raw) {
   return {
-    budget_preset: null,
     budget: nextBudget(raw, current.budget)
   };
 }
@@ -339,14 +307,17 @@ export function buildSpecialNotes(customNotes = '') {
 
 function parsedPatch(parsed) {
   const patch = {};
-  if (parsed.start_location) patch.start_location = parsed.start_location;
+  if (parsed.start_location) {
+    patch.start_location = parsed.start_location;
+    patch.start_lat = null;
+    patch.start_lng = null;
+  }
   if (parsed.days) patch.days = parsed.days;
   if (parsed.travel_date) patch.travel_date = parsed.travel_date;
   if (parsed.has_children) patch.has_children = true;
   if (parsed.has_elderly) patch.has_elderly = true;
   if (parsed.budget) {
     patch.budget = parsed.budget;
-    patch.budget_preset = null;
   }
   if (parsed.preferences?.length) {
     const interests = interestsFromPreferences(parsed.preferences);
@@ -399,18 +370,11 @@ export function applyParsedToForm(form, parsed, lastParse = null) {
   }
 
   const patch = parsedPatch(parsed);
-  const displayKeys = Object.keys(patch).filter((key) => key !== 'budget_preset' && key !== 'transport_manual');
+  const displayKeys = Object.keys(patch).filter(
+    (key) => key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng'
+  );
   const next = { ...base, ...patch };
-
-  // Keep preset-linked budget in sync if the sentence changed days/group_size without setting a budget.
-  if (!('budget' in patch) && next.budget_preset != null) {
-    next.budget = budgetPresetTotal(next.budget_preset, next.days, next.group_size);
-  }
-
   const revertKeys = Object.keys(patch);
-  if (!('budget' in patch) && next.budget !== base.budget) {
-    revertKeys.push('budget');
-  }
 
   return {
     form: next,
@@ -572,6 +536,17 @@ export function buildAiRequest(rawForm) {
     dietary,
     avoid_districts
   };
+
+  if (
+    form.start_lat !== null &&
+    form.start_lat !== undefined &&
+    form.start_lng !== null &&
+    form.start_lng !== undefined &&
+    isValidSouthVnCoord(form.start_lat, form.start_lng)
+  ) {
+    req.start_lat = Number(form.start_lat);
+    req.start_lng = Number(form.start_lng);
+  }
 
   const travelDate = String(form.travel_date || '').trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(travelDate)) {
@@ -749,17 +724,16 @@ export function makeFallbackConcept(tripRequest, error, formatVndFn, lang) {
   const district = tripRequest.districts.join(', ');
   return {
     source: 'fallback',
-    summary:
-      lang === 'vi'
-        ? `Chuyến đi ${tripRequest.days} ngày, ưu tiên ${tripRequest.preferences.join(', ')} tại ${district}, trong ngân sách ${formatVndFn(tripRequest.budget, lang)}.`
-        : `A ${tripRequest.days}-day trip focused on ${tripRequest.preferences.join(', ')} in ${district}, within a ${formatVndFn(tripRequest.budget, lang)} budget.`,
+    summary: translateKey(lang, 'form.concept.fallbackSummary', {
+      days: tripRequest.days,
+      prefs: tripRequest.preferences.join(', '),
+      district,
+      budget: formatVndFn(tripRequest.budget, lang)
+    }),
     highlights: [],
     recommended_districts: tripRequest.districts,
     route_overview: district,
-    confirmation_question:
-      lang === 'vi'
-        ? 'Gemini hiện không khả dụng. Bạn muốn tiếp tục với lịch trình dự phòng không?'
-        : 'Gemini is unavailable. Would you like to continue with a fallback itinerary?',
+    confirmation_question: translateKey(lang, 'form.concept.fallbackConfirm'),
     fallback_reason: error?.message || ''
   };
 }

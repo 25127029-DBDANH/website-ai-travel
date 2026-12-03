@@ -55,7 +55,7 @@ export default function SiteFooter() {
               <button
                 type="button"
                 onClick={toggleLanguage}
-                lang={lang === 'vi' ? 'en' : 'vi'}
+                lang={lang === 'en' ? 'vi' : 'en'}
                 className={linkClass}
               >
                 {t('landing.footer.switchLang')}

@@ -9,7 +9,11 @@ import {
   useSyncExternalStore
 } from 'react';
 import { api, isBackendEnabled } from '../lib/api.js';
-import { createEntitlementsStore, defaultFreeEntitlements } from '../lib/billing.js';
+import {
+  PLAN_LIMIT_EVENT,
+  createEntitlementsStore,
+  defaultFreeEntitlements
+} from '../lib/billing.js';
 import { useAuth } from './AuthContext.jsx';
 
 const EntitlementsContext = createContext(null);
@@ -28,17 +32,16 @@ export function EntitlementsProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
   const ownerKey = user?.id != null ? String(user.id) : 'guest';
   const backend = isBackendEnabled();
-  const target = typeof window !== 'undefined' ? window : null;
 
   const [holder, setHolder] = useState(() => ({
     owner: ownerKey,
-    store: createEntitlementsStore(api, { enabled: backend, eventTarget: target })
+    store: createEntitlementsStore(api, { enabled: backend })
   }));
 
   if (holder.owner !== ownerKey) {
     setHolder({
       owner: ownerKey,
-      store: createEntitlementsStore(api, { enabled: backend, eventTarget: target })
+      store: createEntitlementsStore(api, { enabled: backend })
     });
   }
 
@@ -54,10 +57,13 @@ export function EntitlementsProvider({ children }) {
   }, [store]);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onPlanLimit = (event) => store.openPaywall(event?.detail);
+    window.addEventListener(PLAN_LIMIT_EVENT, onPlanLimit);
     return () => {
-      previousStoreRef.current?.close();
+      window.removeEventListener(PLAN_LIMIT_EVENT, onPlanLimit);
     };
-  }, []);
+  }, [store]);
 
   useEffect(() => {
     if (authLoading) return;

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { translations } from '../i18n/translations.js';
+import { getDictionary } from '../i18n/localeTag.js';
+import { formatClockTime } from '../lib/preferences.js';
 import { addDateDays, hcmcDate } from '../lib/tripOptions.js';
 
 const MINUTE = 60_000;
@@ -7,6 +8,11 @@ const LEAD = 15 * MINUTE;
 const DAY = 24 * 60 * MINUTE;
 // Long waits are chained so setTimeout never overflows (2^31 ms ≈ 24.8 days).
 const MAX_WAIT = 6 * 60 * MINUTE;
+
+function resolveLeadMs(leadMinutes = 15) {
+  const value = Number(leadMinutes);
+  return Number.isFinite(value) && value > 0 ? value * MINUTE : LEAD;
+}
 
 // Calendar date (YYYY-MM-DD, HCMC) of itinerary day `dayNumber`: travel_date + (day − 1).
 // Returns null when the trip has no valid travel date, so no timed reminder is armed.
@@ -22,7 +28,7 @@ export function tripDayDate(travelDate, dayNumber = 1) {
 
 // dayItems is in itinerary order. A clock time wrapping backwards starts the next date.
 // With `dayDate` the route is anchored to that date; without it, to the date of referenceMs.
-function scheduledStops(dayItems, referenceMs, dayDate = null) {
+function scheduledStops(dayItems, referenceMs, dayDate = null, leadMs = LEAD) {
   const midnight = Date.parse(`${dayDate ?? hcmcDate(referenceMs)}T00:00:00+07:00`);
   const stops = [];
   let dayStart = midnight;
@@ -48,27 +54,28 @@ function scheduledStops(dayItems, referenceMs, dayDate = null) {
   const last = timed[timed.length - 1].startAt;
   let shift = 0;
   if (referenceMs <= last - DAY) shift = -DAY;
-  else if (first - LEAD <= midnight && first + DAY - referenceMs < referenceMs - last) shift = DAY;
+  else if (first - leadMs <= midnight && first + DAY - referenceMs < referenceMs - last) shift = DAY;
   for (const stop of timed) stop.startAt += shift;
   return stops;
 }
 
-function nextTimedReminder(stops, nowMs) {
+function nextTimedReminder(stops, nowMs, leadMs = LEAD) {
   const next = stops.find(({ item, startAt }) => !item.visited && startAt !== null && startAt > nowMs);
-  return next ? { ...next, remindAt: next.startAt - LEAD } : null;
+  return next ? { ...next, remindAt: next.startAt - leadMs } : null;
 }
 
-export function computeNextReminder(dayItems, nowMs, referenceMs = nowMs, dayDate = null) {
+export function computeNextReminder(dayItems, nowMs, referenceMs = nowMs, dayDate = null, leadMinutes = 15) {
   if (!dayItems?.length || !Number.isFinite(nowMs) || !Number.isFinite(referenceMs)) return null;
-  return nextTimedReminder(scheduledStops(dayItems, referenceMs, dayDate), nowMs);
+  const leadMs = resolveLeadMs(leadMinutes);
+  return nextTimedReminder(scheduledStops(dayItems, referenceMs, dayDate, leadMs), nowMs, leadMs);
 }
 
 // The day is "live" from its midnight (or the first reminder, if earlier) until the next
 // midnight (or the last stop of an overnight route). Outside it nothing is pushed.
-function liveWindow(stops, dayDate) {
+function liveWindow(stops, dayDate, leadMs = LEAD) {
   const midnight = Date.parse(`${dayDate}T00:00:00+07:00`);
   const times = stops.map(stop => stop.startAt).filter(time => time !== null);
-  const start = Math.min(midnight, ...times.map(time => time - LEAD));
+  const start = Math.min(midnight, ...times.map(time => time - leadMs));
   const end = Math.max(midnight + DAY, ...times);
   return { start, end };
 }
@@ -79,18 +86,30 @@ function readClock(now) {
 }
 
 export function startTripReminders(
-  { dayItems, travelDate, dayNumber = 1, now = Date, enabled, rainMode, onNotify, lang },
+  {
+    dayItems,
+    travelDate,
+    dayNumber = 1,
+    now = Date,
+    enabled,
+    rainMode,
+    onNotify,
+    lang,
+    leadMinutes = 15,
+    timeFormat = '24h'
+  },
   sent
 ) {
   if (!enabled || !dayItems?.length || !onNotify) return;
   // No travel date means we cannot know when the trip happens: never guess "today".
   const dayDate = tripDayDate(travelDate, dayNumber);
   if (!dayDate) return;
-  const copy = translations[lang] ?? translations.en;
+  const copy = getDictionary(lang);
   const referenceMs = readClock(now);
   if (!Number.isFinite(referenceMs)) return;
-  const stops = scheduledStops(dayItems, referenceMs, dayDate);
-  const live = liveWindow(stops, dayDate);
+  const leadMs = resolveLeadMs(leadMinutes);
+  const stops = scheduledStops(dayItems, referenceMs, dayDate, leadMs);
+  const live = liveWindow(stops, dayDate, leadMs);
   let timer;
 
   function notifyOnce(type, item, nowMs) {
@@ -101,9 +120,10 @@ export function startTripReminders(
     if (sent.has(id)) return;
     sent.add(id);
     const prefix = type === 'rain_suggest' ? 'notify.rain' : 'notify.trip';
+    const formattedTime = formatClockTime(item.start_time, timeFormat);
     onNotify({
       id, type, title: copy[`${prefix}.title`],
-      body: copy[`${prefix}.body`].replace('{time}', () => item.start_time).replace('{name}', () => name),
+      body: copy[`${prefix}.body`].replace('{time}', () => formattedTime).replace('{name}', () => name),
       createdAt: new Date(nowMs).toISOString(), local: true
     });
   }
@@ -120,7 +140,7 @@ export function startTripReminders(
       const nextStop = stops.find(({ item, startAt }) => !item.visited && (startAt === null || startAt > nowMs));
       if (nextStop && nextStop.item.is_indoor !== true) notifyOnce('rain_suggest', nextStop.item, nowMs);
     }
-    const next = nextTimedReminder(stops, nowMs);
+    const next = nextTimedReminder(stops, nowMs, leadMs);
     if (!next) return;
     if (nowMs < next.remindAt) {
       timer = setTimeout(tick, next.remindAt - nowMs);
@@ -134,9 +154,20 @@ export function startTripReminders(
   return () => clearTimeout(timer);
 }
 
-export function useTripReminders({ dayItems, travelDate, dayNumber, now = Date, enabled, rainMode, onNotify, lang }) {
+export function useTripReminders({
+  dayItems,
+  travelDate,
+  dayNumber,
+  now = Date,
+  enabled,
+  rainMode,
+  onNotify,
+  lang,
+  leadMinutes = 15,
+  timeFormat = '24h'
+}) {
   const sent = useRef(new Set());
   useEffect(() => startTripReminders(
-    { dayItems, travelDate, dayNumber, now, enabled, rainMode, onNotify, lang }, sent.current
-  ), [dayItems, travelDate, dayNumber, now, enabled, rainMode, onNotify, lang]);
+    { dayItems, travelDate, dayNumber, now, enabled, rainMode, onNotify, lang, leadMinutes, timeFormat }, sent.current
+  ), [dayItems, travelDate, dayNumber, now, enabled, rainMode, onNotify, lang, leadMinutes, timeFormat]);
 }

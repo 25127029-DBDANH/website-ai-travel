@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 
 function makeCredentials() {
   const suffix = `${Date.now().toString(36).slice(-6)}${Math.floor(Math.random() * 1000)
@@ -13,7 +13,7 @@ function makeCredentials() {
 async function openStepByStepWizard(page) {
   const introHeading = page.getByRole('heading', {
     level: 3,
-    name: 'Start from a trip idea',
+    name: 'Describe your trip',
     exact: true,
   });
   await introHeading.scrollIntoViewIfNeeded();
@@ -21,7 +21,7 @@ async function openStepByStepWizard(page) {
 
   await page.getByRole('button', { name: 'Choose step by step', exact: true }).click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'When & where', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })
   ).toBeVisible();
 }
 
@@ -29,96 +29,92 @@ async function advanceFromWhenWhereToVibe(page) {
   const nextButton = page.getByRole('button', { name: 'Next', exact: true });
   await nextButton.click();
   await expect(
-    page.getByRole('heading', { level: 3, name: "Who's coming", exact: true })
+    page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })
   ).toBeVisible();
 
   await nextButton.click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'Your vibe', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })
   ).toBeVisible();
 }
 
-async function createTwoDayTripViaWizard(page) {
+test('402 IP-scope paywall displays sign-in guidance and preserves form state after dismiss', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+
+  await page.goto('/', { waitUntil: 'load' });
   await openStepByStepWizard(page);
 
   const twoDaysButton = page.getByRole('button', { name: '2 days, 1 night', exact: true });
   await twoDaysButton.click();
   await expect(twoDaysButton).toHaveAttribute('aria-pressed', 'true');
 
+  const addressInput = page.locator('#trip-start');
+  await addressInput.fill('District 3, Ho Chi Minh City');
+  await expect(addressInput).toHaveValue('District 3, Ho Chi Minh City');
+
   await advanceFromWhenWhereToVibe(page);
+
+  // Mock a single POST 402 PLAN_LIMIT_REACHED (scope: 'ip') response on /ai/concept.
+  let mockedOnce = false;
+  await page.route('**/api/v1/ai/concept', async (route) => {
+    if (route.request().method() !== 'POST' || mockedOnce) {
+      await route.continue();
+      return;
+    }
+    mockedOnce = true;
+    await route.fulfill({
+      status: 402,
+      contentType: 'application/json',
+      headers: {
+        'access-control-allow-origin': new URL(page.url()).origin,
+      },
+      body: JSON.stringify({
+        code: 'PLAN_LIMIT_REACHED',
+        metric: 'ai_trips_per_month',
+        scope: 'ip',
+        limit: 30,
+        used: 30,
+        plan: 'free',
+        upgrade_to: 'plus',
+      }),
+    });
+  });
+
   await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
 
-  const conceptDialog = page.getByRole('dialog', { name: 'Your trip concept' });
-  await expect(conceptDialog).toBeVisible({ timeout: 30_000 });
-  await conceptDialog.getByRole('button', { name: 'Approve and create itinerary' }).click();
+  const paywall = page.getByRole('dialog', { name: 'Plan limit reached' });
+  await expect(paywall).toBeVisible({ timeout: 20_000 });
+  await expect(
+    paywall.getByText(
+      'This network has used all free itinerary generations this month. Sign in to use your own personal quota.'
+    )
+  ).toBeVisible();
+  await expect(paywall.getByText('30/30', { exact: true })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: 'View plans', exact: true })).toBeVisible();
+  await expect(paywall.getByRole('button', { name: 'Maybe later', exact: true })).toBeVisible();
 
-  await expect(page).toHaveURL(/\/trip\/(?!demo$)[^/]+$/, { timeout: 30_000 });
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-}
+  await paywall.getByRole('button', { name: 'Maybe later', exact: true }).click();
+  await expect(paywall).toBeHidden();
 
-test('guest hits Free limit on 3rd trip, sees Paywall 402, and keeps form data after dismissing', async ({
-  page,
-}) => {
-  test.setTimeout(120_000);
+  // Form stays on landing page with District 3 and 2 days preserved.
+  await expect(page).toHaveURL(/\/(?:#.*)?$/);
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })
+  ).toBeVisible();
 
-  await test.step('Create 1st and 2nd 2-day trips as Free guest', async () => {
-    await page.goto('/', { waitUntil: 'load' });
-    await createTwoDayTripViaWizard(page);
-
-    await page.goto('/', { waitUntil: 'load' });
-    await createTwoDayTripViaWizard(page);
-  });
-
-  await test.step('3rd trip attempt triggers 402 Paywall and preserves form after Maybe later', async () => {
-    await page.goto('/', { waitUntil: 'load' });
-    await openStepByStepWizard(page);
-
-    // Free plan locks days > 2 with hint while remaining clickable.
-    await expect(page.getByText('Plus plan supports up to 7 days')).toBeVisible();
-
-    const twoDaysButton = page.getByRole('button', { name: '2 days, 1 night', exact: true });
-    await twoDaysButton.click();
-    await expect(twoDaysButton).toHaveAttribute('aria-pressed', 'true');
-
-    // Pick a distinctive stay area so we can verify form state survives Paywall dismiss.
-    await page.getByRole('button', { name: /^District 3/i }).click();
-
-    await advanceFromWhenWhereToVibe(page);
-    await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
-
-    const paywall = page.getByRole('dialog', { name: 'Plan limit reached' });
-    const conceptDialog = page.getByRole('dialog', { name: 'Your trip concept' });
-
-    // Depending on whether Gemini key is configured, 402 fires at /ai/concept (ai_trips_per_month)
-    // or at POST /trips/ (saved_trips) right after approving the fallback concept.
-    await expect(paywall.or(conceptDialog)).toBeVisible({ timeout: 30_000 });
-    if (await conceptDialog.isVisible()) {
-      await conceptDialog.getByRole('button', { name: 'Approve and create itinerary' }).click();
-      await expect(conceptDialog).toBeHidden();
-    }
-
-    await expect(paywall).toBeVisible({ timeout: 30_000 });
-    await expect(paywall.getByText('2/2', { exact: true })).toBeVisible();
-    await expect(paywall.getByRole('button', { name: 'View plans' })).toBeVisible();
-
-    await paywall.getByRole('button', { name: 'Maybe later' }).click();
-    await expect(paywall).toBeHidden();
-
-    // Still on landing page wizard at 'Your vibe' step with District 3 and 2 days preserved.
-    await expect(page).toHaveURL(/\/(?:#.*)?$/);
-    await expect(
-      page.getByRole('heading', { level: 3, name: 'Your vibe', exact: true })
-    ).toBeVisible();
-    const back = page.getByRole('button', { name: 'Back', exact: true });
-    await back.click();
-    await expect(page.getByRole('heading', { name: "Who's coming", exact: true })).toBeVisible();
-    await back.click();
-    await expect(twoDaysButton).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: /^District 3/i })).toHaveAttribute('aria-pressed', 'true');
-  });
+  const back = page.getByRole('button', { name: 'Back', exact: true });
+  await back.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })).toBeVisible();
+  await back.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })).toBeVisible();
+  await expect(twoDaysButton).toHaveAttribute('aria-pressed', 'true');
+  await expect(addressInput).toHaveValue('District 3, Ho Chi Minh City');
 });
 
-test('register, upgrade to Plus via mock checkout, verify Settings plan, and create a 5-day trip', async ({
+test('register, upgrade to Plus via mock checkout, verify Settings + header badge, and create a 10-day trip', async ({
   page,
 }) => {
   test.setTimeout(120_000);
@@ -146,21 +142,35 @@ test('register, upgrade to Plus via mock checkout, verify Settings plan, and cre
       .check();
     await authDialog.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(authDialog).toBeHidden();
-    await expect(page.getByRole('link', { name: username })).toBeVisible();
+    await expect(page.getByRole('link', { name: new RegExp(username) })).toBeVisible();
   });
 
-  await test.step('Open /pricing, start Plus checkout, and simulate successful payment', async () => {
+  await test.step('Verify 2-plan /pricing, Monthly/Yearly toggle savings, and complete Plus checkout', async () => {
     await page.getByRole('link', { name: /Pricing/i }).click();
     await expect(page).toHaveURL(/\/pricing$/);
     await expect(page.getByText('Test environment: no real payment is charged')).toBeVisible();
 
+    // Exactly 2 plan cards (Free + Plus) and dynamic comparison table.
+    await expect(page.locator('main article')).toHaveCount(2);
+    await expect(page.getByRole('article', { name: 'Free' })).toBeVisible();
     const plusCard = page.getByRole('article', { name: 'Plus' });
     await expect(plusCard).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Compare plans in detail' })).toBeVisible();
+
+    // Monthly default -> switch to Yearly and verify dynamic savings.
+    await expect(plusCard.getByText('₫99,000')).toBeVisible();
+    const yearlyBtn = page.getByRole('button', { name: /^Yearly/i });
+    await yearlyBtn.click();
+    await expect(yearlyBtn).toHaveAttribute('aria-pressed', 'true');
+    await expect(plusCard.getByText('₫799,000')).toBeVisible();
+    await expect(plusCard.getByText(/₫389,000/)).toBeVisible();
+    await expect(plusCard.getByText(/33%/)).toBeVisible();
+
     await plusCard.getByRole('button', { name: 'Upgrade to Plus' }).click();
 
     await expect(page).toHaveURL(/\/billing\/checkout\/[^/]+$/, { timeout: 15_000 });
     await expect(page.getByText('Test environment: no real payment is charged')).toBeVisible();
-    await expect(page.getByText('₫49,000')).toBeVisible();
+    await expect(page.getByText('₫799,000')).toBeVisible();
 
     await page.getByRole('button', { name: 'Simulate successful payment' }).click();
     await expect(page.getByRole('heading', { name: 'Upgrade active' })).toBeVisible({
@@ -171,31 +181,29 @@ test('register, upgrade to Plus via mock checkout, verify Settings plan, and cre
     await expect(page).toHaveURL(/\/settings$/);
   });
 
-  await test.step('Verify Plus plan, usage, and payment history in Settings', async () => {
+  await test.step('Verify Plus plan in Settings and Plus badge in header', async () => {
     const planSection = page.getByRole('region', { name: 'Your plan' });
     await expect(planSection).toBeVisible();
     await expect(planSection.getByText('Plus', { exact: true }).first()).toBeVisible();
     await expect(planSection.getByText(/Unlimited/i)).toBeVisible();
     await expect(planSection.getByText('Paid')).toBeVisible();
-    await expect(page.locator('header').getByRole('link', { name: /Pricing/i })).toContainText(
-      'Plus'
-    );
+
+    const accountLink = page.locator('header').getByRole('link', { name: new RegExp(username) });
+    await expect(accountLink).toContainText('Plus');
   });
 
-  await test.step('Create a 5-day trip successfully on Plus plan', async () => {
+  await test.step('Create a 10-day trip successfully on Plus plan (Free allows up to 7 days)', async () => {
     await page.goto('/', { waitUntil: 'load' });
     await openStepByStepWizard(page);
 
-    // On Plus (max_days=7), 3 days is unlocked and 5 days is allowed without 402.
     await page.getByRole('button', { name: '2 days, 1 night', exact: true }).click();
     await page.getByRole('button', { name: 'Custom', exact: true }).click();
     const increaseDays = page.getByRole('button', { name: 'Increase days' });
-    // Start from the explicit two-day preset.
-    await increaseDays.click();
-    await increaseDays.click();
-    await increaseDays.click();
-    await expect(page.locator('#trip-days output')).toHaveText('5 days');
-    await expect(page.getByText('Plus plan supports up to 7 days')).toBeHidden();
+    for (let i = 0; i < 8; i += 1) {
+      await increaseDays.click();
+    }
+    await expect(page.locator('#trip-days output')).toHaveText('10 days');
+    await expect(page.getByText('Plus plan supports up to 14 days')).toBeHidden();
 
     await advanceFromWhenWhereToVibe(page);
     await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
@@ -206,6 +214,6 @@ test('register, upgrade to Plus via mock checkout, verify Settings plan, and cre
 
     await expect(page).toHaveURL(/\/trip\/(?!demo$)[^/]+$/, { timeout: 30_000 });
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByText('5 days').first()).toBeVisible();
+    await expect(page.getByText('10 days').first()).toBeVisible();
   });
 });

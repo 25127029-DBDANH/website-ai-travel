@@ -27,6 +27,7 @@ export const RIDE_APPS = [
 const TRANSPORT_MODE_MAP = {
   walk: 'walking',
   public: 'transit',
+  self_drive: 'driving',
   grab_car: 'driving',
   grab_bike: 'two-wheeler',
   walking: 'walking',
@@ -48,7 +49,7 @@ function parseCoord(value, min, max) {
   return Number.isFinite(num) && num >= min && num <= max ? num : null;
 }
 
-function resolveCoords(lat, lng) {
+export function resolveCoords(lat, lng) {
   const validLat = parseCoord(lat, -90, 90);
   const validLng = parseCoord(lng, -180, 180);
   if (validLat === null || validLng === null) return null;
@@ -85,7 +86,9 @@ export function resolveTravelMode(transportMode) {
   return TRANSPORT_MODE_MAP[key] || 'driving';
 }
 
-export function googleMapsDirectionsUrl({ lat, lng, name, address, transportMode } = {}) {
+export const MAX_MAPS_WAYPOINTS = 3; // Mobile browsers support three intermediate stops.
+
+export function googleMapsDirectionsUrl({ lat, lng, name, address, transportMode, origin, waypoints = [] } = {}) {
   const coords = resolveCoords(lat, lng);
   const textQuery = buildTextQuery(name, address);
 
@@ -99,7 +102,12 @@ export function googleMapsDirectionsUrl({ lat, lng, name, address, transportMode
   }
 
   const travelMode = resolveTravelMode(transportMode);
-  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${travelMode}`;
+  const start = resolveCoords(origin?.lat, origin?.lng);
+  const via = waypoints.map(point => resolveCoords(point.lat, point.lng)).filter(Boolean)
+    .slice(0, MAX_MAPS_WAYPOINTS).map(point => `${point.lat},${point.lng}`).join('|');
+  const extra = (start ? `&origin=${start.lat},${start.lng}` : '') +
+    (via ? `&waypoints=${encodeURIComponent(via)}` : '');
+  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${travelMode}${extra}`;
 }
 
 export function googleMapsSearchUrl({ lat, lng, name, address } = {}) {

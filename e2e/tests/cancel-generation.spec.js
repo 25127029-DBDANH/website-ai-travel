@@ -44,14 +44,14 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
 
   const introHeading = page.getByRole('heading', {
     level: 3,
-    name: 'Bắt đầu nhanh từ một mẫu chuyến',
+    name: 'Mô tả chuyến đi',
     exact: true,
   });
   await introHeading.scrollIntoViewIfNeeded();
   await expect(introHeading).toBeVisible();
 
   await page.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Khi nào & ở đâu', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Thời gian & điểm xuất phát', exact: true })).toBeVisible();
 
   const twoDaysBtn = page.getByRole('button', { name: '2N1Đ', exact: true });
   await twoDaysBtn.click();
@@ -59,10 +59,10 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
 
   const nextBtn = page.getByRole('button', { name: 'Tiếp', exact: true });
   await nextBtn.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Ai đi cùng', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })).toBeVisible();
 
   await nextBtn.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Gu chuyến đi', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Ngân sách & sở thích', exact: true })).toBeVisible();
 
   const submitBtn = page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true });
   await submitBtn.click();
@@ -88,7 +88,7 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
   ).toBeVisible();
   await expect(page.locator('#trip-form-error')).toHaveCount(0);
   await expect(submitBtn).toBeFocused();
-  await expect(page.getByRole('heading', { level: 3, name: 'Gu chuyến đi', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Ngân sách & sở thích', exact: true })).toBeVisible();
 
   // Release any late server response and verify ConceptDialog does NOT open
   releaseConcept();
@@ -129,13 +129,14 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
   await page.goto('/', { waitUntil: 'load' });
   const introHeading = page.getByRole('heading', {
     level: 3,
-    name: 'Start from a trip idea',
+    name: 'Describe your trip',
     exact: true,
   });
   await introHeading.scrollIntoViewIfNeeded();
-  await page.getByRole('button', { name: 'Use the Budget food tour idea', exact: true }).click();
+  await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
+  await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
 
-  await expect(page.getByRole('heading', { level: 3, name: 'Your vibe', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })).toBeVisible();
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });
   await submitBtn.click();
 
@@ -197,11 +198,12 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
   await page.goto('/', { waitUntil: 'load' });
   const introHeading = page.getByRole('heading', {
     level: 3,
-    name: 'Start from a trip idea',
+    name: 'Describe your trip',
     exact: true,
   });
   await introHeading.scrollIntoViewIfNeeded();
-  await page.getByRole('button', { name: 'Use the Budget food tour idea', exact: true }).click();
+  await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
+  await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
 
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });
 

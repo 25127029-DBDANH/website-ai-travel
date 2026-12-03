@@ -59,10 +59,40 @@ export default {
           '-apple-system',
           'BlinkMacSystemFont',
           '"Segoe UI"',
+          '"PingFang SC"',
+          '"Hiragino Sans"',
+          '"Apple SD Gothic Neo"',
+          '"Microsoft YaHei"',
+          '"Malgun Gothic"',
+          '"Noto Sans CJK SC"',
           'sans-serif'
         ],
-        display: ['"Be Vietnam Pro"', 'Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        serif: ['"Fraunces"', '"Iowan Old Style"', '"Palatino Linotype"', 'Georgia', 'serif']
+        display: [
+          '"Be Vietnam Pro"',
+          'Inter',
+          'ui-sans-serif',
+          'system-ui',
+          '"PingFang SC"',
+          '"Hiragino Sans"',
+          '"Apple SD Gothic Neo"',
+          '"Microsoft YaHei"',
+          '"Malgun Gothic"',
+          '"Noto Sans CJK SC"',
+          'sans-serif'
+        ],
+        serif: [
+          '"Fraunces"',
+          '"Iowan Old Style"',
+          '"Palatino Linotype"',
+          'Georgia',
+          '"PingFang SC"',
+          '"Hiragino Sans"',
+          '"Apple SD Gothic Neo"',
+          '"Microsoft YaHei"',
+          '"Malgun Gothic"',
+          '"Noto Sans CJK SC"',
+          'serif'
+        ]
       },
       boxShadow: {
         soft: '0 16px 40px -24px rgba(15, 23, 42, 0.24)',

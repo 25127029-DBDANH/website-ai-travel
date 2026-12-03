@@ -1,3 +1,4 @@
+import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { API_BASE, isBackendEnabled, PLACES } from './api.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
 
@@ -147,12 +148,12 @@ export function formatLandingVnd(amount, lang = 'vi', { approx = false, roundTo 
   const numeric = Number(amount || 0);
   if (!Number.isFinite(numeric) || numeric <= 0) return '0đ';
   const rounded = roundTo > 1 ? Math.round(numeric / roundTo) * roundTo : Math.round(numeric);
-  const formatted = new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US').format(rounded);
+  const formatted = new Intl.NumberFormat(localeTag(lang)).format(rounded);
   return `${approx ? '~' : ''}${formatted}đ`;
 }
 
 export function formatLandingKm(km, lang = 'vi') {
-  return new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US', {
+  return new Intl.NumberFormat(localeTag(lang), {
     maximumFractionDigits: 1,
     minimumFractionDigits: km > 0 && km < 10 ? 1 : 0
   }).format(km);
@@ -185,7 +186,7 @@ export function isVisitWithinOpeningHours(visitTime, openTime, closeTime) {
 function formatCatalogHours(openTime, closeTime, lang = 'vi') {
   if (!openTime || !closeTime) return '';
   if (openTime === '00:00' && closeTime === '23:59') {
-    return lang === 'vi' ? 'mở 24/24' : 'open 24/7';
+    return translateKey(lang, 'landing.hours247');
   }
   return `${openTime}–${closeTime}`;
 }
@@ -415,9 +416,14 @@ export function projectCatalogMap(catalogPlaces = [], stops = []) {
 }
 
 export function formatDistrictLabel(district, lang = 'vi') {
-  if (lang !== 'en') return district;
+  if (lang === 'vi') return district;
   const m = String(district || '').match(/^Quận\s*(\d+)$/i);
-  if (m) return `District ${m[1]}`;
+  if (m) {
+    if (lang === 'en') return `District ${m[1]}`;
+    const key = 'landing.districtNumber';
+    const localized = translateKey(lang, key, { n: m[1] });
+    return localized && localized !== key ? localized : `District ${m[1]}`;
+  }
   return String(district || '')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

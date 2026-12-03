@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { translations } from '../i18n/translations.js';
+import { getDictionary } from '../i18n/localeTag.js';
 import { formatDistanceMeters, hasCoordinates, measureArrival } from '../lib/geo.js';
 
 const EMPTY = { status: 'idle', distance: null, state: 'unknown' };
@@ -14,7 +14,7 @@ export function createArrivalNotifier() {
 
   return ({ key, placeId, name, lang, distance, state, onNotify }, nowMs = Date.now()) => {
     if (!onNotify || arrived.has(key)) return;
-    const copy = translations[lang] ?? translations.en;
+    const copy = getDictionary(lang);
     const stop = name || copy['notify.stop'];
     let type, title, body;
     if (state === 'arrived') {
@@ -31,7 +31,7 @@ export function createArrivalNotifier() {
       type = 'trip_reminder';
       title = copy['notify.distance.title'];
       body = copy['notify.distance.body']
-        .replace('{distance}', formatDistanceMeters(distance, lang === 'vi' ? 'vi' : 'en'))
+        .replace('{distance}', formatDistanceMeters(distance, lang))
         .replace('{name}', () => stop);
     }
     const id = type === 'arrival' && placeId != null

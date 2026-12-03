@@ -20,7 +20,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
-import { formatVnd } from '../../lib/format.js';
+import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 
 export default function ExpenseTrackerView({ trip, items = [] }) {
@@ -36,8 +36,12 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
       const unitCost = Number(it.estimated_cost) || 0;
       const totalPlaceCost = unitCost * memberCount;
       const placeLabel = memberCount > 1 && unitCost > 0
-        ? `${it.place_name} (${formatVnd(unitCost, 'vi')}/người × ${memberCount} người)`
-        : `${it.place_name} (${lang === 'vi' ? 'Ngày' : 'Day'} ${it.day_number})`;
+        ? t('companion.expense.placeGroupItem', {
+            name: it.place_name,
+            unit: formatVnd(unitCost, lang),
+            count: memberCount
+          })
+        : `${it.place_name} (${formatDayLabel(lang, it.day_number)})`;
 
       list.push({
         id: `exp-place-${it.day_number}-${it.order_index}-${idx}`,
@@ -57,13 +61,22 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         const transitCost = isBike && memberCount > 1 ? fare * memberCount : fare;
         
         let modeLabel = 'GrabBike';
-        if (isWalk) modeLabel = lang === 'vi' ? 'Đi bộ' : 'Walk';
+        if (isWalk) modeLabel = t('itinerary.transit.modeWalk');
         else if (it.transit_info.mode === 'grab_car') modeLabel = 'GrabCar / Taxi';
-        else if (isBike && memberCount > 1) modeLabel = `${memberCount} xe GrabBike`;
+        else if (isBike && memberCount > 1) modeLabel = `${memberCount} × GrabBike`;
 
         const transitName = isBike && memberCount > 1
-          ? `Di chuyển chặng ${it.order_index}: đến ${it.place_name} (${formatVnd(fare, 'vi')}/xe × ${memberCount} xe GrabBike)`
-          : `Di chuyển chặng ${it.order_index}: đến ${it.place_name} (${modeLabel})`;
+          ? t('companion.expense.transitBikeGroup', {
+              order: it.order_index,
+              name: it.place_name,
+              fare: formatVnd(fare, lang),
+              count: memberCount
+            })
+          : t('companion.expense.transitLeg', {
+              order: it.order_index,
+              name: it.place_name,
+              mode: modeLabel
+            });
 
         list.push({
           id: `exp-transit-${it.day_number}-${it.order_index}-${idx}`,
@@ -145,11 +158,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
       {memberCount > 1 && (
         <div className="flex items-center gap-2 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-3 text-xs font-semibold text-vn-ink">
           <Users className="h-4 w-4 shrink-0 text-vn-lacquer-deep" />
-          <span>
-            {lang === 'vi'
-              ? `Nhóm ${memberCount} người: chi phí vé, ăn uống và GrabBike đã nhân theo ${memberCount} thành viên.`
-              : `Group of ${memberCount}: tickets, meals, and GrabBike fares are multiplied for ${memberCount} people.`}
-          </span>
+          <span>{t('companion.expense.groupNotice', { count: memberCount })}</span>
         </div>
       )}
 
@@ -159,13 +168,13 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
           <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-vn-muted">
             <Wallet className="h-3.5 w-3.5 text-vn-muted" />
-            <span>{lang === 'vi' ? 'Ngân sách ban đầu' : 'Initial budget'}</span>
+            <span>{t('companion.expense.initialBudget')}</span>
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-vn-ink">
             {formatVnd(totalBudget, lang)}
           </p>
           <p className="mt-1 text-[11px] text-vn-muted">
-            {lang === 'vi' ? 'Dự trù cho toàn chuyến' : 'Planned trip total'}
+            {t('companion.expense.plannedTotal')}
           </p>
         </div>
 
@@ -173,13 +182,13 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         <div className="rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-4">
           <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-vn-lacquer-deep">
             <DollarSign className="h-3.5 w-3.5 text-vn-lacquer-deep" />
-            <span>{lang === 'vi' ? 'Thực tế đã chi' : 'Actual spent'}</span>
+            <span>{t('companion.expense.actualSpent')}</span>
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-vn-ink-2">
             {formatVnd(totalActual, lang)}
           </p>
           <p className="mt-1 text-[11px] font-semibold text-vn-lacquer-deep">
-            {percentUsed}% {lang === 'vi' ? 'tổng ngân sách' : 'of budget'}
+            {t('companion.expense.percentOfBudget', { percent: percentUsed })}
           </p>
         </div>
 
@@ -187,13 +196,13 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         <div className="rounded-2xl border border-teal-200 bg-teal-50 p-4">
           <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-800">
             <Bike className="h-3.5 w-3.5 text-teal-600" />
-            <span>{lang === 'vi' ? 'Cước Grab / Xanh SM / Be' : 'Rides & transit'}</span>
+            <span>{t('companion.expense.ridesTransit')}</span>
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-teal-900">
             {formatVnd(transitTotal, lang)}
           </p>
           <p className="mt-1 text-[11px] font-semibold text-teal-700">
-            {lang === 'vi' ? 'Bấm số tiền bên dưới để sửa' : 'Click any amount below to edit'}
+            {t('companion.expense.clickToEditHint')}
           </p>
         </div>
 
@@ -208,7 +217,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         >
           <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-vn-ink-2">
             {remaining >= 0 ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <AlertCircle className="h-3.5 w-3.5 text-rose-600" />}
-            <span>{remaining >= 0 ? (lang === 'vi' ? 'Số dư còn lại' : 'Remaining') : (lang === 'vi' ? 'Vượt ngân sách' : 'Over budget')}</span>
+            <span>{remaining >= 0 ? t('companion.expense.remaining') : t('itinerary.budget.health.over')}</span>
           </p>
           <p
             className={cn(
@@ -220,8 +229,8 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
           </p>
           <p className="mt-1 text-[11px] font-semibold text-vn-ink-2">
             {remaining >= 0
-              ? (lang === 'vi' ? 'Còn trong mức dự kiến' : 'Within planned budget')
-              : (lang === 'vi' ? 'Đã vượt ngân sách dự kiến' : 'Above planned budget')}
+              ? t('companion.expense.withinPlanned')
+              : t('companion.expense.abovePlanned')}
           </p>
         </div>
       </div>
@@ -229,7 +238,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
       {/* THANH TIẾN TRÌNH CHI TIÊU */}
       <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
         <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
-          <span>{lang === 'vi' ? 'Tỷ lệ ngân sách đã dùng:' : 'Budget used:'}</span>
+          <span>{t('companion.expense.budgetUsedLabel')}</span>
           <span className={cn('font-mono font-extrabold', percentUsed > 100 ? 'text-rose-600' : 'text-emerald-700')}>
             {percentUsed}%
           </span>
@@ -254,12 +263,10 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vn-rule pb-4">
           <div>
             <h4 className="font-display text-base font-extrabold text-vn-ink">
-              {lang === 'vi' ? 'Chi tiết khoản chi và cước di chuyển' : 'Expense ledger & ride fares'}
+              {t('companion.expense.ledgerTitle')}
             </h4>
             <p className="text-xs text-vn-muted">
-              {lang === 'vi'
-                ? 'Bấm vào số tiền ở cột Thực chi để cập nhật khoản đã trả.'
-                : 'Click any value in Actual spent to update what you paid.'}
+              {t('companion.expense.ledgerHint')}
             </p>
           </div>
 
@@ -269,7 +276,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
             className="btn-primary !py-2 text-xs font-bold"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>{lang === 'vi' ? 'Thêm khoản chi' : 'Add expense'}</span>
+            <span>{t('companion.expense.addBtn')}</span>
           </button>
         </div>
 
@@ -277,15 +284,15 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-b border-vn-rule pb-3">
           <span className="mr-1 flex items-center gap-1 text-[11px] font-bold text-vn-muted">
             <Filter className="h-3 w-3" />
-            {lang === 'vi' ? 'Lọc:' : 'Filter:'}
+            {t('companion.expense.filterLabel')}
           </span>
           {[
-            { id: 'all', label: lang === 'vi' ? 'Tất cả' : 'All' },
-            { id: 'transport', label: lang === 'vi' ? 'Di chuyển (Grab / Xanh SM / Be)' : 'Transport' },
-            { id: 'sightseeing', label: lang === 'vi' ? 'Vé tham quan' : 'Sightseeing' },
-            { id: 'food', label: lang === 'vi' ? 'Ẩm thực' : 'Food' },
-            { id: 'cafe', label: lang === 'vi' ? 'Cà phê' : 'Coffee' },
-            { id: 'other', label: lang === 'vi' ? 'Phát sinh khác' : 'Other' }
+            { id: 'all', label: t('companion.expense.cat.all') },
+            { id: 'transport', label: t('companion.expense.cat.transportLong') },
+            { id: 'sightseeing', label: t('companion.expense.cat.sightseeing') },
+            { id: 'food', label: t('companion.expense.cat.food') },
+            { id: 'cafe', label: t('companion.expense.cat.cafe') },
+            { id: 'other', label: t('companion.expense.cat.other') }
           ].map((cat) => (
             <button
               key={cat.id}
@@ -307,19 +314,19 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-vn-rule font-bold text-vn-muted">
-                <th className="pb-3 pl-1 font-extrabold">{lang === 'vi' ? 'Hạng mục chi tiêu' : 'Item'}</th>
-                <th className="pb-3 text-center">{lang === 'vi' ? 'Phân loại' : 'Category'}</th>
-                <th className="pb-3 text-right">{lang === 'vi' ? 'Ước tính' : 'Estimated'}</th>
-                <th className="pb-3 text-right">{lang === 'vi' ? 'Thực chi' : 'Actual spent'}</th>
-                <th className="pb-3 text-right">{lang === 'vi' ? 'Chênh lệch' : 'Difference'}</th>
-                <th className="pb-3 pr-1 text-center">{lang === 'vi' ? 'Xóa' : 'Delete'}</th>
+                <th className="pb-3 pl-1 font-extrabold">{t('companion.expense.col.item')}</th>
+                <th className="pb-3 text-center">{t('companion.expense.col.category')}</th>
+                <th className="pb-3 text-right">{t('companion.expense.col.estimated')}</th>
+                <th className="pb-3 text-right">{t('companion.expense.actualSpent')}</th>
+                <th className="pb-3 text-right">{t('companion.expense.col.diff')}</th>
+                <th className="pb-3 pr-1 text-center">{t('common.delete')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-vn-rule font-medium">
               {filteredExpenses.length === 0 ? (
                 <tr>
                   <td colSpan="6" className="py-8 text-center text-xs text-vn-muted">
-                    {lang === 'vi' ? 'Không có khoản chi nào trong danh mục này.' : 'No expenses in this category.'}
+                    {t('companion.expense.emptyCategory')}
                   </td>
                 </tr>
               ) : (
@@ -338,23 +345,23 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                       <td className="py-3 text-center">
                         {exp.category === 'transport' ? (
                           <span className="inline-flex items-center gap-1 rounded-md bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800">
-                            {lang === 'vi' ? 'Di chuyển' : 'Transport'}
+                            {t('companion.expense.cat.transport')}
                           </span>
                         ) : exp.category === 'food' ? (
                           <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                            {lang === 'vi' ? 'Ẩm thực' : 'Food'}
+                            {t('companion.expense.cat.food')}
                           </span>
                         ) : exp.category === 'cafe' ? (
                           <span className="inline-flex items-center gap-1 rounded-md bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">
-                            {lang === 'vi' ? 'Cà phê' : 'Coffee'}
+                            {t('companion.expense.cat.cafe')}
                           </span>
                         ) : exp.category === 'sightseeing' ? (
                           <span className="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
-                            {lang === 'vi' ? 'Tham quan' : 'Sightseeing'}
+                            {t('companion.expense.cat.sightseeingShort')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-md bg-vn-paper-2 px-2 py-0.5 text-[10px] font-bold text-vn-ink-2">
-                            {lang === 'vi' ? 'Khác' : 'Other'}
+                            {t('companion.expense.cat.otherShort')}
                           </span>
                         )}
                       </td>
@@ -378,7 +385,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                                 if (e.key === 'Escape') setEditingId(null);
                               }}
                               className="w-28 rounded-lg border border-vn-lacquer px-2 py-1 text-right font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-vn-lacquer-soft/60"
-                              placeholder="Nhập số tiền"
+                              placeholder="0"
                               autoFocus
                             />
                             <button
@@ -386,7 +393,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                               onClick={() => handleUpdateActual(exp.id, editValue)}
                               className="rounded-lg bg-vn-lacquer px-2 py-1 text-[11px] font-bold text-white hover:bg-vn-lacquer-hover"
                             >
-                              {lang === 'vi' ? 'Lưu' : 'Save'}
+                              {t('common.save')}
                             </button>
                             <button
                               type="button"
@@ -410,7 +417,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                                 ? 'border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
                                 : 'text-vn-ink hover:bg-vn-paper-2 hover:text-vn-lacquer-deep'
                             )}
-                            title={lang === 'vi' ? 'Bấm để sửa số tiền thực chi' : 'Click to edit actual amount'}
+                            title={t('companion.expense.editActualAria')}
                           >
                             <span>{formatVnd(exp.actual, lang)}</span>
                             <Edit2 className="h-3 w-3 text-vn-muted group-hover:text-vn-lacquer-deep" />
@@ -420,7 +427,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
 
                       <td className="py-3 text-right font-mono font-bold">
                         {diff === 0 ? (
-                          <span className="text-vn-muted">0 đ</span>
+                          <span className="text-vn-muted">{formatVnd(0, lang)}</span>
                         ) : diff > 0 ? (
                           <span className="inline-flex items-center gap-0.5 text-rose-600">
                             <TrendingUp className="h-3 w-3" />
@@ -439,8 +446,8 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                           type="button"
                           onClick={() => handleDeleteExpense(exp.id)}
                           className="inline-grid h-7 w-7 place-items-center rounded-lg text-vn-muted hover:bg-rose-50 hover:text-rose-600 transition-colors"
-                          aria-label={lang === 'vi' ? 'Xóa khoản chi' : 'Delete expense'}
-                          title={lang === 'vi' ? 'Xóa mục này' : 'Delete item'}
+                          aria-label={t('companion.expense.deleteAria')}
+                          title={t('companion.expense.deleteAria')}
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -463,7 +470,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
           >
             <div className="flex items-center justify-between border-b border-vn-rule pb-3">
               <h4 className="font-display text-base font-extrabold text-vn-ink">
-                {lang === 'vi' ? 'Thêm khoản chi phát sinh' : 'Add expense'}
+                {t('companion.expense.addModalTitle')}
               </h4>
               <button
                 type="button"
@@ -477,12 +484,13 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
 
             <div className="mt-4 space-y-3">
               <div>
-                <label className="label">
-                  {lang === 'vi' ? 'Tên khoản chi' : 'Expense title'}
+                <label htmlFor="expense-custom-name" className="label">
+                  {t('companion.expense.titleLabel')}
                 </label>
                 <input
+                  id="expense-custom-name"
                   type="text"
-                  placeholder={lang === 'vi' ? 'VD: Cước Grab phát sinh, nước mía, gửi xe' : 'e.g. Extra Grab ride, drinks, parking'}
+                  placeholder={t('companion.expense.titlePlaceholder')}
                   value={customName}
                   onChange={(e) => setCustomName(e.target.value)}
                   className="input"
@@ -491,29 +499,31 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
               </div>
 
               <div>
-                <label className="label">
-                  {lang === 'vi' ? 'Phân loại chi phí' : 'Category'}
+                <label htmlFor="expense-custom-cat" className="label">
+                  {t('companion.expense.col.category')}
                 </label>
                 <select
+                  id="expense-custom-cat"
                   value={customCategory}
                   onChange={(e) => setCustomCategory(e.target.value)}
                   className="input"
                 >
-                  <option value="transport">{lang === 'vi' ? 'Di chuyển (Grab / Xanh SM / Be)' : 'Transport (Grab / Xanh SM / Be)'}</option>
-                  <option value="food">{lang === 'vi' ? 'Ẩm thực & bữa ăn' : 'Food & meals'}</option>
-                  <option value="cafe">{lang === 'vi' ? 'Cà phê & đồ uống' : 'Coffee & drinks'}</option>
-                  <option value="sightseeing">{lang === 'vi' ? 'Vé tham quan' : 'Sightseeing tickets'}</option>
-                  <option value="other">{lang === 'vi' ? 'Phát sinh khác' : 'Other'}</option>
+                  <option value="transport">{t('companion.expense.cat.transportLong')}</option>
+                  <option value="food">{t('companion.expense.cat.food')}</option>
+                  <option value="cafe">{t('companion.expense.cat.cafe')}</option>
+                  <option value="sightseeing">{t('companion.expense.cat.sightseeing')}</option>
+                  <option value="other">{t('companion.expense.cat.other')}</option>
                 </select>
               </div>
 
               <div>
-                <label className="label">
-                  {lang === 'vi' ? 'Số tiền thực tế (VND)' : 'Actual amount (VND)'}
+                <label htmlFor="expense-custom-amount" className="label">
+                  {t('companion.expense.amountVndLabel')}
                 </label>
                 <input
+                  id="expense-custom-amount"
                   type="number"
-                  placeholder="VD: 50000"
+                  placeholder="50000"
                   value={customAmount}
                   onChange={(e) => setCustomAmount(e.target.value)}
                   className="input font-mono font-bold"
@@ -534,7 +544,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                 type="submit"
                 className="btn-primary flex-1 !py-2.5 text-xs font-bold"
               >
-                {lang === 'vi' ? 'Thêm vào sổ' : 'Add'}
+                {t('companion.expense.submitAdd')}
               </button>
             </div>
           </form>

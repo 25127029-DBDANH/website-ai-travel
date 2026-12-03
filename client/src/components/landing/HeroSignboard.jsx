@@ -1,9 +1,11 @@
 import { motion, useScroll, useTransform } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useI18n } from '../../i18n/I18nContext.jsx';
+import { usePreferences } from '../../context/PreferencesContext.jsx';
+import { localeTag, useI18n } from '../../i18n/I18nContext.jsx';
 import { badgeKeys, deckKeys, copyFrame } from '../../i18n/translations.js';
 import { cn } from '../../lib/cn.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
+import Landmark81Tower from './Landmark81Tower.jsx';
 
 const motionQuery = '(prefers-reduced-motion: reduce)';
 function subscribeMotion(listener) {
@@ -204,7 +206,11 @@ function DistrictPopover({ summary }) {
 
 export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
   const { lang, t } = useI18n();
-  const reduced = useSyncExternalStore(subscribeMotion, prefersReduced, () => true);
+  const prefCtx = usePreferences();
+  const prefs = prefCtx?.prefs;
+  const systemReduced = useSyncExternalStore(subscribeMotion, prefersReduced, () => true);
+  const reduced = systemReduced;
+  const autoRotateOff = reduced || prefs?.landingHeroAutoRotate === false;
   const heroRef = useRef(null);
   const sheenRafRef = useRef(0);
   const [step, setStep] = useState(0);
@@ -218,10 +224,10 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
     return () => document.removeEventListener('visibilitychange', sync);
   }, []);
   useEffect(() => {
-    if (reduced || hovered || focused || hidden || step >= badgeKeys.length) return;
+    if (autoRotateOff || hovered || focused || hidden || step >= badgeKeys.length) return;
     const timer = setTimeout(() => setStep(current => current + 1), 5000);
     return () => clearTimeout(timer);
-  }, [reduced, hovered, focused, hidden, step]);
+  }, [autoRotateOff, hovered, focused, hidden, step]);
 
   const [lit, setLit] = useState(false);
 
@@ -246,7 +252,7 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
   const drifts = [drift1, drift2, drift3, drift4];
 
   const signWord = t('hero.signWord');
-  const formattedTotal = new Intl.NumberFormat(lang === 'vi' ? 'vi-VN' : 'en-US').format(
+  const formattedTotal = new Intl.NumberFormat(localeTag(lang)).format(
     catalogSummary.totalPlaces
   );
 
@@ -276,7 +282,7 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
         <div className="min-w-0">
           <div className="mb-3 inline-flex max-w-full items-center rounded-full border border-vn-rule/90 bg-vn-paper-hi/[0.95] px-3.5 py-1.5 shadow-[0_8px_20px_-12px_rgba(29,25,21,0.45)]">
             <p className="m-0 max-w-full text-[13.5px] font-semibold leading-5 text-vn-ink sm:text-[14px]">
-              <RotatingBadgeCopy keys={badgeKeys} step={step} reduced={reduced} />
+              <RotatingBadgeCopy keys={badgeKeys} step={step} reduced={autoRotateOff} />
             </p>
           </div>
           <h1 id="hero-heading" className="m-0 font-normal">
@@ -305,22 +311,29 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
 
           <div className="mt-4 max-w-[540px] rounded-2xl border border-vn-rule/90 bg-vn-paper-hi/[0.94] p-5 shadow-[0_20px_44px_-22px_rgba(29,25,21,0.5)] sm:mt-5 sm:p-6">
             <p className="editorial-deck m-0 text-[clamp(23px,4vw,30px)] text-vn-ink">
-              <RotatingCopy keys={deckKeys} step={step} reduced={reduced} />
+              <RotatingCopy keys={deckKeys} step={step} reduced={autoRotateOff} />
             </p>
 
             <p className="mt-3 max-w-[46ch] text-[16px] leading-[1.6] text-vn-ink-2 sm:text-[17px]">
               {t('hero.subtitle')}
             </p>
 
-            <div className="relative mt-5 flex flex-col items-start gap-2 border-t border-vn-rule/80 pt-4 sm:mt-6 sm:pt-5">
-              <span aria-hidden="true" className="hero-tile-mark" />
-              <a href="#plan" onClick={onJumpPlan} className="btn-lacquer w-full sm:w-auto">
-                {t('hero.cta')}
-                <span aria-hidden="true" className="btn-lacquer-arrow">
-                  →
+            <div className="mt-4 flex flex-col items-center gap-3 border-t border-vn-rule/80 pt-3.5 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:pt-4">
+              <div className="inline-flex w-full flex-col items-center gap-2 sm:w-fit sm:shrink-0">
+                <a href="#plan" onClick={onJumpPlan} className="btn-lacquer w-full sm:w-auto sm:whitespace-nowrap">
+                  {t('hero.cta')}
+                  <span aria-hidden="true" className="btn-lacquer-arrow">
+                    →
+                  </span>
+                </a>
+                <span className="w-full text-center text-[14.5px] font-medium text-vn-ink">
+                  {t('hero.noAccount')}
                 </span>
-              </a>
-              <span className="text-[14.5px] font-medium text-vn-ink">{t('hero.noAccount')}</span>
+              </div>
+              <Landmark81Tower
+                reduced={reduced || systemReduced}
+                autoRotate={!autoRotateOff}
+              />
             </div>
           </div>
         </div>

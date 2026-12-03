@@ -100,7 +100,7 @@ export default function TripSummaryView({
           className="inline-flex items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-bold text-vn-ink-2 shadow-xs hover:bg-vn-paper transition-all"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>{lang === 'vi' ? 'Quay lại xem Lịch trình' : 'Back to Itinerary'}</span>
+          <span>{t('companion.summary.backToItinerary')}</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -111,7 +111,7 @@ export default function TripSummaryView({
               className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-extrabold text-amber-900 shadow-xs hover:bg-amber-100"
             >
               <Camera className="h-4 w-4 text-amber-600" />
-              <span>{lang === 'vi' ? 'Photobook Kỷ niệm' : 'Trip Photobook'}</span>
+              <span>{t('trip.actions.photobook')}</span>
             </button>
           )}
 
@@ -119,9 +119,10 @@ export default function TripSummaryView({
             type="button"
             onClick={() => downloadIcsFile(trip, items)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs font-bold text-blue-700 shadow-xs hover:bg-blue-100"
+            aria-label={t('companion.summary.exportIcs')}
           >
             <Calendar className="h-4 w-4 text-blue-600" />
-            <span className="hidden sm:inline">{lang === 'vi' ? 'Tải file lịch .ICS' : 'Export .ICS'}</span>
+            <span className="hidden sm:inline">{t('companion.summary.exportIcs')}</span>
           </button>
         </div>
       </div>
@@ -131,33 +132,31 @@ export default function TripSummaryView({
         <div className="max-w-3xl">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
             <CheckCircle2 className="h-3.5 w-3.5" />
-            {lang === 'vi' ? 'Chuyến đi đã hoàn tất' : 'Trip completed'}
+            {t('companion.summary.completedBadge')}
           </span>
 
           <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-            {lang === 'vi' ? `Tổng kết: ${trip?.title || 'Chuyến đi TP.HCM'}` : `Summary: ${trip?.title}`}
+            {t('companion.summary.heading', { title: trip?.title || t('companion.recap.defaultTripTitle') })}
           </h2>
 
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-vn-rule">
-            {lang === 'vi'
-              ? `Tổng hợp ${dayCount} ngày tại TP.HCM gồm các điểm đã ghé, chi phí ước tính theo nhóm và ảnh check-in.`
-              : `Overview of your ${dayCount}-day Ho Chi Minh City trip: visited stops, cost breakdown, and check-in photos.`}
+            {t('companion.summary.heroBody', { days: dayCount })}
           </p>
 
           {/* 4 Thống kê nhanh */}
           <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-vn-ink-2 bg-vn-ink p-3.5">
               <span className="block text-[11px] font-semibold text-vn-muted">
-                {lang === 'vi' ? 'Thời gian' : 'Duration'}
+                {t('companion.summary.statDuration')}
               </span>
               <span className="mt-1 block font-display text-lg font-extrabold">
-                {dayCount} {lang === 'vi' ? 'ngày' : 'days'}
+                {t('common.days', { count: dayCount })}
               </span>
             </div>
 
             <div className="rounded-xl border border-vn-ink-2 bg-vn-ink p-3.5">
               <span className="block text-[11px] font-semibold text-vn-muted">
-                {lang === 'vi' ? 'Điểm đã ghé' : 'Stops visited'}
+                {t('companion.summary.statVisited')}
               </span>
               <span className="mt-1 block font-display text-lg font-extrabold text-amber-300">
                 {visitedCount} / {totalStops}
@@ -166,7 +165,7 @@ export default function TripSummaryView({
 
             <div className="rounded-xl border border-vn-ink-2 bg-vn-ink p-3.5">
               <span className="block text-[11px] font-semibold text-vn-muted">
-                {lang === 'vi' ? 'Tổng chi tiêu' : 'Total spent'}
+                {t('companion.summary.statSpent')}
               </span>
               <span className="mt-1 block font-display text-lg font-extrabold">
                 {formatVnd(expenseStats.totalSpent, lang)}
@@ -175,18 +174,18 @@ export default function TripSummaryView({
 
             <div className="rounded-xl border border-vn-ink-2 bg-vn-ink p-3.5">
               <span className="block text-[11px] font-semibold text-vn-muted">
-                {lang === 'vi' ? 'So với ngân sách' : 'Budget status'}
+                {t('companion.summary.statBudgetStatus')}
               </span>
               <span className="mt-1 flex items-center gap-1 font-display text-sm font-extrabold text-emerald-300">
                 {expenseStats.isUnderBudget ? (
                   <>
                     <TrendingDown className="h-4 w-4" />
-                    <span>{lang === 'vi' ? 'Dư' : 'Under'} {formatVnd(expenseStats.remaining, lang)}</span>
+                    <span>{t('companion.summary.underShort', { amount: formatVnd(expenseStats.remaining, lang) })}</span>
                   </>
                 ) : (
                   <>
                     <TrendingUp className="h-4 w-4 text-rose-300" />
-                    <span className="text-rose-300">{lang === 'vi' ? 'Vượt' : 'Over'} {formatVnd(expenseStats.remaining, lang)}</span>
+                    <span className="text-rose-300">{t('companion.summary.overShort', { amount: formatVnd(expenseStats.remaining, lang) })}</span>
                   </>
                 )}
               </span>
@@ -204,20 +203,18 @@ export default function TripSummaryView({
             </span>
             <div>
               <h3 className="font-display text-base sm:text-lg font-extrabold text-vn-ink">
-                {lang === 'vi' ? 'Báo cáo chi tiêu chuyến đi' : 'Expense & Budget Summary'}
+                {t('companion.summary.reportTitle')}
               </h3>
               <p className="text-xs text-vn-muted">
-                {lang === 'vi'
-                  ? 'Chi tiết các khoản tiền cho tham quan, ẩm thực và đặt xe di chuyển'
-                  : 'Breakdown of your expenses across activities, dining and rides'}
+                {t('companion.summary.reportBody')}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 text-xs font-bold text-vn-ink-2">
-            <span>Ngân sách dự trù: <strong className="text-vn-ink">{formatVnd(initialBudget, lang)}</strong></span>
+            <span>{t('companion.expense.initialBudget')}: <strong className="text-vn-ink">{formatVnd(initialBudget, lang)}</strong></span>
             <span>·</span>
-            <span>Đã chi: <strong className="text-emerald-700">{formatVnd(expenseStats.totalSpent, lang)}</strong></span>
+            <span>{t('companion.expense.actualSpent')}: <strong className="text-emerald-700">{formatVnd(expenseStats.totalSpent, lang)}</strong></span>
           </div>
         </div>
 
@@ -227,7 +224,7 @@ export default function TripSummaryView({
           <div className="rounded-2xl border border-blue-200/80 bg-blue-50/50 p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-blue-900">
-                {lang === 'vi' ? 'Vé tham quan & Hoạt động' : 'Activities & Sightseeing'}
+                {t('companion.summary.colActivities')}
               </span>
               <span className="grid h-7 w-7 place-items-center rounded-lg bg-blue-100 text-blue-700">
                 <MapPin className="h-4 w-4" />
@@ -237,7 +234,7 @@ export default function TripSummaryView({
               {formatVnd(expenseStats.activitiesCost, lang)}
             </p>
             <p className="mt-1 text-[11px] text-blue-800">
-              {lang === 'vi' ? 'Bao gồm vé bảo tàng, dinh thự, di tích lịch sử' : 'Museum tickets, palace and historic sites'}
+              {t('companion.summary.colActivitiesDesc')}
             </p>
           </div>
 
@@ -245,7 +242,7 @@ export default function TripSummaryView({
           <div className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
-                {lang === 'vi' ? 'Ẩm thực & Cà phê' : 'Dining & Coffee'}
+                {t('companion.summary.colDining')}
               </span>
               <span className="grid h-7 w-7 place-items-center rounded-lg bg-amber-100 text-amber-700">
                 <Utensils className="h-4 w-4" />
@@ -255,7 +252,7 @@ export default function TripSummaryView({
               {formatVnd(expenseStats.diningCost, lang)}
             </p>
             <p className="mt-1 text-[11px] text-amber-800">
-              {lang === 'vi' ? 'Các bữa ăn trưa đặc sản, ăn vặt đường phố & cafe' : 'Specialty lunches, street food & cafes'}
+              {t('companion.summary.colDiningDesc')}
             </p>
           </div>
 
@@ -263,7 +260,7 @@ export default function TripSummaryView({
           <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-4">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-900">
-                {lang === 'vi' ? 'Di chuyển (Grab / Xanh SM / Be)' : 'Transport & Rides'}
+                {t('companion.expense.cat.transportLong')}
               </span>
               <span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-100 text-emerald-700">
                 <Bike className="h-4 w-4" />
@@ -273,7 +270,7 @@ export default function TripSummaryView({
               {formatVnd(expenseStats.transportCost, lang)}
             </p>
             <p className="mt-1 text-[11px] text-emerald-800">
-              {lang === 'vi' ? 'Cước xe máy và ô tô di chuyển giữa các điểm' : 'Estimated fares between destinations'}
+              {t('companion.summary.colTransportDesc')}
             </p>
           </div>
         </div>
@@ -281,7 +278,7 @@ export default function TripSummaryView({
         {/* Thanh so sánh ngân sách */}
         <div className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper p-4">
           <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
-            <span>Tỷ lệ sử dụng ngân sách:</span>
+            <span>{t('companion.expense.budgetUsedLabel')}</span>
             <span>{Math.round((expenseStats.totalSpent / initialBudget) * 100)}%</span>
           </div>
           <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-vn-paper-2">
@@ -295,12 +292,8 @@ export default function TripSummaryView({
           </div>
           <p className="mt-2 text-center text-xs font-semibold text-vn-ink-2">
             {expenseStats.isUnderBudget
-              ? lang === 'vi'
-                ? `Còn dư ${formatVnd(expenseStats.remaining, lang)} so với ngân sách dự trù.`
-                : `Under budget by ${formatVnd(expenseStats.remaining, lang)}.`
-              : lang === 'vi'
-                ? `Đã chi vượt ${formatVnd(expenseStats.remaining, lang)} so với ngân sách.`
-                : `Over budget by ${formatVnd(expenseStats.remaining, lang)}.`}
+              ? t('companion.summary.underSentence', { amount: formatVnd(expenseStats.remaining, lang) })
+              : t('companion.summary.overSentence', { amount: formatVnd(expenseStats.remaining, lang) })}
           </p>
         </div>
       </div>
@@ -314,10 +307,10 @@ export default function TripSummaryView({
             </span>
             <div>
               <h3 className="font-display text-base sm:text-lg font-extrabold text-vn-ink">
-                {lang === 'vi' ? 'Hành trình những nơi bạn đã đi qua' : 'Places You Have Visited'}
+                {t('companion.summary.placesTitle')}
               </h3>
               <p className="text-xs text-vn-muted">
-                {lang === 'vi' ? 'Chi tiết dòng thời gian và các điểm đến theo từng ngày' : 'Timeline and stops for each day'}
+                {t('companion.summary.placesBody')}
               </p>
             </div>
           </div>
@@ -334,7 +327,7 @@ export default function TripSummaryView({
                   : 'bg-vn-paper-2 text-vn-ink-2 hover:bg-vn-paper-2'
               )}
             >
-              {lang === 'vi' ? 'Toàn bộ chuyến đi' : 'All Days'}
+              {t('companion.summary.allDays')}
             </button>
 
             {Array.from({ length: dayCount }, (_, i) => i + 1).map((day) => (
@@ -364,10 +357,13 @@ export default function TripSummaryView({
                 <div className="flex items-center justify-between border-b border-vn-rule pb-2">
                   <h4 className="flex items-center gap-2 font-display text-sm font-extrabold text-vn-lacquer-deep">
                     <CalendarDays className="h-4 w-4" />
-                    <span>{formatDayLabel(lang, day)} ({dayStops.length} điểm đến)</span>
+                    <span>{formatDayLabel(lang, day)} ({t('itinerary.stops', { count: dayStops.length })})</span>
                   </h4>
                   <span className="text-xs font-bold text-vn-muted">
-                    {dayStops.filter((s) => s.visited).length}/{dayStops.length} đã ghé thăm
+                    {t('companion.live.stopsVisitedCount', {
+                      visited: dayStops.filter((s) => s.visited).length,
+                      total: dayStops.length
+                    })}
                   </span>
                 </div>
 
@@ -395,7 +391,7 @@ export default function TripSummaryView({
                             />
                             {stop.checkin_photo && (
                               <span className="absolute bottom-1 right-1 rounded-md bg-emerald-700 px-1.5 py-0.5 text-[9px] font-bold text-white">
-                                Check-in
+                                {t('companion.live.checkinShort')}
                               </span>
                             )}
                           </div>
@@ -413,7 +409,7 @@ export default function TripSummaryView({
                             {isDone && (
                               <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.2 text-[9px] font-extrabold text-emerald-800">
                                 <CheckCircle2 className="h-2.5 w-2.5" />
-                                Đã đến
+                                {t('itinerary.card.visited')}
                               </span>
                             )}
                           </div>
@@ -423,7 +419,7 @@ export default function TripSummaryView({
                           </h5>
 
                           <p className="mt-0.5 line-clamp-1 text-[11px] text-vn-muted">
-                            {stop.district} · {stop.estimated_cost > 0 ? formatVnd(stop.estimated_cost, lang) : 'Miễn phí'}
+                            {stop.district} · {stop.estimated_cost > 0 ? formatVnd(stop.estimated_cost, lang) : t('itinerary.free')}
                           </p>
 
                           {stop.checkin_note && (
@@ -451,12 +447,10 @@ export default function TripSummaryView({
             </span>
             <div>
               <h3 className="font-display text-base sm:text-lg font-extrabold text-vn-ink">
-                {lang === 'vi' ? 'Ảnh check-in trong chuyến đi' : 'Your check-in photos'}
+                {t('companion.summary.photosTitle')}
               </h3>
               <p className="text-xs text-vn-muted">
-                {lang === 'vi'
-                  ? `Đã lưu ${checkinPhotos.length} ảnh check-in.`
-                  : `${checkinPhotos.length} check-in photos saved.`}
+                {t('companion.summary.photosCount', { count: checkinPhotos.length })}
               </p>
             </div>
           </div>
@@ -475,7 +469,7 @@ export default function TripSummaryView({
                 <div className="absolute inset-0 bg-gradient-to-t from-vn-ink/80 via-transparent to-transparent opacity-80" />
                 <div className="absolute bottom-2 left-2 right-2 text-white">
                   <p className="truncate font-display text-xs font-extrabold">{item.place_name}</p>
-                  <p className="text-[10px] text-vn-rule">Ngày {item.day_number} · {item.checkin_time || item.time_slot}</p>
+                  <p className="text-[10px] text-vn-rule">{formatDayLabel(lang, item.day_number)} · {item.checkin_time || item.time_slot}</p>
                 </div>
               </div>
             ))}
@@ -491,7 +485,7 @@ export default function TripSummaryView({
           className="btn-secondary !py-2.5 text-xs font-bold"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>{lang === 'vi' ? 'Xem lại Lịch trình Timeline' : 'Back to Timeline'}</span>
+          <span>{t('companion.summary.backToTimeline')}</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -502,7 +496,7 @@ export default function TripSummaryView({
               className="btn-primary !py-2.5 text-xs font-extrabold shadow-sm"
             >
               <Camera className="h-4 w-4" />
-              <span>{lang === 'vi' ? 'Xem Thẻ ảnh Kỷ niệm (Story Card)' : 'View Story Card'}</span>
+              <span>{t('companion.summary.viewStoryCard')}</span>
             </button>
           )}
 
@@ -510,7 +504,7 @@ export default function TripSummaryView({
             to="/"
             className="rounded-xl border border-vn-rule bg-vn-paper px-4 py-2.5 text-xs font-bold text-vn-ink-2 hover:bg-vn-paper-2 transition-all"
           >
-            {lang === 'vi' ? 'Tạo chuyến đi mới' : 'Plan New Trip'}
+            {t('companion.summary.planNewTrip')}
           </Link>
         </div>
       </div>

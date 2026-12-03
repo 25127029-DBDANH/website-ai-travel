@@ -4,7 +4,7 @@ import { cn } from '../../lib/cn.js';
 import { formatDistance, formatVnd } from '../../lib/format.js';
 
 export default function TransitConnector({ transit, memberCount = 1 }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   if (!transit) return null;
 
   const isWalk = transit.mode === 'walk';
@@ -13,13 +13,13 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
   const Icon = isWalk ? Footprints : isCar ? (isRain ? CloudRain : Car) : Navigation;
 
   let modeLabel = 'GrabBike';
-  if (isWalk) modeLabel = lang === 'vi' ? 'Đi bộ' : 'Walk';
-  else if (isCar) modeLabel = lang === 'vi' ? 'GrabCar' : 'GrabCar';
+  if (isWalk) modeLabel = t('itinerary.transit.modeWalk');
+  else if (isCar) modeLabel = 'GrabCar';
 
   const timeSlot =
     transit.start_time && transit.end_time
       ? `${transit.start_time}–${transit.end_time}`
-      : `${transit.duration_min} ${lang === 'vi' ? 'phút' : 'min'}`;
+      : t('itinerary.transit.durationMin', { min: transit.duration_min });
   const baseFare = Number(transit.estimated_fare_vnd || 0);
 
   return (
@@ -57,15 +57,15 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
 
         {baseFare === 0 || isWalk ? (
           <span className="font-semibold text-vn-jade-ink">
-            {lang === 'vi' ? 'Miễn phí' : 'Free'}
+            {t('itinerary.free')}
           </span>
         ) : transit.mode === 'grab_bike' && memberCount > 1 ? (
           <span className="font-semibold text-vn-ink tabular-nums">
-            {formatVnd(baseFare * memberCount, lang)} ({memberCount} {lang === 'vi' ? 'xe' : 'bikes'})
+            {formatVnd(baseFare * memberCount, lang)} ({t('itinerary.transit.bikesCount', { count: memberCount })})
           </span>
         ) : isCar ? (
           <span className="font-semibold text-vn-ink tabular-nums">
-            {formatVnd(baseFare, lang)}/{lang === 'vi' ? 'chuyến' : 'ride'}
+            {formatVnd(baseFare, lang)}/{t('itinerary.transit.perRide')}
           </span>
         ) : (
           <span className="font-semibold text-vn-ink tabular-nums">
@@ -76,14 +76,14 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
         {transit.is_rush_hour ? (
           <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">
             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-            {lang === 'vi' ? '+20 phút kẹt xe' : '+20m rush hour'}
+            {t('itinerary.transit.rushTag')}
           </span>
         ) : null}
 
         {isRain ? (
           <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900">
             <CloudRain className="h-3 w-3" aria-hidden="true" />
-            {lang === 'vi' ? 'Tránh mưa' : 'Rain mode'}
+            {t('itinerary.transit.rainTag')}
           </span>
         ) : null}
       </div>

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Info, LayoutGrid, Loader2, Minus, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Info, Loader2, Minus, Plus, Sparkles, X } from 'lucide-react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { toggleListValue } from '../../lib/tripFormLogic.js';
@@ -280,44 +280,25 @@ export function SubmitLabel({ submitting, submissionStage, t }) {
 
 // Thanh hành động của wizard. Trên mobile dính đáy và chứa luôn thẻ tóm tắt (summarySlot).
 export function WizardFooter({
-  step,
-  currentIndex,
   submitting,
   submissionStage,
   onBack,
   onNext,
-  onFinetune,
   canSubmit,
   submitButtonRef,
   summarySlot,
   t
 }) {
-  const isFirst = currentIndex === 0;
   return (
     <div className="sticky bottom-0 z-10 -mx-4 mt-5 rounded-b-3xl border-t border-vn-rule bg-vn-paper-hi px-4 pt-3 safe-bottom sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:rounded-none lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-4">
       {summarySlot}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" onClick={onBack} className="btn-secondary min-h-11 px-4 text-sm">
-          {isFirst ? (
-            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-          ) : (
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          )}
-          <span>{isFirst ? t('form.wizard.backToStart') : t('form.wizard.back')}</span>
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <span>{t('form.wizard.back')}</span>
         </button>
 
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          {step === 'vibe' && (
-            <button
-              type="button"
-              onClick={onFinetune}
-              className="btn-ghost min-h-11 px-3.5 text-sm font-semibold text-vn-ink-2"
-            >
-              <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-              {t('form.wizard.finetune')}
-            </button>
-          )}
-
           {canSubmit ? (
             <button
               ref={submitButtonRef}

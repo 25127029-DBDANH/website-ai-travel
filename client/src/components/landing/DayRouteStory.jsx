@@ -1,4 +1,5 @@
 import { usePreferences } from '../../context/PreferencesContext.jsx';
+import { formatClockTime } from '../../lib/preferences.js';
 import RouteVehiclePicker from './RouteVehiclePicker.jsx';
 import DayStopSummary from './DayStopSummary.jsx';
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
@@ -8,6 +9,7 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import {
   buildSampleDayRoute,
+  formatDistrictLabel,
   formatLandingKm,
   formatLandingVnd,
   priceSampleDayRoute,
@@ -16,7 +18,7 @@ import {
 } from '../../lib/landingData.js';
 import {
   buildRouteLegs, computeRouteProgressState, followRouteScroll, observeNearViewport,
-  routeVehiclePose, saveVehiclePreference, VEHICLE_MODELS
+  readVehiclePreference, routeVehiclePose, saveVehiclePreference, VEHICLE_CHANGE, VEHICLE_MODELS
 } from './dayRouteMapLogic.js';
 
 const LazyDayRouteOsmMap = lazy(() => import('./DayRouteOsmMap.jsx'));
@@ -51,10 +53,22 @@ export default function DayRouteStory({ catalogPlaces }) {
     () => window.matchMedia(motionQuery).matches, () => true);
   const lowEnd = typeof navigator !== 'undefined' && navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4;
   const { prefs } = usePreferences();
-  const reduced = prefs.reducedMotion === 'system' ? systemReduced : prefs.reducedMotion === 'on';
-  const model = prefs.defaultVehicle;
+  const reduced = systemReduced;
+  const [model, setModel] = useState(readVehiclePreference);
+  useEffect(() => {
+    const syncVehicle = (event) => {
+      if (typeof event.detail === 'string' && event.detail.length > 0) {
+        setModel(event.detail);
+      }
+    };
+    window.addEventListener(VEHICLE_CHANGE, syncVehicle);
+    return () => window.removeEventListener(VEHICLE_CHANGE, syncVehicle);
+  }, []);
   const group = VEHICLE_MODELS.car.includes(model) ? 'car' : 'bike';
-  const selectVehicle = saveVehiclePreference;
+  const selectVehicle = useCallback((nextModel) => {
+    setModel(nextModel);
+    saveVehiclePreference(nextModel);
+  }, []);
   const sectionRef = useRef(null);
   const mapFrameRef = useRef(null);
   const [mapVisible, setMapVisible] = useState(false);
@@ -313,6 +327,7 @@ export default function DayRouteStory({ catalogPlaces }) {
                 {shouldLoadMap ? (
                   <Suspense fallback={null}>
                     <LazyDayRouteOsmMap
+                      key={prefs.mapTileProvider}
                       stops={bikeRoute.stops}
                       compactMap={compactMap}
                       onProjectPins={setLiveProjection}
@@ -371,7 +386,7 @@ export default function DayRouteStory({ catalogPlaces }) {
                       const isNear = idx === nearPinIdx;
                       const stop = dayRoute.stops[idx];
                       const pinLabel = stop
-                        ? `${idx + 1}. ${lang === 'vi' ? stop.nameVi : stop.nameEn} (${stop.time})`
+                        ? `${idx + 1}. ${lang === 'vi' ? stop.nameVi : stop.nameEn} (${formatClockTime(stop.time, prefs.timeFormat)})`
                         : `${idx + 1}`;
                       return (
                         <g
@@ -490,7 +505,12 @@ export default function DayRouteStory({ catalogPlaces }) {
           {dayRoute.stops.map((stop, idx) => {
             const isActive = activeIdx === idx;
             const name = lang === 'vi' ? stop.nameVi : stop.nameEn;
-            const district = lang === 'vi' ? stop.districtVi : stop.districtEn;
+            const district =
+              lang === 'vi'
+                ? stop.districtVi
+                : lang === 'en'
+                  ? stop.districtEn
+                  : formatDistrictLabel(stop.districtVi, lang);
             return (
               <li
                 key={`${stop.time}-${stop.nameVi}`}
@@ -507,7 +527,9 @@ export default function DayRouteStory({ catalogPlaces }) {
                     isActive ? 'border-vn-lacquer' : 'border-vn-rule'
                   )}
                 >
-                  <time className="row-span-2 font-serif text-2xl tabular-nums">{stop.time}</time>
+                  <time className="row-span-2 whitespace-nowrap font-serif text-xl tabular-nums sm:text-2xl">
+                    {formatClockTime(stop.time, prefs.timeFormat)}
+                  </time>
                   <span id={`day-name-${idx}`} className="font-serif text-xl leading-tight text-vn-ink">{name}</span>
                   <span className="text-sm text-vn-ink-2">{district} · {formatLandingVnd(stop.foodCost, lang)}</span>
                 </button>

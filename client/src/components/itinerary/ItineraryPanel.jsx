@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   Briefcase,
   Calendar,
+  Car,
   Check,
   CloudRain,
   Copy,
@@ -16,6 +17,8 @@ import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.j
 import { DEMO } from '../../demo.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { downloadIcsFile } from '../../lib/api.js';
+import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../../lib/externalApps.js';
+import { dayRouteKey, fetchDayRoute } from '../../lib/routeApi.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
@@ -25,6 +28,7 @@ import EmptyItinerary from './EmptyItinerary.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import PlanLoading from './PlanLoading.jsx';
 import TimelineItem from './TimelineItem.jsx';
+import { legColor } from '../../lib/routeColors.js';
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
@@ -147,15 +151,7 @@ const ROUTE_STOP = {
   })
 };
 
-const PACKING_ITEMS = [
-  { id: '1', text: 'Áo khoác chống nắng & kính mát (nắng gắt buổi trưa)' },
-  { id: '2', text: 'Ô gấp nhỏ hoặc áo mưa (phòng mưa rào chiều)' },
-  { id: '3', text: 'Giày đế mềm dễ đi bộ' },
-  { id: '4', text: 'Túi đeo trước ngực đựng điện thoại và ví' },
-  { id: '5', text: 'Pin sạc dự phòng 10.000mAh' },
-  { id: '6', text: 'Tiền mặt mệnh giá nhỏ (10k, 20k, 50k)' },
-  { id: '7', text: 'CCCD / giấy tờ tùy thân để mua vé di tích' }
-];
+const PACKING_ITEM_IDS = ['1', '2', '3', '4', '5', '6', '7'];
 
 export default function ItineraryPanel({
   trip,
@@ -188,6 +184,7 @@ export default function ItineraryPanel({
   const { syncStopItems } = usePlaceDrawer();
   const [focusRequest, setFocusRequest] = useState(null);
   const [rainMode, setRainMode] = useState(false);
+  const [highlight, setHighlight] = useState(null);
   const [trafficMode, setTrafficMode] = useState(false);
   const [showRainModal, setShowRainModal] = useState(false);
   const [showTrafficModal, setShowTrafficModal] = useState(false);
@@ -243,6 +240,46 @@ export default function ItineraryPanel({
   }, [items]);
 
   const dayItems = itemsByDay.get(activeDay) || [];
+  const mode = trip?.transport_mode || dayItems.find(item => item.transit_info?.mode)?.transit_info.mode || 'grab_bike';
+  const start = useMemo(() => Number(activeDay) === 1
+    ? resolveCoords(trip?.start_lat, trip?.start_lng) : null, [activeDay, trip?.start_lat, trip?.start_lng]);
+  const entries = dayItems.map((item, index) => ({ index, point: resolveCoords(item.latitude, item.longitude) }))
+    .filter(entry => entry.point);
+  if (start) entries.unshift({ index: -1, point: start });
+  const points = entries.map(entry => entry.point);
+  const requestKey = dayRouteKey(points, mode);
+  const [result, setResult] = useState(null);
+  const route = !demo && result?.key === requestKey ? result.route : null;
+  useEffect(() => {
+    if (demo) return;
+    const [transport, coordinates] = JSON.parse(requestKey);
+    const controller = new AbortController();
+    Promise.resolve().then(() => fetchDayRoute(
+      coordinates.map(([lat, lng]) => ({ lat, lng })), transport, controller.signal
+    ))
+      .then(route => {
+        if (!controller.signal.aborted) setResult({ key: requestKey, route });
+      });
+    return () => controller.abort();
+  }, [requestKey, activeDay, demo]);
+  const directions = (destination, origin, waypoints) => googleMapsDirectionsUrl({
+    ...destination, origin, waypoints, transportMode: mode
+  });
+  const mapsLink = (href, label, extraClass = '') => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-vn-lacquer-deep underline underline-offset-2 transition-colors hover:bg-vn-lacquer/5',
+        extraClass
+      )}
+    >
+      <ExternalLink size={14} aria-hidden="true" />
+      <span>{t(label)}</span>
+      <span className="sr-only"> ({t('trip.route.newTab')})</span>
+    </a>
+  );
   const dayCount = Number(trip?.days) || 1;
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
 
@@ -255,7 +292,7 @@ export default function ItineraryPanel({
       onSwap,
       onToggleVisited,
       onLocate: handleLocate,
-      allowBookRide: true,
+      allowBookRide: (trip?.transport_mode || stop.transit_info?.mode) !== 'self_drive',
       onOpenCheckin: onOpenLiveMode
         ? () => {
             onOpenLiveMode();
@@ -264,6 +301,7 @@ export default function ItineraryPanel({
     }),
     [
       memberCount,
+      trip?.transport_mode,
       swappingKey,
       onToggleAccept,
       onSwap,
@@ -305,8 +343,8 @@ export default function ItineraryPanel({
       const fare = Number(it.transit_info?.estimated_fare_vnd || 0);
       return it.transit_info?.mode === 'grab_bike' ? acc + fare * memberCount : acc + fare;
     }, 0);
-    return acts + trans;
-  }, [dayItems, memberCount]);
+    return acts + (mode === 'self_drive' ? 0 : trans);
+  }, [dayItems, memberCount, mode]);
 
   const handleToggleRainMode = () => {
     if (rainMode) {
@@ -449,7 +487,7 @@ export default function ItineraryPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             {/* Chọn ngày */}
             <nav
-              aria-label={lang === 'vi' ? 'Chọn ngày' : 'Select day'}
+              aria-label={t('itinerary.panel.selectDay')}
               className="scrollbar-thin flex items-center gap-1.5 overflow-x-auto py-0.5"
             >
               {Array.from({ length: dayCount }, (_, index) => index + 1).map((day) => {
@@ -514,7 +552,7 @@ export default function ItineraryPanel({
               <OverflowMenu
                 items={toolsMenuItems}
                 label={t('itinerary.toolbar.moreTools')}
-                triggerLabel={lang === 'vi' ? 'Tiện ích' : 'Tools'}
+                triggerLabel={t('itinerary.panel.tools')}
                 triggerIcon={SlidersHorizontal}
                 indicator={rainMode || trafficMode}
               />
@@ -538,15 +576,18 @@ export default function ItineraryPanel({
               <Suspense
                 fallback={
                   <div className="h-full w-full animate-pulse bg-vn-paper-2 p-6 text-xs text-vn-muted">
-                    {lang === 'vi' ? 'Đang tải bản đồ...' : 'Loading map...'}
+                    {t('itinerary.panel.loadingMap')}
                   </div>
                 }
               >
                 <TripMap
                   stops={dayItems}
+                  start={start}
+                  route={route}
                   activeDay={activeDay}
                   focusRequest={focusRequest}
                   onOpenDetail={handleOpenDetail}
+                  highlightedLeg={highlight?.day === activeDay ? highlight.index : null}
                   trafficMode={trafficMode}
                   isPanelMode={true}
                   className="h-full w-full"
@@ -574,8 +615,11 @@ export default function ItineraryPanel({
                   </span>
                 </span>
                 <span className="text-[11px] font-medium text-vn-muted tabular-nums">
-                  {acceptedCount}/{dayItems.length} {lang === 'vi' ? 'đã chốt' : 'confirmed'} ·{' '}
-                  {visitedCount}/{dayItems.length} {lang === 'vi' ? 'đã đến' : 'visited'}
+                  {t('itinerary.panel.dayCounts', {
+                    accepted: acceptedCount,
+                    visited: visitedCount,
+                    total: dayItems.length
+                  })}
                 </span>
               </div>
 
@@ -584,18 +628,14 @@ export default function ItineraryPanel({
                 <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-900">
                   <span className="flex items-center gap-1.5">
                     <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-700" aria-hidden="true" />
-                    <span>
-                      {lang === 'vi'
-                        ? 'Đang bật chế độ trời mưa (ưu tiên trong nhà và GrabCar).'
-                        : 'Rain mode active (indoor spots & GrabCar).'}
-                    </span>
+                    <span>{t('itinerary.panel.rainBanner')}</span>
                   </span>
                   <button
                     type="button"
                     onClick={handleToggleRainMode}
                     className="shrink-0 font-semibold text-sky-800 underline hover:text-sky-950"
                   >
-                    {lang === 'vi' ? 'Tắt' : 'Turn off'}
+                    {t('itinerary.panel.turnOff')}
                   </button>
                 </div>
               ) : null}
@@ -604,24 +644,29 @@ export default function ItineraryPanel({
                 <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
                   <span className="flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-                    <span>
-                      {lang === 'vi'
-                        ? 'Đang bật giờ cao điểm (+20 phút dự phòng di chuyển).'
-                        : 'Rush hour mode active (+20m buffer).'}
-                    </span>
+                    <span>{t('itinerary.panel.trafficBanner')}</span>
                   </span>
                   <button
                     type="button"
                     onClick={handleToggleTrafficMode}
                     className="shrink-0 font-semibold text-amber-900 underline hover:text-amber-950"
                   >
-                    {lang === 'vi' ? 'Tắt' : 'Turn off'}
+                    {t('itinerary.panel.turnOff')}
                   </button>
                 </div>
               ) : null}
 
               {/* Danh sách điểm dừng cuộn */}
               <div className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
+                {points.length > 1 && (
+                  <div className="mb-3 space-y-0.5">
+                    {mapsLink(directions(points.at(-1), points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
+                    {points.length - 2 > MAX_MAPS_WAYPOINTS && (
+                      <p className="text-xs text-vn-muted">{t('trip.route.limit')}</p>
+                    )}
+                    <p className="text-xs text-vn-muted">{t('trip.route.hint')}</p>
+                  </div>
+                )}
                 <div className="relative">
                   <motion.div
                     aria-hidden="true"
@@ -641,15 +686,57 @@ export default function ItineraryPanel({
                   ) : (
                     dayItems.map((item, index) => {
                       const key = `${item.day_number}-${item.order_index}`;
+                      const position = entries.findIndex(entry => entry.index === index);
+                      const previous = entries[position - 1];
+                      const leg = route?.legs[position - 1];
+                      const transit = leg ? { ...item.transit_info, mode: item.transit_info?.mode || mode, distance_km: leg.distance_km,
+                        duration_min: Math.max(1, Math.round(leg.duration_min)), start_time: null } : item.transit_info;
                       return (
                         <div
                           key={key}
                           id={`stop-${item.day_number}-${item.order_index}`}
                           className="scroll-mt-3"
                         >
-                          {index > 0 ? (
-                            <TransitConnector transit={item.transit_info} memberCount={memberCount} />
-                          ) : null}
+                          {(index > 0 || previous) && (
+                            <div className="flex min-w-0 items-center gap-1.5"
+                              onPointerEnter={() => previous && setHighlight({ day: activeDay, index: position - 1 })}
+                              onPointerLeave={() => setHighlight(null)}
+                              onFocus={() => previous && setHighlight({ day: activeDay, index: position - 1 })}
+                              onBlur={() => setHighlight(null)}>
+                              {previous && (
+                                <button type="button" className="trip-leg-badge min-h-6 min-w-6 focus-visible:outline"
+                                  style={{ backgroundColor: legColor(position - 1) }}
+                                  onClick={() => setHighlight({ day: activeDay, index: position - 1 })}>
+                                  <span aria-hidden="true">{position}</span>
+                                  <span className="sr-only">{t('trip.route.leg', { n: position })}</span>
+                                </button>
+                              )}
+                              {mode === 'self_drive' ? (
+                            <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
+                              <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-1.5 text-xs text-vn-ink-2">
+                                <span className="inline-flex items-center gap-1.5 font-semibold text-vn-ink">
+                                  <Car className="h-3.5 w-3.5 shrink-0 text-vn-muted" aria-hidden="true" />
+                                  <span>{t('trip.route.self')}</span>
+                                </span>
+                                {transit && (
+                                  <>
+                                    <span className="text-vn-rule" aria-hidden="true">·</span>
+                                    <span className="tabular-nums">
+                                      {transit.distance_km} km · {t('itinerary.transit.durationMin', { min: transit.duration_min })}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          ) : <TransitConnector transit={transit} memberCount={memberCount} />}
+                            </div>
+                          )}
+                          {previous && (
+                            <div className="mb-1.5 flex items-center sm:pl-10">
+                              {mapsLink(directions(entries[position].point, previous.point), 'trip.route.go', '-ml-2')}
+                            </div>
+                          )}
                           <motion.div
                             className="relative sm:pl-10"
                             variants={ROUTE_STOP}
@@ -670,7 +757,7 @@ export default function ItineraryPanel({
                               onToggleVisited={onToggleVisited}
                               onOpenDetail={handleOpenDetail}
                               onLocate={handleLocate}
-                              onBookRide={(it) => setRideTargetPlace(it)}
+                              onBookRide={mode === 'self_drive' ? undefined : setRideTargetPlace}
                               swapping={swappingKey === key}
                               disabled={Boolean(swappingKey)}
                             />
@@ -689,6 +776,7 @@ export default function ItineraryPanel({
       {/* GỌI XE TRỰC TIẾP TỪ MENU "⋯" */}
       <RidePickerModal
         stop={rideTargetPlace}
+        transportMode={mode}
         isOpen={Boolean(rideTargetPlace)}
         onClose={() => setRideTargetPlace(null)}
       />
@@ -697,34 +785,27 @@ export default function ItineraryPanel({
       <Modal
         open={showRainModal}
         onClose={() => setShowRainModal(false)}
-        title={lang === 'vi' ? 'Chế độ trời mưa' : 'Rain mode'}
+        title={t('itinerary.toolbar.rainMode')}
         className="max-w-lg"
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
             {dayItems.some((it) => !it.is_indoor) ? (
               <p>
-                {lang === 'vi' ? 'Điểm ngoài trời bị ảnh hưởng: ' : 'Outdoor stop affected: '}
+                {t('itinerary.panel.rainOutdoorAffected')}{' '}
                 <strong className="font-bold">
                   {dayItems.find((it) => !it.is_indoor)?.place_name}
                 </strong>
-                .{' '}
-                {lang === 'vi'
-                  ? 'Bạn có thể đổi sang điểm trong nhà gần đây hoặc giữ nguyên và đi GrabCar.'
-                  : 'Swap to a nearby indoor place or keep the stop with GrabCar.'}
+                . {t('itinerary.panel.rainOutdoorHint')}
               </p>
             ) : (
-              <p>
-                {lang === 'vi'
-                  ? 'Các điểm trong ngày đều ở trong nhà. Bật chế độ này sẽ chuyển chặng di chuyển sang GrabCar.'
-                  : 'Current stops are indoors. Enabling rain mode switches transit to GrabCar.'}
-              </p>
+              <p>{t('itinerary.panel.rainAllIndoor')}</p>
             )}
           </div>
 
           <div className="space-y-2">
             <p className="text-xs font-bold text-vn-ink-2">
-              {lang === 'vi' ? 'Đổi sang điểm trong nhà gần đây' : 'Swap to a nearby indoor spot'}
+              {t('itinerary.panel.rainSwapHeading')}
             </p>
             {NEARBY_RAIN_ALTERNATIVES.map((alt) => (
               <button
@@ -739,7 +820,7 @@ export default function ItineraryPanel({
                     <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-vn-muted">
-                    {alt.address} · {alt.distance_note}
+                    {alt.address}
                   </p>
                 </div>
                 <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
@@ -756,11 +837,7 @@ export default function ItineraryPanel({
               className="btn-primary w-full !py-2.5 text-xs"
             >
               <CloudRain className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {lang === 'vi'
-                  ? 'Giữ nguyên điểm cũ và chuyển sang GrabCar'
-                  : 'Keep stops and switch to GrabCar'}
-              </span>
+              <span>{t('itinerary.panel.rainKeepBtn')}</span>
             </button>
           </div>
         </div>
@@ -770,25 +847,23 @@ export default function ItineraryPanel({
       <Modal
         open={showTrafficModal}
         onClose={() => setShowTrafficModal(false)}
-        title={lang === 'vi' ? 'Giờ cao điểm (17h–19h)' : 'Rush hour (17:00–19:00)'}
+        title={t('itinerary.toolbar.trafficMode')}
         className="max-w-lg"
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
             <p className="font-semibold">
-              {dayItems[1]?.place_name || 'Phố đi bộ Nguyễn Huệ'} →{' '}
-              {dayItems[2]?.place_name || 'Phở Hòa Pasteur'}
+              {dayItems[1]?.place_name || 'Nguyen Hue Walking Street'} →{' '}
+              {dayItems[2]?.place_name || 'Pho Hoa Pasteur'}
             </p>
             <p className="mt-1 text-amber-900">
-              {lang === 'vi'
-                ? 'Di chuyển liên quận khung 17h–19h thường chậm thêm 20–30 phút.'
-                : 'Cross-district travel during 17:00–19:00 adds 20–30 minutes.'}
+              {t('itinerary.panel.trafficDelayHint')}
             </p>
           </div>
 
           <div className="space-y-2">
             <p className="text-xs font-bold text-vn-ink-2">
-              {lang === 'vi' ? 'Đổi sang điểm gần hơn (< 800m)' : 'Swap to a closer spot (< 800m)'}
+              {t('itinerary.panel.trafficSwapHeading')}
             </p>
             {NEARBY_RUSH_ALTERNATIVES.map((alt) => (
               <button
@@ -803,7 +878,7 @@ export default function ItineraryPanel({
                     <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-vn-muted">
-                    {alt.address} · {alt.distance_note}
+                    {alt.address}
                   </p>
                 </div>
                 <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
@@ -820,11 +895,7 @@ export default function ItineraryPanel({
               className="btn-primary w-full !py-2.5 text-xs"
             >
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {lang === 'vi'
-                  ? 'Giữ nguyên lộ trình và cộng 20 phút dự phòng'
-                  : 'Keep route and add 20-minute buffer'}
-              </span>
+              <span>{t('itinerary.panel.trafficKeepBtn')}</span>
             </button>
           </div>
         </div>
@@ -834,7 +905,7 @@ export default function ItineraryPanel({
       <Modal
         open={showBudgetModal}
         onClose={() => setShowBudgetModal(false)}
-        title={lang === 'vi' ? 'Tối ưu chi phí (-20%)' : 'Optimize budget (-20%)'}
+        title={t('itinerary.toolbar.optimizeBudget')}
         className="max-w-md"
         footer={
           <>
@@ -843,7 +914,7 @@ export default function ItineraryPanel({
               onClick={() => setShowBudgetModal(false)}
               className="btn-secondary !px-4 !py-2 text-xs"
             >
-              {lang === 'vi' ? 'Giữ nguyên' : 'Keep original'}
+              {t('itinerary.panel.keepOriginal')}
             </button>
             <button
               type="button"
@@ -851,34 +922,34 @@ export default function ItineraryPanel({
               className="btn-primary !px-4 !py-2 text-xs"
             >
               <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{lang === 'vi' ? 'Áp dụng đổi điểm' : 'Apply swap'}</span>
+              <span>{t('itinerary.panel.applySwap')}</span>
             </button>
           </>
         }
       >
         <div className="space-y-3 text-xs text-vn-ink-2">
           <p className="leading-relaxed">
-            {lang === 'vi'
-              ? 'Đổi điểm ăn uống giá cao nhất trong ngày sang quán đặc sản bình dân tương đương:'
-              : 'Swap the priciest meal stop for a well-rated local spot:'}
+            {t('itinerary.panel.budgetModalBody')}
           </p>
 
           <div className="space-y-2 rounded-xl border border-vn-rule bg-vn-paper p-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-vn-muted">{lang === 'vi' ? 'Hiện tại' : 'Current'}</span>
+              <span className="text-vn-muted">{t('itinerary.panel.budgetCurrent')}</span>
               <span className="font-semibold text-vn-ink-2 line-through">
-                Phở Hòa Pasteur (95.000 đ)
+                Phở Hòa Pasteur ({formatVnd(95000, lang)})
               </span>
             </div>
             <div className="flex items-center justify-between gap-2 border-t border-vn-rule/80 pt-2">
               <span className="font-semibold text-vn-jade-ink">
-                {lang === 'vi' ? 'Thay bằng' : 'Replace with'}
+                {t('itinerary.panel.budgetReplaceWith')}
               </span>
-              <span className="font-bold text-vn-ink">Cơm Tấm Ba Ghiền (55.000 đ)</span>
+              <span className="font-bold text-vn-ink">
+                Cơm Tấm Ba Ghiền ({formatVnd(55000, lang)})
+              </span>
             </div>
             <div className="flex items-center justify-between gap-2 border-t border-dashed border-vn-jade-soft pt-2 font-bold text-vn-jade-ink">
-              <span>{lang === 'vi' ? 'Tiết kiệm' : 'Savings'}</span>
-              <span>-40.000 đ</span>
+              <span>{t('itinerary.panel.budgetSavings')}</span>
+              <span>-{formatVnd(40000, lang)}</span>
             </div>
           </div>
         </div>
@@ -896,25 +967,17 @@ export default function ItineraryPanel({
       >
         <div className="space-y-4">
           <p className="text-xs leading-relaxed text-vn-ink-2">
-            {lang === 'vi'
-              ? `Xuất ${items.length} điểm trong lịch trình sang ứng dụng Lịch (Google Calendar hoặc Apple Calendar).`
-              : `Export all ${items.length} stops to Google Calendar or Apple Calendar.`}
+            {t('itinerary.panel.calendarBody', { count: items.length })}
           </p>
 
           <ul className="space-y-1.5 rounded-xl border border-vn-rule/80 bg-vn-paper p-3 text-xs text-vn-ink-2">
             <li className="flex items-center gap-2">
               <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
-              <span>
-                {lang === 'vi' ? 'Nhắc trước 30 phút cho mỗi điểm' : '30-minute reminder per stop'}
-              </span>
+              <span>{t('itinerary.panel.calendarBullet1')}</span>
             </li>
             <li className="flex items-center gap-2">
               <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
-              <span>
-                {lang === 'vi'
-                  ? 'Kèm địa chỉ, chi phí dự kiến và ghi chú'
-                  : 'Includes address, estimated cost, and notes'}
-              </span>
+              <span>{t('itinerary.panel.calendarBullet2')}</span>
             </li>
           </ul>
 
@@ -923,9 +986,7 @@ export default function ItineraryPanel({
               role="status"
               className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
             >
-              {lang === 'vi'
-                ? 'Đã tải file .ICS. Mở file để thêm lịch trình vào ứng dụng Lịch.'
-                : '.ICS file downloaded. Open it to import into your calendar.'}
+              {t('itinerary.panel.calendarDownloaded')}
             </p>
           ) : null}
 
@@ -936,9 +997,7 @@ export default function ItineraryPanel({
               className="btn-primary w-full !py-2.5 text-xs"
             >
               <Calendar className="h-4 w-4" aria-hidden="true" />
-              <span>
-                {lang === 'vi' ? 'Tải file .ICS (Google / Apple Calendar)' : 'Download .ICS file'}
-              </span>
+              <span>{t('itinerary.panel.calendarDownloadBtn')}</span>
             </button>
 
             <button
@@ -950,9 +1009,7 @@ export default function ItineraryPanel({
               className="btn-secondary w-full !py-2.5 text-xs"
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>
-                {lang === 'vi' ? 'Đồng bộ qua tài khoản Google' : 'Sync with Google Account'}
-              </span>
+              <span>{t('itinerary.panel.calendarGoogleBtn')}</span>
             </button>
           </div>
         </div>
@@ -970,22 +1027,20 @@ export default function ItineraryPanel({
             onClick={() => setShowChecklistModal(false)}
             className="btn-primary !px-4 !py-2 text-xs"
           >
-            {lang === 'vi' ? 'Xong' : 'Done'}
+            {t('itinerary.panel.done')}
           </button>
         }
       >
         <div className="space-y-2">
           <p className="text-xs text-vn-muted">
-            {lang === 'vi'
-              ? 'Đánh dấu các vật dụng bạn đã chuẩn bị:'
-              : 'Check off items as you pack:'}
+            {t('itinerary.panel.packingHint')}
           </p>
           <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
-            {PACKING_ITEMS.map((item) => {
-              const isChecked = checkedItems.includes(item.id);
+            {PACKING_ITEM_IDS.map((itemId) => {
+              const isChecked = checkedItems.includes(itemId);
               return (
                 <label
-                  key={item.id}
+                  key={itemId}
                   className={cn(
                     'flex cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-xs font-medium transition-colors',
                     isChecked
@@ -996,10 +1051,10 @@ export default function ItineraryPanel({
                   <input
                     type="checkbox"
                     checked={isChecked}
-                    onChange={() => handleToggleCheckItem(item.id)}
+                    onChange={() => handleToggleCheckItem(itemId)}
                     className="h-4 w-4 rounded accent-vn-lacquer"
                   />
-                  <span>{item.text}</span>
+                  <span>{t(`itinerary.packing.${itemId}`)}</span>
                 </label>
               );
             })}

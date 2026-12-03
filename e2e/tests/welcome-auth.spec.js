@@ -63,7 +63,9 @@ for (const lang of ['vi', 'en']) {
       const dialog = page.getByRole('dialog', { name: lang === 'vi' ? 'Chào mừng bạn đến Sài Gòn' : title });
       const later = dialog.getByRole('button', { name: lang === 'vi' ? 'Để sau' : 'Maybe later' });
       await expect(later).toBeVisible();
-      expect((await later.boundingBox()).height).toBeGreaterThanOrEqual(44);
+      await expect
+        .poll(async () => (await later.boundingBox())?.height ?? 0)
+        .toBeGreaterThanOrEqual(44);
       expect(await dialog.evaluate(node => Array.from(node.querySelectorAll('*')).every(el =>
         el.getBoundingClientRect().right <= innerWidth + 1 && el.getBoundingClientRect().left >= -1
       ))).toBe(true);

@@ -5,15 +5,13 @@ import { translations } from '../src/i18n/translations.js';
 import { parseTripSentence } from '../src/lib/sentenceParser.js';
 import {
   applyParsedToForm,
-  BUDGET_PER_PERSON_PER_DAY,
-  budgetPresetPatch,
-  budgetPresetTotal,
   buildAiRequest,
   clampGroupSize,
   companionsPatch,
   customBudgetPatch,
   daysPatch,
   defaultTripForm,
+  groupSizeDropdownPatch,
   groupSizePatch,
   nextBudget,
   validateTripForm
@@ -147,7 +145,7 @@ test('parseTripSentence: parses short dates, relative weekend/weekday, children,
   assert.equal(second.form.has_elderly, true);
 });
 
-test('clampGroupSize & companionsPatch enforce solo=1, couple=2, groups 2..20, colleagues->friends', () => {
+test('clampGroupSize, companionsPatch & groupSizeDropdownPatch enforce solo=1, couple=2, groups 2..20, colleagues->friends', () => {
   assert.equal(clampGroupSize('solo', 5), 1);
   assert.equal(clampGroupSize('couple', 8), 2);
   assert.equal(clampGroupSize('friends', 1), 2);
@@ -157,51 +155,47 @@ test('clampGroupSize & companionsPatch enforce solo=1, couple=2, groups 2..20, c
   const soloForm = defaultTripForm();
   assert.deepEqual(companionsPatch(soloForm, 'couple'), {
     companions: 'couple',
-    group_size: 2,
-    budget: 6_000_000
+    group_size: 2
   });
-  assert.deepEqual(companionsPatch({ ...soloForm, budget_preset: null }, 'family'), {
+  assert.deepEqual(companionsPatch(soloForm, 'family'), {
     companions: 'family',
     group_size: 4
   });
   assert.deepEqual(
-    companionsPatch({ companions: 'family', group_size: 7, days: 2, budget_preset: null }, 'colleagues'),
+    companionsPatch({ companions: 'family', group_size: 7, days: 2 }, 'colleagues'),
     { companions: 'friends', group_size: 7 }
   );
+
+  assert.deepEqual(groupSizeDropdownPatch(soloForm, 1), { companions: 'solo', group_size: 1 });
+  assert.deepEqual(groupSizeDropdownPatch(soloForm, 2), { companions: 'couple', group_size: 2 });
+  assert.deepEqual(groupSizeDropdownPatch(soloForm, 5), { companions: 'friends', group_size: 5 });
+  assert.deepEqual(groupSizeDropdownPatch({ companions: 'family', group_size: 4 }, 6), {
+    companions: 'family',
+    group_size: 6
+  });
+  assert.deepEqual(groupSizeDropdownPatch({ companions: 'family', group_size: 4 }, 1), {
+    companions: 'solo',
+    group_size: 1
+  });
 });
 
-test('budget presets calculate per-person-per-day and auto-recalculate unless user entered custom budget', () => {
-  assert.deepEqual(BUDGET_PER_PERSON_PER_DAY, [500_000, 1_000_000, 2_000_000]);
-  assert.equal(budgetPresetTotal(500_000, 3, 1), 1_500_000);
-  assert.equal(budgetPresetTotal(1_000_000, 2, 4), 8_000_000);
-  assert.equal(budgetPresetTotal(2_000_000, 14, 20), 560_000_000);
-
-  // Default form starts on 1tr/person/day preset -> changing days or group size recalculates budget
+test('custom budget stays intact across days/group changes and nextBudget guards invalid input', () => {
   let form = defaultTripForm();
   assert.equal(form.budget, 3_000_000);
+  assert.equal('budget_preset' in form, false);
 
   form = { ...form, ...daysPatch(form, 2) };
-  assert.equal(form.budget, 2_000_000);
+  assert.equal(form.days, 2);
+  assert.equal(form.budget, 3_000_000);
 
   form = { ...form, ...companionsPatch(form, 'family') };
   assert.equal(form.group_size, 4);
-  assert.equal(form.budget, 8_000_000);
+  assert.equal(form.budget, 3_000_000);
 
   form = { ...form, ...groupSizePatch(form, 5) };
-  assert.equal(form.budget, 10_000_000);
+  assert.equal(form.group_size, 5);
 
-  form = { ...form, ...budgetPresetPatch(form, 500_000) };
-  assert.equal(form.budget, 5_000_000);
-
-  // Once user manually inputs budget, changing days or group size must keep custom budget
   form = { ...form, ...customBudgetPatch(form, '3500000') };
-  assert.equal(form.budget_preset, null);
-  assert.equal(form.budget, 3_500_000);
-
-  form = { ...form, ...daysPatch(form, 4) };
-  assert.equal(form.budget, 3_500_000);
-
-  form = { ...form, ...groupSizePatch(form, 6) };
   assert.equal(form.budget, 3_500_000);
 
   // nextBudget keeps previous value on empty/invalid input
@@ -210,7 +204,7 @@ test('budget presets calculate per-person-per-day and auto-recalculate unless us
   assert.equal(nextBudget('-500', 3_500_000), 3_500_000);
 });
 
-test('applyParsedToForm fills fields, recalculates preset budget when omitted, and reverts untouched fields on re-parse', () => {
+test('applyParsedToForm fills fields and reverts untouched fields on re-parse', () => {
   const start = defaultTripForm();
   const first = applyParsedToForm(
     start,
@@ -220,12 +214,11 @@ test('applyParsedToForm fills fields, recalculates preset budget when omitted, a
   assert.equal(first.form.companions, 'family');
   assert.equal(first.form.group_size, 4);
   assert.equal(first.form.budget, 3_000_000);
-  assert.equal(first.form.budget_preset, null);
   assert.deepEqual(first.form.dietary, ['vegetarian']);
   // T-044: preferences cũ của parser được map ngược sang interests (food → 2 key, cafe → 1 key).
   assert.deepEqual(first.form.interests, ['street_food', 'cafe_hopping', 'local_classics']);
 
-  // Second parse without budget reverts previous untouched parse and recalculates preset budget
+  // Second parse without budget reverts previous untouched parse cleanly
   const second = applyParsedToForm(
     first.form,
     parseTripSentence('4 ngày đi một mình thích cà phê', NOW),
@@ -234,8 +227,7 @@ test('applyParsedToForm fills fields, recalculates preset budget when omitted, a
   assert.equal(second.form.days, 4);
   assert.equal(second.form.companions, 'solo');
   assert.equal(second.form.group_size, 1);
-  assert.equal(second.form.budget_preset, 1_000_000);
-  assert.equal(second.form.budget, 4_000_000);
+  assert.equal(second.form.budget, 3_000_000);
   assert.deepEqual(second.form.dietary, []);
   assert.deepEqual(second.form.interests, ['cafe_hopping']);
 });

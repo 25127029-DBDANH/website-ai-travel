@@ -10,9 +10,10 @@ import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatVnd } from '../lib/format.js';
+import { CURRENCY_STORAGE_KEY, geoApi, getInitialCurrency, saveCurrency } from '../lib/geoApi.js';
 import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
-  applyParsedToForm, applyTripTemplate, buildAiRequest, createGenerationSession, defaultTripForm,
+  applyParsedToForm, buildAiRequest, createGenerationSession, defaultTripForm,
   describeFilledFields, districtFromStartLocation, executeApproveConcept, executeConceptRequest,
   makeFallbackConcept, missingParsedLabels, sanitizeInterests, validateTripForm
 } from '../lib/tripFormLogic.js';
@@ -26,15 +27,12 @@ import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
 import ConceptDialog from './tripForm/ConceptDialog.jsx';
 import { WizardBanners, WizardFooter } from './tripForm/controls.jsx';
-import StepFinetune from './tripForm/StepFinetune.jsx';
 import StepVibe from './tripForm/StepVibe.jsx';
 import StepWhenWhere from './tripForm/StepWhenWhere.jsx';
 import StepWho from './tripForm/StepWho.jsx';
 import TripIntro from './tripForm/TripIntro.jsx';
 import { TripSummaryAside, TripSummarySheet } from './tripForm/TripSummary.jsx';
 import WizardProgress from './tripForm/WizardProgress.jsx';
-
-const LAST_STEP_INDEX = WIZARD_STEPS.length - 1;
 
 export default function TripForm({ focusTrigger = 0 } = {}) {
   const { lang, t } = useI18n();
@@ -47,10 +45,12 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
   const [form, setForm] = useState(() => initialDraft?.form || defaultTripForm());
   const [step, setStep] = useState(() => initialDraft?.step || INTRO_STEP);
   const [maxStepIndex, setMaxStepIndex] = useState(() =>
-    initialDraft?.step && initialDraft.step !== INTRO_STEP ? stepIndexOf(initialDraft.step) : 0
+    initialDraft?.step ? stepIndexOf(initialDraft.step) : 0
   );
   const [sentence, setSentence] = useState(() => initialDraft?.sentence || '');
   const [budgetDraft, setBudgetDraft] = useState(null);
+  const [currency, setCurrency] = useState(() => getInitialCurrency(lang));
+  const [fxData, setFxData] = useState(null);
   const [quickFillError, setQuickFillError] = useState('');
   const [lastParse, setLastParse] = useState(null);
   const [highlighted, setHighlighted] = useState(() => new Set());
@@ -76,7 +76,28 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
   const prevFocusTriggerRef = useRef(focusTrigger);
 
   const isIntro = step === INTRO_STEP;
-  const currentIndex = isIntro ? -1 : stepIndexOf(step);
+  const currentIndex = stepIndexOf(step);
+
+  // Follow language default currency (vi -> VND, others -> USD) until user explicitly picks one.
+  useEffect(() => {
+    try {
+      if (!window.localStorage.getItem(CURRENCY_STORAGE_KEY)) {
+        setCurrency(lang === 'vi' ? 'VND' : 'USD');
+      }
+    } catch {
+      setCurrency(lang === 'vi' ? 'VND' : 'USD');
+    }
+  }, [lang]);
+
+  // Load FX rates lazily when entering page 4 or when a foreign currency is active.
+  useEffect(() => {
+    if (fxData || (step !== 'vibe' && currency === 'VND')) return undefined;
+    let active = true;
+    geoApi.getFxRates().then((rates) => {
+      if (active) setFxData(rates);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [step, currency, fxData]);
 
   useEffect(() => {
     const timer = setTimeout(() => writeSessionDraft({ form, step, sentence }), 400);
@@ -201,7 +222,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setFieldErrors({});
     setFormError('');
     setStep(nextStepId);
-    if (nextStepId !== INTRO_STEP) setMaxStepIndex((cur) => Math.max(cur, stepIndexOf(nextStepId)));
+    setMaxStepIndex((cur) => Math.max(cur, stepIndexOf(nextStepId)));
   };
 
   const showErrorsOn = (stepId, errors) => {
@@ -243,19 +264,6 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     goToStep(firstIncompleteStep(adjusted.form, parsed));
   };
 
-  const handlePickTemplate = (templateKey) => {
-    const next = applyTripTemplate(form, templateKey);
-    const adjusted = autoAdjustments(form, next);
-    setForm(adjusted.form);
-    setBudgetDraft(null);
-    setLastParse(null);
-    setParseSummary(null);
-    setNotices([]);
-    setHighlighted(new Set());
-    setMaxStepIndex(LAST_STEP_INDEX);
-    goToStep(firstIncompleteStep(adjusted.form));
-  };
-
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
   const handleSelectStep = (targetId) => {
     if (submitting) return;
@@ -285,8 +293,14 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
 
   const handleBack = () => {
     setNotices([]);
-    goToStep(currentIndex <= 0 ? INTRO_STEP : WIZARD_STEPS[currentIndex - 1].id);
+    const prevStep = WIZARD_STEPS[Math.max(0, currentIndex - 1)];
+    if (prevStep) goToStep(prevStep.id);
   };
+
+  const handleCurrencyChange = useCallback((nextCode) => {
+    saveCurrency(nextCode);
+    setCurrency(nextCode);
+  }, []);
 
   const handleReset = () => {
     clearSessionDraft();
@@ -309,7 +323,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     if (event.key !== 'Enter' || isImeComposing(event)) return;
     const target = event.target;
     if (target?.tagName?.toLowerCase() !== 'input' || target.dataset?.skipEnter === 'true') return;
-    // Enter trong ô nhập không tự gửi form; ở bước 1–2 thì sang bước kế.
+    // Enter trong ô nhập không tự gửi form; ở trang 2–3 thì sang trang kế.
     event.preventDefault();
     if (!SUBMIT_STEP_IDS.includes(step) && !isIntro) handleNext();
   };
@@ -431,10 +445,8 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate aria-busy={submitting} aria-labelledby="plan-heading"
         className={cn('grid gap-4', !isIntro && 'lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start')}>
         <div className="min-w-0 rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
-          {!isIntro && (
-            <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}
-              statuses={statuses} onSelectStep={handleSelectStep} onReset={handleReset} t={t} />
-          )}
+          <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}
+            statuses={statuses} onSelectStep={handleSelectStep} onReset={handleReset} t={t} />
 
           <fieldset disabled={submitting} className="min-w-0 p-4 sm:p-6">
             {!isIntro && (
@@ -445,17 +457,28 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
             <motion.div key={step} initial={reducedMotion ? false : { opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
               transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
               {isIntro && (
-                <TripIntro t={t} headingRef={stepHeadingRef} onPickTemplate={handlePickTemplate}
-                  onManual={() => goToStep(WIZARD_STEPS[0].id)} sentence={sentence} quickFillError={quickFillError}
-                  onSentenceChange={(val) => { setSentence(val); if (quickFillError) setQuickFillError(''); }}
+                <TripIntro t={t} headingRef={stepHeadingRef}
+                  onManual={() => goToStep('when_where')} sentence={sentence} quickFillError={quickFillError}
+                  onSentenceChange={(val) => {
+                    setSentence(val);
+                    if (quickFillError) setQuickFillError('');
+                  }}
                   onQuickFill={handleQuickFill} sentenceRef={sentenceRef} />
               )}
-              {step === 'when_where' && <StepWhenWhere {...sharedStepProps} />}
+              {step === 'when_where' && <StepWhenWhere {...sharedStepProps} lang={lang} />}
               {step === 'who' && <StepWho {...sharedStepProps} />}
               {step === 'vibe' && (
-                <StepVibe {...sharedStepProps} lang={lang} budgetDraft={budgetDraft} onBudgetDraftChange={setBudgetDraft} />
+                <StepVibe
+                  {...sharedStepProps}
+                  lang={lang}
+                  budgetDraft={budgetDraft}
+                  onBudgetDraftChange={setBudgetDraft}
+                  currency={currency}
+                  onCurrencyChange={handleCurrencyChange}
+                  fxData={fxData}
+                  onSearchPlaces={searchPlaces}
+                />
               )}
-              {step === 'finetune' && <StepFinetune {...sharedStepProps} onSearchPlaces={searchPlaces} />}
             </motion.div>
 
             {formError && (
@@ -465,10 +488,9 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
             )}
 
             {!isIntro && (
-              <WizardFooter step={step} currentIndex={currentIndex} submitting={submitting} submissionStage={submissionStage}
+              <WizardFooter submitting={submitting} submissionStage={submissionStage}
                 canSubmit={SUBMIT_STEP_IDS.includes(step)} submitButtonRef={submitButtonRef}
-                onBack={handleBack} onNext={handleNext}
-                onFinetune={() => handleSelectStep('finetune')} t={t}
+                onBack={handleBack} onNext={handleNext} t={t}
                 summarySlot={(
                   <TripSummarySheet {...summaryProps} open={summaryOpen}
                     onToggle={(value) => setSummaryOpen((cur) => (typeof value === 'boolean' ? value : !cur))} />

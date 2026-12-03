@@ -7,7 +7,7 @@ import {
   X
 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
-import { useI18n } from '../../i18n/I18nContext.jsx';
+import { localeTag, useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
@@ -244,7 +244,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
           <div className="flex items-center gap-2">
             <Camera className="h-4 w-4 text-vn-lacquer-deep" />
             <h3 className="font-display text-sm font-extrabold text-vn-ink">
-              {lang === 'vi' ? 'Thẻ ảnh tổng kết chuyến đi' : 'Trip photo summary'}
+              {t('companion.recap.title')}
             </h3>
           </div>
 
@@ -254,10 +254,10 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
                 type="button"
                 onClick={handleShufflePhotos}
                 className="inline-flex items-center gap-1 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1 text-xs font-bold text-vn-ink-2 hover:bg-vn-paper-2 active:scale-95 transition-colors"
-                title={lang === 'vi' ? 'Đổi 4 ảnh khác trong danh sách' : 'Switch to 4 other photos'}
+                title={t('companion.recap.swapPhotosAria')}
               >
                 <RefreshCw className="h-3.5 w-3.5 text-vn-lacquer-deep" />
-                <span className="hidden sm:inline">{lang === 'vi' ? 'Đổi 4 ảnh khác' : 'Swap photos'}</span>
+                <span className="hidden sm:inline">{t('companion.recap.swapPhotos')}</span>
               </button>
             )}
 
@@ -280,10 +280,10 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
           >
             <div className="text-center">
               <h2 className="font-display text-xl font-extrabold tracking-tight text-vn-ink sm:text-2xl">
-                {trip?.title || (lang === 'vi' ? 'Lịch trình TP.HCM' : 'Ho Chi Minh City Trip')}
+                {trip?.title || t('companion.recap.defaultTripTitle')}
               </h2>
               <p className="mt-1 text-xs font-medium text-vn-ink-2 sm:text-sm">
-                {dayCount} {lang === 'vi' ? 'ngày' : 'days'} · {memberCount} {lang === 'vi' ? 'người' : 'travelers'}
+                {t('common.days', { count: dayCount })} · {t('companion.recap.travelers', { count: memberCount })}
               </p>
             </div>
 
@@ -304,7 +304,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
                     {photo.isUserPhoto && (
                       <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
                         <Camera className="h-3 w-3" />
-                        <span>{lang === 'vi' ? 'Ảnh check-in' : 'Check-in'}</span>
+                        <span>{t('companion.checkin.photoBadge')}</span>
                       </span>
                     )}
                   </div>
@@ -326,23 +326,23 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
             <div className="mt-5 grid grid-cols-2 gap-2.5 text-center sm:grid-cols-4">
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
                 <span className="block text-[10px] font-bold uppercase text-vn-muted">
-                  {lang === 'vi' ? 'Điểm dừng' : 'Stops'}
+                  {t('companion.recap.stopsLabel')}
                 </span>
                 <span className="font-display text-sm font-extrabold text-vn-ink">
-                  {placeCount} {lang === 'vi' ? 'điểm' : 'places'}
+                  {t('itinerary.stops', { count: placeCount })}
                 </span>
               </div>
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
                 <span className="block text-[10px] font-bold uppercase text-vn-muted">
-                  {lang === 'vi' ? 'Ăn uống & cà phê' : 'Food & cafés'}
+                  {t('companion.recap.foodLabel')}
                 </span>
                 <span className="font-display text-sm font-extrabold text-vn-ink">
-                  {foodCount} {lang === 'vi' ? 'quán' : 'spots'}
+                  {t('companion.recap.spotsCount', { count: foodCount })}
                 </span>
               </div>
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
                 <span className="block text-[10px] font-bold uppercase text-vn-muted">
-                  {lang === 'vi' ? `Chi phí (${memberCount} ng)` : `Cost (${memberCount})`}
+                  {t('companion.recap.costForGroup', { count: memberCount })}
                 </span>
                 <span className="block truncate font-display text-xs font-extrabold text-vn-lacquer-deep sm:text-sm">
                   {formatVnd(totalCost, lang)}
@@ -350,7 +350,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
               </div>
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
                 <span className="block text-[10px] font-bold uppercase text-vn-muted">
-                  {lang === 'vi' ? 'Đã check-in' : 'Checked in'}
+                  {t('companion.recap.checkedInLabel')}
                 </span>
                 <span className="font-display text-sm font-extrabold text-emerald-700">
                   {visitedCount}/{placeCount}
@@ -361,7 +361,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
             {/* Footer */}
             <div className="mt-5 flex items-center justify-between border-t border-vn-rule pt-3 text-[11px] text-vn-muted">
               <span className="font-semibold text-vn-ink-2">Sài Gòn Guide · TP.HCM</span>
-              <span>{new Date().toLocaleDateString('vi-VN')}</span>
+              <span>{new Date().toLocaleDateString(localeTag(lang))}</span>
             </div>
           </div>
         </div>
@@ -376,13 +376,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
             >
               {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4 text-vn-muted" />}
               <span>
-                {copied
-                  ? lang === 'vi'
-                    ? 'Đã chép link'
-                    : 'Link copied'
-                  : lang === 'vi'
-                    ? 'Sao chép link'
-                    : 'Copy link'}
+                {copied ? t('companion.recap.linkCopied') : t('companion.recap.copyLink')}
               </span>
             </button>
           </div>
@@ -396,13 +390,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
             >
               <Download className="h-4 w-4" />
               <span>
-                {downloading
-                  ? lang === 'vi'
-                    ? 'Đang xuất ảnh...'
-                    : 'Exporting PNG...'
-                  : lang === 'vi'
-                    ? 'Tải ảnh tổng kết (PNG)'
-                    : 'Download PNG'}
+                {downloading ? t('companion.recap.exportingPng') : t('companion.recap.downloadPng')}
               </span>
             </button>
           </div>

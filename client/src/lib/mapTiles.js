@@ -1,4 +1,5 @@
 export const TILE_PROVIDER_STORAGE_KEY = 'saigon_map_tile_provider';
+export const USER_TILE_PROVIDER_STORAGE_KEY = 'saigon_user_tile_provider';
 export const FAILOVER_ERROR_THRESHOLD = 4;
 export const FAILOVER_TIMEOUT_MS = 6000;
 
@@ -27,6 +28,42 @@ export const TILE_PROVIDERS = Object.freeze([
   })
 ]);
 
+export const MAP_TILE_PROVIDER_IDS = Object.freeze(TILE_PROVIDERS.map((provider) => provider.id));
+
+export function readUserTileProvider(storage) {
+  try {
+    const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+    const saved = target?.getItem(USER_TILE_PROVIDER_STORAGE_KEY) || null;
+    return MAP_TILE_PROVIDER_IDS.includes(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSavedTileProvider(storage) {
+  try {
+    const target = storage ?? (typeof window !== 'undefined' ? window.sessionStorage : null);
+    target?.removeItem(TILE_PROVIDER_STORAGE_KEY);
+  } catch {
+    // Ignore storage quota or private mode restrictions.
+  }
+}
+
+export function saveUserTileProvider(providerId, storage, sessionStore) {
+  try {
+    const target = storage ?? (typeof window !== 'undefined' ? window.localStorage : null);
+    if (MAP_TILE_PROVIDER_IDS.includes(providerId)) {
+      target?.setItem(USER_TILE_PROVIDER_STORAGE_KEY, providerId);
+      saveTileProvider(providerId, sessionStore);
+    } else {
+      target?.removeItem(USER_TILE_PROVIDER_STORAGE_KEY);
+      clearSavedTileProvider(sessionStore);
+    }
+  } catch {
+    // Ignore storage quota or private mode restrictions.
+  }
+}
+
 export function getTileProviders(customTileUrl = '', preferredId = null) {
   const trimmed = typeof customTileUrl === 'string' ? customTileUrl.trim() : '';
   let list;
@@ -52,8 +89,11 @@ export function getTileProviders(customTileUrl = '', preferredId = null) {
     }
   }
 
-  if (typeof preferredId === 'string' && preferredId) {
-    const preferredIndex = list.findIndex((provider) => provider.id === preferredId);
+  const normalizedPreferred = preferredId === 'auto' ? null : preferredId;
+  const effectivePreferred = readUserTileProvider() || normalizedPreferred;
+
+  if (typeof effectivePreferred === 'string' && effectivePreferred) {
+    const preferredIndex = list.findIndex((provider) => provider.id === effectivePreferred);
     if (preferredIndex > 0) {
       return [
         list[preferredIndex],
