@@ -34,8 +34,8 @@ from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_
 from app.utils.time import utc_now
 from app.utils.transit_calculator import (
     cars_needed_for_group,
-    estimate_ride_fares,
     estimate_road_distance_km,
+    grab_fare,
     haversine_km,
 )
 
@@ -126,6 +126,46 @@ _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 _OPENING_RANGE_RE = re.compile(
     r"(\d{1,2}):(\d{2})(?::\d{2})?\s*[-–—]\s*(\d{1,2}):(\d{2})(?::\d{2})?"
 )
+
+
+_STOP_ALLOWANCE_VND = 5_000
+_NEARBY_DISTRICT_KM = 5.0
+
+
+def estimate_trip_total(
+    items: Sequence[ItineraryItemResponse], member_count: int, transport_mode: str
+) -> int:
+    """Group estimate in VND, matching the itinerary's budgetFor display."""
+    activities = sum(item.estimated_cost for item in items) * member_count
+    if transport_mode == "self_drive":
+        return activities
+    fares = sum(
+        leg.estimated_fare_vnd * (member_count if leg.mode == "grab_bike" else 1)
+        for item in items
+        if (leg := item.transit_info) is not None
+    )
+    return activities + fares + len(items) * _STOP_ALLOWANCE_VND
+
+
+def _budget_instructions(request: TripGenerationRequest) -> str:
+    stops = request.days * request.places_per_day
+    legs = stops if request.start_lat is not None else stops - request.days
+    mode = request.transport_mode
+    cars = cars_needed_for_group(request.member_count) if mode == "grab_car" else 1
+    # Use a typical short (2 km) leg until actual coordinates are known.
+    fare = grab_fare(2, mode, cars=cars)
+    transit = legs * fare * (request.member_count if mode == "grab_bike" else 1)
+    allowance = 0 if mode == "self_drive" else stops * _STOP_ALLOWANCE_VND
+    cap = max(
+        0, (request.budget * 85 // 100 - transit - allowance) // (request.member_count * stops)
+    )
+    return (
+        "Catalog estimated_cost is VND per person. Keep the group total within budget: "
+        "sum(estimated_cost) × member_count + group transit fares + 5000 VND per stop "
+        "(no fares or stop allowance for self_drive). GrabBike needs one bike per person; "
+        "GrabCar fares include all cars and public fares are counted once. "
+        f"Aim for at most {cap} VND per person per stop on average."
+    )
 
 
 def _normalize_district(district: str) -> str:
@@ -641,8 +681,8 @@ class GeminiService:
             "only place_id values from the supplied catalog. Group nearby stops, "
             "follow the selected pace and treat special notes as constraints. "
             "Avoid repeating a place, cluster each day in as few districts as "
-            "possible, fit meals near local meal times, and keep estimated spend "
-            "within the total group budget when possible. Return only place_id and "
+            "possible and fit meals near local meal times. "
+            f"{_budget_instructions(request)} Return only place_id and "
             "schedule fields (day_number, order_index, start_time, end_time, is_lunch).",
         )
         generated = await self._generate(prompt, ItineraryPlanResponse)
@@ -668,6 +708,20 @@ class GeminiService:
             start_coords=start_coords,
             member_count=request.member_count,
         )
+        total = estimate_trip_total(
+            result.itinerary_items, request.member_count, request.transport_mode
+        )
+        if total > request.budget:
+            # The prompt shortlist can omit affordable stops from the verified catalog.
+            pool = self._apply_constraints(self._require_places(available_places), request)
+            total = self._fit_budget(result.itinerary_items, request, pool, start_coords, total)
+        result.total_estimated = total
+        if total > request.budget:
+            excess = f"{total - request.budget:,}".replace(",", ".")
+            result.budget_warning = (
+                f"Lịch trình ước tính vượt ngân sách nhóm {excess} ₫. "
+                "Chưa tìm được điểm thay thế phù hợp để giữ nguyên lịch trong ngân sách."
+            )
         self._log_step_metrics("generate", len(places), len(prompt), started_at, source)
         return self._with_source(result, source)
 
@@ -1377,14 +1431,6 @@ class GeminiService:
         """Estimate each leg from the departure point or the preceding stop."""
 
         speed_kmh = _MODE_SPEED_KMH.get(transport_mode, 20.0)
-        _MODE_FARE_MAP: dict[str, str] = {
-            "walk": "",
-            "self_drive": "",
-            "grab_bike": "Bike",
-            "grab_car": "Car",
-            "public": "Bike",
-        }
-        fare_keyword = _MODE_FARE_MAP.get(transport_mode, "Bike")
         cars_needed = cars_needed_for_group(member_count) if transport_mode == "grab_car" else 1
 
         def _build_leg(
@@ -1393,13 +1439,7 @@ class GeminiService:
             end_hhmm: str,
         ) -> TransitInfoResponse:
             duration_min = max(2, round(dist_km / speed_kmh * 60))
-            if transport_mode in {"walk", "self_drive"}:
-                fare_vnd = 0
-            else:
-                fares = estimate_ride_fares(dist_km)
-                matched = [f for f in fares if fare_keyword.lower() in f.vehicle_type.lower()]
-                base_fare = matched[0].estimated_fare_vnd if matched else 0
-                fare_vnd = base_fare * cars_needed if transport_mode == "grab_car" else base_fare
+            fare_vnd = grab_fare(dist_km, transport_mode, cars=cars_needed)
             if start_hhmm is None:
                 parsed_end = _parse_hhmm(end_hhmm)
                 if parsed_end is not None:
@@ -1445,6 +1485,93 @@ class GeminiService:
             result.append(updated)
             prev = item
         return result
+
+    @classmethod
+    def _fit_budget(
+        cls,
+        items: list[ItineraryItemResponse],
+        request: TripGenerationRequest,
+        places: Sequence[PlaceResponse],
+        start_coords: tuple[float, float] | None,
+        total: int,
+    ) -> int:
+        per_day = request.places_per_day
+        # An isolated swap can add a fare that a later neighbouring swap removes.
+        # Each trial strictly reduces activity prices, so the search always terminates.
+        best_items, best_total = items.copy(), total
+        while total > request.budget:
+            used = {item.place_id for item in items}
+            for index in sorted(range(len(items)), key=lambda i: -items[i].estimated_cost):
+                item = items[index]
+                if item.place_id in request.must_visit_ids:
+                    continue
+                first = index - (index % per_day)
+                day = items[first : first + per_day]
+                replacement = cls._cheaper_day(
+                    day, index - first, request, places, used, start_coords
+                )
+                if replacement is None:
+                    continue
+                new_day, saving = replacement
+                items[first : first + per_day] = new_day
+                total -= saving
+                if total < best_total:
+                    best_items, best_total = items.copy(), total
+                break
+            else:
+                break
+        items[:] = best_items
+        return best_total
+
+    @classmethod
+    def _cheaper_day(
+        cls,
+        day: list[ItineraryItemResponse],
+        index: int,
+        request: TripGenerationRequest,
+        places: Sequence[PlaceResponse],
+        used: set[str],
+        start_coords: tuple[float, float] | None,
+    ) -> tuple[list[ItineraryItemResponse], int] | None:
+        """Compare a stop's replacements with all affected fares, including departure."""
+        item = day[index]
+        category = "food" if item.is_lunch else item.category
+        start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
+        if start is None or end is None or end <= start:
+            return None
+        original = estimate_trip_total(day, request.member_count, request.transport_mode)
+        best_key = None
+        best_day = day
+        for place in places:
+            if (
+                place.place_id in used
+                or place.category != category
+                or place.estimated_cost >= item.estimated_cost
+            ):
+                continue
+            if not any(
+                opens <= start and end <= closes
+                for opens, closes in _parse_opening_intervals(place.opening_hours)
+            ):
+                continue
+            other_district = _normalize_district(place.district) != _normalize_district(
+                item.district
+            )
+            distance = haversine_km(item.latitude, item.longitude, place.latitude, place.longitude)
+            if other_district and distance > _NEARBY_DISTRICT_KM:
+                continue
+            trial = day.copy()
+            trial[index] = item.model_copy(
+                update={field: getattr(place, field) for field in PlaceResponse.model_fields}
+            )
+            trial = cls._fill_transit_info(
+                trial, request.transport_mode, start_coords, member_count=request.member_count
+            )
+            cost = estimate_trip_total(trial, request.member_count, request.transport_mode)
+            key = (cost, other_district, distance)
+            if best_key is None or key < best_key:
+                best_day, best_key = trial, key
+        return (best_day, original - best_key[0]) if best_key is not None else None
 
     @staticmethod
     def _ground_itinerary(

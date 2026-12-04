@@ -1834,3 +1834,256 @@ def test_gemini_configuration_error_kind(name, code, kind, reason):
     details = {"error": {"details": [{"reason": reason}]}} if reason else None
     error = type(name, (Exception,), {"code": code, "details": details})()
     assert GeminiService._classify_error(error) == ("degraded", kind)
+
+
+@pytest.fixture
+def budget_scenario():
+    from unittest.mock import Mock
+
+    from app.services.gemini_service import GeminiService
+
+    slots = [("08:30", "10:00"), ("10:15", "11:30"), ("12:00", "13:30"), ("14:00", "15:30")]
+    catalog = []
+    plan = []
+    for index in range(8):
+        slot = index % 4
+        category = "food" if slot == 2 else "sightseeing"
+        for tier, cost in (("high", 100_000), ("low", 10_000)):
+            place = _make_place(f"{tier}-{index}", "Quận 1", category)
+            catalog.append(
+                PlaceResponse.model_validate(
+                    {
+                        **place,
+                        "estimated_cost": cost,
+                        "latitude": 10.77 + (0.04 if tier == "high" and slot % 2 else 0),
+                        "is_indoor": tier == "high",
+                        "opening_hours": ["12:00 - 14:00"]
+                        if category == "food"
+                        else ["08:00 - 21:00"],
+                    }
+                )
+            )
+        start, end = slots[slot]
+        plan.append(
+            dict(
+                place_id=f"high-{index}",
+                day_number=index // 4 + 1,
+                order_index=slot + 1,
+                start_time=start,
+                end_time=end,
+                is_lunch=slot == 2,
+            )
+        )
+    catalog.append(
+        PlaceResponse.model_validate(
+            {
+                **_make_place("closed-at-lunch", "Quận 1", "food"),
+                "is_indoor": False,
+                "opening_hours": ["17:00 - 21:00"],
+                "estimated_cost": 0,
+            }
+        )
+    )
+    fake = Mock()
+    fake.models.generate_content.return_value.text = json.dumps({"itinerary_items": plan})
+    return GeminiService(client=fake), catalog, plan
+
+
+@pytest.mark.asyncio
+async def test_generate_fits_tight_group_budget(budget_scenario):
+    from app.schemas.ai import TripGenerationRequest
+
+    service, catalog, plan = budget_scenario
+    request = TripGenerationRequest.model_validate(
+        _generation_payload(days=2, places_per_day=4, member_count=4, budget=691_200)
+    )
+    result = await service.generate_itinerary(request, catalog)
+    assert result.source == "gemini"
+    items = result.itinerary_items
+    total = sum(4 * item.estimated_cost + 5_000 for item in items)
+    total += sum(4 * item.transit_info.estimated_fare_vnd for item in items if item.transit_info)
+    assert total == result.total_estimated == request.budget
+    assert result.budget_warning is None
+    assert {item.place_id for item in items} == {f"low-{index}" for index in range(8)}
+    for item, slot in zip(items, plan, strict=True):
+        assert (item.day_number, item.order_index) == (slot["day_number"], slot["order_index"])
+        assert (item.start_time, item.end_time) == (slot["start_time"], slot["end_time"])
+        assert item.is_lunch == slot["is_lunch"]
+        if item.is_lunch:
+            assert item.category == "food"
+
+
+@pytest.mark.asyncio
+async def test_generate_retains_affordable_plan_and_prompts_group_cap(budget_scenario):
+    from app.schemas.ai import TripGenerationRequest
+
+    service, catalog, plan = budget_scenario
+    request = TripGenerationRequest.model_validate(
+        _generation_payload(days=2, places_per_day=4, member_count=4, budget=4_006_656)
+    )
+    result = await service.generate_itinerary(request, catalog)
+    assert result.total_estimated == request.budget and result.budget_warning is None
+    assert [
+        item.model_dump(include=set(slot))
+        for item, slot in zip(result.itinerary_items, plan, strict=True)
+    ] == plan
+    prompt = service._client.models.generate_content.call_args.kwargs["contents"]
+    # Six 2 km legs × four bikes, eight stop allowances and a 15% reserve.
+    assert "estimated_cost is VND per person" in prompt
+    assert "94826 VND per person per stop" in prompt
+
+
+@pytest.mark.asyncio
+async def test_generate_warns_when_fallback_cannot_fit_budget(ai_client):
+    response = await ai_client.post("/api/v1/ai/generate", json=_generation_payload(budget=1))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["source"] == "fallback"
+    # Three stops at 60k for three people, two GrabBike legs and three allowances.
+    assert body["total_estimated"] == 637_800
+    assert "637.799 ₫" in body["budget_warning"]
+
+
+@pytest.mark.asyncio
+async def test_fallback_repairs_even_when_cheap_places_are_outside_prompt(budget_scenario):
+    from app.schemas.ai import TripGenerationRequest
+    from app.services.gemini_service import GeminiService
+
+    _, catalog, _ = budget_scenario
+    expensive = [p for p in catalog if p.place_id.startswith("high-")]
+    catalog += [expensive[0].model_copy(update={"place_id": f"extra-{i}"}) for i in range(48)]
+    request = TripGenerationRequest.model_validate(
+        _generation_payload(
+            days=2, places_per_day=4, member_count=4, prefer_indoor=True, budget=691_200
+        )
+    )
+    result = await GeminiService().generate_itinerary(request, catalog)
+    assert result.source == "fallback"
+    assert result.total_estimated == request.budget and result.budget_warning is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "fare", "expected"),
+    [
+        ("grab_bike", 14_000, 178_000),
+        ("grab_car", 64_000, 158_000),
+        ("public", 8_000, 102_000),
+        ("walk", 0, 94_000),
+        ("self_drive", 0, 84_000),
+    ],
+)
+def test_generation_and_saved_trip_match_hand_calculated_total(mode, fare, expected):
+    from app.api.v1.endpoints.trips import _compute_budget
+    from app.db.models import Trip
+    from app.schemas.ai import ItineraryItemResponse
+    from app.services.gemini_service import estimate_trip_total
+
+    # Trip cost: (10,000 + 4,000) × 6 + fares + two 5,000 allowances (except self-drive).
+    first = ItineraryItemResponse(
+        **{
+            **_make_place("a", "Quận 1"),
+            "estimated_cost": 10_000,
+            "day_number": 1,
+            "order_index": 1,
+            "time_slot": "08:30 - 10:00",
+            "start_time": "08:30",
+            "end_time": "10:00",
+        }
+    )
+    second = ItineraryItemResponse.model_validate(
+        {
+            **first.model_dump(),
+            "place_id": "b",
+            "order_index": 2,
+            "estimated_cost": 4_000,
+            "transit_info": {
+                "mode": mode,
+                "distance_km": 2,
+                "duration_min": 10,
+                "estimated_fare_vnd": fare,
+                "cars_needed": 2 if mode == "grab_car" else 1,
+                "start_time": "10:00",
+                "end_time": "10:10",
+            },
+        }
+    )
+    items = [first, second]
+    trip = Trip(member_count=6, transport_mode=mode, budget=expected)
+    assert estimate_trip_total(items, 6, mode) == expected
+    assert _compute_budget(trip, [i.model_dump() for i in items]).total_estimated == expected
+
+
+@pytest.mark.asyncio
+async def test_budget_repair_respects_pinned_places_hours_and_nearby_districts(budget_scenario):
+    from app.schemas.ai import TripGenerationRequest
+
+    service, catalog, _ = budget_scenario
+    food = next(p for p in catalog if p.place_id == "low-2")
+    catalog = [p for p in catalog if p.category != "food" or p.place_id.startswith("high-")]
+    for pid, district, lat, hours in [
+        ("nearby", "Quận 3", 10.775, ["12:00 - 13:30"]),
+        ("early-close", "Quận 1", 10.77, ["12:00 - 13:00"]),
+        ("far-away", "Quận 7", 10.65, ["08:00 - 20:00"]),
+        ("excluded", "Quận 4", 10.77, ["08:00 - 20:00"]),
+    ]:
+        catalog.append(
+            food.model_copy(
+                update={
+                    "place_id": pid,
+                    "district": district,
+                    "latitude": lat,
+                    "opening_hours": hours,
+                    "estimated_cost": 5_000 if pid == "nearby" else 0,
+                }
+            )
+        )
+    req = TripGenerationRequest.model_validate(
+        _generation_payload(
+            days=2,
+            places_per_day=4,
+            transport_mode="walk",
+            member_count=4,
+            budget=1,
+            must_visit_ids=["high-6"],
+            avoid_districts=["Quận 4"],
+        )
+    )
+    result = await service.generate_itinerary(req, catalog)
+    lunch_ids = [item.place_id for item in result.itinerary_items if item.is_lunch]
+    assert lunch_ids == ["nearby", "high-6"]
+    assert result.total_estimated == (6 * 10_000 + 5_000 + 100_000) * 4 + 8 * 5_000
+    assert result.budget_warning
+
+
+def test_saved_budget_legacy_member_count_and_rounding_match_client():
+    from app.api.v1.endpoints.trips import _compute_budget
+    from app.db.models import Trip
+
+    trip = Trip(companion="friends", transport_mode="grab_car", budget=20_004)
+    summary = _compute_budget(trip, [{"transit_info": {"estimated_fare_vnd": 5_002}}])
+    assert summary.member_count == 4
+    assert summary.total_estimated == 10_002 and summary.per_person_estimated == 2_501
+    trip.budget = 80_016
+    assert _compute_budget(trip, [{"transit_info": {"estimated_fare_vnd": 5_002}}]).percentage == 13
+
+
+@pytest.mark.asyncio
+async def test_adjacent_budget_swaps_can_share_one_longer_ride(budget_scenario):
+    from app.schemas.ai import TripGenerationRequest
+
+    service, catalog, _ = budget_scenario
+    # Either swap alone costs more in fares than it saves. Both together need one longer leg.
+    places = []
+    for p in catalog:
+        if p.place_id in {"low-0", "low-1"}:
+            places.append(p.model_copy(update={"latitude": 10.83}))
+        elif p.place_id.startswith("high-"):
+            price = 35_000 if p.place_id in {"high-0", "high-1"} else 0
+            places.append(p.model_copy(update={"latitude": 10.77, "estimated_cost": price}))
+    request = TripGenerationRequest.model_validate(
+        _generation_payload(days=2, places_per_day=4, member_count=4, budget=600_000)
+    )
+    result = await service.generate_itinerary(request, places)
+    assert result.total_estimated <= request.budget
+    assert result.budget_warning is None
+    assert {item.place_id for item in result.itinerary_items[:2]} == {"low-0", "low-1"}

@@ -2707,6 +2707,18 @@ components:
       description: Yêu cầu tạo lịch trình sau khi người dùng duyệt concept.
     TripGenerationResponse:
       properties:
+        total_estimated:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Total Estimated
+          description: Tổng chi phí ước tính của nhóm (VND).
+        budget_warning:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Budget Warning
+          description: Cảnh báo khi lịch trình vượt ngân sách nhóm.
         itinerary_items:
           items:
             $ref: '#/components/schemas/ItineraryItemResponse'
