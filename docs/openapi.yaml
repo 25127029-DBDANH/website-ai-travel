@@ -1325,7 +1325,7 @@ components:
         last_error_kind:
           type: string
           title: Last Error Kind
-          description: none, not_configured, quota_exceeded, rate_limited, local_rate_limited, timeout, service_unavailable, invalid_response.
+          description: none, not_configured, quota_exceeded, rate_limited, local_rate_limited, timeout, service_unavailable, auth_error, model_not_found, invalid_response.
       type: object
       required:
       - state

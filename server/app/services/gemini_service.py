@@ -437,6 +437,13 @@ class GeminiService:
 
         self.timeout_seconds = _resolve_timeout_seconds(timeout_seconds)
         self.max_total_seconds = min(max_total_seconds, _MAX_TOTAL_TIMEOUT_SECONDS)
+        if api_key:
+            cleaned = api_key.strip().removeprefix("GEMINI_API_KEY=").strip()
+            if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
+                cleaned = cleaned[1:-1].strip().removeprefix("GEMINI_API_KEY=").strip()
+            if cleaned != api_key:
+                logger.warning("key đã được làm sạch")
+                api_key = cleaned
         self._use_async_sdk = client is None and bool(api_key)
         if self._use_async_sdk:
             try:
@@ -526,6 +533,21 @@ class GeminiService:
             if "quota" in message or "perday" in message or cls._quota_metadata(error)[1]:
                 return "quota", "quota_exceeded"
             return "quota", "rate_limited"
+        key_rejected = status_code == 400 and any(
+            r.startswith("API_KEY") for r in cls._error_reasons(error)
+        )
+        if (
+            key_rejected
+            or status_code in {401, 403}
+            or error_name
+            in {
+                "PermissionDenied",
+                "Unauthenticated",
+            }
+        ):
+            return "degraded", "auth_error"
+        if status_code == 404:
+            return "degraded", "model_not_found"
         if cls._is_timeout_error(error):
             return "degraded", "timeout"
         if status_code is not None and 500 <= status_code < 600:
@@ -533,6 +555,18 @@ class GeminiService:
         if isinstance(error, ValueError):
             return "degraded", "invalid_response"
         return "degraded", "service_unavailable"
+
+    @staticmethod
+    def _error_reasons(error: Exception) -> list[str]:
+        """Google ErrorInfo reasons (enum values only, never the provider message)."""
+        body = getattr(error, "details", None)
+        body = body.get("error", body) if isinstance(body, dict) else {}
+        details = body.get("details") if isinstance(body, dict) else None
+        return [
+            str(d["reason"])
+            for d in (details if isinstance(details, list) else [])
+            if isinstance(d, dict) and d.get("reason")
+        ]
 
     @staticmethod
     def _quota_metadata(error: Exception) -> tuple[float | None, list[str]]:
@@ -771,8 +805,22 @@ class GeminiService:
                         except Exception as error:
                             pending_model = None
                             state, kind = self._classify_error(error)
-                            delay = 60.0
-                            retry = attempt + 1 < attempts and self._is_retryable(error)
+                            # Chỉ log loại lỗi, mã và lý do enum của Google; không log nội dung.
+                            reasons = self._error_reasons(error)
+                            if state != "quota":  # quota đã có cảnh báo riêng bên dưới
+                                logger.warning(
+                                    "Gemini %s failed: %s %s reason=%s",
+                                    model,
+                                    self._safe_error_message(error),
+                                    getattr(error, "status", "") or "",
+                                    ",".join(reasons) or "-",
+                                )
+                            delay = {"auth_error": 900, "model_not_found": 3600}.get(kind, 60)
+                            retry = (
+                                kind not in {"auth_error", "model_not_found"}
+                                and attempt + 1 < attempts
+                                and self._is_retryable(error)
+                            )
                             if state == "quota":
                                 requested, ids = self._quota_metadata(error)
                                 daily = "perday" in (str(error) + " ".join(ids)).casefold()
