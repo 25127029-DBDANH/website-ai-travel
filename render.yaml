@@ -4,16 +4,14 @@ services:
   # Dịch vụ Web API chính chạy Python / FastAPI từ thư mục server/
   - type: web
     name: saigon-guide-api
-    runtime: python
+    runtime: docker
     rootDir: server
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: free
-    region: singapore
+    # Oregon: vùng Singapore bị Gemini trả 400 FAILED_PRECONDITION
+    region: oregon
 
-    # Cài đặt thư viện và khởi chạy Uvicorn theo cổng $PORT do Render cấp.
-    # --proxy-headers + --forwarded-allow-ips: lấy IP thật của người dùng qua proxy Render,
-    # để rate limit đăng nhập tính theo từng người thay vì chung một IP proxy.
-    buildCommand: pip install -r requirements.txt
-    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
     # Kiểm tra kết nối DB thật (SELECT 1) và bảng places đã seed trước khi Render chuyển traffic sang bản deploy mới
     healthCheckPath: /health/ready
 
@@ -28,9 +26,9 @@ services:
 
     # Biến môi trường: giá trị nhạy cảm đặt sync: false để nhập trực tiếp trên Render Dashboard
     envVars:
-      # Ghim phiên bản Python 3.12 dạng đầy đủ major.minor.patch theo tài liệu Render
-      - key: PYTHON_VERSION
-        value: "3.12.11"
+      # Lấy IP thật của người dùng qua proxy Render, để rate limit đăng nhập tính theo từng người
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
       # Chế độ production (bắt buộc JWT_SECRET khác giá trị mặc định)
       - key: APP_ENV
         value: production
@@ -43,9 +41,9 @@ services:
         value: "10080"
       # Model Gemini mặc định
       - key: GEMINI_MODELS
-        value: gemini-3.5-flash,gemini-3.5-flash-lite,gemini-2.5-flash
+        value: gemini-3.5-flash-lite,gemini-3.5-flash
       - key: GEMINI_MODEL
-        value: gemini-3.5-flash
+        value: gemini-3.5-flash-lite
       # Các biến bí mật & cấu hình theo môi trường — nhập thủ công trên dashboard
       - key: DATABASE_URL
         sync: false
@@ -64,8 +62,6 @@ services:
       - key: SMTP_FROM
         sync: false
       - key: PUBLIC_WEB_URL
-        sync: false
-      - key: GOOGLE_PLACES_API_KEY
         sync: false
       - key: CORS_ORIGINS
         sync: false

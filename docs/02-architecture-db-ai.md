@@ -86,7 +86,6 @@ Mọi endpoint nghiệp vụ đều nằm dưới prefix `/api/v1`; riêng `/` v
 | `POST` | `/api/v1/trips/shared/{token}/clone` | Bearer JWT | Nhân bản chuyến đi từ link chia sẻ công khai về tài khoản hiện tại |
 | `GET` | `/api/v1/places/search` | Công khai | Tìm kiếm và lọc địa điểm TP.HCM theo `q`, `district`, `category`, `is_indoor`, `limit`, `offset` |
 | `GET` | `/api/v1/places/nearby` | Công khai | Tìm địa điểm lân cận theo `lat`, `lng`, `radius_km` (0.1–20 km), `category`, `is_indoor`, `limit` |
-| `GET` | `/api/v1/places/photo` | Công khai | Proxy tải ảnh từ Google Places API (`name`, `max_width`), giữ `GOOGLE_PLACES_API_KEY` ở server |
 | `GET` | `/api/v1/places/{place_id}` | Công khai | Chi tiết địa điểm theo UUID; khi `enrich=true` sẽ bổ sung rating/ảnh từ Google Places (cache 7 ngày) |
 | `POST` | `/api/v1/ai/concept` | Công khai | Gọi Gemini đề xuất concept chuyến đi (tóm tắt, điểm nhấn, quận gợi ý, tổng quan tuyến) |
 | `POST` | `/api/v1/ai/generate` | Công khai | Gọi Gemini sinh lịch trình chi tiết theo ngày dựa trên concept đã duyệt |
@@ -238,7 +237,7 @@ Phụ trách: **Ngô Tấn Đạt** (Places & Interactive Map).
 - **100% SQLAlchemy Async ORM** (tương thích SQLite & PostgreSQL):
   - `search_places`: Lọc `Place.is_active == True`, tìm kiếm từ khoá `q` bằng `ilike` trên `name`, `name_vi`, `address`, `tags`, `description`; lọc chính xác `district`, `category`, `is_indoor`; sắp xếp `average_rating DESC` với biểu thức `CASE` giả lập `NULLS LAST` chạy được trên cả SQLite lẫn PostgreSQL.
   - `get_nearby_places`: Lọc thô bằng bounding-box (`latitude.between`, `longitude.between`) trên DB rồi tính khoảng cách chính xác bằng công thức Haversine trong Python (có kẹp giá trị `a` vào `[0.0, 1.0]` tránh lỗi `math domain error`), trả về tối đa `limit` điểm kèm `distance_km` tăng dần.
-  - `get_place_by_id`: Lấy bản ghi cục bộ; nếu `enrich_from_google=True` và có `google_place_id`, tra cứu bảng `places_cache` (TTL 7 ngày). Khi cache miss/hết hạn và có `GOOGLE_PLACES_API_KEY`, gọi `GET https://places.googleapis.com/v1/places/{google_place_id}` (timeout 5s) để làm mới `average_rating` và gắn ảnh qua proxy `/api/v1/places/photo?name=...`. Nếu API Google lỗi hoặc thiếu key, fallback về bản cache cũ (nếu có) hoặc giữ nguyên dữ liệu cục bộ.
+  - `get_place_by_id`: Lấy bản ghi cục bộ từ catalog local (không dùng Google Places API).
 
 ### 6.2. Dịch vụ Quản lý Chuyến đi (`server/app/api/v1/endpoints/trips.py`)
 
@@ -289,8 +288,6 @@ FastAPI trả lỗi theo 3 dạng chuẩn:
 | `share_token` không tồn tại hoặc đã bị thu hồi | `404` | `"SHARE_TOKEN_INVALID"` |
 | `place_id` không tồn tại trong bảng `places` | `404` | `"Không tìm thấy địa điểm với id=..."` |
 | Dữ liệu request sai định dạng/ràng buộc (`days`, `budget`, `username`, `password`, query params…) | `422` | `HTTPValidationError` chuẩn của FastAPI/Pydantic |
-| Chưa cấu hình `GOOGLE_PLACES_API_KEY` khi gọi `/places/photo` | `503` | `"Google Places API key chưa được cấu hình."` |
-| Lỗi kết nối hoặc phản hồi lỗi từ Google Places khi proxy ảnh | `502` | `"Không thể tải ảnh từ Google Places API."` / `"Lỗi kết nối Google Places: ..."` |
 | `gemini_service` chưa sẵn sàng hoặc catalog không đủ điểm hợp lệ | `503` | `"AI service is not configured."` / `"No verified places..."` / `"AI could not create a result..."` |
 | Gemini API lỗi tạm thời (`429`/`5xx`/timeout) hoặc trả JSON sai grounding | `200` *(fallback)* | Retry tối đa 3 lần có backoff + jitter, sau đó rơi về fallback cục bộ *(🚧 #23: lỗi đang bị nuốt im lặng, cần làm minh bạch)* |
 | Ngoại lệ không dự kiến phía server | `500` | `{"detail": "INTERNAL_ERROR", "message": "An unexpected error occurred."}` |
@@ -304,7 +301,7 @@ FastAPI trả lỗi theo 3 dạng chuẩn:
 | **Chống SQL Injection** | Toàn bộ truy vấn dùng SQLAlchemy 2.0 ORM tham số hoá (`select`, `where`, `ilike`), không ghép chuỗi SQL thô. |
 | **Băm mật khẩu & JWT** | `bcrypt` trực tiếp trong `security.py` (rounds = 12, giới hạn 72 byte; gói `passlib[bcrypt]` cũng có trong `requirements.txt`). Không trả `hashed_password` qua `UserOut`. JWT ký `HS256` bằng `python-jose` với `JWT_SECRET` từ `server/.env` và hạn `JWT_EXPIRE_MINUTES` (mặc định 7 ngày). |
 | **Chống truy cập trái phép (IDOR)** | `_get_user_trip` ràng buộc cả `Trip.id` và `Trip.user_id == user.id`, trả `404 NOT_FOUND` để không lộ sự tồn tại chuyến đi của người khác. *(🚧 #31 sẽ bổ sung kiểm tra sở hữu theo `x-session-id` cho khách).* |
-| **Giữ API Key phía server** | `GEMINI_API_KEY` và `GOOGLE_PLACES_API_KEY` chỉ lưu trong `server/.env` (bị `.gitignore`, không commit). Ảnh Google Places đi qua proxy `GET /api/v1/places/photo`, không bao giờ lộ key ra trình duyệt. |
+| **Giữ API Key phía server** | `GEMINI_API_KEY` chỉ lưu trong `server/.env` (bị `.gitignore`, không commit). |
 | **Kiểm soát CORS** | `CORSMiddleware` đọc danh sách origin hợp lệ từ biến môi trường `CORS_ORIGINS` (hoặc `FRONTEND_ORIGINS`), mặc định chỉ mở cho `localhost:5173`, `localhost:3000`, `127.0.0.1:5173`, `127.0.0.1:3000`. |
 | **Kiểm tra dữ liệu đầu vào** | Validate chặt bằng Pydantic v2 schemas (`UserCreate`, `TripCreate`, `TripConceptRequest`…) và `Query` constraints của FastAPI → tự từ chối bằng HTTP `422`. |
 | **An toàn link chia sẻ** | Token ngẫu nhiên `secrets.token_urlsafe(16)` (128-bit), chỉ đọc, thu hồi được bằng `DELETE /share`, tự động loại bỏ ngân sách và dữ liệu riêng tư qua `_public_items()`. |
@@ -316,7 +313,6 @@ FastAPI trả lỗi theo 3 dạng chuẩn:
 - [x] Lưu cấu hình bí mật trong `server/.env` (có `server/.env.example`, không commit secret).
 - [x] Truy vấn 100% qua SQLAlchemy ORM tham số hoá.
 - [x] Mật khẩu băm `bcrypt` (cost 12), thông báo đăng nhập sai dạng chung (`AUTH_INVALID_CREDENTIALS`).
-- [x] Proxy ảnh Google Places qua `GET /api/v1/places/photo`, không lộ `GOOGLE_PLACES_API_KEY`.
 - [x] Validate input bằng Pydantic v2 (HTTP `422`).
 - [x] Cấu hình `CORSMiddleware` theo `CORS_ORIGINS`.
 - [x] Link chia sẻ token 128-bit chỉ đọc, thu hồi được, ẩn thông tin ngân sách và check-in.

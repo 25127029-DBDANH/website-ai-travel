@@ -44,7 +44,6 @@ Mở `server/.env` và cấu hình:
 - `GEMINI_MODEL`: mặc định `gemini-3.5-flash` (có thể đổi sang model được kích hoạt trong project).
 - `DATABASE_URL`: mặc định `sqlite+aiosqlite:///./travel.db` (tự tạo 4 bảng ORM và auto-seed 330 địa điểm TP.HCM khi khởi động; hỗ trợ chuyển sang PostgreSQL qua `postgresql+asyncpg://...`).
 - `JWT_SECRET`: đổi thành chuỗi ngẫu nhiên bảo mật khi triển khai.
-- `GOOGLE_PLACES_API_KEY`: tuỳ chọn (bỏ trống vẫn hoạt động đầy đủ với 330 địa điểm local).
 
 > [!CAUTION]
 > **KHÔNG commit** file `server/.env` lên Git (file đã được khai báo trong `.gitignore`).
@@ -222,13 +221,13 @@ Các file `CHAY-DEMO.bat`, `run_all.bat`, `run_backend.bat`, `run_frontend.bat` 
   * `server/app/db/schema.sql` (Lược đồ CSDL PostgreSQL tham chiếu)
   * `server/app/db/session.py` (Cấu hình SQLAlchemy Async Engine & `AsyncSessionLocal`)
   * `server/app/db/hcmc_data.py` (Kho dữ liệu Auto-seed **330 địa điểm TP.HCM** — 40+ địa điểm/quận trên 8 quận trọng điểm)
-  * `server/app/services/places_service.py` (Truy vấn ORM, bộ đệm Cache TTL 7 ngày & Fallback Google Places API)
+  * `server/app/services/places_service.py` (Truy vấn ORM, bộ đệm Cache TTL 7 ngày (catalog local, không dùng Google Places API))
   * `server/app/api/v1/endpoints/places.py` (API `/places/search`, `/places/nearby`, `/places/photo`, `/places/{id}`)
   * `server/app/tests/test_places.py` (Kiểm thử tự động Pytest cho dữ liệu 330 địa điểm, Haversine, `PlaceCache` TTL và thứ tự route `/photo`)
   * `client/src/components/place/PlaceDrawer.jsx`, `PlaceFacts.jsx`, `NearbyPlaces.jsx` *(Ngăn kéo chi tiết địa điểm TP.HCM — nối API chi tiết & sửa lỗi `total` phân trang: **🚧 #36**)*
 * **Nhiệm vụ cụ thể:**
   1. *Kiến trúc CSDL chuẩn SQLAlchemy Async ORM (mặc định SQLite `sqlite+aiosqlite:///./travel.db`, hỗ trợ PostgreSQL qua `DATABASE_URL`):* `Base.metadata.create_all` tự động tạo đủ 4 bảng (`users`, `trips`, `places`, `places_cache`); tự động nạp 330 địa điểm từ `hcmc_data.py` trong `lifespan` khi khởi động lần đầu.
-  2. *Bộ đệm Địa điểm (Places Cache TTL 7 ngày):* Lưu cache trong bảng `places_cache`; ưu tiên trả dữ liệu từ CSDL cục bộ; chỉ gọi Google Places API New khi cấu hình `GOOGLE_PLACES_API_KEY` và cache miss hoặc quá hạn 7 ngày.
+  2. *Bộ đệm Địa điểm (Places Cache TTL 7 ngày):* Lưu cache trong bảng `places_cache`; dữ liệu địa điểm lấy từ catalog local, không dùng Google Places API.
   3. *Tập dữ liệu Mồi TP.HCM (`hcmc_data.py`):*
      * **Quy mô đã nạp:** **330 địa điểm thực tế** phủ đều 8 quận trọng điểm (Quận 1, Quận 3, Quận 4, Quận 5, Bình Thạnh, Phú Nhuận, TP. Thủ Đức, Quận 7 — tối thiểu 40+ điểm/quận).
      * **Cơ cấu danh mục đầy đủ:** Địa điểm tham quan/di tích/bảo tàng, quán ăn/ẩm thực địa phương và quán cà phê/đồ uống.

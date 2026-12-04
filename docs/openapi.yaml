@@ -784,49 +784,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
-  /api/v1/places/photo:
-    get:
-      tags:
-      - Places
-      summary: Proxy ảnh từ Google Places API (giữ API key phía server)
-      description: 'Backend proxy that fetches a Google Places photo and streams it to the
-
-        client.  The `GOOGLE_PLACES_API_KEY` is **never** exposed in the response
-
-        body, HTTP headers, or browser history.'
-      operationId: proxy_google_place_photo_api_v1_places_photo_get
-      parameters:
-      - name: name
-        in: query
-        required: true
-        schema:
-          type: string
-          description: Google Places photo resource name
-          title: Name
-        description: Google Places photo resource name
-      - name: max_width
-        in: query
-        required: false
-        schema:
-          type: integer
-          maximum: 4800
-          minimum: 100
-          description: Chiều rộng ảnh tối đa (px)
-          default: 800
-          title: Max Width
-        description: Chiều rộng ảnh tối đa (px)
-      responses:
-        '200':
-          description: Successful Response
-          content:
-            application/json:
-              schema: {}
-        '422':
-          description: Validation Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/places/{place_id}:
     get:
       tags:
