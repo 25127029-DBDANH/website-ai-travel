@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +17,12 @@ from pydantic import BaseModel, Field
 EARTH_RADIUS_KM: float = 6371.0
 ROAD_DISTANCE_FACTOR: float = 1.3
 WALK_THRESHOLD_KM: float = 0.5
+# Automatic walk/ride suggestions also cover short landmark-to-landmark walks.
+AUTO_WALK_MAX_KM = 0.8
+WALK_SPEED_KMH = 5.0
+RIDE_SPEED_KMH = 20.0
+BIKE_SPEED_KMH = 22.0
+CAR_SPEED_KMH = 18.0
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +122,7 @@ class VehicleFare(BaseModel):
     vehicle_type: str = Field(description="Loại xe: Bike / Car")
     distance_km: float = Field(ge=0, description="Khoảng cách tính cước (km)")
     estimated_fare_vnd: int = Field(ge=0, description="Cước ước tính (VND, làm tròn)")
+    duration_min: int = Field(default=0, ge=0, description="Thời gian di chuyển ước tính (phút)")
 
 
 # ---------------------------------------------------------------------------
@@ -203,9 +211,7 @@ def calculate_single_fare(pricing: VehiclePricing, distance_km: float) -> int:
         Estimated fare in VND (rounded to nearest integer).
     """
     if distance_km < 0:
-        raise InvalidDistanceError(
-            f"Khoảng cách không thể là số âm: distance_km={distance_km}"
-        )
+        raise InvalidDistanceError(f"Khoảng cách không thể là số âm: distance_km={distance_km}")
 
     if distance_km <= pricing.base_km:
         raw_fare = float(pricing.base_fare_vnd)
@@ -217,7 +223,27 @@ def calculate_single_fare(pricing: VehiclePricing, distance_km: float) -> int:
     return int(fare)
 
 
-def estimate_ride_fares(distance_km: float) -> list[VehicleFare]:
+def _estimate_duration_min(distance_km: float, speed_kmh: float) -> int:
+    if distance_km <= 0:
+        return 0
+    return max(5, round((distance_km / speed_kmh) * 60.0))
+
+
+def rain_fare(base_fare: int, *, car: bool) -> int:
+    return max(35000 if car else 0, math.floor(base_fare * 1.5 + 0.5))
+
+
+def grab_fare(distance_km: float, mode: str, *, raining: bool = False, cars: int = 1) -> int:
+    if mode in {"walk", "self_drive"}:
+        return 0
+    car = mode == "grab_car"
+    distance_km = math.floor(distance_km * 100 + 0.5) / 100
+    base = calculate_single_fare(FARE_RULES[1 if car else 0], distance_km)
+    fare = rain_fare(base, car=car) if raining else base
+    return fare * (cars if car else 1)
+
+
+def estimate_ride_fares(distance_km: float, *, is_raining: bool = False) -> list[VehicleFare]:
     """
     Estimate ride fares in parallel across 3 brands (Grab, Xanh SM, Be)
     covering 6 vehicle types (bikes & cars).
@@ -241,13 +267,56 @@ def estimate_ride_fares(distance_km: float) -> list[VehicleFare]:
 
     for rule in FARE_RULES:
         fare = calculate_single_fare(rule, dist_rounded)
+        speed = BIKE_SPEED_KMH if "bike" in rule.vehicle_type.lower() else CAR_SPEED_KMH
+        if is_raining:
+            fare = rain_fare(fare, car=speed == CAR_SPEED_KMH)
+        duration = _estimate_duration_min(dist_rounded, speed)
         results.append(
             VehicleFare(
                 brand=rule.brand,
                 vehicle_type=rule.vehicle_type,
                 distance_km=dist_rounded,
                 estimated_fare_vnd=fare,
+                duration_min=duration,
             )
         )
 
     return results
+
+
+def calculate_transit(
+    from_lat: float | None,
+    from_lng: float | None,
+    to_lat: float | None,
+    to_lng: float | None,
+) -> dict[str, Any] | None:
+    """
+    Calculate transit summary (mode, road distance, duration, fare, label)
+    between two GPS coordinates using Haversine * HCMC road factor (1.3).
+
+    Returns None if any coordinate is missing (None).
+    """
+    if from_lat is None or from_lng is None or to_lat is None or to_lng is None:
+        return None
+
+    road_distance_km = estimate_road_distance_km(from_lat, from_lng, to_lat, to_lng)
+
+    if road_distance_km <= AUTO_WALK_MAX_KM:
+        walk_minutes = max(2, round((road_distance_km / WALK_SPEED_KMH) * 60.0))
+        return {
+            "mode": "walk",
+            "distance_km": road_distance_km,
+            "duration_min": walk_minutes,
+            "estimated_fare_vnd": 0,
+            "label": f"🚶 {walk_minutes} min walk ({int(road_distance_km * 1000)}m)",
+        }
+
+    ride_minutes = max(5, round((road_distance_km / RIDE_SPEED_KMH) * 60.0))
+    rounded_fare = grab_fare(road_distance_km, "ride")
+    return {
+        "mode": "ride",
+        "distance_km": road_distance_km,
+        "duration_min": ride_minutes,
+        "estimated_fare_vnd": rounded_fare,
+        "label": f"🚕 {ride_minutes} min ride (~₫{rounded_fare:,})",
+    }

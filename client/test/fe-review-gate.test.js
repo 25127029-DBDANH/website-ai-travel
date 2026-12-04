@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { selectBudgetTargetStop } from '../src/lib/itineraryAdaptive.js';
 import { _resetBodyScrollLockForTests, lockBodyScroll } from '../src/hooks/useFocusTrap.js';
 
 const readSrc = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
@@ -119,5 +120,9 @@ test('PlaceDrawer closes before confirm-visited modal and CheckinModal/Itinerary
   assert.ok(panel.includes('allDayVisited'));
   assert.ok(panel.includes('hasUnvisitedTransitLeg'));
   assert.ok(panel.includes('disabled={allDayVisited || !hasUnvisitedTransitLeg}'));
-  assert.ok(panel.includes('Number(it.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost'));
+  assert.ok(panel.includes('selectBudgetTargetStop(dayItems, budgetOptions)'));
+  const candidate = { order_index: 1, place_id: 'cafe', estimated_cost: 55000 };
+  assert.equal(selectBudgetTargetStop([candidate]), null);
+  const moreExpensive = { ...candidate, estimated_cost: 55001 };
+  assert.equal(selectBudgetTargetStop([moreExpensive]), moreExpensive);
 });

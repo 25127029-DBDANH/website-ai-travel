@@ -1,5 +1,10 @@
 // 한국어 · translations.en (T-112b)
 const ko = {
+  'ride.estimateLoading': '거리와 요금을 계산하고 있어요…',
+  'ride.estimateError': '지금은 예상 요금을 불러올 수 없어요. 호출 앱을 직접 열 수 있어요.',
+  'ride.estimateUnavailable': '이전 장소의 좌표가 없어 이 구간의 요금을 계산할 수 없어요.',
+  'error.TRANSIT_RATE_LIMITED': '요금 조회 요청이 너무 많아요. 1분 후 다시 시도해 주세요.',
+  'error.BUDGET_NO_SAVINGS': '이 장소로 바꿔도 방문 비용과 교통비의 합계가 줄어들지 않아요.',
   'checkin.fileTooLarge': '2MB 이하의 사진을 선택해 주세요.',
   'checkin.invalidType': 'JPG, PNG, WebP 또는 GIF 이미지를 선택해 주세요.',
   'checkin.photoAlt': '체크인 사진',

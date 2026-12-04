@@ -11,6 +11,10 @@ const stop = { day_number: 1, order_index: 1, place_id: 'market', place_name: 'M
 for (const source of ['osrm', 'straight', 'unavailable']) {
   test(`trip map renders ${source} geometry and self-drive actions`, async ({ page }) => {
     const errors = [];
+    const fareRequests = [];
+    page.on('request', request => {
+      if (request.url().endsWith('/transit/estimate')) fareRequests.push(request.url());
+    });
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
       if (message.type() === 'error') errors.push(message.text());
@@ -56,6 +60,7 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
     await page.getByRole('button', { name: /More actions for this stop/ }).click();
     await expect(page.getByRole('menu')).toBeVisible();
     await expect(page.getByRole('menuitem', { name: /Book a ride/i })).toHaveCount(0);
+    expect(fareRequests).toEqual([]);
     expect(errors).toEqual([]);
   });
 }

@@ -18,6 +18,7 @@ from app.api.v1.endpoints import (
     notifications,
     places,
     system,
+    transit,
     trips,
 )
 
@@ -33,3 +34,4 @@ api_router.include_router(notifications.router)
 api_router.include_router(system.router)
 api_router.include_router(geo.router)
 api_router.include_router(fx.router)
+api_router.include_router(transit.router)

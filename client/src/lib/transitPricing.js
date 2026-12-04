@@ -5,6 +5,7 @@ export const EARTH_RADIUS_KM = 6371;
 export const ROAD_DISTANCE_FACTOR = 1.3;
 export const MIN_FARE_KM = 2.0;
 export const WALK_THRESHOLD_KM = 0.5;
+export const AUTO_WALK_MAX_KM = 0.8;
 export const RUSH_HOUR_BUFFER_MIN = 20;
 export const RAIN_SURGE_MULTIPLIER = 1.5;
 export const MIN_RAIN_CAR_FARE_VND = 35000;
@@ -109,7 +110,7 @@ export function applyRainFare(baseFare) {
   return Math.max(MIN_RAIN_CAR_FARE_VND, Math.round(baseFare * RAIN_SURGE_MULTIPLIER));
 }
 
-export function estimateBrandFares(distanceKm, { isRaining = false, memberCount = 1 } = {}) {
+export function estimateBrandFares(distanceKm, { isRaining = false, memberCount = 1, providers } = {}) {
   const dist = Math.max(0, Math.round((Number(distanceKm) || 0) * 100) / 100);
   const safeMembers = Math.max(1, Math.round(Number(memberCount) || 1));
   const carsNeeded = carsNeededForGroup(safeMembers);
@@ -118,8 +119,9 @@ export function estimateBrandFares(distanceKm, { isRaining = false, memberCount 
   const raw = BRAND_FARE_RULES.map((entry) => {
     const baseBike = calculateRuleFare(entry.bike, dist);
     const baseCar = calculateRuleFare(entry.car, dist);
-    const bikeFareVnd = isRaining ? Math.round(baseBike * RAIN_SURGE_MULTIPLIER) : baseBike;
-    const carFarePerCarVnd = isRaining ? applyRainFare(baseCar) : baseCar;
+    const quote = providers?.find((provider) => provider.id === entry.id);
+    const bikeFareVnd = quote?.bike_fare_vnd ?? (isRaining ? Math.round(baseBike * RAIN_SURGE_MULTIPLIER) : baseBike);
+    const carFarePerCarVnd = quote?.car_fare_vnd ?? (isRaining ? applyRainFare(baseCar) : baseCar);
     return {
       id: entry.id,
       brand: entry.brand,

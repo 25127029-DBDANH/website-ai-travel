@@ -179,8 +179,10 @@ export default function TripPage() {
         ].filter(Boolean).join(' '),
         tone: 'success'
       });
+      return true;
     } catch (err) {
       setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
+      return false;
     }
   };
 
@@ -197,15 +199,17 @@ export default function TripPage() {
         ].filter(Boolean).join(' '),
         tone: 'success'
       });
+      return true;
     } catch (err) {
       setToast({ message: translateApiError(tRef.current, err), tone: 'error' });
+      return false;
     }
   };
 
   // Tinh chỉnh AI: Giảm chi phí (bỏ qua các điểm đã check-in)
-  const handleOptimizeBudget = async (day = null) => {
+  const handleOptimizeBudget = async (day = activeDay, targetOrderIndex = null) => {
     try {
-      const res = await api.optimizeBudget(id, day);
+      const res = await api.optimizeBudget(id, day, targetOrderIndex);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({

@@ -7,6 +7,7 @@ import {
   CloudRain,
   Copy,
   ExternalLink,
+  Loader2,
   Share2,
   SlidersHorizontal,
   Zap
@@ -21,6 +22,15 @@ import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../.
 import { dayRouteKey, fetchDayRoute } from '../../lib/routeApi.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import {
+  buildRainAlternatives,
+  estimateBudgetSwapImpact,
+  filterRushAlternatives,
+  selectBudgetTargetStop,
+  selectRainTargetStop,
+  selectRushTargetStop,
+  sortDayStops
+} from '../../lib/itineraryAdaptive.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import Modal from '../Modal.jsx';
 import BudgetOverview from './BudgetOverview.jsx';
@@ -202,11 +212,51 @@ export default function ItineraryPanel({
   const { lang, t } = useI18n();
   const openPlace = useOpenPlace();
   const { syncStopItems } = usePlaceDrawer();
+  const adaptiveStorageKey = trip?.id ? `saigon-guide-adaptive-${trip.id}` : null;
+  const readAdaptiveDayState = useCallback(
+    (day, dayStops) => {
+      const dayKey = String(day);
+      const activeStops = dayStops.filter((it) => !it.visited);
+      if (adaptiveStorageKey && typeof window !== 'undefined') {
+        try {
+          const raw = window.localStorage.getItem(adaptiveStorageKey);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            const hasRainEntry =
+              parsed?.rainDays && Object.prototype.hasOwnProperty.call(parsed.rainDays, dayKey);
+            const hasTrafficEntry =
+              parsed?.trafficDays &&
+              Object.prototype.hasOwnProperty.call(parsed.trafficDays, dayKey);
+            if (hasRainEntry || hasTrafficEntry) {
+              return {
+                rainMode: hasRainEntry
+                  ? Boolean(parsed.rainDays[dayKey])
+                  : activeStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
+                trafficMode: hasTrafficEntry
+                  ? Boolean(parsed.trafficDays[dayKey])
+                  : activeStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
+              };
+            }
+          }
+        } catch {
+          // Ignore storage errors
+        }
+      }
+      return {
+        rainMode: activeStops.some((it) => Boolean(it.transit_info?.is_rain_mode)),
+        trafficMode: activeStops.some((it) => Boolean(it.transit_info?.is_rush_hour))
+      };
+    },
+    [adaptiveStorageKey]
+  );
+
   const [focusRequest, setFocusRequest] = useState(null);
+  const [rainMode, setRainMode] = useState(false);
+  const [trafficMode, setTrafficMode] = useState(false);
   const [highlight, setHighlight] = useState(null);
   const [showRainModal, setShowRainModal] = useState(false);
   const [rainAlternatives, setRainAlternatives] = useState([]);
-  const [loadingRainAlts, setLoadingRainAlts] = useState(false);
+  const [rainAlternativesLoading, setRainAlternativesLoading] = useState(false);
   const [showTrafficModal, setShowTrafficModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
@@ -250,8 +300,9 @@ export default function ItineraryPanel({
   const itemsByDay = useMemo(() => {
     const map = new Map();
     for (const item of items) {
-      if (!map.has(item.day_number)) map.set(item.day_number, []);
-      map.get(item.day_number).push(item);
+      const day = Number(item.day_number);
+      if (!map.has(day)) map.set(day, []);
+      map.get(day).push(item);
     }
     for (const list of map.values()) {
       list.sort((a, b) => a.order_index - b.order_index);
@@ -311,29 +362,12 @@ export default function ItineraryPanel({
     () => dayItems.some((it) => !it.visited && Boolean(it.transit_info)),
     [dayItems]
   );
-  const targetOutdoor = useMemo(
-    () => dayItems.find((it) => !it.visited && !it.is_indoor) || null,
-    [dayItems]
-  );
+  const rainTargetStop = useMemo(() => selectRainTargetStop(dayItems), [dayItems]);
+
   const hasOnlyVisitedOutdoor = useMemo(
-    () => !targetOutdoor && dayItems.some((it) => !it.is_indoor),
-    [targetOutdoor, dayItems]
+    () => !rainTargetStop && dayItems.some((it) => !it.is_indoor),
+    [rainTargetStop, dayItems]
   );
-  const budgetCandidateStop = useMemo(() => {
-    const unvisited = dayItems.filter(
-      (it) =>
-        !it.visited &&
-        Number(it.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost &&
-        it.place_id !== BUDGET_REPLACEMENT.place_id
-    );
-    return (
-      unvisited
-        .filter((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000)
-        .toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
-      unvisited.toSorted((a, b) => Number(b.estimated_cost || 0) - Number(a.estimated_cost || 0))[0] ||
-      null
-    );
-  }, [dayItems]);
   const rideOriginStop = useMemo(() => {
     if (!rideTargetPlace) return null;
     const idx = dayItems.findIndex(
@@ -344,47 +378,9 @@ export default function ItineraryPanel({
     return idx > 0 ? dayItems[idx - 1] : null;
   }, [dayItems, rideTargetPlace]);
 
-  const rainMode = useMemo(
-    () => dayItems.some((it) => !it.visited && it.transit_info?.is_rain_mode),
-    [dayItems]
-  );
-  const trafficMode = useMemo(
-    () => dayItems.some((it) => !it.visited && it.transit_info?.is_rush_hour),
-    [dayItems]
-  );
-
-  useEffect(() => {
-    if (!showRainModal) return undefined;
-    let cancelled = false;
-    const anchorStop = targetOutdoor || dayItems.find((it) => !it.visited) || dayItems[0];
-    if (!anchorStop) {
-      setRainAlternatives([]);
-      return undefined;
-    }
-    setLoadingRainAlts(true);
-    api
-      .getIndoorAlternatives(anchorStop, items)
-      .then((list) => {
-        if (!cancelled) {
-          setRainAlternatives(
-            Array.isArray(list) && list.length > 0 ? list : NEARBY_RAIN_ALTERNATIVES
-          );
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setRainAlternatives(NEARBY_RAIN_ALTERNATIVES);
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingRainAlts(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [showRainModal, targetOutdoor, dayItems, items]);
-
   const buildPlaceActions = useCallback(
     (stop) => {
-      const dayList = itemsByDay.get(stop?.day_number) || [];
+      const dayList = itemsByDay.get(Number(stop?.day_number)) || [];
       const stopIdx = dayList.findIndex(
         (it) => it.day_number === stop?.day_number && it.order_index === stop?.order_index
       );
@@ -399,7 +395,7 @@ export default function ItineraryPanel({
         onSwap,
         onToggleVisited,
         onLocate: handleLocate,
-        allowBookRide: !stop.visited && (trip?.transport_mode || stop.transit_info?.mode) !== 'self_drive',
+        allowBookRide: !stop.visited && trip?.transport_mode !== 'self_drive' && stop.transit_info?.mode !== 'self_drive',
         onOpenCheckin: onOpenLiveMode
           ? () => {
               onOpenLiveMode();
@@ -455,60 +451,136 @@ export default function ItineraryPanel({
     return acts + (mode === 'self_drive' ? 0 : trans);
   }, [dayItems, memberCount, mode]);
 
-  const handleToggleRainMode = async () => {
-    if (rainMode) {
-      if (onToggleRain) await onToggleRain(activeDay, false);
-    } else {
-      setShowRainModal(true);
+  const saveAdaptiveState = useCallback(
+    (day, nextRain, nextTraffic) => {
+      if (!adaptiveStorageKey || typeof window === 'undefined') return;
+      const dayKey = String(day);
+      try {
+        const existing = JSON.parse(window.localStorage.getItem(adaptiveStorageKey) || '{}');
+        const next = {
+          rainDays: { ...(existing?.rainDays || {}), [dayKey]: Boolean(nextRain) },
+          trafficDays: { ...(existing?.trafficDays || {}), [dayKey]: Boolean(nextTraffic) }
+        };
+        window.localStorage.setItem(adaptiveStorageKey, JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [adaptiveStorageKey]
+  );
+
+  useEffect(() => {
+    const stored = readAdaptiveDayState(activeDay, dayItems);
+    setRainMode(stored.rainMode);
+    setTrafficMode(stored.trafficMode);
+  }, [activeDay, dayItems, readAdaptiveDayState]);
+
+  const rushTargetStop = useMemo(() => selectRushTargetStop(dayItems), [dayItems]);
+
+  const rushAlternatives = useMemo(
+    () => filterRushAlternatives(items, NEARBY_RUSH_ALTERNATIVES),
+    [items]
+  );
+
+  const budgetOptions = useMemo(
+    () => ({
+      memberCount,
+      startPoint: { lat: trip?.start_lat, lng: trip?.start_lng },
+      defaultTransportMode: trip?.transport_mode || 'grab_bike'
+    }),
+    [memberCount, trip?.transport_mode, trip?.start_lat, trip?.start_lng]
+  );
+
+  const budgetTargetStop = useMemo(
+    () => selectBudgetTargetStop(dayItems, budgetOptions),
+    [dayItems, budgetOptions]
+  );
+
+  const budgetSwapImpact = useMemo(() => {
+    if (!budgetTargetStop) return null;
+    const sorted = sortDayStops(dayItems);
+    const idx = sorted.indexOf(budgetTargetStop);
+    if (idx === -1) return null;
+    return estimateBudgetSwapImpact(sorted, idx, budgetOptions);
+  }, [dayItems, budgetTargetStop, budgetOptions]);
+
+  useEffect(() => {
+    if (!showRainModal || !rainTargetStop) {
+      setRainAlternatives([]);
+      setRainAlternativesLoading(false);
+      return;
+    }
+
+    const offlineFallback = buildRainAlternatives({
+      targetStop: rainTargetStop,
+      allItems: items,
+      searchResults: null,
+      fallbackAlternatives: NEARBY_RAIN_ALTERNATIVES,
+      lang
+    });
+
+    if (!rainTargetStop.district) {
+      setRainAlternativesLoading(false);
+      setRainAlternatives(offlineFallback);
+      return;
+    }
+
+    let cancelled = false;
+    setRainAlternatives([]);
+    setRainAlternativesLoading(true);
+    api
+      .searchPlaces({ district: rainTargetStop.district || '', is_indoor: true, limit: 20 })
+      .then((res) => {
+        if (cancelled) return;
+        const results = Array.isArray(res?.results) ? res.results : [];
+        setRainAlternatives(
+          buildRainAlternatives({
+            targetStop: rainTargetStop,
+            allItems: items,
+            searchResults: results,
+            fallbackAlternatives: NEARBY_RAIN_ALTERNATIVES,
+            lang
+          })
+        );
+        setRainAlternativesLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRainAlternatives(offlineFallback);
+          setRainAlternativesLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showRainModal, rainTargetStop, items, lang]);
+
+  const setDayRain = async (enabled, swap = {}) => {
+    const ok = await onToggleRain?.(activeDay, enabled, { isTraffic: trafficMode, ...swap });
+    if (ok !== false) {
+      setRainMode(enabled);
+      saveAdaptiveState(activeDay, enabled, trafficMode);
+      setShowRainModal(false);
     }
   };
+  const handleToggleRainMode = () => rainMode ? setDayRain(false) : setShowRainModal(true);
+  const handleKeepOriginalRain = () => setDayRain(true);
+  const handleSelectRainAlternative = (replacement) =>
+    setDayRain(true, { target: rainTargetStop, replacement });
 
-  const handleKeepOriginalRain = async () => {
-    if (allDayVisited || !hasUnvisitedTransitLeg) return;
-    setShowRainModal(false);
-    if (onToggleRain) await onToggleRain(activeDay, true);
-  };
-
-  const handleSelectRainAlternative = async (alt) => {
-    if (allDayVisited) return;
-    setShowRainModal(false);
-    if (onToggleRain) {
-      await onToggleRain(
-        activeDay,
-        true,
-        targetOutdoor ? { target: targetOutdoor, replacement: alt } : null
-      );
+  const setDayTraffic = async (enabled, swap = {}) => {
+    const ok = await onToggleTraffic?.(activeDay, enabled, { isRaining: rainMode, ...swap });
+    if (ok !== false) {
+      setTrafficMode(enabled);
+      saveAdaptiveState(activeDay, rainMode, enabled);
+      setShowTrafficModal(false);
     }
   };
-
-  const handleToggleTrafficMode = async () => {
-    if (trafficMode) {
-      if (onToggleTraffic) await onToggleTraffic(activeDay, false);
-    } else {
-      setShowTrafficModal(true);
-    }
-  };
-
-  const handleKeepOriginalTraffic = async () => {
-    if (allDayVisited || !hasUnvisitedTransitLeg) return;
-    setShowTrafficModal(false);
-    if (onToggleTraffic) await onToggleTraffic(activeDay, true);
-  };
-
-  const handleSelectRushAlternative = async (alt) => {
-    if (allDayVisited) return;
-    setShowTrafficModal(false);
-    const target =
-      dayItems.find((it) => !it.visited && it.order_index >= 3) ||
-      dayItems.findLast((it) => !it.visited);
-    if (onToggleTraffic) {
-      await onToggleTraffic(
-        activeDay,
-        true,
-        target ? { target, replacement: alt } : null
-      );
-    }
-  };
+  const handleToggleTrafficMode = () => trafficMode ? setDayTraffic(false) : setShowTrafficModal(true);
+  const handleKeepOriginalTraffic = () => setDayTraffic(true);
+  const handleSelectRushAlternative = (replacement) =>
+    setDayTraffic(true, { target: rushTargetStop, replacement });
 
   const handleOpenBudgetOptimizer = () => {
     setShowBudgetModal(true);
@@ -516,13 +588,16 @@ export default function ItineraryPanel({
 
   const handleConfirmBudgetOptimization = async () => {
     setShowBudgetModal(false);
+    if (!budgetTargetStop) return;
     if (onOptimizeBudget) {
-      await onOptimizeBudget(activeDay);
+      await onOptimizeBudget(activeDay, budgetTargetStop.order_index);
+    } else if (onSwap) {
+      await onSwap(budgetTargetStop, BUDGET_REPLACEMENT);
     }
   };
 
-  const handleTriggerIcsDownload = () => {
-    downloadIcsFile(trip, items);
+  const handleTriggerIcsDownload = async () => {
+    await downloadIcsFile(trip, items);
     setCalendarSyncSuccess(true);
   };
 
@@ -823,7 +898,7 @@ export default function ItineraryPanel({
                                   <span className="sr-only">{t('trip.route.leg', { n: position })}</span>
                                 </button>
                               )}
-                              {mode === 'self_drive' ? (
+                              {mode === 'self_drive' || item.transit_info?.mode === 'self_drive' ? (
                             <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
                               <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-1.5 text-xs text-vn-ink-2">
@@ -869,7 +944,7 @@ export default function ItineraryPanel({
                               onToggleVisited={onToggleVisited}
                               onOpenDetail={handleOpenDetail}
                               onLocate={handleLocate}
-                              onBookRide={mode === 'self_drive' ? undefined : setRideTargetPlace}
+                              onBookRide={mode === 'self_drive' || item.transit_info?.mode === 'self_drive' ? undefined : setRideTargetPlace}
                               swapping={swappingKey === key}
                               disabled={Boolean(swappingKey)}
                             />
@@ -906,13 +981,13 @@ export default function ItineraryPanel({
           <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
             {allDayVisited ? (
               <p className="font-semibold">{t('itinerary.budget.allVisitedDay')}</p>
-            ) : targetOutdoor ? (
+            ) : rainTargetStop ? (
               <p>
                 {t('itinerary.panel.rainOutdoorAffected')}{' '}
                 <strong className="font-bold">
-                  {targetOutdoor.place_name}
+                  {rainTargetStop.place_name}
                 </strong>
-                {targetOutdoor.district ? ` (${targetOutdoor.district})` : ''}. {t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainOutdoorHint')}
+                {rainTargetStop.district ? ` (${rainTargetStop.district})` : ''}. {t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainOutdoorHint')}
               </p>
             ) : hasOnlyVisitedOutdoor ? (
               <p>{t('itinerary.rain.allVisitedError')}</p>
@@ -923,12 +998,12 @@ export default function ItineraryPanel({
             )}
           </div>
 
-          {targetOutdoor ? (
+          {rainTargetStop ? (
             <div className="space-y-2">
               <p className="text-xs font-bold text-slate-700">
                 {t('itinerary.panel.rainSwapHeading')}
               </p>
-              {loadingRainAlts ? (
+              {rainAlternativesLoading ? (
                 <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
                   {t('itinerary.rain.loadingAlternatives')}
                 </p>
@@ -999,7 +1074,7 @@ export default function ItineraryPanel({
             <p className="text-xs font-bold text-vn-ink-2">
               {t('itinerary.panel.trafficSwapHeading')}
             </p>
-            {NEARBY_RUSH_ALTERNATIVES.map((alt) => (
+            {rushAlternatives.map((alt) => (
               <button
                 key={alt.place_id}
                 type="button"
@@ -1054,7 +1129,7 @@ export default function ItineraryPanel({
             </button>
             <button
               type="button"
-              disabled={!budgetCandidateStop}
+              disabled={!budgetTargetStop}
               onClick={handleConfirmBudgetOptimization}
               className="btn-primary !px-4 !py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -1065,7 +1140,7 @@ export default function ItineraryPanel({
         }
       >
         <div className="space-y-3 text-xs text-slate-600">
-          {budgetCandidateStop ? (
+          {budgetTargetStop ? (
             <>
               <p className="leading-relaxed">
                 {t('itinerary.panel.budgetModalBody')}
@@ -1075,7 +1150,7 @@ export default function ItineraryPanel({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-500">{t('itinerary.panel.budgetCurrent')}</span>
                   <span className="font-semibold text-slate-700 line-through">
-                    {budgetCandidateStop.place_name} ({formatVnd(budgetCandidateStop.estimated_cost, lang)})
+                    {budgetTargetStop.place_name} ({formatVnd(budgetTargetStop.estimated_cost, lang)})
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
@@ -1089,9 +1164,7 @@ export default function ItineraryPanel({
                 <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
                   <span>{t('itinerary.panel.budgetSavings')}</span>
                   <span>
-                    {Number(budgetCandidateStop.estimated_cost || 0) > BUDGET_REPLACEMENT.estimated_cost
-                      ? `-${formatVnd(Number(budgetCandidateStop.estimated_cost) - BUDGET_REPLACEMENT.estimated_cost, lang)}`
-                      : '0 đ'}
+                    -{formatVnd(budgetSwapImpact.netSavings, lang)}
                   </span>
                 </div>
               </div>

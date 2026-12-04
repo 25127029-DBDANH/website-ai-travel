@@ -1,6 +1,8 @@
 """In-memory sliding windows for login failures and password recovery requests."""
+
 from __future__ import annotations
 
+import math
 import time
 from collections import OrderedDict, deque
 
@@ -8,30 +10,50 @@ from fastapi import HTTPException, status
 
 MAX_FAILED_ATTEMPTS = 5
 WINDOW_SECONDS = 15 * 60
+TRANSIT_MAX_REQUESTS = 60
+TRANSIT_WINDOW_SECONDS = 60
 
 Key = tuple[str, ...]
 _attempts: OrderedDict[Key, deque[float]] = OrderedDict()
+_transit_attempts: OrderedDict[Key, deque[float]] = OrderedDict()
 
 
-def _count(key: Key, now: float) -> int:
-    cutoff = now - WINDOW_SECONDS
+def _count(
+    store: OrderedDict[Key, deque[float]],
+    key: Key,
+    now: float,
+    window_seconds: int = WINDOW_SECONDS,
+) -> int:
+    cutoff = now - window_seconds
     # Keys are ordered by last insertion. Drop old identities even if they never return.
-    while _attempts and next(iter(_attempts.values()))[-1] <= cutoff:
-        _attempts.popitem(last=False)
-    timestamps = _attempts.get(key)
+    while store and next(iter(store.values()))[-1] <= cutoff:
+        store.popitem(last=False)
+    timestamps = store.get(key)
     if timestamps is None:
         return 0
     while timestamps and timestamps[0] <= cutoff:
         timestamps.popleft()
     if not timestamps:
-        del _attempts[key]
+        del store[key]
         return 0
     return len(timestamps)
 
 
-def _record(key: Key, now: float) -> None:
-    _attempts.setdefault(key, deque()).append(now)
-    _attempts.move_to_end(key)
+def _record(store: OrderedDict[Key, deque[float]], key: Key, now: float) -> None:
+    store.setdefault(key, deque()).append(now)
+    store.move_to_end(key)
+
+
+def _retry_after_seconds(
+    store: OrderedDict[Key, deque[float]],
+    key: Key,
+    now: float,
+    window_seconds: int,
+) -> int:
+    timestamps = store.get(key)
+    if not timestamps:
+        return window_seconds
+    return max(1, math.ceil(window_seconds - (now - timestamps[0])))
 
 
 def _login_key(username: str, client_ip: str) -> Key:
@@ -39,15 +61,15 @@ def _login_key(username: str, client_ip: str) -> Key:
 
 
 def check_login_rate_limit(username: str, client_ip: str) -> None:
-    if _count(_login_key(username, client_ip), time.monotonic()) >= MAX_FAILED_ATTEMPTS:
+    if _count(_attempts, _login_key(username, client_ip), time.monotonic()) >= MAX_FAILED_ATTEMPTS:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED")
 
 
 def record_login_failure(username: str, client_ip: str) -> None:
     key = _login_key(username, client_ip)
     now = time.monotonic()
-    _count(key, now)
-    _record(key, now)
+    _count(_attempts, key, now)
+    _record(_attempts, key, now)
 
 
 def clear_login_failures(username: str, client_ip: str) -> None:
@@ -58,10 +80,10 @@ def reserve_attempt(scope: str, identity: str, ip: str, limit: int) -> float | N
     """Reserve both windows before awaiting the database, even for concurrent requests."""
     now = time.monotonic()
     keys = ((scope, "identity", identity), (scope, "ip", ip))
-    if any(_count(key, now) >= limit for key in keys):
+    if any(_count(_attempts, key, now) >= limit for key in keys):
         return None
     for key in keys:
-        _record(key, now)
+        _record(_attempts, key, now)
     return now
 
 
@@ -75,5 +97,20 @@ def release_attempt(scope: str, identity: str, ip: str, stamp: float) -> None:
                 del _attempts[key]
 
 
+def check_transit_rate_limit(client_ip: str) -> None:
+    """Apply per-IP sliding-window rate limit on public /transit/* endpoints."""
+    key = ("transit", client_ip)
+    now = time.monotonic()
+    if _count(_transit_attempts, key, now, TRANSIT_WINDOW_SECONDS) >= TRANSIT_MAX_REQUESTS:
+        retry_after = _retry_after_seconds(_transit_attempts, key, now, TRANSIT_WINDOW_SECONDS)
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "TRANSIT_RATE_LIMITED",
+            headers={"Retry-After": str(retry_after)},
+        )
+    _record(_transit_attempts, key, now)
+
+
 def reset() -> None:
     _attempts.clear()
+    _transit_attempts.clear()

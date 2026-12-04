@@ -9,7 +9,7 @@ import re
 from datetime import date, datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
 _SAFE_DATA_IMAGE_RE = re.compile(
     r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$",
@@ -58,6 +58,30 @@ class ItineraryItemIn(BaseModel):
     checkin_note: str | None = Field(default=None, max_length=500)
     checkin_photo: str | None = None
     photo_url: str | None = None
+
+    _legacy_numbers: dict[str, str] = PrivateAttr(default_factory=dict)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _validate_legacy_visited_numbers(cls, data, handler):
+        if not isinstance(data, dict):
+            return handler(data)
+        blank_cost = data.get("estimated_cost") == ""
+        item = handler({**data, "estimated_cost": None} if blank_cost else data)
+        if blank_cost and not item.visited:
+            raise ValueError("An empty estimated_cost is only valid on a legacy visited stop.")
+        if item.visited:
+            # Keep the serialized representation of already checked-in records after validation.
+            for field in ("day_number", "order_index", "latitude", "longitude", "estimated_cost"):
+                value = data.get(field)
+                if isinstance(value, str) and (
+                    field in {"latitude", "longitude"} or value.isdecimal() or value == ""
+                ):
+                    item._legacy_numbers[field] = value
+        return item
+
+    def as_stored_item(self) -> dict[str, Any]:
+        return {**self.model_dump(exclude_unset=True), **self._legacy_numbers}
 
     @field_validator("day_number", "order_index", "estimated_cost", mode="before")
     @classmethod

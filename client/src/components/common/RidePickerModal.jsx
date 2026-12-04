@@ -1,7 +1,8 @@
-import { Check, Copy, ExternalLink, MapPin, Smartphone, X } from 'lucide-react';
+import { Check, Copy, ExternalLink, Loader2, MapPin, Smartphone, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { api, isBackendEnabled } from '../../lib/api.js';
 import {
   detectPlatform,
   GOOGLE_MAPS_LOGO,
@@ -56,6 +57,7 @@ export default function RidePickerModal({
   const titleId = useId();
   const [selectedService, setSelectedService] = useState('grab');
   const [copyState, setCopyState] = useState('idle'); // 'idle' | 'copied' | 'manual'
+  const [estimateState, setEstimateState] = useState({ status: 'idle', data: null });
   const panelRef = useRef(null);
   const closeBtnRef = useRef(null);
   const manualInputRef = useRef(null);
@@ -68,12 +70,69 @@ export default function RidePickerModal({
     );
   }, [platformOverride]);
 
-  const stopKey = `${stop?.place_id || stop?.place_name || ''}-${stop?.address || ''}`;
+  const stopKey = `${stop?.place_id || stop?.place_name || ''}-${stop?.address || ''}-${stop?.latitude ?? stop?.lat ?? ''},${stop?.longitude ?? stop?.lng ?? ''}`;
+  const originKey = `${originStop?.place_id || originStop?.place_name || ''}-${originStop?.latitude ?? originStop?.lat ?? ''},${originStop?.longitude ?? originStop?.lng ?? ''}`;
   const active = Boolean(isOpen && stop);
+  const isRaining = Boolean(stop?.transit_info?.is_rain_mode);
+  const baseMode = transportMode || stop?.transit_info?.mode || 'grab_bike';
+  const isSelfDrive = baseMode === 'self_drive' || stop?.transit_info?.mode === 'self_drive';
+  const backendEnabled = isBackendEnabled();
 
   useEffect(() => {
     setCopyState('idle');
   }, [isOpen, stopKey]);
+
+  useEffect(() => {
+    if (!active || isSelfDrive) {
+      setEstimateState({ status: 'idle', data: null });
+      return;
+    }
+
+    const originCoords = resolvePointCoords(originStop);
+    const destCoords = resolvePointCoords(stop);
+    const samePoint =
+      originCoords &&
+      destCoords &&
+      Math.abs(originCoords.lat - destCoords.lat) < 1e-6 &&
+      Math.abs(originCoords.lng - destCoords.lng) < 1e-6;
+
+    if (!originCoords || !destCoords || samePoint) {
+      setEstimateState({ status: 'unavailable', data: null });
+      return;
+    }
+
+    if (typeof api.estimateTransit !== 'function') {
+      setEstimateState({ status: 'unavailable', data: null });
+      return;
+    }
+
+    let cancelled = false;
+    setEstimateState({ status: 'loading', data: null });
+
+    api
+      .estimateTransit({
+        originLat: originCoords.lat,
+        originLng: originCoords.lng,
+        destLat: destCoords.lat,
+        destLng: destCoords.lng,
+        isRaining
+      })
+      .then((res) => {
+        if (cancelled) return;
+        if (res && Number.isFinite(Number(res.distance_km))) {
+          setEstimateState({ status: 'ready', data: res });
+        } else {
+          setEstimateState({ status: 'error', data: null });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setEstimateState({ status: 'error', data: null });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [active, stopKey, originKey, isRaining, backendEnabled, isSelfDrive]);
 
   useFocusTrap({
     active,
@@ -91,7 +150,7 @@ export default function RidePickerModal({
 
   if (!active) return null;
 
-  const isRaining = Boolean(stop.transit_info?.is_rain_mode);
+  const live = estimateState.status === 'ready' ? estimateState.data : null;
   const originCoords = resolvePointCoords(originStop);
   const destCoords = resolvePointCoords(stop);
   const hasStoredDistance =
@@ -99,14 +158,14 @@ export default function RidePickerModal({
     Number.isFinite(Number(stop.transit_info.distance_km)) &&
     Number(stop.transit_info.distance_km) > 0;
   const hasReliableDistance = Boolean(originCoords && destCoords) || hasStoredDistance;
-  const distanceKm =
+  const distanceKm = live?.distance_km ?? (
     originCoords && destCoords
       ? estimateRoadDistanceKm(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng)
       : hasStoredDistance
         ? Number(stop.transit_info.distance_km)
-        : null;
+        : null);
   const estimatedMin = hasReliableDistance
-    ? stop.transit_info?.duration_min || Math.max(2, Math.round((distanceKm / 20) * 60))
+    ? stop.transit_info?.duration_min || live?.duration_min || Math.max(2, Math.round((distanceKm / 20) * 60))
     : null;
 
   const safeMemberCount = Math.max(1, Number(memberCount) || 1);
@@ -114,15 +173,14 @@ export default function RidePickerModal({
     Number(stop.transit_info?.cars_needed) || 1,
     carsNeededForGroup(safeMemberCount)
   );
-  const baseMode = transportMode || stop.transit_info?.mode || 'grab_bike';
-  const isSelfDrive = baseMode === 'self_drive';
   const effectiveMode = isRaining && !isSelfDrive ? 'grab_car' : baseMode;
   const preferCar = effectiveMode === 'grab_car' || safeMemberCount > 2;
 
   const brandFares = hasReliableDistance && !isSelfDrive
     ? estimateBrandFares(distanceKm, {
         isRaining,
-        memberCount: safeMemberCount
+        memberCount: safeMemberCount,
+        providers: live?.providers
       })
     : [];
   const selectedFareInfo = brandFares.find((b) => b.id === selectedService) || brandFares[0] || null;
@@ -242,6 +300,14 @@ export default function RidePickerModal({
             </div>
           </div>
 
+          <div aria-live="polite" aria-atomic="true">
+            {estimateState.status === 'loading' && (
+              <p role="status" className="flex items-center gap-2">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />{t('ride.estimateLoading')}
+              </p>
+            )}
+            {estimateState.status === 'error' && <p>{t('ride.estimateError')}</p>}
+          </div>
           {hasReliableDistance ? (
             <>
               <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-semibold text-slate-700">
@@ -283,7 +349,7 @@ export default function RidePickerModal({
             </>
           ) : (
             <p className="mt-2.5 border-t border-slate-200 pt-2 text-[11px] leading-snug text-slate-600">
-              {t('ride.noOriginEstimateHint')}
+              {t('ride.estimateUnavailable')} {t('ride.noOriginEstimateHint')}
             </p>
           )}
         </div>

@@ -184,7 +184,7 @@ def test_adapt_transit_info_idempotent():
 
     # First call with rain and rush hour
     first_call = adapt_transit_info(initial_transit, current_time=time(17, 30), is_raining=True)
-    expected_fare = max(35000, round(30000 * 1.5))
+    expected_fare = 48_000  # GrabCar opening fare (32,000) with rain surcharge
     expected_duration = 15 + RUSH_HOUR_BUFFER_MINUTES
     assert first_call["estimated_fare_vnd"] == expected_fare
     assert first_call["duration_min"] == expected_duration

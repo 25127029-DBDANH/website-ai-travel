@@ -142,7 +142,7 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
                 transit_total += fare * member_count
             else:
                 transit_total += fare
-    transit_total += len(items) * 5000
+    transit_total = 0 if trip.transport_mode == "self_drive" else transit_total + len(items) * 5000
 
     total = activities_total + transit_total
     target = trip.budget or 0
@@ -342,7 +342,7 @@ async def create_trip(
     await enforce_saved_trips_limit(db, owner)
     await _enforce_guest_trip_limit(owner, db)
 
-    items = [item.model_dump(exclude_unset=True) for item in payload.itinerary_items]
+    items = [item.as_stored_item() for item in payload.itinerary_items]
     cover_photo = items[0].get("photo_url") if items else None
     cover_place_name = items[0].get("place_name") if items else None
 
@@ -495,7 +495,7 @@ async def update_trip(
         trip.status = payload.status
     if payload.itinerary_items is not None:
         existing_items = _parse_items(trip)
-        incoming_items = [item.model_dump(exclude_unset=True) for item in payload.itinerary_items]
+        incoming_items = [item.as_stored_item() for item in payload.itinerary_items]
         _ensure_visited_items_locked(existing_items, incoming_items)
         existing_by_key = {
             (it.get("day_number"), it.get("order_index")): it
@@ -537,7 +537,8 @@ async def update_trip_item(
         (
             value
             for value in items
-            if value.get("day_number") == day_number and value.get("order_index") == order_index
+            if str(value.get("day_number")) == str(day_number)
+            and str(value.get("order_index")) == str(order_index)
         ),
         None,
     )

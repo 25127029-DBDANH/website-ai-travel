@@ -1,4 +1,9 @@
 export const zh = {
+  'ride.estimateLoading': '正在估算行程和车费…',
+  'ride.estimateError': '暂时无法获取预估车费。你仍可直接打开叫车应用。',
+  'ride.estimateUnavailable': '缺少上一站的坐标，无法估算这段行程的车费。',
+  'error.TRANSIT_RATE_LIMITED': '车费估算请求过于频繁，请稍等一分钟再试。',
+  'error.BUDGET_NO_SAVINGS': '更换此站无法降低游览和交通的总费用。',
   'checkin.fileTooLarge': '照片不能超过 2 MB。',
   'checkin.invalidType': '请选择 JPG、PNG、WebP 或 GIF 格式的图片。',
   'checkin.photoAlt': '签到照片',

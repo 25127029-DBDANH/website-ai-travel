@@ -989,6 +989,9 @@ export const translations = {
     "trip.route.newTab": "opens in a new tab",
     "trip.route.self": "Self-drive · 0 ₫",
     'ride.googleMapsDirections': 'Google Maps directions',
+    'ride.estimateLoading': 'Estimating fare & route...',
+    'ride.estimateError': 'Could not load fare estimate right now. You can still open the ride app directly.',
+    'ride.estimateUnavailable': 'No origin stop coordinates to estimate fare for this leg.',
     'ride.cheapestBadge': 'Cheapest',
     'ride.electricBadge': 'Electric EV',
     'ride.popularBadge': 'Popular',
@@ -1003,6 +1006,8 @@ export const translations = {
     'ride.noOriginEstimateHint': 'No starting point or GPS for this leg yet — open a ride app to check live fares from your current location.',
 
     'error.RATE_LIMITED': "You're moving fast! Please wait a minute and try again.",
+    'error.TRANSIT_RATE_LIMITED': 'Too many fare estimation requests. Please wait a minute and try again.',
+    'error.BUDGET_NO_SAVINGS': 'This swap would not reduce the total cost of stops and transport.',
     'error.AUTH_RATE_LIMITED': 'Too many attempts. Please wait 15 minutes and try again.',
     'error.AI_RATE_LIMITED': 'The AI is taking a short break. Please wait a minute and try again.',
     'error.GEMINI_BUDGET_EXHAUSTED':
@@ -2404,6 +2409,9 @@ export const translations = {
     "trip.route.newTab": "mở trong thẻ mới",
     "trip.route.self": "Tự túc (xe riêng) · 0 đ",
     'ride.googleMapsDirections': 'Chỉ đường Google Maps',
+    'ride.estimateLoading': 'Đang ước tính quãng đường & giá cước...',
+    'ride.estimateError': 'Chưa lấy được giá ước tính lúc này. Bạn vẫn có thể mở thẳng ứng dụng gọi xe.',
+    'ride.estimateUnavailable': 'Chưa có tọa độ chặng trước nên chưa ước tính giá cho chặng này.',
     'ride.cheapestBadge': 'Rẻ nhất',
     'ride.electricBadge': 'Xe điện',
     'ride.popularBadge': 'Phổ biến',
@@ -2418,6 +2426,8 @@ export const translations = {
     'ride.noOriginEstimateHint': 'Chưa có điểm xuất phát hoặc tọa độ GPS cho chặng này — mở ứng dụng gọi xe để xem giá thực tế từ vị trí hiện tại.',
 
     'error.RATE_LIMITED': 'Bạn thao tác hơi nhanh! Vui lòng chờ một phút rồi thử lại.',
+    'error.TRANSIT_RATE_LIMITED': 'Bạn ước tính cước quá nhanh! Vui lòng chờ một phút rồi thử lại.',
+    'error.BUDGET_NO_SAVINGS': 'Đổi điểm này sẽ không giảm tổng chi phí tham quan và di chuyển.',
     'error.AUTH_RATE_LIMITED': 'Bạn đã thử quá nhiều lần. Vui lòng chờ 15 phút rồi thử lại.',
     'error.AI_RATE_LIMITED': 'AI đang nghỉ một chút. Vui lòng chờ một phút rồi thử lại.',
     'error.GEMINI_BUDGET_EXHAUSTED':
@@ -2835,4 +2845,3 @@ export const deckKeys = ['hero.deck', 'hero.deck2', 'hero.deck3'];
 export function copyFrame(step, length, reduced) {
   return reduced || step >= length ? 0 : step;
 }
-

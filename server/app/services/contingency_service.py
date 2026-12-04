@@ -8,6 +8,8 @@ from __future__ import annotations
 from datetime import time
 from typing import Any
 
+from app.utils.transit_calculator import grab_fare
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -114,7 +116,8 @@ def adapt_transit_info(
         A new adapted transit_info dictionary.
     """
     adapted = dict(transit_info)
-    original_duration = int(adapted.get("duration_min", 15))
+    raw_duration = adapted.get("duration_min")
+    original_duration = int(raw_duration) if raw_duration is not None else 15
 
     # Rush-hour buffer
     if current_time is not None and is_rush_hour(current_time):
@@ -125,12 +128,31 @@ def adapt_transit_info(
         adapted["is_rush_hour"] = False
 
     # Rain mode
-    if is_raining:
-        adapted["mode"] = RAIN_DEFAULT_MODE
-        # Idempotent: chỉ nhân phụ phí 1.5x nếu chưa ở trạng thái rain mode
+    if adapted.get("mode") == "self_drive":
+        adapted["estimated_fare_vnd"] = 0
+        adapted["is_rain_mode"] = is_raining
+    elif is_raining:
+        # Idempotent: lưu giá & mode gốc trước khi chuyển sang xe có mái che + nhân 1.5x
         if not adapted.get("is_rain_mode", False):
-            original_fare = int(adapted.get("estimated_fare_vnd", 20000))
-            adapted["estimated_fare_vnd"] = max(35000, round(original_fare * 1.5))
+            raw_fare = adapted.get("estimated_fare_vnd")
+            original_fare = (
+                int(raw_fare)
+                if raw_fare is not None
+                else grab_fare(
+                    float(adapted.get("distance_km") or 0),
+                    adapted.get("mode") or "grab_bike",
+                    cars=int(adapted.get("cars_needed") or 1),
+                )
+            )
+            adapted["original_fare_vnd"] = original_fare
+            adapted["original_mode"] = str(adapted.get("mode") or "grab_bike")
+            adapted["estimated_fare_vnd"] = grab_fare(
+                float(adapted.get("distance_km") or 0),
+                "grab_car",
+                raining=True,
+                cars=int(adapted.get("cars_needed") or 1),
+            )
+        adapted["mode"] = RAIN_DEFAULT_MODE
         adapted["is_rain_mode"] = True
     else:
         adapted["is_rain_mode"] = False

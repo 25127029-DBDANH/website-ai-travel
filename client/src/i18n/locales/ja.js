@@ -1,5 +1,10 @@
 // 日本語 · translations.en (T-112b)
 const ja = {
+  'ride.estimateLoading': '距離と運賃を計算しています…',
+  'ride.estimateError': '現在、見積もりを取得できません。配車アプリは直接開けます。',
+  'ride.estimateUnavailable': '出発地点の位置情報がないため、この区間の運賃を見積もれません。',
+  'error.TRANSIT_RATE_LIMITED': '運賃の見積もり回数が上限に達しました。1分待ってからもう一度お試しください。',
+  'error.BUDGET_NO_SAVINGS': 'この場所に変更しても、観光費と交通費の合計は安くなりません。',
   'checkin.fileTooLarge': '写真は2 MB以下にしてください。',
   'checkin.invalidType': 'JPG、PNG、WebP、GIF形式の画像を選んでください。',
   'checkin.photoAlt': 'チェックイン写真',
