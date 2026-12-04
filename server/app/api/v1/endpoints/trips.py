@@ -128,7 +128,7 @@ def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
 
 
 def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
-    member_count = trip.member_count or 1
+    member_count = trip.member_count or (1 if trip.companion == "solo" else 4)
     activities_unit = sum(int(it.get("estimated_cost", 0) or 0) for it in items)
     activities_total = activities_unit * member_count
 
@@ -146,7 +146,8 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
 
     total = activities_total + transit_total
     target = trip.budget or 0
-    pct = round((total / target) * 100) if target else 0
+    # Integer half-up rounding matches Math.round in the client budget summary.
+    pct = (200 * total + target) // (2 * target) if target else 0
     health = (
         "over_budget"
         if total > target
@@ -159,7 +160,7 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
         activities_cost=activities_total,
         transit_cost=transit_total,
         member_count=member_count,
-        per_person_estimated=round(total / member_count) if member_count else total,
+        per_person_estimated=(2 * total + member_count) // (2 * member_count),
         percentage=pct,
         health=health,
     )

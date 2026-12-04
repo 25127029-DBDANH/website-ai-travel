@@ -93,3 +93,46 @@ test('three legs share numbers and colors between map and itinerary', async ({ p
     await expect(badges.nth(i)).toHaveCSS('background-color', color);
   }
 });
+
+test('hovering the second list badge highlights its map leg', async ({ page }) => {
+  const points = [origin, destination, [10.785, 106.709], [10.79, 106.705]];
+  const stops = points.slice(1).map(([latitude, longitude], i) => ({
+    ...stop, latitude, longitude, order_index: i + 1, place_id: String(i), place_name: 'Stop ' + (i + 1)
+  }));
+  await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
+    ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: stops } }));
+  await page.route('**/geo/route', route => route.request().method() === 'OPTIONS'
+    ? route.fallback() : route.fulfill({ json: {
+      source: 'osrm', legs: stops.map((_, i) => ({
+        geometry: [points[i], points[i + 1]], distance_km: 1, duration_min: 3
+      }))
+    } }));
+  await page.goto('/trip/t114');
+  const paths = page.locator('.trip-leg-line');
+  await expect(paths).toHaveCount(3);
+  const badge = page.locator('#stop-1-2 .trip-leg-badge');
+  await badge.scrollIntoViewIfNeeded();
+  const topmost = await badge.evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return hit === el || el.contains(hit) ? 'badge' : hit?.outerHTML.slice(0, 120);
+  });
+  expect(topmost).toBe('badge');
+  await badge.hover({ timeout: 5000 });
+  await expect(paths.nth(1)).toHaveAttribute('stroke-width', '6');
+  await expect(paths.first()).toHaveAttribute('stroke-width', '4');
+});
+
+test('a very short leg hides its map badge so it does not cover the pins', async ({ page }) => {
+  const near = [origin[0] + 0.0002, origin[1]];
+  const shortStop = { ...stop, latitude: near[0], longitude: near[1] };
+  await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
+    ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: [shortStop] } }));
+  await page.route('**/geo/route', route => route.request().method() === 'OPTIONS'
+    ? route.fallback() : route.fulfill({ json: {
+      source: 'osrm', legs: [{ geometry: [origin, near], distance_km: 0.02, duration_min: 1 }]
+    } }));
+  await page.goto('/trip/t114');
+  await expect(page.locator('.trip-leg-line')).toHaveCount(1);
+  await expect(page.locator('.trip-leg-marker')).toBeHidden();
+});
