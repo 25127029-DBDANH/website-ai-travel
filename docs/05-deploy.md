@@ -1,6 +1,6 @@
 # 🚀 05. Hướng Dẫn Deploy Production (Neon + Render + Vercel + Google Sign-In)
 
-> **Nguyên tắc bảo mật bắt buộc:** **KHÔNG** commit file `.env` hay bất kỳ secret thật nào (`DATABASE_URL`, `GEMINI_API_KEY`, `GOOGLE_PLACES_API_KEY`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`) lên GitHub. Toàn bộ secret chỉ nhập trực tiếp trên dashboard của Neon, Google Cloud Console, Render và Vercel.
+> **Nguyên tắc bảo mật bắt buộc:** **KHÔNG** commit file `.env` hay bất kỳ secret thật nào (`DATABASE_URL`, `GEMINI_API_KEY`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`) lên GitHub. Toàn bộ secret chỉ nhập trực tiếp trên dashboard của Neon, Google Cloud Console, Render và Vercel.
 
 ---
 
@@ -52,12 +52,11 @@ Backend xác thực ID token trả về từ nút **Google Sign-In (GIS)**, nên
 > **Thứ tự:** Render đọc `render.yaml` từ nhánh `main`, nên chỉ làm bước này **sau khi PR thêm `render.yaml` đã merge**. Bước 1 và 2 làm trước được.
 
 - [ ] Mở [Render Dashboard](https://dashboard.render.com) → **New + → Blueprint**.
-- [ ] Kết nối GitHub và chọn repository này (nhánh `main`). Render sẽ tự đọc file [`render.yaml`](../render.yaml) ở gốc repo (`saigon-guide-api`, region Singapore, Python `3.12.11`, `autoDeployTrigger: "off"` — deploy do GitHub Actions gọi deploy hook).
+- [ ] Kết nối GitHub và chọn repository này (nhánh `main`). Render sẽ tự đọc file [`render.yaml`](../render.yaml) ở gốc repo (`saigon-guide-api`, runtime Docker, region Oregon, `autoDeployTrigger: "off"` — deploy do GitHub Actions gọi deploy hook).
 - [ ] Nhập các biến môi trường `sync: false` được Render hỏi trên giao diện:
   - `DATABASE_URL`: chuỗi pooled Neon từ bước 1.
   - `GEMINI_API_KEY`: API key Gemini từ Google AI Studio.
   - `GOOGLE_CLIENT_ID`: Client ID từ bước 2.
-  - `GOOGLE_PLACES_API_KEY`: API key Google Places (có thể để trống nếu chỉ dùng catalog local TP.HCM).
   - `CORS_ORIGINS`: tạm đặt `http://localhost:5173` (sẽ cập nhật domain Vercel ở bước 5).
 - [ ] Biến `JWT_SECRET` được Render tự sinh ngẫu nhiên (`generateValue: true`); `APP_ENV=production` đã cài sẵn.
 - [ ] Bấm **Apply** → chờ build hoàn tất và kiểm tra `GET https://<service>.onrender.com/health` trả HTTP `200`.
@@ -161,7 +160,7 @@ flowchart LR
 | `VERCEL_TOKEN` | Secret | Vercel Dashboard → **Account Settings → Tokens → Create Token** (chọn scope phù hợp với team/tài khoản chứa project). |
 | `VERCEL_ORG_ID` | Secret | Chạy `npx vercel link` trong thư mục `client/` rồi mở `client/.vercel/project.json`, lấy giá trị `orgId` *(không commit thư mục `.vercel/`)*. |
 | `VERCEL_PROJECT_ID` | Secret | Lấy giá trị `projectId` trong cùng file `client/.vercel/project.json` sau bước `vercel link`. |
-| `PROD_API_URL` | Variable | URL backend Render, ví dụ `https://saigon-guide-api.onrender.com` (không có `/` cuối). |
+| `PROD_API_URL` | Variable | URL backend Render, ví dụ `https://website-ai-travel.onrender.com` (không có `/` cuối). |
 | `PROD_WEB_URL` | Variable | URL frontend Vercel, ví dụ `https://saigon-guide.vercel.app` (không có `/` cuối). |
 
 > **Lưu ý về Root Directory = `client` khi chạy Vercel CLI:** Trong `deploy.yml`, các lệnh `vercel pull`, `vercel build --prod`, và `vercel deploy --prebuilt --prod` chạy ở **gốc repository** (không `cd client`), vì Vercel CLI đọc `rootDirectory: "client"` từ `.vercel/project.json` sau bước `vercel pull` và tự trỏ vào `client/` khi build.

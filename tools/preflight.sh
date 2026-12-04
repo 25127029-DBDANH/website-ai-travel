@@ -41,7 +41,7 @@ trap 'exit 143' TERM
 export PATH="$root/server/.venv/bin:$PATH"
 export RUFF_CACHE_DIR="$tmp/ruff"
 export APP_ENV=development JWT_SECRET=local-preflight-only JWT_ALGORITHM=HS256
-export JWT_EXPIRE_MINUTES=10080 GEMINI_API_KEY='' GOOGLE_PLACES_API_KEY=''
+export JWT_EXPIRE_MINUTES=10080 GEMINI_API_KEY=''
 export DATABASE_URL="sqlite+aiosqlite:///$tmp/tests.db"
 vite="$root/client/node_modules/.bin/vite"
 failures=0

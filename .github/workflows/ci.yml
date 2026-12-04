@@ -68,7 +68,6 @@ jobs:
           JWT_EXPIRE_MINUTES: 10080
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/travel_ai_hcmc
           GEMINI_API_KEY: ""
-          GOOGLE_PLACES_API_KEY: ""
         run: pytest --cov=app --cov-report=term-missing --cov-report=xml
 
   secret-scan:

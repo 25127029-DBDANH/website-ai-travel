@@ -98,8 +98,6 @@ CORS_ORIGINS=https://your-app.vercel.app
 GEMINI_API_KEY=your_gemini_api_key_here
 GEMINI_MODEL=gemini-3.5-flash
 
-# Google Places API New (tuỳ chọn — bỏ trống vẫn chạy với 327 địa điểm local)
-GOOGLE_PLACES_API_KEY=
 ```
 
 **Frontend (Vite — Vercel / `client/.env`):**
@@ -111,7 +109,7 @@ VITE_API_BASE=https://your-api.onrender.com
 ```
 
 > [!CAUTION]
-> Tuyệt đối **không commit** `server/.env` và không đưa `JWT_SECRET`, `GEMINI_API_KEY`, `GOOGLE_PLACES_API_KEY`, `DATABASE_URL` lên cấu hình Frontend (Vercel).
+> Tuyệt đối **không commit** `server/.env` và không đưa `JWT_SECRET`, `GEMINI_API_KEY`, `DATABASE_URL` lên cấu hình Frontend (Vercel).
 
 ### 9.2. Quy trình deploy
 
@@ -140,7 +138,6 @@ VITE_API_BASE=https://your-api.onrender.com
 | Dịch vụ | Quota miễn phí | Rủi ro vượt mức | Giải pháp kiểm soát |
 | --- | --- | --- | --- |
 | **Google Gemini API (`google-genai`)** | Free Tier giới hạn lượt gọi/phút (RPM) theo model `GEMINI_MODEL` (mặc định `gemini-3.5-flash`) | HTTP `429 Too Many Requests` hoặc lỗi mạng khi gọi liên tục lúc demo | 1. Dùng **Structured Output JSON** trực tiếp trên catalog 327 địa điểm local nên không phát sinh vòng lặp tìm kiếm nhiều bước.<br>2. Giữ một instance `GeminiService` duy nhất trong `app.state` để kiểm soát đồng thời (concurrency/rate limit) và retry có kiểm soát.<br>3. Có **fallback cục bộ** trong `gemini_service.py` nếu Gemini gặp sự cố; hoàn thiện báo lỗi rõ ràng ở **🚧 #23**. |
-| **Google Places API New *(tuỳ chọn)*** | $200 tín dụng/tháng (chỉ dùng nếu cấu hình `GOOGLE_PLACES_API_KEY`) | Phát sinh chi phí nếu gọi lặp lại nhiều lần | 1. Mặc định vận hành hoàn chỉnh trên **327 địa điểm local** (có thể để trống `GOOGLE_PLACES_API_KEY`).<br>2. Nếu bật, luôn kiểm tra bảng `places_cache` với **TTL 7 ngày** trước khi gọi ra ngoài và đặt Budget Alert trên Google Cloud Console. |
 | **OpenStreetMap France Tile** | Miễn phí, không cần API key | Quá tải hoặc bị nhà mạng chặn nếu đổi sang server khác | Đã cấu hình sẵn `tile.openstreetmap.fr` thay cho `tile.openstreetmap.org` (bị DNS VNPT chặn) và cho phép đổi linh hoạt qua `VITE_MAP_TILE_URL`. |
 
 ---
@@ -150,7 +147,6 @@ VITE_API_BASE=https://your-api.onrender.com
 | Rủi ro dự án | Mức độ | Khả năng | Kế hoạch dự phòng (Contingency) |
 | --- | --- | --- | --- |
 | **Gemini API lỗi, quá tải hoặc trả sai định dạng** | Cao | Trung bình | Ràng buộc đầu ra bằng Pydantic Structured Output trong `gemini_service.py`, có retry và **fallback cục bộ** trên catalog 327 địa điểm TP.HCM. Đang xử lý việc thông báo lỗi minh bạch thay vì nuốt im lặng (**🚧 #23**) và nối trực tiếp form tạo lịch trình (**🚧 #25**). |
-| **Google Places API phát sinh chi phí** | Trung bình | Thấp | `GOOGLE_PLACES_API_KEY` là **tuỳ chọn**; toàn bộ 327 địa điểm TP.HCM được tự động seed vào bảng `places` và kết quả mở rộng được cache 7 ngày trong `places_cache`. |
 | **Render Free Tier "ngủ đông" trước giờ demo** | Cao | Cao | 1. Mở sẵn link web và gọi `/health` trước 3–5 phút trước khi vào phần thuyết trình.<br>2. **Backup 1:** Chạy sẵn bản local trên laptop (FastAPI Uvicorn + SQLite + Vite) không phụ thuộc Cloud.<br>3. **Backup 2:** Chuẩn bị sẵn video quay màn hình full flow phòng trường hợp mất mạng hội trường. |
 | **Khác biệt giữa SQLite local và PostgreSQL production** | Thấp | Thấp | Toàn bộ 4 bảng (`users`, `trips`, `places`, `places_cache`) đều dùng chung SQLAlchemy Async ORM trong `server/app/db/models.py`, chuyển đổi môi trường chỉ qua biến `DATABASE_URL`. |
 | **Bản đồ không tải được tile do mạng VNPT** | Trung bình | Trung bình | Đã chuyển tile mặc định trong `TripMap.jsx` sang OpenStreetMap France (`tile.openstreetmap.fr`) và hỗ trợ ghi đè nhanh qua `VITE_MAP_TILE_URL`. |
@@ -213,4 +209,4 @@ VITE_API_BASE=https://your-api.onrender.com
 - [ ] Test giao diện responsive trên mobile thật hoặc Chrome DevTools (375px / 768px / 1280px)
 - [ ] Test mở trang công khai `/trip/demo` không cần đăng nhập; test chia sẻ link `/s/:token` ở cửa sổ ẩn danh, sau đó thu hồi link và kiểm tra link cũ trả `404`
 - [ ] Test luồng khách tạo chuyến (`x-session-id`) → đăng ký tài khoản → kiểm tra chuyến được claim (`claimed_trips`) khi **🚧 #31** hoàn tất
-- [ ] Đảm bảo **không commit `server/.env`** và không để lộ `GEMINI_API_KEY`, `JWT_SECRET`, `GOOGLE_PLACES_API_KEY` trong slide, video hay ảnh chụp màn hình
+- [ ] Đảm bảo **không commit `server/.env`** và không để lộ `GEMINI_API_KEY`, `JWT_SECRET` trong slide, video hay ảnh chụp màn hình
