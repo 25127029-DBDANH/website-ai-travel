@@ -230,7 +230,7 @@ export default function TripMap({
 
     if (points.length === 0) {
       map.setView(HCMC_CENTER, 13);
-      return;
+      return undefined;
     }
 
     const bounds = L.latLngBounds([]);
@@ -301,6 +301,7 @@ export default function TripMap({
     boundsRef.current = bounds;
 
     legLines.current = [];
+    const legBadges = [];
     const names = points.map(({ stop }) => stop.place_name);
     const coordinates = points.map(({ latlng }) => latlng);
     if (start) {
@@ -343,12 +344,24 @@ export default function TripMap({
         const badge = L.marker(line.getCenter(), { icon, interactive: false, keyboard: false,
           zIndexOffset: -1000 }).addTo(polylineRef.current);
         badge.getElement().setAttribute('aria-hidden', 'true');
+        legBadges.push({ badge, geometry });
         bounds.extend(line.getBounds());
         if (trafficMode) line.bindPopup(escapeHtml(translateKey(lang, 'itinerary.map.rushPopupBody')));
       }
     }
 
     map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+    // A very short leg puts its mid-line badge on top of the stop pins, so hide it
+    // until the leg is long enough on screen (pin 30px + badge 22px + gap).
+    const syncBadges = () => legBadges.forEach(({ badge, geometry }) => {
+      const a = map.latLngToContainerPoint(geometry[0]);
+      const b = map.latLngToContainerPoint(geometry[geometry.length - 1]);
+      const el = badge.getElement();
+      if (el) el.style.visibility = a.distanceTo(b) < 64 ? 'hidden' : '';
+    });
+    syncBadges();
+    map.on('zoomend', syncBadges);
+    return () => map.off('zoomend', syncBadges);
   }, [points, start, route, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider]);
 
   useEffect(() => {
