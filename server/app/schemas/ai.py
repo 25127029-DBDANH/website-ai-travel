@@ -249,6 +249,12 @@ class TripGenerationResponse(BaseModel):
     """Danh sách các điểm theo ngày, sẵn sàng cho giao diện lịch trình."""
 
     itinerary_items: list[ItineraryItemResponse]
+    total_estimated: int | None = Field(
+        default=None, description="Tổng chi phí ước tính của nhóm (VND)."
+    )
+    budget_warning: str | None = Field(
+        default=None, description="Cảnh báo khi lịch trình vượt ngân sách nhóm."
+    )
     source: Literal["gemini", "fallback"] = "gemini"
 
 
