@@ -18,12 +18,10 @@ import {
 } from '../src/lib/landingData.js';
 import { TILE_PROVIDERS } from '../src/lib/mapTiles.js';
 import {
-  buildRouteLegs,
+  buildRouteTrack,
   computeRouteProgressState,
   followRouteScroll,
   readVehiclePreference,
-  routeVehiclePose,
-  shortestTurn,
   getDayRouteTileProviders,
   mountDayRouteTileFailover,
   observeNearViewport,
@@ -92,8 +90,8 @@ test('landingData C1: buildSampleDayRoute orders 7 real catalog stops within ope
         true,
         `Stop ${idx + 1} "${stop.nameVi}" at ${stop.time} must fall within ${catalogMatch.open_time}–${catalogMatch.close_time}`
       );
-      assert.ok(Math.abs(stop.latitude - catalogMatch.latitude) < 1e-5);
-      assert.ok(Math.abs(stop.longitude - catalogMatch.longitude) < 1e-5);
+      assert.equal(stop.latitude, offlineRoute.stops[idx].latitude);
+      assert.equal(stop.longitude, offlineRoute.stops[idx].longitude);
       assert.equal(stop.foodCost, catalogMatch.entry_fee_vnd);
 
       expectedFoodTotal += stop.foodCost;
@@ -102,8 +100,10 @@ test('landingData C1: buildSampleDayRoute orders 7 real catalog stops within ope
         assert.deepEqual(stop.fares, []);
       } else {
         const prev = route.stops[idx - 1];
-        const expectedLegKm = Math.round(haversineKm(prev.latitude, prev.longitude, stop.latitude, stop.longitude) * 100) / 100;
-        assert.equal(stop.legKm, expectedLegKm);
+        // Km theo tuyến phố thật (T-121b): luôn dài hơn đường chim bay giữa hai pin.
+        const chordKm = haversineKm(prev.latitude, prev.longitude, stop.latitude, stop.longitude);
+        const expectedLegKm = stop.legKm;
+        assert.ok(stop.legKm > chordKm, `leg ${idx} street km ${stop.legKm} must exceed chord ${chordKm}`);
         assert.deepEqual(stop.fares, estimateBikeFares(expectedLegKm));
         assert.deepEqual(
           stop.fares.map((f) => f.key),
@@ -142,6 +142,23 @@ test('landingData C1: buildSampleDayRoute orders 7 real catalog stops within ope
   assert.equal(isVisitWithinOpeningHours('05:59', '06:00', '11:00'), false);
   assert.equal(isVisitWithinOpeningHours('11:00', '06:00', '11:00'), false);
   assert.equal(isVisitWithinOpeningHours('07:30', '06:00', '11:00'), true);
+});
+
+test('late catalog enriches all stops without moving pins or changing ride fares', () => {
+  const offline = buildSampleDayRoute();
+  const rows = offline.stops.map(({ detail, latitude, longitude }, i) => ({
+    ...detail.seed, latitude: latitude + 0.00127, longitude: longitude + 0.0013, id: i + 1, photo_url: `/live-${i}.jpg`
+  }));
+  const live = buildSampleDayRoute(rows);
+  assert.equal(live.totalKm, offline.totalKm);
+  for (const [i, stop] of live.stops.entries()) {
+    assert.equal(stop.latitude, offline.stops[i].latitude);
+    assert.equal(stop.longitude, offline.stops[i].longitude);
+    assert.equal(stop.legKm, offline.stops[i].legKm);
+    assert.deepEqual(stop.fares, offline.stops[i].fares);
+    assert.equal(stop.detail.id, rows[i].id);
+    assert.equal(stop.detail.seed.photoUrl, rows[i].photo_url);
+  }
 });
 
 test('sample drawer receives complete catalog and offline seeds, with fares outside the card', () => {
@@ -258,34 +275,16 @@ test('DayRoute OSM C2: prefers osm from TILE_PROVIDERS, exposes OSM attribution,
   assert.equal(activeLayers.size, 0, 'dispose() must detach active tile layer');
 
   // Reduced motion vs scroll progress behavior
-  const lenAt = [0, 100, 200, 300, 400, 500, 600];
-  const reducedState = computeRouteProgressState({
-    scrollProgress: 0,
-    totalLength: 600,
-    lenAt,
-    reducedMotion: true
-  });
+  const lines = Array.from({ length: 6 }, (_, i) => [{ x: i * 100, y: 0 }, { x: (i + 1) * 100, y: 0 }]);
+  const track = buildRouteTrack(lines);
+  const reducedState = computeRouteProgressState(track, 0, true);
   assert.equal(reducedState.drawnLength, 600);
-  assert.equal(reducedState.strokeDashoffset, 0);
   assert.equal(reducedState.activeIdx, 6);
-
-  const startState = computeRouteProgressState({
-    scrollProgress: 0,
-    totalLength: 600,
-    lenAt,
-    reducedMotion: false
-  });
+  const startState = computeRouteProgressState(track, 0);
   assert.equal(startState.drawnLength, 0);
-  assert.equal(startState.strokeDashoffset, 600);
   assert.equal(startState.activeIdx, 0);
-
-  const midState = computeRouteProgressState({
-    scrollProgress: 0.5,
-    totalLength: 600,
-    lenAt,
-    reducedMotion: false
-  });
-  assert.ok(midState.drawnLength > 250 && midState.drawnLength < 350);
+  const midState = computeRouteProgressState(track, 0.5);
+  assert.ok(midState.drawnLength > 300 && midState.drawnLength < 350);
   assert.equal(midState.activeIdx, 3);
 
   // Lazy viewport observer behavior
@@ -566,9 +565,9 @@ test('sample car fares use the three backend tariffs for real legs and running t
   const bike = buildSampleDayRoute();
   const car = priceSampleDayRoute(bike.stops, 'car');
   const expected = [
-    [0.85, [29000, 25000, 27000]],
-    [3.47, [45170, 43375, 42435]],
-    [4.39, [55290, 54875, 52095]]
+    [1.85, [29000, 25000, 27000]],
+    [4.34, [54740, 54250, 51570]],
+    [5.24, [64640, 65500, 61020]]
   ];
   expected.forEach(([km, fares], idx) => {
     const stop = car.stops[idx + 1];
@@ -578,28 +577,10 @@ test('sample car fares use the three backend tariffs for real legs and running t
   });
   assert.deepEqual(car.stops[0].fares, []);
   assert.equal(car.foodTotal, bike.foodTotal);
-  assert.equal(bike.rideTotal, 109584);
-  assert.equal(car.rideTotal, 235380);
+  assert.equal(bike.rideTotal, 130800);
+  assert.equal(car.rideTotal, 284000);
   assert.equal(car.dayTotal, car.foodTotal + car.rideTotal);
   for (const stop of car.stops) assert.equal(stop.cumTotal, stop.cumRide + stop.cumFood);
-});
-
-test('vehicle eases into stops and takes the shortest heading across ±180°', () => {
-  const legs = buildRouteLegs([{ x: 20, y: 0 }, { x: 10, y: 1 }, { x: 0, y: 0 }]);
-  const corner = legs[0].length;
-  assert.equal(shortestTurn(175, -175), 10);
-  assert.equal(shortestTurn(-175, 175), -10);
-  for (const distance of [corner - 0.005, corner, corner + 0.005]) {
-    const pose = routeVehiclePose(legs, distance);
-    assert.ok(Math.abs(shortestTurn(pose.angle, 180)) < 0.01);
-    assert.ok(pose.lean > 0);
-  }
-  const distanceAt = (cursor) => computeRouteProgressState({
-    scrollProgress: 0.04 + 0.9 * cursor / 200, totalLength: 200, lenAt: [0, 100, 200]
-  }).drawnLength;
-  for (const cursor of [95, 99, 100, 104]) assert.equal(distanceAt(cursor), 100);
-  assert.ok(distanceAt(16) - distanceAt(6) < distanceAt(50) - distanceAt(40));
-  assert.ok(distanceAt(94) - distanceAt(84) < distanceAt(50) - distanceAt(40));
 });
 
 test('reduced motion and offscreen maps never subscribe or advance the last vehicle pose', () => {

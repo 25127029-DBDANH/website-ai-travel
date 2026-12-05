@@ -1194,7 +1194,8 @@ details[open] .faq-pm::after {
   padding: 0;
   border: 0;
   background: transparent;
-  overflow: hidden;
+  /* Native dialog autofocus must not scroll the entering sheet into view. */
+  overflow: clip;
 }
 .header-mobile-drawer::backdrop {
   background: rgb(29 25 21 / 0.42);
@@ -1222,8 +1223,7 @@ details[open] .faq-pm::after {
   }
 }
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
-  .quick-dialog[open] { animation: quick-slide var(--vehicle-swap-duration) var(--ease-out-strong); }
-  @keyframes quick-slide { from { transform: translateY(100%); } }
+  .quick-dialog[open] { animation: header-drawer-in var(--vehicle-swap-duration) var(--ease-out-strong) both; }
 }
 @media (min-width: 641px) {
   .quick-dialog {
@@ -1248,6 +1248,31 @@ details[open] .faq-pm::after {
   opacity: var(--landing-bg-opacity, 1);
   filter: blur(var(--landing-bg-blur, 0px));
   transform: scale(var(--landing-bg-scale, 1));
+}
+
+.hero-photo-frame:focus-within { z-index: 10; }
+.hero-photo-button:focus-visible {
+  outline: 3px solid theme('colors.vn.lacquer');
+  outline-offset: 3px;
+}
+.hero-photo-caption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: .35rem .5rem;
+  background: rgb(22 16 12 / 86%);
+  color: white;
+  text-align: start;
+  font-size: .8125rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+  .hero-photo-caption { opacity: 0; }
+  .hero-photo-button:is(:hover, :focus-visible) .hero-photo-caption { opacity: 1; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hero-photo-current { animation: hero-photo-fade 300ms ease-out; }
+  @keyframes hero-photo-fade { from { opacity: 0; } }
 }
 
 .catalog-flap {

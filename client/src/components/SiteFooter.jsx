@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useI18n } from '../i18n/I18nContext.jsx';
 
 export default function SiteFooter() {
-  const { lang, t, toggleLanguage } = useI18n();
+  const { t } = useI18n();
 
   const linkClass =
     'editorial-link inline-flex min-h-[44px] min-w-[44px] touch-manipulation select-none items-center gap-1.5 text-[15px] font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F08A7C]';
@@ -50,16 +50,6 @@ export default function SiteFooter() {
               <Link to="/trips" className={linkClass}>
                 {t('nav.myTrips')}
               </Link>
-            </li>
-            <li>
-              <button
-                type="button"
-                onClick={toggleLanguage}
-                lang={lang === 'en' ? 'vi' : 'en'}
-                className={linkClass}
-              >
-                {t('landing.footer.switchLang')}
-              </button>
             </li>
           </ul>
         </nav>

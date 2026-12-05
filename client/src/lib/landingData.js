@@ -1,6 +1,9 @@
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { API_BASE, isBackendEnabled, PLACES } from './api.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
+import routeGeometry from '../data/landingRouteGeometry.json' with { type: 'json' };
+import { geographicRoute } from '../components/landing/dayRouteMapLogic.js';
+import { ROAD_DISTANCE_FACTOR } from './transitPricing.js';
 
 const EARTH_RADIUS_KM = 6371.0;
 
@@ -213,6 +216,16 @@ function findMatchingCatalogPlace(catalogPlaces, nameVi, districtVi) {
   );
 }
 
+// Chiều dài polyline [lng, lat]. Chặng mất hình phố (catalog đổi toạ độ, chỉ còn 2 pin)
+// thì ước tính như app: đường thẳng × hệ số đường phố.
+export function routeLineKm(line = []) {
+  let km = 0;
+  for (let i = 1; i < line.length; i++) {
+    km += haversineKm(line[i - 1][1], line[i - 1][0], line[i][1], line[i][0]);
+  }
+  return line.length > 2 ? km : km * ROAD_DISTANCE_FACTOR;
+}
+
 export function buildSampleDayRoute(catalogPlaces = []) {
   const snapshotPlaces = Array.isArray(snapshot.sampleDayPlaces) ? snapshot.sampleDayPlaces : [];
 
@@ -220,7 +233,13 @@ export function buildSampleDayRoute(catalogPlaces = []) {
   const stops = SAMPLE_DAY_SCHEDULE.map((slot, index) => {
     const snapRow = snapshotPlaces[index] || {};
     const liveRow = findMatchingCatalogPlace(catalogPlaces, slot.nameVi, slot.districtVi);
-    const source = { ...snapRow, ...liveRow };
+    // Tuyến phố tính sẵn từ snapshot, nên chỉ lấy tọa độ live khi snapshot thiếu số hợp lệ.
+    const source = {
+      ...snapRow,
+      ...liveRow,
+      latitude: Number.isFinite(snapRow.latitude) ? snapRow.latitude : liveRow?.latitude,
+      longitude: Number.isFinite(snapRow.longitude) ? snapRow.longitude : liveRow?.longitude
+    };
     const seed = {
       ...source,
       name: slot.nameEn,
@@ -258,14 +277,14 @@ export function buildSampleDayRoute(catalogPlaces = []) {
       latitude,
       longitude
     };
-  }).map((stop, index, arr) => {
-    const prev = arr[index - 1];
-    const legKm = prev
-      ? Math.round(haversineKm(prev.latitude, prev.longitude, stop.latitude, stop.longitude) * 100) / 100
-      : 0;
-    return { ...stop, legKm };
   });
-  return priceSampleDayRoute(stops);
+  // Km và cước theo đúng tuyến vẽ trên bản đồ: pin → đường phố (snapshot OSRM) → pin.
+  const lines = geographicRoute(stops, routeGeometry);
+  const legStops = stops.map((stop, index) => ({
+    ...stop,
+    legKm: index ? Math.round(routeLineKm(lines[index - 1]) * 100) / 100 : 0
+  }));
+  return priceSampleDayRoute(legStops);
 }
 
 export function priceSampleDayRoute(stops, group = 'bike') {
@@ -406,6 +425,7 @@ export function projectCatalogMap(catalogPlaces = [], stops = []) {
   return {
     viewBox: `0 0 ${width} ${height}`,
     mobileViewBox: `${Math.round(mx0)} ${Math.round(my0)} ${Math.round(mx1 - mx0)} ${Math.round(my1 - my0)}`,
+    project,
     mobileBounds: { x0: mx0, x1: mx1, y0: my0, y1: my1 },
     dots,
     districtLabels,
