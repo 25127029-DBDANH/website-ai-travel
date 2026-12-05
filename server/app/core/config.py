@@ -38,6 +38,21 @@ class Settings(BaseSettings):
     CORS_ORIGIN_REGEX: str = ""
 
     GEMINI_API_KEY: str = ""
+    # Primary OpenAI-compatible AI provider (NVIDIA API Catalog or OpenRouter).
+    # Empty AI_PROVIDER means: openai_compatible when AI_API_KEY is set, else gemini.
+    AI_PROVIDER: str = ""
+    AI_BASE_URL: str = ""
+    AI_API_KEY: str = ""
+    AI_MODEL: str = ""
+    AI_FALLBACK_MODELS: str = ""
+    AI_ZDR: bool = True
+    AI_REASONING: str = ""
+    AI_DAILY_TOKEN_BUDGET: int = 3_000_000
+    AI_TIMEOUT_SECONDS: float = 25.0
+    # Cost guard: a call charged more than this (USD) locks that model until midnight VN.
+    AI_MAX_COST_PER_CALL: float = 0.0
+    # max_tokens sent to the provider (reasoning tokens included); 0 disables the cap.
+    AI_MAX_OUTPUT_TOKENS: int = 6000
     GOOGLE_CLIENT_ID: str = ""
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
@@ -48,7 +63,17 @@ class Settings(BaseSettings):
     BILLING_ENFORCE: bool = True
     PAYMENT_PROVIDER: str = "mock"
 
-    @field_validator("SMTP_HOST", "SMTP_PORT", "PUBLIC_WEB_URL", mode="before")
+    @field_validator(
+        "SMTP_HOST",
+        "SMTP_PORT",
+        "PUBLIC_WEB_URL",
+        "AI_ZDR",
+        "AI_DAILY_TOKEN_BUDGET",
+        "AI_TIMEOUT_SECONDS",
+        "AI_MAX_COST_PER_CALL",
+        "AI_MAX_OUTPUT_TOKENS",
+        mode="before",
+    )
     @classmethod
     def _use_email_defaults_for_blank_values(cls, value, info):
         if isinstance(value, str) and not value.strip():

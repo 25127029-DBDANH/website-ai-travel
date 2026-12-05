@@ -410,7 +410,7 @@ async def test_trip_created_and_fallback_notifications(
     assert created[0]["link"] == f"/trip/{normal.json()['id']}"
     assert created[0]["meta"] == {"trip_id": normal.json()["id"], "source": "gemini"}
     for item in fallbacks:
-        assert "Gemini đang quá tải, đã dùng lịch dự phòng" in item["body"]
+        assert "AI đang quá tải, đã dùng lịch dự phòng" in item["body"]
         assert item["meta"]["source"] == "fallback"
     assert {item["meta"]["trip_id"] for item in fallbacks} == {
         fallback.json()["id"],

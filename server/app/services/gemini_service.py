@@ -31,6 +31,7 @@ from app.schemas.ai import (
     TripGenerationResponse,
 )
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
+from app.services.llm_provider import ModelBlockedError, OpenAICompatibleProvider
 from app.utils.time import utc_now
 from app.utils.transit_calculator import (
     cars_needed_for_group,
@@ -467,6 +468,7 @@ class GeminiService:
         retry_base_seconds: float = 0.75,
         requests_per_minute: int = 15,
         max_concurrent_requests: int = 2,
+        ai_provider: OpenAICompatibleProvider | None = None,
     ) -> None:
         if max_attempts < 1:
             raise ValueError("max_attempts must be at least 1.")
@@ -476,6 +478,10 @@ class GeminiService:
             raise ValueError("max_total_seconds must be positive.")
 
         self.timeout_seconds = _resolve_timeout_seconds(timeout_seconds)
+        # Primary OpenAI-compatible provider (NVIDIA/OpenRouter); Gemini stays as backup.
+        self._ai_provider = ai_provider
+        self._provider_models = frozenset(ai_provider.models) if ai_provider else frozenset()
+        self._budget_tripped = False
         self.max_total_seconds = min(max_total_seconds, _MAX_TOTAL_TIMEOUT_SECONDS)
         if api_key:
             cleaned = api_key.strip().removeprefix("GEMINI_API_KEY=").strip()
@@ -505,6 +511,9 @@ class GeminiService:
                 "gemini-2.5-flash",
             ]
         self.models = tuple(dict.fromkeys(name.strip() for name in configured if name.strip()))
+        if ai_provider is not None:
+            gemini_models = self.models if client is not None else ()
+            self.models = tuple(dict.fromkeys((*ai_provider.models, *gemini_models)))
         self.active_model: str | None = None
         self.max_attempts = max_attempts
         self.retry_base_seconds = retry_base_seconds
@@ -513,14 +522,14 @@ class GeminiService:
         self._request_times: deque[float] = deque()
         self._circuits: dict[str, tuple[float, datetime, AiStatusState]] = {}
         self._rate_lock = asyncio.Lock()
-        if self._client is not None:
+        if self._client is not None or ai_provider is not None:
             self._status_state: AiStatusState = "ok"
             self._last_error_kind: str = "none"
         else:
             self._status_state = "degraded"
             self._last_error_kind = "not_configured"
         self._status_since: datetime = utc_now()
-        if client is None and not api_key:
+        if client is None and not api_key and ai_provider is None:
             logger.warning(
                 "GEMINI_API_KEY is not configured; AI requests will use local fallback responses."
             )
@@ -536,7 +545,7 @@ class GeminiService:
         }
 
     def _refresh_status(self) -> None:
-        if self._client is None:
+        if self._client is None and self._ai_provider is None:
             return
         now = time.monotonic()
         expired = [entry[1] for entry in self._circuits.values() if entry[0] <= now]
@@ -566,8 +575,12 @@ class GeminiService:
 
     @classmethod
     def _classify_error(cls, error: Exception) -> tuple[AiStatusState, str]:
+        if isinstance(error, ModelBlockedError):
+            return "quota", error.kind
         status_code = cls._error_status_code(error)
         error_name = type(error).__name__
+        if status_code == 402:
+            return "quota", "payment_required"
         if status_code == 429 or error_name in {"ResourceExhausted", "TooManyRequests"}:
             message = str(error).casefold()
             if "quota" in message or "perday" in message or cls._quota_metadata(error)[1]:
@@ -779,16 +792,37 @@ class GeminiService:
         prompt: str,
         response_model: type[ModelT],
     ) -> ModelT | None:
-        if self._client is None:
+        if self._client is None and self._ai_provider is None:
             self._record_status("degraded", "not_configured")
             return None
         loop = asyncio.get_running_loop()
         deadline = loop.time() + self.max_total_seconds
+        schema = _model_schema(response_model)
         config = {
             "temperature": 0.4,
             "response_mime_type": "application/json",
-            "response_json_schema": _model_schema(response_model),
+            "response_json_schema": schema,
         }
+        provider = self._ai_provider
+        if provider is not None:
+            if provider.budget.exhausted():
+                if not self._budget_tripped:
+                    logger.warning(
+                        "AI daily token budget reached (%d); skipping %s until midnight.",
+                        provider.budget.limit,
+                        provider.label,
+                    )
+                self._budget_tripped = True
+                for name in provider.models:
+                    self._trip(
+                        name, "degraded", "daily_budget", provider.budget.seconds_until_reset()
+                    )
+                self._record_status("degraded", "daily_budget")
+            elif self._budget_tripped:
+                self._budget_tripped = False
+                for name in provider.models:
+                    self._circuits.pop(name, None)
+                self._refresh_status()
         pending_model = None
         previous_model = None
         try:
@@ -804,7 +838,7 @@ class GeminiService:
                                     self._circuits.get(model) is not retry_circuit
                                     and model in self._circuits
                                 ):
-                                    logger.info("Gemini model circuit open; skipping %s.", model)
+                                    logger.info("AI model circuit open; skipping %s.", model)
                                     break
                                 if not await self._wait_for_rate_slot(deadline):
                                     return None
@@ -814,15 +848,30 @@ class GeminiService:
                                     and model in self._circuits
                                 ):
                                     break
-                                timeout = min(self.timeout_seconds, deadline - loop.time())
+                                is_provider = model in self._provider_models
+                                limit = (
+                                    provider.timeout_seconds
+                                    if is_provider and provider is not None
+                                    else self.timeout_seconds
+                                )
+                                timeout = min(limit, deadline - loop.time())
                                 if timeout <= 0:
                                     return None
                                 if previous_model and previous_model != model:
                                     logger.info(
-                                        "Gemini %s overloaded → using %s", previous_model, model
+                                        "AI %s overloaded → using %s", previous_model, model
                                     )
                                 previous_model = model
-                                if self._use_async_sdk:
+                                if is_provider and provider is not None:
+                                    call = provider.generate_json(
+                                        prompt,
+                                        None,  # SYSTEM_INSTRUCTION is already in the prompt.
+                                        schema,
+                                        response_model.__name__,
+                                        model=model,
+                                        timeout=timeout,
+                                    )
+                                elif self._use_async_sdk:
                                     call = self._client.aio.models.generate_content(
                                         model=model,
                                         contents=prompt,
@@ -844,9 +893,16 @@ class GeminiService:
                                 pending_model = model
                                 response = await asyncio.wait_for(call, timeout)
                                 pending_model = None
-                            if not response.text:
-                                raise ValueError("Gemini returned an empty structured response.")
-                            parsed = _validate_json(response_model, response.text)
+                            if is_provider:
+                                if not response:
+                                    raise ValueError("AI provider returned an empty response.")
+                                parsed = _validate_object(response_model, response)
+                            else:
+                                if not response.text:
+                                    raise ValueError(
+                                        "Gemini returned an empty structured response."
+                                    )
+                                parsed = _validate_json(response_model, response.text)
                             if (
                                 retry_circuit is not None
                                 and self._circuits.get(model) is retry_circuit
@@ -863,7 +919,7 @@ class GeminiService:
                             reasons = self._error_reasons(error)
                             if state != "quota":  # quota đã có cảnh báo riêng bên dưới
                                 logger.warning(
-                                    "Gemini %s failed: %s %s reason=%s",
+                                    "AI %s failed: %s %s reason=%s",
                                     model,
                                     self._safe_error_message(error),
                                     getattr(error, "status", "") or "",
@@ -877,6 +933,9 @@ class GeminiService:
                             )
                             if state == "quota":
                                 requested, ids = self._quota_metadata(error)
+                                retry_after = getattr(error, "retry_after", None)
+                                if isinstance(retry_after, (int, float)) and retry_after > 0:
+                                    requested = float(retry_after)
                                 daily = "perday" in (str(error) + " ".join(ids)).casefold()
                                 delay = (
                                     requested if requested is not None else (900 if daily else 60)
@@ -885,7 +944,7 @@ class GeminiService:
                                     delay = min(delay, 900)
                                 retry = False
                                 logger.warning(
-                                    "Gemini %s quotaId=%s", kind, ",".join(ids) or "unknown"
+                                    "AI %s %s quotaId=%s", model, kind, ",".join(ids) or "unknown"
                                 )
                             existing = self._circuits.get(model)
                             self._trip(model, state, kind, delay)
