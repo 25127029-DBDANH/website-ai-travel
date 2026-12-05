@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
-import { api, assetUrl } from '../lib/api.js';
+import { api, assetUrl, snapshotDistricts } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
@@ -14,7 +14,7 @@ import { CURRENCY_STORAGE_KEY, geoApi, getInitialCurrency, saveCurrency } from '
 import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
   applyParsedToForm, buildAiRequest, createGenerationSession, defaultTripForm,
-  describeFilledFields, districtFromStartLocation, executeApproveConcept, executeConceptRequest,
+  describeFilledFields, selectedDistricts, executeApproveConcept, executeConceptRequest,
   makeFallbackConcept, missingParsedLabels, sanitizeInterests, validateTripForm
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
@@ -27,6 +27,7 @@ import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
 import ConceptDialog from './tripForm/ConceptDialog.jsx';
 import { WizardBanners, WizardFooter } from './tripForm/controls.jsx';
+import StepMeals from './tripForm/StepMeals.jsx';
 import StepVibe from './tripForm/StepVibe.jsx';
 import StepWhenWhere from './tripForm/StepWhenWhere.jsx';
 import StepWho from './tripForm/StepWho.jsx';
@@ -172,18 +173,26 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     return focusPlanAfterScroll(reducedMotion);
   }, [focusTrigger, reducedMotion, focusPlanAfterScroll]);
 
+  const [districtRows, setDistrictRows] = useState(snapshotDistricts);
+  useEffect(() => {
+    if (isIntro) return;
+    let active = true;
+    api.listDistricts().then(rows => { if (active) setDistrictRows(rows); });
+    return () => { active = false; };
+  }, [isIntro]);
+
   // Bộ đếm "Có N địa điểm hợp gu" (T-045). Debounce 400 ms; null/404/lỗi → ẩn.
   const interestsKey = sanitizeInterests(form.interests).join(',');
-  const stayDistrict = districtFromStartLocation(form.start_location);
+  const districtsKey = selectedDistricts(form).join(',');
   useEffect(() => {
-    if (isIntro || !interestsKey) { setMatchInfo(null); return undefined; }
+    if (isIntro || !interestsKey || !districtsKey) { setMatchInfo(null); return undefined; }
     let active = true;
     const timer = setTimeout(async () => {
-      const result = await api.matchCount({ interests: interestsKey.split(','), districts: [stayDistrict] });
+      const result = await api.matchCount({ interests: interestsKey.split(','), districts: districtsKey.split(',') });
       if (active) setMatchInfo(result);
     }, 400);
     return () => { active = false; clearTimeout(timer); };
-  }, [isIntro, interestsKey, stayDistrict]);
+  }, [isIntro, interestsKey, districtsKey]);
 
   const waitingImages = useMemo(() => {
     const samples = (matchInfo?.samples || [])
@@ -275,7 +284,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     if (targetIndex > currentIndex) {
       for (let i = Math.max(0, currentIndex); i < targetIndex; i += 1) {
         const id = WIZARD_STEPS[i].id;
-        const errors = validateStep(id, form, { budgetDraft });
+        const errors = validateStep(id, form, { budgetDraft, districtRows });
         if (Object.keys(errors).length > 0) {
           showErrorsOn(id, errors);
           return;
@@ -357,7 +366,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setQuickFillError('');
     setCancelToast('');
 
-    const validation = validateTripForm(form, budgetDraft);
+    const validation = validateTripForm(form, budgetDraft, undefined, districtRows);
     if (!validation.valid) {
       showErrorsOn(findStepForErrors(validation.errors) || step, validation.errors);
       return;
@@ -435,7 +444,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     });
   };
 
-  const statuses = stepStatus(form, { budgetDraft });
+  const statuses = stepStatus(form, { budgetDraft, districtRows });
   const searchPlaces = useCallback((params) => api.searchPlaces(params), []);
   const sharedStepProps = { form, onPatch: update, errors: fieldErrors, t, highlighted, headingRef: stepHeadingRef };
   const summaryProps = { form, t, lang, matchInfo, onEdit: handleSelectStep, currentStep: step };
@@ -465,7 +474,8 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                   }}
                   onQuickFill={handleQuickFill} sentenceRef={sentenceRef} />
               )}
-              {step === 'when_where' && <StepWhenWhere {...sharedStepProps} lang={lang} />}
+              {step === 'when_where' && <StepWhenWhere {...sharedStepProps} districtRows={districtRows} lang={lang} />}
+              {step === 'meals' && <StepMeals {...sharedStepProps} districtRows={districtRows} lang={lang} />}
               {step === 'who' && <StepWho {...sharedStepProps} />}
               {step === 'vibe' && (
                 <StepVibe

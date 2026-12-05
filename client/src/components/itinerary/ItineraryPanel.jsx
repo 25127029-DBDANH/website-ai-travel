@@ -1,3 +1,5 @@
+import { itineraryMeal } from "../../lib/mealPlanning.js";
+
 import {
   AlertTriangle,
   Briefcase,
@@ -669,6 +671,9 @@ export default function ItineraryPanel({
         )}
         aria-label={t('itinerary.title')}
       >
+        {['budget_warning', 'district_warning', 'meal_warning'].map(key => trip?.[key] && (
+          <p key={key} role="status" className="shrink-0 bg-amber-50 px-4 py-2 text-sm text-amber-900">{trip[key]}</p>
+        ))}
         {/* THANH CÔNG CỤ GỌN: Chọn ngày + Chia sẻ + Xuất lịch + Menu tiện ích */}
         <header className="relative z-20 shrink-0 border-b border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -935,6 +940,9 @@ export default function ItineraryPanel({
                               aria-hidden="true"
                               className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi bg-vn-lacquer sm:block"
                             />
+                            {itineraryMeal(item) && <span className="mb-1 inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                              {t(`itinerary.meal.${itineraryMeal(item)}`)}
+                            </span>}
                             <TimelineItem
                               item={item}
                               tripId={trip?.id}

@@ -1,3 +1,5 @@
+import { itineraryMeal } from "../../lib/mealPlanning.js";
+
 import {
   AlertCircle,
   ArrowLeft,
@@ -432,10 +434,10 @@ export default function PlaceDrawer({
                             </span>
                           ) : null}
 
-                          {stop?.is_lunch ? (
+                          {itineraryMeal(stop) ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
                               <Utensils className="h-3 w-3" aria-hidden="true" />
-                              <span>{t('place.lunch')}</span>
+                              <span>{t(`itinerary.meal.${itineraryMeal(stop)}`)}</span>
                             </span>
                           ) : null}
                         </div>

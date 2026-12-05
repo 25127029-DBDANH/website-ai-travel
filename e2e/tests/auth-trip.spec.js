@@ -106,6 +106,8 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
     const nextButton = page.getByRole('button', { name: 'Next', exact: true });
 
     await nextButton.click();
+    await expect(page.getByRole('heading', { level: 3, name: 'Meals', exact: true })).toBeVisible();
+    await nextButton.click();
     await expect(
       page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })
     ).toBeVisible();
@@ -288,8 +290,10 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   await expect(plan.locator('[data-start-address-map="true"] .leaflet-container')).toBeVisible();
   await expect(plan.locator('[data-start-address-map="true"] .leaflet-marker-icon')).toBeVisible();
 
-  // Go to Page 3: Travel party (no member care needs, dropdowns open via keyboard, includes self_drive)
+  // Continue to Travel party (no member care needs, dropdowns open via keyboard, includes self_drive)
   const nextBtn = plan.getByRole('button', { name: 'Tiếp', exact: true });
+  await nextBtn.click();
+  await expect(plan.getByRole('heading', { level: 3, name: 'Bữa ăn', exact: true })).toBeVisible();
   await nextBtn.click();
   await expect(
     plan.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })
@@ -318,7 +322,7 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   await expect(transportListbox).toBeHidden();
   await expect(transportTrigger).toContainText('Tự túc (xe riêng)');
 
-  // Go to Page 4: Multi-currency budget + interests + collapsed "Tuỳ chọn thêm"
+  // Continue to Multi-currency budget + interests + collapsed "Tuỳ chọn thêm"
   await nextBtn.click();
   await expect(
     plan.getByRole('heading', { level: 3, name: 'Ngân sách & sở thích', exact: true })

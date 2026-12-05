@@ -1,3 +1,5 @@
+import { itineraryMeal } from "../../lib/mealPlanning.js";
+
 import {
   Bike,
   Camera,
@@ -210,9 +212,9 @@ export default function LiveCompanionView({
                   <h4 className="min-w-0 break-words font-display text-xl font-extrabold text-vn-ink">
                     {nextStop.place_name}
                   </h4>
-                  {nextStop.is_lunch && (
+                  {itineraryMeal(nextStop) && (
                     <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                      {t('companion.live.lunchTag')}
+                      {t(`itinerary.meal.${itineraryMeal(nextStop)}`)}
                     </span>
                   )}
                 </div>

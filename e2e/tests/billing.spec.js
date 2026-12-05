@@ -28,6 +28,8 @@ async function openStepByStepWizard(page) {
 async function advanceFromWhenWhereToVibe(page) {
   const nextButton = page.getByRole('button', { name: 'Next', exact: true });
   await nextButton.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Meals', exact: true })).toBeVisible();
+  await nextButton.click();
   await expect(
     page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })
   ).toBeVisible();
@@ -108,6 +110,8 @@ test('402 IP-scope paywall displays sign-in guidance and preserves form state af
   const back = page.getByRole('button', { name: 'Back', exact: true });
   await back.click();
   await expect(page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })).toBeVisible();
+  await back.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Meals', exact: true })).toBeVisible();
   await back.click();
   await expect(page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })).toBeVisible();
   await expect(twoDaysButton).toHaveAttribute('aria-pressed', 'true');

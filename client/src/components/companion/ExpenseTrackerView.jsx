@@ -1,3 +1,5 @@
+import { itineraryMeal } from "../../lib/mealPlanning.js";
+
 import {
   AlertCircle,
   Bike,
@@ -48,7 +50,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         name: placeLabel,
         planned: totalPlaceCost,
         actual: totalPlaceCost,
-        category: it.is_lunch ? 'food' : (it.category || 'sightseeing'),
+        category: itineraryMeal(it) ? 'food' : (it.category || 'sightseeing'),
         dayNumber: it.day_number,
         isTransit: false
       });
