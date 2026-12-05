@@ -1,11 +1,23 @@
 import { motion, useScroll, useTransform } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
+import { drawHeroPhotos } from '../../lib/heroPhotoRotation.js';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { localeTag, useI18n } from '../../i18n/I18nContext.jsx';
 import { badgeKeys, deckKeys, copyFrame } from '../../i18n/translations.js';
 import { cn } from '../../lib/cn.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
-import Landmark81Tower from './Landmark81Tower.jsx';
+
+const Landmark81Tower = lazy(() => import('./Landmark81Tower.jsx').catch(() => ({ default: LandmarkPlaceholder })));
+
+function LandmarkPlaceholder() {
+  return <div aria-hidden="true" className="h-[144px] w-[134px] shrink-0 sm:h-[172px] sm:w-[152px]" />;
+}
+
+const heroPoolReady = import('../../data/heroPhotoPool.js').then(
+  module => module.heroPhotoPool,
+  () => []
+);
 
 const motionQuery = '(prefers-reduced-motion: reduce)';
 function subscribeMotion(listener) {
@@ -91,56 +103,161 @@ function RotatingCopy({ keys, step, reduced }) {
   </>;
 }
 
-const HERO_PHOTOS = [
+const PHOTO_FRAMES = [
   {
     key: 'p1',
-    src: '/images/form/interest-local_classics.webp',
+    fallback: '/images/form/interest-local_classics.webp',
     width: 800,
     height: 600,
     altKey: 'hero.photo1Alt',
-    highPriority: true,
-    lazy: false,
     rotate: '-2.4deg',
     desktopPos: 'sm:left-[3%] sm:top-0 sm:w-[58%]',
     aspect: 'aspect-square sm:aspect-[4/3]'
   },
   {
     key: 'p2',
-    src: '/images/form/interest-coffee_retro.webp',
+    fallback: '/images/form/interest-coffee_retro.webp',
     width: 600,
     height: 800,
     altKey: 'hero.photo2Alt',
-    highPriority: false,
-    lazy: false,
     rotate: '2deg',
     desktopPos: 'sm:right-0 sm:top-[16%] sm:z-[2] sm:w-[43%]',
     aspect: 'aspect-square sm:aspect-[3/4]'
   },
   {
     key: 'p3',
-    src: '/images/form/template-food_tour.webp',
+    fallback: '/images/form/template-food_tour.webp',
     width: 800,
     height: 800,
     altKey: 'hero.photo3Alt',
-    highPriority: false,
-    lazy: true,
     rotate: '1.2deg',
-    desktopPos: 'hidden sm:bottom-[6%] sm:left-0 sm:z-[3] sm:block sm:w-[50%]',
+    desktopPos: 'sm:bottom-[6%] sm:left-0 sm:z-[3] sm:block sm:w-[50%]',
     aspect: 'aspect-square sm:aspect-[5/4]'
   },
   {
     key: 'p4',
-    src: '/images/form/interest-seafood_nhau.webp',
+    fallback: '/images/form/interest-seafood_nhau.webp',
     width: 800,
     height: 600,
     altKey: 'hero.photo4Alt',
-    highPriority: false,
-    lazy: false,
     rotate: '-1.6deg',
     desktopPos: 'sm:bottom-0 sm:right-[4%] sm:z-[4] sm:w-[45%]',
     aspect: 'aspect-square sm:aspect-[4/3]'
   }
 ];
+
+async function preloadHeroPhoto(photo, priority) {
+  const image = new Image();
+  image.fetchPriority = priority;
+  let timeout;
+  try {
+    image.src = photo.photo_url;
+    return await Promise.race([
+      image.decode().then(() => true),
+      new Promise(resolve => { timeout = setTimeout(() => resolve(false), 8000); })
+    ]);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function prepareHeroPhotos(active, rotation, mounted) {
+  const heroPhotoPool = await heroPoolReady;
+  const ready = [];
+  while (mounted.current && ready.length < 4) {
+    const draw = drawHeroPhotos(heroPhotoPool, { ...rotation, active, ready });
+    if (!draw.photos.length) break;
+    rotation.seen = draw.seen;
+    const loaded = await Promise.all(draw.photos.map((photo, index) =>
+      preloadHeroPhoto(photo, !active.length && !ready.length && index === 0 ? 'high' : 'low')
+    ));
+    draw.photos.forEach((photo, index) => {
+      if (loaded[index]) ready.push(photo);
+      else rotation.failed.add(photo.no);
+    });
+  }
+  // With fewer than eight working URLs keep any frames we cannot replace.
+  return ready.length ? [...ready, ...active.slice(ready.length)] : active;
+}
+
+function HeroPhotos({ autoRotateOff, hidden, drifts }) {
+  const { lang, t } = useI18n();
+  const { openPlace, isOpen } = usePlaceDrawer();
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = autoRotateOff || hidden || hovered || focused || isOpen;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const [frame, setFrame] = useState({ current: [], previous: [] });
+  const rotation = useRef({ seen: new Set(), failed: new Set() });
+  const pending = useRef(null);
+
+  useEffect(() => {
+    const current = frame.current;
+    if (current.length && paused) return;
+    // Keep the same reserved batch if focus/hover interrupts its timer.
+    if (!pending.current) pending.current = prepareHeroPhotos(current, rotation.current, mounted);
+    let cancelled = false;
+    const advance = async () => {
+      const next = await pending.current;
+      if (cancelled || next === current) return;
+      pending.current = null;
+      setFrame({ current: next, previous: current });
+    };
+    const timer = current.length ? setTimeout(advance, 10000) : undefined;
+    if (!current.length) advance();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [frame, paused]);
+
+  return (
+    <div role="group" aria-label={t('hero.photosLabel')}
+      onPointerEnter={event => { if (event.pointerType !== 'touch') setHovered(true); }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
+      className="grid grid-cols-2 gap-2.5 pt-0.5 sm:relative sm:block sm:h-[460px] sm:max-w-[560px] lg:h-[500px] lg:max-w-none"
+    >
+      {PHOTO_FRAMES.map((slot, index) => {
+        const photo = frame.current[index];
+        const previous = frame.previous[index];
+        const name = lang === 'vi' ? photo?.name_vi : photo?.name_en;
+        return (
+          <motion.figure key={slot.key} style={{ y: drifts[index] }}
+            className={cn('hero-photo-frame m-0 min-w-0 sm:absolute', slot.desktopPos)}
+          >
+            <button type="button" disabled={!photo} style={{ '--r': slot.rotate }}
+              className="pasted-photo hero-photo-button block w-full p-1 sm:p-2"
+              aria-label={photo ? t('hero.viewPlace', { name }) : t(slot.altKey)}
+              onClick={() => openPlace({ seed: { ...photo, name: photo.name_en } })}
+            >
+              <span className={cn('relative block overflow-hidden rounded-[2px]', slot.aspect)}>
+                <span className="quick-hero-photo absolute inset-0">
+                  <img src={previous?.photo_url || slot.fallback} alt="" width={slot.width} height={slot.height}
+                    fetchpriority={!photo && index === 0 ? 'high' : undefined}
+                    className="absolute inset-0 h-full w-full object-cover" />
+                  {photo && (
+                    <img key={photo.no} src={photo.photo_url} alt="" width={slot.width} height={slot.height}
+                      fetchpriority={index === 0 ? 'high' : undefined}
+                      className="hero-photo-current absolute inset-0 h-full w-full object-cover" />
+                  )}
+                </span>
+                {name && <span className="hero-photo-caption">{name}</span>}
+              </span>
+            </button>
+          </motion.figure>
+        );
+      })}
+    </div>
+  );
+}
 
 function DistrictPopover({ summary }) {
   const { t, lang } = useI18n();
@@ -330,43 +447,14 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
                   {t('hero.noAccount')}
                 </span>
               </div>
-              <Landmark81Tower
-                reduced={reduced || systemReduced}
-                autoRotate={!autoRotateOff}
-              />
+              <Suspense fallback={<LandmarkPlaceholder />}>
+                <Landmark81Tower reduced={reduced || systemReduced} autoRotate={!autoRotateOff} />
+              </Suspense>
             </div>
           </div>
         </div>
 
-        <div
-          role="group"
-          aria-label={t('hero.photosLabel')}
-          className="grid grid-cols-3 gap-2.5 pt-0.5 sm:relative sm:block sm:h-[460px] sm:max-w-[560px] lg:h-[500px] lg:max-w-none"
-        >
-          {HERO_PHOTOS.map((photo, index) => (
-            <motion.figure
-              key={photo.key}
-              style={{ y: drifts[index] }}
-              className={cn('m-0 sm:absolute', photo.desktopPos)}
-            >
-              <div
-                style={{ '--r': photo.rotate }}
-                className="pasted-photo p-1 sm:p-2"
-              >
-                <img
-                  src={photo.src}
-                  alt={t(photo.altKey)}
-                  width={photo.width}
-                  height={photo.height}
-                  loading={photo.lazy ? 'lazy' : undefined}
-                  fetchpriority={photo.highPriority ? 'high' : undefined}
-                  decoding={photo.highPriority ? 'sync' : 'async'}
-                  className={cn('quick-hero-photo block w-full rounded-[2px] object-cover', photo.aspect)}
-                />
-              </div>
-            </motion.figure>
-          ))}
-        </div>
+        <HeroPhotos autoRotateOff={autoRotateOff} hidden={hidden} drifts={drifts} />
       </div>
     </section>
   );
