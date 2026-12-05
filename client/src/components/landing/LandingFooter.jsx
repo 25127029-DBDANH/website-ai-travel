@@ -122,7 +122,7 @@ function SocialLinks() {
 }
 
 export default function LandingFooter({ catalogSummary, onJumpPlan }) {
-  const { lang, t, toggleLanguage } = useI18n();
+  const { lang, t } = useI18n();
   const formattedCount = new Intl.NumberFormat(localeTag(lang)).format(
     catalogSummary.totalPlaces
   );
@@ -173,16 +173,6 @@ export default function LandingFooter({ catalogSummary, onJumpPlan }) {
             <a href="#hoi-dap" className={linkClass}>
               {t('landing.nav.faq')}
             </a>
-          </li>
-          <li>
-            <button
-              type="button"
-              onClick={toggleLanguage}
-              lang={lang === 'en' ? 'vi' : 'en'}
-              className={linkClass}
-            >
-              {t('landing.footer.switchLang')}
-            </button>
           </li>
         </ul>
         </nav>

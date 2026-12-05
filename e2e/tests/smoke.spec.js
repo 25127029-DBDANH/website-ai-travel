@@ -103,10 +103,10 @@ test.describe('Smoke checks', () => {
     const models = section.getByRole('radiogroup', { name: 'Loại xe' });
     const rides = section.locator('dl div').filter({ has: page.getByText('Tiền xe', { exact: true }) }).locator('dd');
     await expect(models.getByRole('radio', { name: 'Tay ga' })).toBeChecked();
-    await expect(rides).toHaveText('109.600đ');
+    await expect(rides).toHaveText('130.800đ');
     await groups.getByRole('radio', { name: 'Ô tô' }).check();
-    await expect(rides).toHaveText('235.400đ');
-    await expect(section.locator('[data-route-total]')).toHaveText('900.400đ');
+    await expect(rides).toHaveText('284.000đ');
+    await expect(section.locator('[data-route-total]')).toHaveText('949.000đ');
     const sedan = models.getByRole('radio', { name: 'Sedan 4 chỗ' });
     await expect(sedan).toBeChecked();
     await sedan.press('ArrowRight');

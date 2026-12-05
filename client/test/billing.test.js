@@ -227,7 +227,7 @@ test('getPlanLimitMessage renders scope=ip, Plus fair-use, and standard metrics 
       tVi,
       'vi'
     ),
-    'Mạng này đã dùng hết lượt tạo lịch miễn phí tháng này, đăng nhập để dùng lượt của riêng bạn'
+    'Mạng này đã dùng hết lượt tạo lịch miễn phí tháng này. Đăng nhập để dùng lượt của riêng bạn.'
   );
 
   assert.equal(

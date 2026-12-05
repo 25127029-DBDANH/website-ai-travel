@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 const title = 'Welcome to Saigon';
-const benefits = ['Save your itineraries long-term', 'Get suggestions based on your interests',
-  'Sync across devices', 'Receive alerts during your trip'];
+const benefits = ['Keep your itineraries for good', 'Get suggestions based on your interests',
+  'Sync across devices', 'Get alerts during your trip'];
 
 async function expectNoWelcome(page) {
   await page.clock.runFor(1800);

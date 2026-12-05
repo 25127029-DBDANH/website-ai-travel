@@ -4,7 +4,7 @@ import RouteVehiclePicker from './RouteVehiclePicker.jsx';
 import DayStopSummary from './DayStopSummary.jsx';
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { useScroll } from 'motion/react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import {
@@ -17,12 +17,21 @@ import {
   roundThousandVnd
 } from '../../lib/landingData.js';
 import {
-  buildRouteLegs, computeRouteProgressState, followRouteScroll, observeNearViewport,
-  readVehiclePreference, routeVehiclePose, saveVehiclePreference, VEHICLE_CHANGE, VEHICLE_MODELS
+  buildRouteTrack, computeRouteProgressState, geographicRoute, projectRoute, followRouteScroll, observeNearViewport,
+  readVehiclePreference, saveVehiclePreference, VEHICLE_CHANGE, VEHICLE_MODELS
 } from './dayRouteMapLogic.js';
+
+import routeSnapshot from '../../data/landingRouteGeometry.json';
 
 const LazyDayRouteOsmMap = lazy(() => import('./DayRouteOsmMap.jsx'));
 
+// Tight alpha bounds of the 2× artwork. Transparent padding differs by model.
+const spriteViewBoxes = {
+  scooter: '0 9 111 57', underbone: '0 9 111 57', ebike: '0 8 112 59', manual: '0 6 111 62',
+  sedan: '0 3 234 121', ev: '0 2 233 122', hatchback: '3 3 224 121', suv: '0 2 232 122'
+};
+
+const snapshotStops = buildSampleDayRoute().stops;
 const motionQuery = '(prefers-reduced-motion: reduce)';
 function onMotionPreferenceChange(listener) {
   const media = window.matchMedia(motionQuery);
@@ -74,6 +83,10 @@ export default function DayRouteStory({ catalogPlaces }) {
   const [mapVisible, setMapVisible] = useState(false);
   const svgRef = useRef(null);
   const vehicleRef = useRef(null);
+  const viewportRef = useRef(null);
+  const sceneRef = useRef(null);
+  const pinRefs = useRef([]);
+  const roadRefs = useRef([]);
   const lineRefs = useRef([]);
   const lastProgress = useRef(reduced ? 1 : 0);
   const [unitsPerPixel, setUnitsPerPixel] = useState(1);
@@ -81,6 +94,8 @@ export default function DayRouteStory({ catalogPlaces }) {
   const [compactMap, setCompactMap] = useState(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 820px)').matches : false
   );
+  const [narrowMap, setNarrowMap] = useState(() => typeof window !== 'undefined' && window.matchMedia('(width < 640px)').matches);
+  const followVehicle = narrowMap && !reduced;
   const [desktopMap, setDesktopMap] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
   const [mapCollapsed, setMapCollapsed] = useState(false);
   const [shouldLoadMap, setShouldLoadMap] = useState(false);
@@ -95,9 +110,14 @@ export default function DayRouteStory({ catalogPlaces }) {
   const [activeIdx, setActiveIdx] = useState(() => (reduced ? lastStopIdx : 0));
   const [nearPinIdx, setNearPinIdx] = useState(-1);
 
+  // Keep Leaflet's projection mounted when only catalog details change.
+  const mapStops = bikeRoute.stops.every((stop, i) =>
+    stop.latitude === snapshotStops[i].latitude && stop.longitude === snapshotStops[i].longitude
+  ) ? snapshotStops : bikeRoute.stops;
+
   const fallbackMap = useMemo(
-    () => projectCatalogMap(catalogPlaces, bikeRoute.stops),
-    [catalogPlaces, bikeRoute.stops]
+    () => projectCatalogMap([], mapStops),
+    [mapStops]
   );
 
   useEffect(() => {
@@ -109,47 +129,37 @@ export default function DayRouteStory({ catalogPlaces }) {
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     const mq = window.matchMedia('(max-width: 820px)');
+    const narrow = window.matchMedia('(width < 640px)');
     const desktop = window.matchMedia('(min-width: 1024px)');
     const onChange = () => {
+      setNarrowMap(narrow.matches);
       setCompactMap(mq.matches);
       setDesktopMap(desktop.matches);
     };
     onChange();
+    narrow.addEventListener('change', onChange);
     desktop.addEventListener('change', onChange);
     mq.addEventListener('change', onChange);
     return () => {
       mq.removeEventListener('change', onChange);
+      narrow.removeEventListener('change', onChange);
       desktop.removeEventListener('change', onChange);
     };
   }, []);
 
+  const lines = useMemo(() => geographicRoute(mapStops, routeSnapshot), [mapStops]);
+  const projection = liveProjection?.source === lines && liveProjection.followVehicle === followVehicle ? liveProjection : null;
   const overlayGeometry = useMemo(() => {
-    if (liveProjection && !tilesUnavailable && liveProjection.pins?.length === dayRoute.stops.length) {
-      const pathD = liveProjection.pins
-        .map((pin, idx) => `${idx === 0 ? 'M' : 'L'}${pin.x},${pin.y}`)
-        .join(' ');
-      return {
-        isPixelSpace: true,
-        viewBox: `0 0 ${liveProjection.width} ${liveProjection.height}`,
-        preserveAspectRatio: 'none',
-        pins: liveProjection.pins,
-        pathD
-      };
-    }
+    const projected = projection?.lines ?? projectRoute(lines, fallbackMap.project);
+    const pins = [projected[0][0], ...projected.map(line => line.at(-1))].map((p, index) => ({ ...p, index }));
     return {
-      isPixelSpace: false,
-      viewBox: compactMap ? fallbackMap.mobileViewBox : fallbackMap.viewBox,
-      preserveAspectRatio: compactMap ? 'xMidYMid meet' : 'xMidYMid slice',
-      pins: fallbackMap.pins,
-      pathD: fallbackMap.pathD
+      isPixelSpace: Boolean(projection),
+      viewBox: projection ? `0 0 ${projection.width} ${projection.height}` : compactMap ? fallbackMap.mobileViewBox : fallbackMap.viewBox,
+      preserveAspectRatio: projection ? 'none' : compactMap ? 'xMidYMid meet' : 'xMidYMid slice',
+      pins, track: buildRouteTrack(projected)
     };
-  }, [liveProjection, tilesUnavailable, dayRoute.stops.length, compactMap, fallbackMap]);
-
-  const legs = useMemo(() => buildRouteLegs(overlayGeometry.pins), [overlayGeometry.pins]);
-  const lenAt = useMemo(() => [0, ...legs.map((leg) => leg.distance + leg.length)], [legs]);
-  const [, viewY, , viewHeight] = overlayGeometry.viewBox.split(' ').map(Number);
-  const mapMidY = viewY + viewHeight / 2;
-  const totalLength = lenAt[lenAt.length - 1];
+  }, [projection, lines, compactMap, fallbackMap]);
+  const { track } = overlayGeometry;
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] });
 
   useEffect(() => {
@@ -175,31 +185,35 @@ export default function DayRouteStory({ catalogPlaces }) {
   }, [overlayGeometry.viewBox, mapCollapsed]);
 
   const paintProgress = useCallback((progress) => {
-    const args = { scrollProgress: progress, lenAt, totalLength };
-    const state = computeRouteProgressState({ ...args, reducedMotion: reduced });
+    const state = computeRouteProgressState(track, progress, reduced);
     setActiveIdx(state.activeIdx);
     setNearPinIdx(state.nearPinIdx);
 
-    // A collapsed mobile map still shows the running total in its header.
     if (!mapVisible || (mapCollapsed && !desktopMap)) return;
-    const distance = reduced ? computeRouteProgressState(args).drawnLength : state.drawnLength;
-    const pose = routeVehiclePose(legs, distance);
-    const pinRadius = overlayGeometry.isPixelSpace ? (compactMap ? 13.5 : 15.5) : 17;
-    const halfHeight = group === 'car' ? (compactMap ? 12 : 17) : (compactMap ? 7 : 9);
-    // Park on the inward side of the pin, away from the map edge.
-    const side = pose.stopY < mapMidY ? 1 : -1;
-    const y = pose.y + side * pose.parking * (pinRadius + unitsPerPixel * halfHeight);
-    const lean = group === 'bike' && !reduced ? pose.lean : 0;
-    vehicleRef.current?.setAttribute('transform',
-      `translate(${pose.x} ${y}) rotate(${pose.angle}) scale(${unitsPerPixel}) skewY(${lean})`);
-    legs.forEach((leg, index) => {
-      const fraction = leg.length ? Math.max(0, Math.min(1, (state.drawnLength - leg.distance) / leg.length)) : 0;
-      lineRefs.current[index]?.setAttribute('transform', `scale(${fraction} 1)`);
+    const { x, y, angle, drawnLength } = state;
+    sceneRef.current.style.transform = projection?.followVehicle
+      ? `translate3d(${projection.viewportWidth / 2 - x}px, ${projection.viewportHeight / 2 - y}px, 0)`
+      : '';
+    // Clipped pins have matching itinerary buttons. Keep every visible pin tabbable.
+    overlayGeometry.pins.forEach((pin, i) => {
+      const visible = !projection?.followVehicle || (
+        Math.abs(pin.x - x) <= projection.viewportWidth / 2 - 14 &&
+        Math.abs(pin.y - y) <= projection.viewportHeight / 2 - 14
+      );
+      const node = pinRefs.current[i];
+      if (node && node.tabIndex !== (visible ? 0 : -1)) node.tabIndex = visible ? 0 : -1;
     });
-  }, [lenAt, totalLength, reduced, mapVisible, mapCollapsed, desktopMap, mapMidY, legs, group,
-    compactMap, unitsPerPixel, overlayGeometry.isPixelSpace]);
+    vehicleRef.current?.setAttribute('transform',
+      `translate(${x} ${y}) rotate(${angle}) scale(${unitsPerPixel})`);
+    track.legs.forEach(({ startDistance, arrival }, i) => {
+      if (!arrival) return;
+      roadRefs.current[i]?.setAttribute('stroke-dashoffset', Math.max(0, Math.min(arrival.distance - startDistance, arrival.distance - drawnLength)));
+      const fraction = Math.max(0, Math.min(1, (drawnLength - arrival.distance) / arrival.length));
+      lineRefs.current[i]?.setAttribute('transform', `scale(${fraction} 1)`);
+    });
+  }, [track, reduced, mapVisible, mapCollapsed, desktopMap, projection, unitsPerPixel, overlayGeometry.pins]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (reduced) paintProgress(lastProgress.current);
     return followRouteScroll(scrollYProgress, (value) => {
       lastProgress.current = value;
@@ -241,6 +255,8 @@ export default function DayRouteStory({ catalogPlaces }) {
     setTilesUnavailable(true);
   }, []);
 
+  const spriteWidth = group === 'car' ? (compactMap ? 50 : 63) : (compactMap ? 24 : 31);
+  const spriteHeight = group === 'car' ? (compactMap ? 27 : 34) : (compactMap ? 15 : 19);
   const pinHitR = overlayGeometry.isPixelSpace ? 22 : 34;
   const pinFocusR = overlayGeometry.isPixelSpace ? (compactMap ? 16 : 18.5) : 21;
   const pinOuterR = overlayGeometry.isPixelSpace ? (compactMap ? 13.5 : 15.5) : 17;
@@ -323,120 +339,139 @@ export default function DayRouteStory({ catalogPlaces }) {
             </div>
 
             <div id="day-route-map-panel" className={cn(mapCollapsed && 'invisible h-0 overflow-hidden lg:visible lg:h-auto lg:overflow-visible')}>
-              <div className="relative isolate aspect-[16/10] max-h-[21svh] w-full overflow-hidden rounded-xl border border-vn-rule/80 bg-vn-map sm:aspect-[4/3] sm:max-h-[30svh] lg:max-h-none">
-                {shouldLoadMap ? (
-                  <Suspense fallback={null}>
-                    <LazyDayRouteOsmMap
-                      key={prefs.mapTileProvider}
-                      stops={bikeRoute.stops}
-                      compactMap={compactMap}
-                      onProjectPins={setLiveProjection}
-                      onProviderChange={handleProviderChange}
-                      onUnavailable={handleTilesUnavailable}
+              <div ref={viewportRef} className="day-route-viewport relative isolate aspect-[16/10] max-h-[21svh] w-full overflow-hidden rounded-xl border border-vn-rule/80 bg-vn-map sm:aspect-[4/3] sm:max-h-[30svh] lg:max-h-none">
+                <div ref={sceneRef} className="day-route-scene absolute left-0 top-0 h-full w-full">
+                  {shouldLoadMap ? (
+                    <Suspense fallback={null}>
+                      <LazyDayRouteOsmMap
+                        key={prefs.mapTileProvider}
+                        lines={lines}
+                        followVehicle={followVehicle}
+                        viewportRef={viewportRef}
+                        sceneRef={sceneRef}
+                        compactMap={compactMap}
+                        onProjectPins={setLiveProjection}
+                        onProviderChange={handleProviderChange}
+                        onUnavailable={handleTilesUnavailable}
+                      />
+                    </Suspense>
+                  ) : null}
+
+                  <svg
+                    ref={svgRef}
+                    viewBox={overlayGeometry.viewBox}
+                    preserveAspectRatio={overlayGeometry.preserveAspectRatio}
+                    role="group"
+                    aria-label={t('landing.day.mapAria')}
+                    className="pointer-events-none relative z-10 block h-full w-full"
+                  >
+                    <path
+                      aria-hidden="true"
+                      d={track.path}
+                      fill="none"
+                      stroke="#FAF6EE"
+                      strokeOpacity="0.92"
+                      strokeWidth={casingWidth}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
-                  </Suspense>
-                ) : null}
-
-                <svg
-                  ref={svgRef}
-                  viewBox={overlayGeometry.viewBox}
-                  preserveAspectRatio={overlayGeometry.preserveAspectRatio}
-                  role="group"
-                  aria-label={t('landing.day.mapAria')}
-                  className="pointer-events-none relative z-10 block h-full w-full"
-                >
-                  <path
-                    aria-hidden="true"
-                    d={overlayGeometry.pathD}
-                    fill="none"
-                    stroke="#FAF6EE"
-                    strokeOpacity="0.92"
-                    strokeWidth={casingWidth}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    aria-hidden="true"
-                    d={overlayGeometry.pathD}
-                    fill="none"
-                    stroke="#C0392B"
-                    strokeOpacity="0.52"
-                    strokeWidth={dashWidth}
-                    strokeDasharray="5 8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <g id="route-draw" aria-hidden="true" stroke="#C0392B" strokeWidth={solidWidth} strokeLinecap="round">
-                    {legs.map((leg, idx) => (
-                      <g key={idx} transform={`translate(${leg.start.x} ${leg.start.y}) rotate(${leg.heading})`}>
-                        <line ref={(node) => { lineRefs.current[idx] = node; }}
-                          x2={leg.length} transform={reduced ? 'scale(1 1)' : 'scale(0 1)'}
-                          vectorEffect="non-scaling-stroke" />
-                      </g>
-                    ))}
-                  </g>
-                  <g ref={vehicleRef} id="route-vehicle" visibility={mapVisible ? undefined : 'hidden'} pointerEvents="none" aria-hidden="true">
-                    <image key={model} href={`/images/landing/vehicles/${model}@2x.webp`}
-                      className={cn('route-vehicle', `route-vehicle--${group}`, mapVisible && !reduced && !lowEnd && 'route-vehicle-swap')} />
-                  </g>
-
-                  <g>
-                    {overlayGeometry.pins.map((pin, idx) => {
-                      const isDone = idx <= activeIdx;
-                      const isNear = idx === nearPinIdx;
-                      const stop = dayRoute.stops[idx];
-                      const pinLabel = stop
-                        ? `${idx + 1}. ${lang === 'vi' ? stop.nameVi : stop.nameEn} (${formatClockTime(stop.time, prefs.timeFormat)})`
-                        : `${idx + 1}`;
-                      return (
-                        <g
-                          key={pin.index}
-                          role="button"
-                          tabIndex={0}
-                          aria-labelledby={`day-pin-${idx}`}
-                          {...triggerProps(stop, `pin-${idx}`)}
-                          transform={`translate(${pin.x} ${pin.y})`}
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter' || event.key === ' ') {
-                              event.preventDefault();
-                              openStop(stop, event.currentTarget);
-                            }
-                          }}
-                          className="pointer-events-auto cursor-pointer focus:outline-none [&:focus-visible_.pin-focus-ring]:opacity-100"
-                        >
-                          <title id={`day-pin-${idx}`}>{pinLabel}</title>
-                          <circle r={pinHitR} fill="transparent" />
-                          <circle
-                            r={pinFocusR}
-                            fill="none"
-                            stroke="#1D1915"
-                            strokeWidth="2.8"
-                            className="pin-focus-ring pointer-events-none opacity-0"
-                          />
-                          {isNear && mapVisible && !reduced && !lowEnd ? <circle r={pinFocusR} fill="#C0392B" className="pin-active-halo pointer-events-none" /> : null}
-                          <circle r={pinOuterR} fill="#FFFFFF" className="pointer-events-none" />
-                          <circle
-                            r={pinInnerR}
-                            fill={isDone ? '#C0392B' : '#FFFFFF'}
-                            stroke="#C0392B"
-                            strokeWidth="2.6"
-                            className="pointer-events-none"
-                          />
-                          <text
-                            aria-hidden="true"
-                            y={pinTextY}
-                            textAnchor="middle"
-                            fill={isDone ? '#FFFFFF' : '#8E2A20'}
-                            className={pinTextClass}
-                          >
-                            {idx + 1}
-                          </text>
+                    <path
+                      aria-hidden="true"
+                      d={track.path}
+                      fill="none"
+                      stroke="#C0392B"
+                      strokeOpacity="0.52"
+                      strokeWidth={dashWidth}
+                      strokeDasharray="5 8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <g id="route-draw" aria-hidden="true" stroke="#C0392B" strokeWidth={solidWidth} strokeLinecap="round">
+                      {track.legs.map(({ road, arrival, startDistance }, idx) => arrival && (
+                        <g key={idx}>
+                          {arrival.distance > startDistance && <path ref={node => { roadRefs.current[idx] = node; }}
+                            d={road} fill="none" strokeLinejoin="round"
+                            strokeDasharray={arrival.distance - startDistance}
+                            strokeDashoffset={reduced ? 0 : arrival.distance - startDistance} />}
+                          <g transform={`translate(${arrival.start.x} ${arrival.start.y}) rotate(${arrival.heading})`}>
+                            <line ref={node => { lineRefs.current[idx] = node; }}
+                              x2={arrival.length} transform={reduced ? 'scale(1 1)' : 'scale(0 1)'} />
+                          </g>
                         </g>
-                      );
-                    })}
-                  </g>
+                      ))}
+                    </g>
+                    <g aria-hidden="true" fill="none" stroke="#8E2A20" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      {track.legs.map(({ arrow }, i) => arrow &&
+                        <path key={i} d="M-3,-3 L1,0 -3,3" transform={`translate(${arrow.x} ${arrow.y}) rotate(${arrow.angle})`} />)}
+                    </g>
+                    <g>
+                      {overlayGeometry.pins.map((pin, idx) => {
+                        const isDone = idx <= activeIdx;
+                        const isNear = idx === nearPinIdx;
+                        const stop = dayRoute.stops[idx];
+                        const pinLabel = stop
+                          ? `${idx + 1}. ${lang === 'vi' ? stop.nameVi : stop.nameEn} (${formatClockTime(stop.time, prefs.timeFormat)})`
+                          : `${idx + 1}`;
+                        return (
+                          <g
+                            ref={node => { pinRefs.current[idx] = node; }}
+                            key={pin.index}
+                            role="button"
+                            tabIndex={0}
+                            aria-labelledby={`day-pin-${idx}`}
+                            {...triggerProps(stop, `pin-${idx}`)}
+                            transform={`translate(${pin.x} ${pin.y})`}
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                openStop(stop, event.currentTarget);
+                              }
+                            }}
+                            className="pointer-events-auto cursor-pointer focus:outline-none [&:focus-visible_.pin-focus-ring]:opacity-100"
+                          >
+                            <title id={`day-pin-${idx}`}>{pinLabel}</title>
+                            <circle r={pinHitR} fill="transparent" />
+                            <circle
+                              r={pinFocusR}
+                              fill="none"
+                              stroke="#1D1915"
+                              strokeWidth="2.8"
+                              className="pin-focus-ring pointer-events-none opacity-0"
+                            />
+                            {isNear && mapVisible && !reduced && !lowEnd ? <circle r={pinFocusR} fill="#C0392B" className="pin-active-halo pointer-events-none" /> : null}
+                            <circle r={pinOuterR} fill="#FFFFFF" className="pointer-events-none" />
+                            <circle
+                              r={pinInnerR}
+                              fill={isDone ? '#C0392B' : '#FFFFFF'}
+                              stroke="#C0392B"
+                              strokeWidth="2.6"
+                              className="pointer-events-none"
+                            />
+                            <text
+                              aria-hidden="true"
+                              y={pinTextY}
+                              textAnchor="middle"
+                              fill={isDone ? '#FFFFFF' : '#8E2A20'}
+                              className={pinTextClass}
+                            >
+                              {idx + 1}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </g>
 
-                </svg>
+                    <g ref={vehicleRef} id="route-vehicle" visibility={mapVisible ? undefined : 'hidden'} pointerEvents="none" aria-hidden="true">
+                      <svg key={model} viewBox={spriteViewBoxes[model]}
+                        width={spriteWidth} height={spriteHeight} x={-spriteWidth / 2} y={-spriteHeight / 2}
+                        className={cn(mapVisible && !reduced && !lowEnd && 'route-vehicle-swap')}>
+                        <image href={`/images/landing/vehicles/${model}@2x.webp`}
+                          width={group === 'car' ? 234 : 114} height={group === 'car' ? 124 : 70} />
+                      </svg>
+                    </g>
+
+                  </svg>
+                </div>
               </div>
 
               <RouteVehiclePicker group={group} model={model} onSelect={selectVehicle} />
@@ -516,7 +551,10 @@ export default function DayRouteStory({ catalogPlaces }) {
                 key={`${stop.time}-${stop.nameVi}`}
                 data-stop={idx}
                 data-stop-active={isActive ? 'true' : 'false'}
-                className="flex items-start py-2 lg:min-h-[48vh] lg:items-center lg:py-4"
+                className={cn(
+                  'flex items-start py-2 lg:min-h-[48vh] lg:items-center lg:py-4',
+                  followVehicle && !mapCollapsed && 'max-sm:min-h-[max(400px,50svh)]'
+                )}
               >
                 <button
                   type="button"
