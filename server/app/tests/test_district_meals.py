@@ -229,7 +229,7 @@ async def test_district_counts_and_legacy_generate(client, test_database, monkey
     districts = await client.get("/api/v1/places/districts")
     assert districts.status_code == 200
     assert districts.json() == [
-        dict(district=f"Quận {d}", count=n) for d, n in ((1, 113), (10, 96), (5, 90), (3, 79))
+        dict(district=f"Quận {d}", count=n) for d, n in ((1, 139), (10, 107), (5, 101), (3, 94))
     ]
     response = await client.post(
         "/api/v1/ai/generate", json=_generation_payload(districts=["Quận 5"])
@@ -829,8 +829,8 @@ async def test_budget_single_district_reaches_its_cheapest_meals(catalog):
 @pytest.mark.parametrize(
     "districts,budget,dropped",
     [
-        (["Quận 1", "Quận 5", "Quận 10"], 1_200_000, ["Quận 1"]),
-        (["Quận 1", "Quận 5"], 1_200_000, ["Quận 1"]),
+        (["Quận 1", "Quận 5", "Quận 10"], 1_000_000, ["Quận 1"]),
+        (["Quận 1", "Quận 5"], 1_000_000, ["Quận 1"]),
         (["Quận 1", "Quận 5", "Quận 10"], 3_000_000, []),
     ],
 )
@@ -873,7 +873,7 @@ async def test_budget_outranks_district_coverage(
     assert result.total_estimated <= budget and result.budget_warning is None
     if dropped:
         assert result.district_warning.startswith("[DISTRICT_BUDGET] Đã bỏ Quận 1 để giữ")
-        assert "1.200.000 ₫" in result.district_warning
+        assert "1.000.000 ₫" in result.district_warning
     else:
         assert {p.district for p in result.itinerary_items} == set(districts)
     assert_budget_plan(result, districts, dropped)
@@ -892,9 +892,9 @@ async def test_dropped_district_meal_moves_near_route(catalog):
     dinner = dict(meal="dinner", want=True, area="district", district="Quận 1")
     meals = [dict(meal="breakfast", want=True), dict(meal="lunch", want=True), dinner]
     result = await GeminiService().generate_itinerary(
-        _budget_request(districts, 1_200_000, meals=meals), catalog
+        _budget_request(districts, 1_000_000, meals=meals), catalog
     )
-    assert result.total_estimated <= 1_200_000
+    assert result.total_estimated <= 1_000_000
     assert "[DISTRICT_BUDGET] Đã bỏ Quận 1" in result.district_warning
     assert "[MEAL_AREA] Bữa tối chuyển sang quán gần lộ trình" in result.meal_warning
     assert all(p.district != "Quận 1" for p in result.itinerary_items if p.meal == "dinner")

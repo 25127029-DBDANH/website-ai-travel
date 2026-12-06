@@ -1,28 +1,28 @@
 {
-  "total": 443,
+  "total": 511,
   "districts": {
-    "Quận 1": 113,
-    "Quận 3": 79,
-    "Quận 5": 90,
-    "Quận 10": 96,
-    "Quận 11": 65
+    "Quận 1": 139,
+    "Quận 3": 94,
+    "Quận 5": 101,
+    "Quận 10": 107,
+    "Quận 11": 70
   },
   "categories": {
     "cafe": 169,
     "attraction": 5,
     "culture": 70,
-    "shopping": 34,
+    "shopping": 43,
     "park": 10,
-    "entertainment": 15,
-    "food": 140
+    "entertainment": 35,
+    "food": 179
   },
   "priceTiers": {
-    "vua": 96,
-    "re": 302,
-    "cao": 45
+    "vua": 135,
+    "re": 327,
+    "cao": 49
   },
-  "openAfter22": 115,
-  "cheapFoodCount": 206,
+  "openAfter22": 137,
+  "cheapFoodCount": 215,
   "sampleDayPlaces": [
     {
       "name_vi": "Bánh Mì Hòa Mã",
