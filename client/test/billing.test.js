@@ -145,8 +145,8 @@ test('normalizePlanCode and normalizeEntitlements handle legacy pro and guest IP
     subscription: { id: 'sub-old', plan_code: 'pro', status: 'active' }
   });
   assert.equal(legacyPro.plan, 'plus');
-  assert.equal(legacyPro.plan_name_vi, 'Plus');
-  assert.equal(legacyPro.plan_name_en, 'Plus');
+  assert.equal(legacyPro.plan_name_vi, 'Chất lượng cao');
+  assert.equal(legacyPro.plan_name_en, 'High Quality');
   assert.equal(legacyPro.subscription.plan_code, 'plus');
   assert.equal(legacyPro.limits.max_days, 14);
 
@@ -261,7 +261,7 @@ test('getPlanLimitMessage renders scope=ip, Plus fair-use, and standard metrics 
     'vi'
   );
   assert.match(fairUseVi, /100\/100/);
-  assert.match(fairUseVi, /Plus/);
+  assert.match(fairUseVi, /Chất lượng cao/);
 
   const fairUseEn = getPlanLimitMessage(
     {
@@ -317,13 +317,15 @@ test('isDayLocked, suggestedPlanForDays, price & usage formatters behave accurat
   assert.equal(formatUsageText(10, 10, 'Không giới hạn'), '10/10');
   assert.equal(formatUsageText(4, null, 'Không giới hạn'), '4 · Không giới hạn');
 
-  assert.equal(getPlanDisplayName('free', 'vi'), 'Miễn phí');
-  assert.equal(getPlanDisplayName('plus', 'en'), 'Plus');
-  assert.equal(getPlanDisplayName('pro', 'vi'), 'Plus');
-  assert.equal(getPlanDisplayName('pro', 'en'), 'Plus');
-  assert.equal(getPlanBadgeLabel('free'), 'Free');
-  assert.equal(getPlanBadgeLabel('plus'), 'Plus');
-  assert.equal(getPlanBadgeLabel('pro'), 'Plus');
+  assert.equal(getPlanDisplayName('free', 'vi'), 'Đại Trà');
+  assert.equal(getPlanDisplayName('plus', 'en'), 'High Quality');
+  assert.equal(getPlanDisplayName('pro', 'vi'), 'Chất lượng cao');
+  assert.equal(getPlanDisplayName('pro', 'en'), 'High Quality');
+  assert.equal(getPlanBadgeLabel('free'), 'Đại Trà');
+  assert.equal(getPlanBadgeLabel('plus'), 'Chất lượng cao');
+  assert.equal(getPlanBadgeLabel('pro'), 'Chất lượng cao');
+  assert.equal(getPlanBadgeLabel('free', 'en'), 'Standard');
+  assert.equal(getPlanBadgeLabel('plus', 'en'), 'High Quality');
 
   assert.equal(formatBillingDate('2026-12-01T17:30:00', 'vi'), '02/12/2026');
   assert.equal(formatBillingDate('invalid', 'vi'), '—');
@@ -385,7 +387,7 @@ test('billing API works cleanly in mock mode and rejects legacy trip_pass checko
     assert.ok(checkout.checkout_url.startsWith('/billing/checkout/'));
 
     const detail = await api.getBillingPayment(checkout.payment_id);
-    assert.equal(detail.plan_name_vi, 'Plus');
+    assert.equal(detail.plan_name_vi, 'Chất lượng cao');
     assert.equal(detail.duration_days, 365);
 
     const completed = await api.completeMockPayment(checkout.payment_id, 'success');
@@ -538,8 +540,8 @@ test('createEntitlementsStore: Free fallback in mock mode, opens paywall on even
 
   current = normalizeEntitlements({
     plan: 'plus',
-    plan_name_vi: 'Plus',
-    plan_name_en: 'Plus',
+    plan_name_vi: 'Chất lượng cao',
+    plan_name_en: 'High Quality',
     subscription: {
       id: 'sub-1',
       plan_code: 'plus',

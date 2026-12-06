@@ -154,10 +154,10 @@ test('register, upgrade to Plus via mock checkout, verify Settings + header badg
     await expect(page).toHaveURL(/\/pricing$/);
     await expect(page.getByText('Test environment: no real payment is charged')).toBeVisible();
 
-    // Exactly 2 plan cards (Free + Plus) and dynamic comparison table.
+    // Exactly 2 plan cards (Standard + High Quality) and dynamic comparison table.
     await expect(page.locator('main article')).toHaveCount(2);
-    await expect(page.getByRole('article', { name: 'Free' })).toBeVisible();
-    const plusCard = page.getByRole('article', { name: 'Plus' });
+    await expect(page.getByRole('article', { name: 'Standard' })).toBeVisible();
+    const plusCard = page.getByRole('article', { name: 'High Quality' });
     await expect(plusCard).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Compare plans in detail' })).toBeVisible();
 
@@ -170,7 +170,7 @@ test('register, upgrade to Plus via mock checkout, verify Settings + header badg
     await expect(plusCard.getByText(/₫389,000/)).toBeVisible();
     await expect(plusCard.getByText(/33%/)).toBeVisible();
 
-    await plusCard.getByRole('button', { name: 'Upgrade to Plus' }).click();
+    await plusCard.getByRole('button', { name: 'Upgrade to High Quality' }).click();
 
     await expect(page).toHaveURL(/\/billing\/checkout\/[^/]+$/, { timeout: 15_000 });
     await expect(page.getByText('Test environment: no real payment is charged')).toBeVisible();
@@ -188,12 +188,12 @@ test('register, upgrade to Plus via mock checkout, verify Settings + header badg
   await test.step('Verify Plus plan in Settings and Plus badge in header', async () => {
     const planSection = page.getByRole('region', { name: 'Your plan' });
     await expect(planSection).toBeVisible();
-    await expect(planSection.getByText('Plus', { exact: true }).first()).toBeVisible();
+    await expect(planSection.getByText('High Quality', { exact: true }).first()).toBeVisible();
     await expect(planSection.getByText(/Unlimited/i)).toBeVisible();
     await expect(planSection.getByText('Paid')).toBeVisible();
 
     const accountLink = page.locator('header').getByRole('link', { name: new RegExp(username) });
-    await expect(accountLink).toContainText('Plus');
+    await expect(accountLink).toContainText('High Quality');
   });
 
   await test.step('Create a 10-day trip successfully on Plus plan (Free allows up to 7 days)', async () => {
@@ -207,7 +207,7 @@ test('register, upgrade to Plus via mock checkout, verify Settings + header badg
       await increaseDays.click();
     }
     await expect(page.locator('#trip-days output')).toHaveText('10 days');
-    await expect(page.getByText('Plus plan supports up to 14 days')).toBeHidden();
+    await expect(page.getByText('High Quality plan supports up to 14 days')).toBeHidden();
 
     await advanceFromWhenWhereToVibe(page);
     await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
