@@ -874,7 +874,7 @@ class GeminiService:
                                         config={
                                             **config,
                                             "http_options": {
-                                                "timeout": max(1, int(timeout * 1000)),
+                                                "timeout": max(1, round(timeout * 1000)),
                                                 "retry_options": {"attempts": 1},
                                             },
                                         },
