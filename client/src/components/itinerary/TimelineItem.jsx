@@ -2,6 +2,7 @@ import {
   Bike,
   Check,
   CheckCircle2,
+  Compass,
   ExternalLink,
   Info,
   Loader2,
@@ -16,10 +17,24 @@ import { isPlanLimitError } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
 import { googleMapsSearchUrl } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
+import { formatDistrictLabel } from '../../lib/landingData.js';
 import { formatClockTime } from '../../lib/preferences.js';
 import CategoryTile from '../CategoryTile.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import StopSwapModal from './StopSwapModal.jsx';
+
+export function formatMatchReason(matchReason, t, lang = 'vi') {
+  if (!matchReason || typeof matchReason !== 'object') return null;
+  const district = typeof matchReason.district === 'string' ? matchReason.district.trim() : '';
+  const interest = typeof matchReason.interest === 'string' ? matchReason.interest.trim() : '';
+  if (!district || !interest) return null;
+  const interestKey = `form.interest.${interest}`;
+  const interestLabel = t(interestKey);
+  if (!interestLabel || interestLabel === interestKey) return null;
+  const districtLabel = formatDistrictLabel(district, lang);
+  if (!districtLabel) return null;
+  return t('itinerary.matchReason', { district: districtLabel, interest: interestLabel });
+}
 
 export default function TimelineItem({
   item,
@@ -58,6 +73,7 @@ export default function TimelineItem({
   });
   const rawTimeSlot = item.time_slot || `${item.start_time || '08:30'} - ${item.end_time || '10:15'}`;
   const timeSlot = formatClockTime(rawTimeSlot, timeFormat);
+  const matchReasonText = formatMatchReason(item.match_reason, t, lang);
 
   const loadSwapSuggestions = async (reason = null) => {
     setLoadingAlternatives(true);
@@ -261,6 +277,12 @@ export default function TimelineItem({
               {item.description ? (
                 <p className="mt-0.5 line-clamp-1 text-xs text-vn-ink-2">
                   {item.description}
+                </p>
+              ) : null}
+              {matchReasonText ? (
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-vn-jade-ink">
+                  <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 break-words">{matchReasonText}</span>
                 </p>
               ) : null}
             </div>

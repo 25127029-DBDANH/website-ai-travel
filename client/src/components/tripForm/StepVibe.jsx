@@ -1,5 +1,6 @@
-import { Check, Wallet } from 'lucide-react';
+import { Check, Compass, Plus, Wallet } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import {
@@ -12,10 +13,12 @@ import {
   parseCurrencyInput,
   SUPPORTED_CURRENCIES
 } from '../../lib/geoApi.js';
-import { compactVnd, toggleListValue } from '../../lib/tripFormLogic.js';
+import { formatDistrictLabel } from '../../lib/landingData.js';
+import { compactVnd, selectedDistricts, toggleListValue } from '../../lib/tripFormLogic.js';
 import { INTEREST_KEYS, interestImage, MAX_INTERESTS } from '../../lib/tripOptions.js';
 import OptionSelect from '../form/OptionSelect.jsx';
 import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
+import { getMatchingStrengths, resolveInterestLabel } from './DistrictPicker.jsx';
 import StepFinetune from './StepFinetune.jsx';
 
 const InterestGrid = memo(function InterestGrid({ interests, errorMessage, highlighted, t, onToggle }) {
@@ -124,7 +127,8 @@ export default function StepVibe({
   currency = 'VND',
   onCurrencyChange,
   fxData,
-  onSearchPlaces
+  onSearchPlaces,
+  districtRows = null
 }) {
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
   const errorText = (field) => (errors?.[field] ? t(`form.validation.${errors[field]}`) : '');
@@ -232,6 +236,33 @@ export default function StepVibe({
     onCurrencyChange?.(nextCode);
   };
 
+  const [loadedDistrictRows, setLoadedDistrictRows] = useState([]);
+  useEffect(() => {
+    if (Array.isArray(districtRows)) return undefined;
+    let active = true;
+    api.listDistricts().then((rows) => {
+      if (active && Array.isArray(rows)) setLoadedDistrictRows(rows);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [districtRows]);
+
+  const effectiveDistrictRows = Array.isArray(districtRows) ? districtRows : loadedDistrictRows;
+  const activeDistricts = selectedDistricts(form);
+  const suggestedDistricts = useMemo(() => {
+    if (!interests.length || !effectiveDistrictRows.length) return [];
+    const interestSet = new Set(interests);
+    return effectiveDistrictRows
+      .map((row) => {
+        const matched = getMatchingStrengths(row, interestSet)
+          .map((entry) => resolveInterestLabel(entry.interest, t))
+          .filter(Boolean);
+        return matched.length ? { row, matched } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.matched.length - a.matched.length || (b.row.count || 0) - (a.row.count || 0))
+      .slice(0, 4);
+  }, [effectiveDistrictRows, interests, t]);
+
   const formattedFxDate = fxData?.source === 'live' ? formatFxDate(fxData.updated_at, lang) : '';
 
   return (
@@ -329,6 +360,51 @@ export default function StepVibe({
           t={t}
           onToggle={handleToggleInterest}
         />
+        {suggestedDistricts.length > 0 && (
+          <div className="mt-4 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/20 p-3">
+            <div className="flex items-start gap-2">
+              <Compass className="mt-0.5 h-4 w-4 shrink-0 text-vn-jade-ink" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-vn-ink">{t('form.districts.suggestedHeading')}</p>
+                <p className="mt-0.5 text-xs text-vn-muted">{t('form.districts.suggestedHint')}</p>
+              </div>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              {suggestedDistricts.map(({ row, matched }) => {
+                const isPicked = activeDistricts.includes(row.district);
+                const blocked =
+                  (!isPicked && activeDistricts.length >= 5) ||
+                  (isPicked && activeDistricts.length <= 1);
+                return (
+                  <button
+                    key={row.district}
+                    type="button"
+                    aria-pressed={isPicked}
+                    disabled={blocked}
+                    onClick={() => onPatch({ districts: toggleListValue(activeDistricts, row.district) })}
+                    className={cn(
+                      'inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-xl border px-3 py-2 text-left text-xs transition-colors',
+                      isPicked
+                        ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-ink'
+                        : 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-jade',
+                      blocked && 'cursor-not-allowed opacity-60'
+                    )}
+                  >
+                    {isPicked ? (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
+                    ) : (
+                      <Plus className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
+                    )}
+                    <span className="min-w-0 break-words">
+                      <span className="font-bold">{formatDistrictLabel(row.district, lang)}</span>
+                      <span className="text-vn-muted"> · {matched.slice(0, 2).join(', ')}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       <StepFinetune

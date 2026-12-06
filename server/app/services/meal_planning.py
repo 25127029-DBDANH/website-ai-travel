@@ -19,6 +19,8 @@ from app.schemas.ai import (
     TripConceptRequest,
     TripGenerationResponse,
 )
+from app.services.district_profiles import current_profiles
+from app.services.interests import interest_score
 from app.utils.transit_calculator import haversine_km
 
 _OPENING_RANGE_RE = re.compile(
@@ -344,6 +346,20 @@ def schedule(
     wanted = {d: [p.meal for p in request.wanted_meals(d)] for d in range(1, request.days + 1)}
     by_id = {p.place_id: p for p in places}
     pinned = set(request.must_visit_ids).intersection(by_id)
+    affinity = current_profiles().affinities(request.districts, request.interests)
+    fit = (
+        {
+            p.place_id: (
+                int(request.prefer_indoor and p.is_indoor),
+                interest_score(p, request.interests),
+                affinity.get(p.place_id, 0),
+            )
+            for p in places
+        }
+        if request.interests
+        else {}
+    )
+    preference_rank = {pid: tuple(-v for v in values) for pid, values in fit.items()}
     proposed = {(p.day_number, p.order_index): p.place_id for p in proposal}
     supplied = {p.place_id: p.day_number for p in proposal}
     intervals = {p.place_id: opening_intervals(p.opening_hours) for p in places}
@@ -421,6 +437,7 @@ def schedule(
                 pid not in pinned,
                 p.district not in district_names,
                 bool(pref and not matches_cuisine(p, pref.cuisine)),
+                preference_rank.get(pid, ()) if not proposal else (),
                 route,
                 pid != proposed.get((slot.day, index % request.places_per_day + 1)),
                 supplied.get(pid) != slot.day,
@@ -534,6 +551,59 @@ def schedule(
                 ),
                 key=lambda r: home not in r[:2],
             )
+        # A shortlist alone cannot steer the split: the first feasible route fixes
+        # every slot's district. Compare feasible interest matches at each side of
+        # each cut, leaving pinned stops, cuisine and coverage to the existing solver.
+        if cover and any(affinity.values()):
+
+            def route_fit(route):
+                before, later, cut = route
+                indoor = score = aligned = 0
+                meal_score = meal_affinity = 0
+                best_visit = (0.0, 0)
+                for i, ids in enumerate(original, first):
+                    eligible = [
+                        pid
+                        for pid in ids
+                        if by_id[pid].district == (before if times[i][pid][0] < cut else later)
+                        and (
+                            slots[i].meal
+                            or per_day - len(wanted[day]) > 1
+                            or by_id[pid].category != "food"
+                        )
+                    ]
+                    best = max((fit[pid] for pid in eligible), default=(0, 0, 0))
+                    indoor += best[0]
+                    score += best[1]
+                    aligned += best[2]
+                    if slots[i].meal:
+                        meal_score += best[1]
+                        meal_affinity += best[2]
+                    else:
+                        # The solver requires at least one activity per day. A snack
+                        # candidate cannot stand in for that activity in the estimate.
+                        visit = max(
+                            (
+                                fit[pid][1:]
+                                for pid in eligible
+                                if by_id[pid].category not in ("food", "cafe")
+                            ),
+                            default=(0.0, 0),
+                        )
+                        best_visit = max(best_visit, visit)
+                return (
+                    sum(d not in district_names for d in (before, later)),
+                    home not in (before, later),
+                    -indoor,
+                    -best_visit[0],
+                    -meal_score,
+                    -best_visit[1],
+                    -meal_affinity,
+                    -score,
+                    -aligned,
+                )
+
+            routes.sort(key=route_fit)
         for before, later, cut in routes:
             if not anchors.issubset((before, later)):
                 continue
@@ -673,6 +743,15 @@ def prefer_near_route_meals(
     # Keep the restaurant already selected for these requests.
     if request.dietary:
         return
+    affinity = current_profiles().affinities(request.districts, request.interests)
+
+    def fit(place):
+        return (
+            request.prefer_indoor and place.is_indoor,
+            interest_score(place, request.interests),
+            affinity.get(place.place_id, 0),
+        )
+
     preferences = {p.meal: p for p in request.meals}
     used = {item.place_id for item in items}
     for i, item in enumerate(items):
@@ -694,12 +773,14 @@ def prefer_near_route_meals(
             )
 
         best, best_km = item, distance(item)
+        original_fit = fit(item) if request.interests else None
         for p in places:
             if (
                 p.place_id in used
                 or p.category != "food"
                 or is_dessert(p)
                 or p.district != item.district
+                or (original_fit is not None and fit(p) < original_fit)
                 or p.estimated_cost > item.estimated_cost
                 or not matches_cuisine(p, cuisine)
             ):

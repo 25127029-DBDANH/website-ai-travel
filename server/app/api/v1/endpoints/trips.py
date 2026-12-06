@@ -29,8 +29,10 @@ from app.schemas.trip import (
     TripUpdate,
 )
 from app.services.billing_service import enforce_saved_trips_limit
+from app.services.interests import INTEREST_DEFINITIONS
 from app.services.meal_planning import meal_at
 from app.services.notification_service import safe_create_notification
+from app.services.places_service import load_district_profiles
 from app.utils.time import utc_now
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -58,6 +60,20 @@ def _parse_prefs(trip: Trip) -> list[str]:
         return json.loads(trip.preferences) if trip.preferences else []
     except (json.JSONDecodeError, TypeError):
         return []
+
+
+async def _response_items(db: AsyncSession, trip: Trip, items: list[dict]) -> list[dict]:
+    interests = [key for key in _parse_prefs(trip) if key in INTEREST_DEFINITIONS]
+    profiles = await load_district_profiles(db) if interests else None
+    result = []
+    for item in items:
+        reason = (
+            profiles.reason(item.get("place_id"), item.get("district"), interests)
+            if profiles
+            else None
+        )
+        result.append({**_with_meal(item), "match_reason": reason.model_dump() if reason else None})
+    return result
 
 
 def _public_items(items: list[dict]) -> list[dict]:
@@ -262,6 +278,7 @@ def _demo_trip_response() -> TripDetailOut:
                 "transit_info": transit,
                 "visited": False,
                 "is_accepted": True,
+                "match_reason": None,
             }
         )
 
@@ -356,6 +373,26 @@ async def create_trip(
     cover_photo = items[0].get("photo_url") if items else None
     cover_place_name = items[0].get("place_name") if items else None
 
+    interests = payload.interests
+    if interests is None:
+        # Older clients forward generated items but omit the detailed form selection.
+        # Recover only interests that the catalog verifies for that exact stop.
+        hints = [p for p in payload.itinerary_items if p.match_reason]
+        interests = []
+        if hints:
+            profiles = await load_district_profiles(db)
+            for item in hints:
+                hint = item.match_reason
+                if (
+                    profiles.reason(
+                        item.place_id, item.model_extra.get("district"), [hint.interest]
+                    )
+                    == hint
+                ):
+                    interests.append(hint.interest)
+
+    preferences = payload.preferences.copy()
+    preferences.extend(key for key in dict.fromkeys(interests) if key not in preferences)
     trip = Trip(
         **_owner_fields(owner),
         title=payload.title,
@@ -370,7 +407,7 @@ async def create_trip(
         start_location=payload.start_location,
         start_lat=payload.start_lat,
         start_lng=payload.start_lng,
-        preferences=json.dumps(payload.preferences),
+        preferences=json.dumps(preferences),
         special_notes=payload.special_notes,
         travel_date=payload.travel_date,
         ai_source="fallback" if payload.source == "fallback" else payload.ai_source,
@@ -453,7 +490,7 @@ async def get_trip(
 
     return TripDetailOut(
         trip=TripOut(**trip_dict),
-        itinerary_items=[_with_meal(item) for item in items],
+        itinerary_items=await _response_items(db, trip, items),
         budget_summary=budget,
     )
 
@@ -487,7 +524,8 @@ def _ensure_visited_items_locked(
         if (
             new_item is None
             or not new_item.get("visited")
-            or _with_meal(new_item) != _with_meal(old_item)
+            or _with_meal(new_item)
+            != _with_meal({k: v for k, v in old_item.items() if k != "match_reason"})
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -709,7 +747,7 @@ async def get_shared_trip(token: str, db: AsyncSession = Depends(get_db)):
 
     return TripDetailOut(
         trip=trip_data,
-        itinerary_items=public_items,
+        itinerary_items=await _response_items(db, trip, public_items),
         budget_summary=BudgetSummary(),
     )
 

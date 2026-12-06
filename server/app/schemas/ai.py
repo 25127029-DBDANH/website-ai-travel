@@ -272,6 +272,11 @@ class TransitInfoResponse(BaseModel):
     end_time: str
 
 
+class MatchReason(BaseModel):
+    interest: InterestKey
+    district: str
+
+
 class ItineraryItemResponse(PlaceResponse):
     """Một địa điểm đã được xếp vào ngày và khung giờ cụ thể."""
 
@@ -282,6 +287,7 @@ class ItineraryItemResponse(PlaceResponse):
     end_time: str
     meal: Meal | None = None
     is_lunch: bool = False
+    match_reason: MatchReason | None = None
     transit_info: TransitInfoResponse | None = None
     visited: bool = False
 

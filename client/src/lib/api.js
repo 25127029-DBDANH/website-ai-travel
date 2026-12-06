@@ -1645,6 +1645,28 @@ export function budgetFor(trip, items) {
   };
 }
 
+const DEMO_MATCH_INTEREST_BY_CATEGORY = {
+  culture: 'french_architecture',
+  sightseeing: 'french_architecture',
+  food: 'street_food',
+  cafe: 'cafe_hopping',
+  shopping: 'markets',
+  park: 'parks',
+  nature: 'parks',
+  entertainment: 'family_fun'
+};
+
+export function attachDemoMatchReasons(items = []) {
+  if (!Array.isArray(items) || items.some((it) => it?.match_reason)) return items;
+  return items.map((item, idx) => {
+    if (idx % 2 !== 0 && idx > 2) return item;
+    const district = typeof item?.district === 'string' ? item.district.trim() : '';
+    const interest = DEMO_MATCH_INTEREST_BY_CATEGORY[String(item?.category || '').toLowerCase()];
+    if (!district || !interest) return item;
+    return { ...item, match_reason: { interest, district } };
+  });
+}
+
 function makeTrip(id, title, days, budget, seed, cover, shared = false, placesPerDay = 4, memberCount = 4, companion = 'group', startLocation = 'Quận 1, TP. Hồ Chí Minh') {
   const trip = {
     id,
@@ -1662,7 +1684,8 @@ function makeTrip(id, title, days, budget, seed, cover, shared = false, placesPe
     cover_place_name: PLACES[seed % PLACES.length].place_name,
     is_shared: shared
   };
-  const items = makeItinerary(days, placesPerDay, seed, startLocation);
+  const rawItems = makeItinerary(days, placesPerDay, seed, startLocation);
+  const items = id === 'demo' ? attachDemoMatchReasons(rawItems) : rawItems;
   const summary = budgetFor(trip, items);
   trip.total_estimated = summary.total_estimated;
   trip.place_count = items.length;
@@ -1725,10 +1748,12 @@ function cacheBackendItems(tripId, items, tripUpdates = {}) {
 
 function getLocalTripData(tripId) {
   const entry = record(tripId);
+  const rawItems = entry.items || [];
+  const items = tripId === 'demo' ? attachDemoMatchReasons(rawItems) : rawItems;
   return {
     trip: entry.trip,
-    itinerary_items: entry.items || [],
-    budget_summary: summarize(entry.trip, entry.items || []),
+    itinerary_items: items,
+    budget_summary: summarize(entry.trip, items),
   };
 }
 
@@ -1738,12 +1763,14 @@ async function getBackendTrip(tripId) {
   }
   try {
     const data = await request('GET', `/api/v1/trips/${tripId}`);
-    const cached = cacheBackendTrip(data.trip, data.itinerary_items || []);
+    const rawItems = data.itinerary_items || [];
+    const itineraryItems = tripId === 'demo' ? attachDemoMatchReasons(rawItems) : rawItems;
+    const cached = cacheBackendTrip(data.trip, itineraryItems);
     const trip = { ...data.trip };
     for (const key of ['budget_warning', 'district_warning', 'meal_warning']) {
       if (cached?.trip[key]) trip[key] = cached.trip[key];
     }
-    return { ...data, trip };
+    return { ...data, trip, itinerary_items: itineraryItems };
   } catch (err) {
     if (err?.code === 'NETWORK_ERROR' && (!tripId || tripId === 'demo' || String(tripId).startsWith('demo'))) {
       return getLocalTripData(tripId || 'demo');
@@ -2132,12 +2159,32 @@ export const snapshotDistricts = Object.entries(snapshot.districts)
   .map(([district, count]) => ({ district, count }))
   .sort((a, b) => b.count - a.count);
 
+export const DISTRICTS_CACHE_KEY = `travel.districts.${API_BASE}.v2`;
+
 let districtRequest;
 function listDistricts() {
   if (!isBackendEnabled()) return Promise.resolve(snapshotDistricts);
-  const key = `travel.districts.${API_BASE}`;
-  const valid = rows => Array.isArray(rows) && rows.every(row =>
-    typeof row?.district === 'string' && row.district.trim() && Number.isInteger(row.count) && row.count > 0);
+  const key = DISTRICTS_CACHE_KEY;
+  const validStrengths = (strengths) =>
+    strengths === undefined ||
+    (Array.isArray(strengths) &&
+      strengths.every(
+        (s) =>
+          s &&
+          typeof s.interest === 'string' &&
+          s.interest.trim() &&
+          (s.place_count === undefined || (Number.isInteger(s.place_count) && s.place_count >= 0))
+      ));
+  const valid = (rows) =>
+    Array.isArray(rows) &&
+    rows.every(
+      (row) =>
+        typeof row?.district === 'string' &&
+        row.district.trim() &&
+        Number.isInteger(row.count) &&
+        row.count > 0 &&
+        validStrengths(row.strengths)
+    );
   try {
     const cached = JSON.parse(sessionStorage.getItem(key));
     if (valid(cached)) return Promise.resolve(cached);
