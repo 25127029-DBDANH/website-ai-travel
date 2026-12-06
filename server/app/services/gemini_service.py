@@ -65,6 +65,13 @@ traveler's total group budget, preferences, pace, and special notes. Plan in the
 Asia/Ho_Chi_Minh time zone around realistic local meal times and travel durations.
 """
 
+_LANGUAGE_NAMES = {
+    "vi": "Vietnamese",
+    "en": "English",
+    "zh": "Simplified Chinese",
+    "ko": "Korean",
+    "ja": "Japanese",
+}
 _PLACE_FIELDS = {
     "place_id",
     "place_name",
@@ -1095,7 +1102,7 @@ class GeminiService:
     @staticmethod
     def _prompt(
         task: str,
-        request: BaseModel,
+        request: TripConceptRequest | SmartSwapRequest,
         places: Sequence[PlaceResponse],
         instructions: str,
     ) -> str:
@@ -1224,7 +1231,11 @@ class GeminiService:
             f"TRAVELER REQUEST:\n{request_json}\n\n"
             f"{constraints_block}"
             f"{catalog_block}\n\n"
-            f"TASK RULES:\n{instructions}"
+            f"TASK RULES:\n{instructions}\n"
+            f"Write all free-text fields in {_LANGUAGE_NAMES[request.language]}, including "
+            "summary, highlights, route_overview, confirmation_question, itinerary descriptions "
+            "and notes, and replacement_reason. Copy catalog place names, place_id values, "
+            "districts, and addresses exactly as supplied. Return JSON only, with no Markdown."
         )
 
     @staticmethod

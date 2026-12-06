@@ -42,6 +42,7 @@ def _parse_hhmm_minutes(value: str) -> int:
     return int(match.group(1)) * 60 + int(match.group(2))
 
 
+OutputLanguage = Literal["vi", "en", "zh", "ko", "ja"]
 TransportMode = Literal["walk", "grab_bike", "grab_car", "public", "self_drive"]
 
 
@@ -95,6 +96,7 @@ class MealPreference(BaseModel):
 class TripConceptRequest(BaseModel):
     """Thông tin form gửi lên để AI đề xuất concept chuyến đi."""
 
+    language: OutputLanguage = "vi"
     start_location: str = Field(min_length=1)
     start_lat: float | None = Field(default=None, ge=8.0, le=12.0, allow_inf_nan=False)
     start_lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
@@ -327,6 +329,7 @@ class TripGenerationResponse(BaseModel):
 class SmartSwapRequest(BaseModel):
     """Thông tin điểm hiện tại và lý do người dùng muốn đổi điểm."""
 
+    language: OutputLanguage = "vi"
     current_item: ItineraryItemResponse
     reason: str | None = None
     trip_id: str | None = Field(default=None, max_length=64)
