@@ -3,6 +3,7 @@ import Lenis from 'lenis';
 import { MotionConfig, useReducedMotion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import LocationPermissionToast from './components/LocationPermissionToast.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import PaywallModal from './components/PaywallModal.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
@@ -111,6 +112,7 @@ function Application() {
                   <Route path="/reset-password" element={<ResetPasswordPage />} />
                   <Route path="*" element={<NotFoundPage />} />
                 </Routes>
+                <LocationPermissionToast />
                 <WelcomeAuthPrompt />
                 <AuthModal />
                 <PaywallModal />

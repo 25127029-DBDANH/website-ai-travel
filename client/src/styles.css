@@ -385,6 +385,10 @@
   transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+.guide-footer :is(a, button):focus-visible {
+  @apply outline outline-2 outline-offset-2 outline-vn-lacquer-soft;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .pasted-photo:hover {
     transform: translateY(-4px) rotate(0deg);
@@ -1330,3 +1334,33 @@ details[open] .faq-pm::after {
 }
 
 .trip-leg-marker { pointer-events: none; }
+
+.trip-map-leaflet.leaflet-container .leaflet-control-attribution {
+  background-color: white;
+  font-size: 0.625rem;
+  line-height: 1.5;
+  letter-spacing: -0.025em;
+  padding-inline: 2px;
+}
+
+@media (width < 768px) {
+  .trip-itinerary-grid:has([data-map-mode]) {
+    grid-template-rows: min(32svh, 43%) minmax(0, 1fr);
+  }
+
+  .trip-itinerary-grid:has([data-map-mode="overview"]) {
+    grid-template-rows: min(48svh, 65%) minmax(0, 1fr);
+  }
+
+  .trip-itinerary-map:has([data-map-mode]) {
+    min-height: 0;
+  }
+
+  [data-map-mode="follow"] .trip-map-leaflet {
+    isolation: isolate;
+  }
+
+  [data-map-mode="follow"] .leaflet-control-zoom {
+    display: none;
+  }
+}
