@@ -1,5 +1,12 @@
 // 한국어 · translations.en (T-112b)
 const ko = {
+  'location.prompt': '위치 접근을 허용하면 현재 위치를 여행 출발지로 사용할 수 있어요.',
+  'location.enable': '위치 켜기',
+  'location.mute': '다시 알리지 않기',
+  'location.denied.ios': 'Safari의 페이지 메뉴에서 웹사이트 설정을 열고 위치를 허용하세요.',
+  'location.denied.android': 'Chrome에서 주소 옆의 사이트 설정 아이콘을 누른 후 권한에서 위치를 허용하세요.',
+  'location.denied.desktop': '브라우저에서 이 웹사이트의 설정을 열고 위치 접근을 허용하세요.',
+  'location.applySettings': '브라우저에 안내가 표시되면 페이지를 새로고침해 변경 사항을 적용하세요.',
   'ride.estimateLoading': '거리와 요금을 계산하는 중…',
   'ride.estimateError': '지금은 예상 요금을 불러올 수 없습니다. 차량 호출 앱은 바로 열 수 있습니다.',
   'ride.estimateUnavailable': '이전 장소의 좌표가 없어 이 구간의 요금을 계산할 수 없습니다.',
@@ -1166,6 +1173,8 @@ const ko = {
   "itinerary.map.dayTitle": "{day}일차 지도",
   "itinerary.map.fitAllAria": "모든 방문지 한눈에 보기",
   "itinerary.map.fitShort": "전체 보기",
+  "itinerary.map.fullRoute": "전체 경로 보기",
+  "itinerary.map.compact": "접기",
   "itinerary.map.rushBadge": "혼잡 시간대(+20분)",
   "itinerary.transit.modeWalk": "도보",
   "itinerary.transit.bikesCount": "오토바이 {count}대",

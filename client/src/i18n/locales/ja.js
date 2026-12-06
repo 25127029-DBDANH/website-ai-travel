@@ -1,5 +1,12 @@
 // 日本語 · translations.en (T-112b)
 const ja = {
+  'location.prompt': '位置情報を許可すると、現在地を旅の出発地に設定できます。',
+  'location.enable': '位置情報をオンにする',
+  'location.mute': '今後は表示しない',
+  'location.denied.ios': 'Safariのページメニューから「Webサイトの設定」を開き、「位置情報」で「許可」を選んでください。',
+  'location.denied.android': 'Chromeでアドレスの横にあるサイト設定アイコンをタップし、「権限」で位置情報を許可してください。',
+  'location.denied.desktop': 'ブラウザーでこのサイトの設定を開き、位置情報へのアクセスを許可してください。',
+  'location.applySettings': 'ブラウザーに案内が表示されたら、ページを再読み込みして変更を反映してください。',
   'ride.estimateLoading': '距離と運賃を計算しています…',
   'ride.estimateError': '現在、運賃の目安を取得できません。配車アプリは直接開けます。',
   'ride.estimateUnavailable': '前の訪問先の位置情報がないため、この区間の運賃を見積もれません。',
@@ -1166,6 +1173,8 @@ const ja = {
   "itinerary.map.dayTitle": "{day}日目の地図",
   "itinerary.map.fitAllAria": "すべての訪問先が収まるように表示",
   "itinerary.map.fitShort": "全体表示",
+  "itinerary.map.fullRoute": "ルート全体を表示",
+  "itinerary.map.compact": "折りたたむ",
   "itinerary.map.rushBadge": "渋滞時間帯（＋20分）",
   "itinerary.transit.modeWalk": "徒歩",
   "itinerary.transit.bikesCount": "バイク{count}台",
