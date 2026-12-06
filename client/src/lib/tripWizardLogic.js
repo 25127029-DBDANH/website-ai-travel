@@ -11,6 +11,8 @@ import {
   normalizeDaySchedules,
   rawSpecialNotes,
   sanitizeInterests,
+  validateDistricts,
+  validateMeals,
   validateDayHours,
   validateDaySchedules
 } from './tripFormLogic.js';
@@ -37,6 +39,8 @@ export const ERROR_ELEMENT_IDS = [
   ['day_end', 'trip-day-end'],
   ['day_schedules', 'trip-day-1-start'],
   ['start_location', 'trip-start'],
+  ['districts', 'trip-districts'],
+  ['meals', 'trip-meals'],
   ['companions', 'trip-companions'],
   ['group_size', 'trip-group-size'],
   ['budget', 'trip-budget'],
@@ -48,7 +52,8 @@ export const ERROR_ELEMENT_IDS = [
 
 export const WIZARD_STEPS = [
   { id: 'start', optional: true, fields: [] },
-  { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'day_schedules', 'start_location'] },
+  { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'day_schedules', 'start_location', 'districts'] },
+  { id: 'meals', fields: ['meals'] },
   { id: 'who', fields: ['companions', 'group_size', 'transport_mode'] },
   {
     id: 'vibe',
@@ -120,7 +125,7 @@ function budgetError(form, budgetDraft) {
   );
 }
 
-export function validateStep(stepId, form, { budgetDraft = null, now = new Date() } = {}) {
+export function validateStep(stepId, form, { budgetDraft = null, now = new Date(), districtRows } = {}) {
   const errors = {};
   if (!form || typeof form !== 'object') return errors;
 
@@ -128,7 +133,11 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
     case 'start':
       break;
 
+    case 'meals':
+      return validateMeals(form, districtRows);
+
     case 'when_where': {
+      Object.assign(errors, validateDistricts(form));
       if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
         errors.days = 'days';
       }
@@ -304,6 +313,8 @@ export function parseDraft(raw, fallbackStartLocation) {
 
   const form = {
     ...base,
+    districts: Array.isArray(f.districts) ? [...new Set(f.districts.filter(d => typeof d === 'string' && d.trim() && d.length <= 40))] : null,
+    meals: Array.isArray(f.meals) ? f.meals.filter(entry => entry && typeof entry === 'object').slice(0, 3) : [],
     start_location: typeof f.start_location === 'string' ? f.start_location : base.start_location,
     start_lat: hasValidCoords ? Number(f.start_lat) : null,
     start_lng: hasValidCoords ? Number(f.start_lng) : null,

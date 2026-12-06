@@ -18,6 +18,7 @@ from typing import Any, Literal, TypeVar
 from pydantic import BaseModel
 
 from app.schemas.ai import (
+    MEAL_WINDOWS,
     ConceptResponse,
     ItineraryItemResponse,
     ItineraryPlanResponse,
@@ -31,6 +32,17 @@ from app.schemas.ai import (
     TripGenerationResponse,
 )
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
+from app.services.meal_planning import (
+    NoSchedule,
+    group_budget_day,
+    is_dessert,
+    matches_cuisine,
+    meal_at,
+    opening_intervals,
+    prefer_near_route_meals,
+    schedule,
+    uncovered_districts,
+)
 from app.utils.time import utc_now
 from app.utils.transit_calculator import (
     cars_needed_for_group,
@@ -68,14 +80,6 @@ _PLACE_FIELDS = {
     "opening_hours",
     "suggested_duration",
 }
-_TIME_SLOTS = (
-    ("08:30", "10:00"),
-    ("10:15", "11:30"),
-    ("12:00", "13:30"),
-    ("14:00", "15:30"),
-    ("16:00", "17:30"),
-    ("18:00", "20:00"),
-)
 _PREFERENCE_CATEGORIES = {
     "food": "food",
     "culture": "sightseeing",
@@ -123,9 +127,6 @@ _WEEKDAYS_VI = (
     "Chủ Nhật",
 )
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
-_OPENING_RANGE_RE = re.compile(
-    r"(\d{1,2}):(\d{2})(?::\d{2})?\s*[-–—]\s*(\d{1,2}):(\d{2})(?::\d{2})?"
-)
 
 
 _STOP_ALLOWANCE_VND = 5_000
@@ -184,29 +185,6 @@ def _parse_hhmm(value: str | None) -> int | None:
     return int(match.group(1)) * 60 + int(match.group(2))
 
 
-def _parse_opening_intervals(opening_hours: Sequence[str]) -> list[tuple[int, int]]:
-    intervals: list[tuple[int, int]] = []
-    for entry in opening_hours:
-        if not isinstance(entry, str):
-            continue
-        for match in _OPENING_RANGE_RE.finditer(entry):
-            h1, m1, h2, m2 = (int(group) for group in match.groups())
-            valid_start = 0 <= h1 <= 23 and 0 <= m1 <= 59
-            valid_end = (0 <= h2 <= 23 and 0 <= m2 <= 59) or (h2 == 24 and m2 == 0)
-            if not (valid_start and valid_end):
-                continue
-            open_min = h1 * 60 + m1
-            close_min = h2 * 60 + m2
-            if open_min == close_min:
-                intervals.append((0, 24 * 60))
-            elif open_min < close_min:
-                intervals.append((open_min, close_min))
-            else:
-                intervals.append((open_min, 24 * 60))
-                intervals.append((0, close_min))
-    return intervals
-
-
 def _is_open_during_window(
     place: PlaceResponse,
     window_start: int | None,
@@ -214,74 +192,12 @@ def _is_open_during_window(
 ) -> bool:
     if window_start is None and window_end is None:
         return True
-    intervals = _parse_opening_intervals(place.opening_hours)
+    intervals = opening_intervals(place.opening_hours)
     if not intervals:
         return True
     start = 0 if window_start is None else window_start
     end = 24 * 60 if window_end is None else window_end
     return any(start < close_min and open_min < end for open_min, close_min in intervals)
-
-
-def _is_ready_during_slot(
-    place: PlaceResponse,
-    slot_start: int | None,
-    slot_end: int | None,
-) -> bool:
-    """True when the venue is open near arrival and covers at least half the slot."""
-    if slot_start is None or slot_end is None:
-        return True
-    intervals = _parse_opening_intervals(place.opening_hours)
-    if not intervals:
-        return True
-    min_overlap = min(60, max(1, (slot_end - slot_start) // 2))
-    return any(
-        open_min <= slot_start + 15
-        and (min(close_min, slot_end) - max(open_min, slot_start)) >= min_overlap
-        for open_min, close_min in intervals
-    )
-
-
-def _format_hhmm(total_minutes: int) -> str:
-    clamped = max(0, min(23 * 60 + 59, total_minutes))
-    hours, minutes = divmod(clamped, 60)
-    return f"{hours:02d}:{minutes:02d}"
-
-
-def _build_day_time_slots(
-    places_per_day: int,
-    day_start: str | None,
-    day_end: str | None,
-) -> list[tuple[str, str]]:
-    """Build evenly spaced schedule slots inside [day_start, day_end] or default slots."""
-    if day_start is None and day_end is None:
-        return list(_TIME_SLOTS[:places_per_day])
-
-    start_min = _parse_hhmm(day_start)
-    end_min = _parse_hhmm(day_end)
-    explicit_end = end_min
-    if start_min is None and end_min is None:
-        return list(_TIME_SLOTS[:places_per_day])
-    min_window = max(240, places_per_day * 60)
-    if start_min is None:
-        start_min = min(8 * 60 + 30, max(0, end_min - min_window))
-    if end_min is None:
-        end_min = max(22 * 60, min(23 * 60 + 59, start_min + min_window))
-    if end_min <= start_min and explicit_end is None:
-        end_min = min(23 * 60 + 59, start_min + min_window)
-
-    span = max(0, end_min - start_min)
-    gap = 15 if span >= places_per_day * 45 + max(0, places_per_day - 1) * 15 else 10
-    total_gaps = max(0, places_per_day - 1) * gap
-    usable = max(places_per_day * 30, span - total_gaps)
-    per_stop = min(120, usable // places_per_day)
-
-    slots: list[tuple[str, str]] = []
-    cursor = start_min
-    for _ in range(places_per_day):
-        slot_end = min(end_min, 23 * 60 + 59, cursor + per_stop)
-        slots.append((_format_hhmm(cursor), _format_hhmm(slot_end)))
-        cursor = slot_end + gap
-    return slots
 
 
 def _resolve_day_window(
@@ -360,25 +276,14 @@ def _shortlist_places(
     needed = request.days * request.places_per_day
     unique_places = {place.place_id: place for place in places}
     pool = GeminiService._apply_constraints(list(unique_places.values()), request, min_count=needed)
-    must_rank = {pid: i for i, pid in enumerate(request.must_visit_ids) if pid in unique_places}
+    pool_ids = {p.place_id for p in pool}
+    must_rank = {pid: i for i, pid in enumerate(request.must_visit_ids) if pid in pool_ids}
     requested = {_normalize_district(d) for d in request.districts}
     approved = (
         {_normalize_district(d) for d in request.approved_concept.recommended_districts}
         if isinstance(request, TripGenerationRequest)
         else set()
     )
-    if approved:
-        # Widen only when the current districts cannot supply the requested number of stops.
-        for districts in (approved, approved | requested):
-            candidates = [
-                p
-                for p in pool
-                if _normalize_district(p.district) in districts or p.place_id in must_rank
-            ]
-            if len(candidates) >= needed:
-                pool = candidates
-                break
-
     preferences = {
         pref.strip().casefold()
         for pref in request.preferences or legacy_preferences(request.interests)
@@ -392,11 +297,11 @@ def _shortlist_places(
         )
         return (
             must_rank.get(place.place_id, len(request.must_visit_ids)),
-            bool(approved) and district not in approved,
-            district not in requested and district not in approved,
+            district not in requested,
             request.prefer_indoor and not place.is_indoor,
             -interest_score(place, request.interests) if request.interests else 0.0,
             not matches,
+            bool(approved) and district not in approved,
             -place.editorial_score,
             place.estimated_cost,
             place.place_name,
@@ -404,12 +309,50 @@ def _shortlist_places(
         )
 
     ranked = sorted(pool, key=rank)
-    limit = max(limit, len(must_rank))
+    selected = set(must_rank)
+    locations = {}
+    for place in unique_places.values():
+        locations.setdefault(_normalize_district(place.district), []).append(place)
+    centers = {
+        d: (sum(p.latitude for p in rows) / len(rows), sum(p.longitude for p in rows) / len(rows))
+        for d, rows in locations.items()
+    }
+    origins = [centers[d] for d in requested if d in centers]
+
+    def district_distance(district: str):
+        return min(
+            (haversine_km(*center, *centers[district]) for center in origins), default=0
+        ), district
+
+    outside = sorted(
+        {_normalize_district(p.district) for p in pool} - requested, key=district_distance
+    )
+    allowed = set(requested)
+    for next_district in [None, *outside]:
+        if next_district:
+            allowed.add(next_district)
+        eligible = [
+            p
+            for p in ranked
+            if _normalize_district(p.district) in allowed or p.place_id in must_rank
+        ]
+        if len(eligible) < needed:
+            continue
+        if isinstance(request, TripGenerationRequest):
+            try:
+                plan = schedule(request, eligible)
+            except NoSchedule:
+                continue
+            selected.update(p.place_id for p in plan.itinerary_items)
+        break
+    else:
+        if isinstance(request, TripGenerationRequest) or not eligible:
+            raise GeminiServiceError("Không đủ địa điểm hợp lệ để xếp lịch.")
+    ranked = eligible
+    limit = max(limit, len(selected))
     if len(ranked) <= limit:
         return ranked
 
-    # Reserve a meal, a visit and a café option per day before filling by rank.
-    selected = set(must_rank)
     for group in ({"food"}, _SIGHTSEEING_CATEGORIES, {"cafe"}):
         count = sum(unique_places[pid].category in group for pid in selected)
         for place in ranked:
@@ -649,7 +592,7 @@ class GeminiService:
             "a high-level route flow, and a concise confirmation question. Do not "
             "write a timed day-by-day itinerary yet.",
         )
-        generated = await self._generate(prompt, ConceptResponse)
+        generated = await self._generate(prompt, ConceptResponse) if prompt else None
         source: ResponseSource = "gemini" if generated is not None else "fallback"
         try:
             result = self._ground_concept(
@@ -681,15 +624,21 @@ class GeminiService:
             "only place_id values from the supplied catalog. Group nearby stops, "
             "follow the selected pace and treat special notes as constraints. "
             "Avoid repeating a place, cluster each day in as few districts as "
-            "possible and fit meals near local meal times. "
+            "possible. Breakfast 06:30-09:00, lunch 11:00-13:30, dinner 17:30-20:00. "
+            "For overlaps >=45 minutes schedule one food stop for each wanted meal, "
+            "matching cuisine and area; empty meals means all applicable. Skip declined meals. "
+            "Max one snack outside meal windows, two cafes outside wanted windows, "
+            "and at least one non-food/non-cafe visit per day. "
             f"{_budget_instructions(request)} Return only place_id and "
             "schedule fields (day_number, order_index, start_time, end_time, is_lunch).",
         )
-        generated = await self._generate(prompt, ItineraryPlanResponse)
+        generated = await self._generate(prompt, ItineraryPlanResponse) if prompt else None
         source: ResponseSource = "gemini" if generated is not None else "fallback"
         try:
-            result = self._ground_itinerary(
-                generated or self._fallback_itinerary(request, places), request, places
+            result = (
+                self._ground_itinerary(generated, request, places)
+                if generated
+                else self._fallback_itinerary(request, places)
             )
         except ValueError as error:
             logger.warning(
@@ -702,6 +651,7 @@ class GeminiService:
             if request.start_lat is not None and request.start_lng is not None
             else None
         )
+        prefer_near_route_meals(result.itinerary_items, request, places)
         result.itinerary_items = self._fill_transit_info(
             result.itinerary_items,
             request.transport_mode,
@@ -711,10 +661,56 @@ class GeminiService:
         total = estimate_trip_total(
             result.itinerary_items, request.member_count, request.transport_mode
         )
+        requested = {_normalize_district(d) for d in request.districts}
+        planned = request
+        dropped: list[str] = []
         if total > request.budget:
             # The prompt shortlist can omit affordable stops from the verified catalog.
             pool = self._apply_constraints(self._require_places(available_places), request)
+            allowed = requested.copy()
+            allowed.update(
+                _normalize_district(p.district)
+                for p in places
+                if p.place_id not in request.must_visit_ids
+            )
+            pool = [p for p in pool if _normalize_district(p.district) in allowed]
+            # Budget outranks district coverage: cheaper stops in the same districts
+            # first, then leave out whole districts only if that reaches the budget.
             total = self._fit_budget(result.itinerary_items, request, pool, start_coords, total)
+            if total > request.budget:
+                fitted = self._drop_districts_for_budget(
+                    result.itinerary_items, request, pool, start_coords
+                )
+                if fitted is not None:
+                    result, total, planned, dropped = fitted
+        outside = sorted(
+            {
+                p.district
+                for p in result.itinerary_items
+                if _normalize_district(p.district) not in requested
+                and p.place_id not in request.must_visit_ids
+            }
+        )
+        warnings = []
+        if outside:
+            warnings.append(
+                "[DISTRICT_EXPANDED] Đã mở rộng sang "
+                + ", ".join(outside)
+                + " vì các quận đã chọn thiếu điểm phù hợp."
+            )
+        if dropped:
+            amount = f"{request.budget:,}".replace(",", ".")
+            warnings.append(
+                f"[DISTRICT_BUDGET] Đã bỏ {', '.join(dropped)} để giữ trong ngân sách {amount} ₫."
+            )
+        if missing := uncovered_districts(planned, result.itinerary_items):
+            warnings.append(
+                "[DISTRICT_COVERAGE] Chưa xếp được điểm ở "
+                + ", ".join(missing)
+                + " vì thiếu điểm mở cửa phù hợp với giờ, bữa ăn và số ngày."
+            )
+        if warnings:
+            result.district_warning = " ".join(warnings)
         result.total_estimated = total
         if total > request.budget:
             excess = f"{total - request.budget:,}".replace(",", ".")
@@ -997,29 +993,18 @@ class GeminiService:
         bounded_windows = [(ws, we) for ws, we in day_windows if ws is not None or we is not None]
         has_time_window = bool(day_windows) and len(bounded_windows) == len(day_windows)
 
-        filtered = [
-            place
-            for place in base_places
-            if place.place_id in must_visit_set
-            or (
-                _normalize_district(place.district) not in normalized_avoid
-                and (
-                    not has_time_window
-                    or any(_is_open_during_window(place, ws, we) for ws, we in bounded_windows)
-                )
-            )
+        allowed = [
+            p for p in base_places if _normalize_district(p.district) not in normalized_avoid
         ]
-
-        if len(filtered) < min_count and has_time_window:
-            filtered = [
-                place
-                for place in base_places
-                if place.place_id in must_visit_set
-                or _normalize_district(place.district) not in normalized_avoid
-            ]
+        filtered = [
+            p
+            for p in allowed
+            if p.place_id in must_visit_set
+            or not has_time_window
+            or any(_is_open_during_window(p, ws, we) for ws, we in bounded_windows)
+        ]
         if len(filtered) < min_count:
-            filtered = base_places
-
+            filtered = allowed
         if getattr(request, "prefer_indoor", False):
             filtered = sorted(filtered, key=lambda place: not place.is_indoor)
 
@@ -1041,8 +1026,10 @@ class GeminiService:
         while True:
             places = _shortlist_places(request, catalog, limit=limit)
             prompt = cls._prompt(task, request, places, instructions)
-            if len(prompt) <= _MAX_PROMPT_CHARS or len(places) <= minimum:
+            if len(prompt) <= _MAX_PROMPT_CHARS:
                 return places, prompt
+            if len(places) <= minimum:
+                return places, ""
             # Long, multi-district trips can reach the character budget before the row limit.
             limit = max(minimum, len(places) * _MAX_PROMPT_CHARS // len(prompt))
 
@@ -1119,7 +1106,7 @@ class GeminiService:
             default_label = (
                 f"{valid_start} - {valid_end}"
                 if valid_start and valid_end
-                else "linh hoạt (08:30 - 20:00)"
+                else "linh hoạt (08:30 - 22:00)"
             )
             per_day_parts = [
                 f"Ngày {d}: {by_day.get(d, default_label)}" for d in range(1, request.days + 1)
@@ -1247,144 +1234,7 @@ class GeminiService:
         request: TripGenerationRequest,
         places: Sequence[PlaceResponse],
     ) -> TripGenerationResponse:
-        districts = {_normalize_district(d) for d in request.approved_concept.recommended_districts}
-        preferred_categories = {
-            _PREFERENCE_CATEGORIES.get(preference, preference) for preference in request.preferences
-        }
-        must_visit_rank = {
-            pid: idx for idx, pid in enumerate(dict.fromkeys(request.must_visit_ids))
-        }
-        ordered_places = sorted(
-            places,
-            key=lambda place: (
-                place.place_id not in must_visit_rank,
-                must_visit_rank.get(place.place_id, 0),
-                (not place.is_indoor) if request.prefer_indoor else False,
-                _normalize_district(place.district) not in districts,
-                place.category not in preferred_categories,
-                place.estimated_cost,
-            ),
-        )
-        slots_by_day = {
-            day: _build_day_time_slots(request.places_per_day, *_resolve_day_window(request, day))
-            for day in range(1, request.days + 1)
-        }
-        day_windows_min = {
-            day: tuple(_parse_hhmm(part) for part in _resolve_day_window(request, day))
-            for day in range(1, request.days + 1)
-        }
-        future_slots_by_day = {
-            day: [
-                (_parse_hhmm(start), _parse_hhmm(end))
-                for future_day in range(day + 1, request.days + 1)
-                for start, end in slots_by_day[future_day]
-            ]
-            for day in range(1, request.days + 1)
-        }
-
-        total_slots = request.days * request.places_per_day
-        selected: list[PlaceResponse] = []
-        used_place_ids: set[str] = set()
-        for day_number in range(1, request.days + 1):
-            day_places: list[PlaceResponse] = []
-            day_start_min, day_end_min = day_windows_min[day_number]
-            later_day_slots = future_slots_by_day[day_number]
-            for order_index in range(1, request.places_per_day + 1):
-                slot_start_str, slot_end_str = slots_by_day[day_number][order_index - 1]
-                slot_start_min = _parse_hhmm(slot_start_str)
-                slot_end_min = _parse_hhmm(slot_end_str)
-
-                all_candidates = [
-                    place for place in ordered_places if place.place_id not in used_place_ids
-                ]
-                slot_ready = [
-                    place
-                    for place in all_candidates
-                    if _is_ready_during_slot(place, slot_start_min, slot_end_min)
-                ]
-                slot_open = [
-                    place
-                    for place in all_candidates
-                    if _is_open_during_window(place, slot_start_min, slot_end_min)
-                ]
-                day_open = (
-                    [
-                        place
-                        for place in all_candidates
-                        if _is_open_during_window(place, day_start_min, day_end_min)
-                    ]
-                    if (day_start_min is not None or day_end_min is not None)
-                    else all_candidates
-                )
-                candidates = slot_ready or slot_open or day_open or all_candidates
-                if later_day_slots and len(candidates) > 1:
-                    # Prefer stops that only fit today so all-day stops stay available later.
-                    candidates = sorted(
-                        candidates,
-                        key=lambda place: (
-                            place.place_id not in must_visit_rank,
-                            any(
-                                _is_ready_during_slot(place, f_start, f_end)
-                                for f_start, f_end in later_day_slots
-                            ),
-                        ),
-                    )
-
-                remaining_slots_after = total_slots - len(selected) - len(day_places) - 1
-                remaining_must_visits_open = [
-                    place for place in candidates if place.place_id in must_visit_rank
-                ]
-                remaining_must_visits_all = [
-                    place for place in all_candidates if place.place_id in must_visit_rank
-                ]
-                if order_index == 3:
-                    must_visit_food = next(
-                        (place for place in remaining_must_visits_open if place.category == "food"),
-                        None,
-                    )
-                    if must_visit_food is not None:
-                        place = must_visit_food
-                    elif len(remaining_must_visits_all) > remaining_slots_after:
-                        place = (
-                            remaining_must_visits_open[0]
-                            if remaining_must_visits_open
-                            else remaining_must_visits_all[0]
-                        )
-                    else:
-                        food = next(
-                            (place for place in candidates if place.category == "food"), None
-                        )
-                        place = food or (candidates[0] if candidates else None)
-                else:
-                    place = candidates[0] if candidates else None
-                if place is None:
-                    raise GeminiServiceError(
-                        "The verified catalog has too few unique places for this itinerary."
-                    )
-                used_place_ids.add(place.place_id)
-                day_places.append(place)
-            selected.extend(day_places)
-
-        items: list[ItineraryItemResponse] = []
-        for index, place in enumerate(selected):
-            day_number = index // request.places_per_day + 1
-            order_index = index % request.places_per_day + 1
-            start_time, end_time = slots_by_day[day_number][order_index - 1]
-            start_min = _parse_hhmm(start_time) or 0
-            items.append(
-                ItineraryItemResponse(
-                    **_model_dict(place),
-                    day_number=day_number,
-                    order_index=order_index,
-                    time_slot=f"{start_time} - {end_time}",
-                    start_time=start_time,
-                    end_time=end_time,
-                    is_lunch=place.category == "food" and order_index == 3 and start_min < 15 * 60,
-                    transit_info=None,
-                    visited=False,
-                )
-            )
-        return TripGenerationResponse(itinerary_items=items)
+        return schedule(request, places)
 
     @staticmethod
     def _fallback_swaps(
@@ -1499,6 +1349,7 @@ class GeminiService:
         # An isolated swap can add a fare that a later neighbouring swap removes.
         # Each trial strictly reduces activity prices, so the search always terminates.
         best_items, best_total = items.copy(), total
+        allow_transfer = False
         while total > request.budget:
             used = {item.place_id for item in items}
             for index in sorted(range(len(items)), key=lambda i: -items[i].estimated_cost):
@@ -1508,20 +1359,127 @@ class GeminiService:
                 first = index - (index % per_day)
                 day = items[first : first + per_day]
                 replacement = cls._cheaper_day(
-                    day, index - first, request, places, used, start_coords
+                    day, index - first, request, places, used, start_coords, allow_transfer
                 )
                 if replacement is None:
                     continue
                 new_day, saving = replacement
+                trial = [*items[:first], *new_day, *items[first + per_day :]]
+                # A cheaper stop elsewhere must not drop a district the traveler chose.
+                if len(uncovered_districts(request, trial)) > len(
+                    uncovered_districts(request, items)
+                ):
+                    continue
                 items[first : first + per_day] = new_day
                 total -= saving
                 if total < best_total:
                     best_items, best_total = items.copy(), total
                 break
             else:
-                break
+                if allow_transfer:
+                    break
+                allow_transfer = True
         items[:] = best_items
         return best_total
+
+    @classmethod
+    def _drop_districts_for_budget(
+        cls,
+        items: list[ItineraryItemResponse],
+        request: TripGenerationRequest,
+        pool: Sequence[PlaceResponse],
+        start_coords: tuple[float, float] | None,
+    ) -> tuple[TripGenerationResponse, int, TripGenerationRequest, list[str]] | None:
+        """Leave out the fewest chosen districts that bring the trip within budget.
+
+        Each round tries every remaining district and keeps the cheapest result,
+        i.e. drops the district that makes the total most expensive. Districts
+        holding a must-visit stop are never dropped. Returns None when no plan
+        fits, so the caller keeps full coverage and the budget warning.
+        """
+        pinned = {
+            _normalize_district(p.district) for p in pool if p.place_id in request.must_visit_ids
+        }
+        kept = list(dict.fromkeys(request.districts))
+        dropped: list[str] = []
+        while len(kept) > 1:
+            trials = []
+            for district in kept:
+                if _normalize_district(district) in pinned:
+                    continue
+                trial = cls._plan_without(items, request, pool, start_coords, [*dropped, district])
+                if trial is not None:
+                    trials.append((trial[1], district, trial))
+            if not trials:
+                return None
+            total, district, (result, _, planned) = min(trials, key=lambda t: t[0])
+            dropped.append(district)
+            kept.remove(district)
+            if total <= request.budget:
+                return result, total, planned, dropped
+            items = result.itinerary_items
+        return None
+
+    @classmethod
+    def _plan_without(
+        cls,
+        items: list[ItineraryItemResponse],
+        request: TripGenerationRequest,
+        pool: Sequence[PlaceResponse],
+        start_coords: tuple[float, float] | None,
+        dropped: list[str],
+    ) -> tuple[TripGenerationResponse, int, TripGenerationRequest] | None:
+        """Reschedule without the dropped districts, then fit cheaper stops."""
+        removed = {_normalize_district(d) for d in dropped}
+        meal_names = {"breakfast": "sáng", "lunch": "trưa", "dinner": "tối"}
+        meals, notes = [], []
+        for pref in request.meals:
+            if pref.area == "district" and _normalize_district(pref.district or "") in removed:
+                notes.append(
+                    f"Bữa {meal_names[pref.meal]} chuyển sang quán gần lộ trình "
+                    f"vì đã bỏ {pref.district} để giữ ngân sách."
+                )
+                pref = pref.model_copy(update={"area": "near_route", "district": None})
+            meals.append(pref)
+        planned = request.model_copy(
+            update={
+                "districts": [
+                    d for d in request.districts if _normalize_district(d) not in removed
+                ],
+                "meals": meals,
+            }
+        )
+        # Cheaper venues come first, so schedule() picks them among equal ranks.
+        places = sorted(
+            (
+                p
+                for p in pool
+                if _normalize_district(p.district) not in removed
+                or p.place_id in request.must_visit_ids
+            ),
+            key=lambda p: p.estimated_cost,
+        )
+        kept = [i for i in items if _normalize_district(i.district) not in removed]
+        try:
+            result = schedule(planned, places, proposal=kept)
+        except NoSchedule:
+            return None
+        prefer_near_route_meals(result.itinerary_items, planned, places)
+        result.itinerary_items = cls._fill_transit_info(
+            result.itinerary_items,
+            planned.transport_mode,
+            start_coords=start_coords,
+            member_count=planned.member_count,
+        )
+        total = estimate_trip_total(
+            result.itinerary_items, planned.member_count, planned.transport_mode
+        )
+        total = cls._fit_budget(result.itinerary_items, planned, places, start_coords, total)
+        if notes:
+            result.meal_warning = " ".join(
+                filter(None, [result.meal_warning, "[MEAL_AREA] " + " ".join(notes)])
+            )
+        return result, total, planned
 
     @classmethod
     def _cheaper_day(
@@ -1532,6 +1490,7 @@ class GeminiService:
         places: Sequence[PlaceResponse],
         used: set[str],
         start_coords: tuple[float, float] | None,
+        allow_transfer: bool,
     ) -> tuple[list[ItineraryItemResponse], int] | None:
         """Compare a stop's replacements with all affected fares, including departure."""
         item = day[index]
@@ -1539,6 +1498,7 @@ class GeminiService:
         start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
         if start is None or end is None or end <= start:
             return None
+        meal_pref = next((p for p in request.meals if p.meal == item.meal), None)
         original = estimate_trip_total(day, request.member_count, request.transport_mode)
         best_key = None
         best_day = day
@@ -1549,21 +1509,34 @@ class GeminiService:
                 or place.estimated_cost >= item.estimated_cost
             ):
                 continue
-            if not any(
-                opens <= start and end <= closes
-                for opens, closes in _parse_opening_intervals(place.opening_hours)
+            if item.meal and is_dessert(place):
+                continue
+            if meal_pref and (
+                (meal_pref.area == "district" and place.district != meal_pref.district)
+                or (
+                    matches_cuisine(item, meal_pref.cuisine)
+                    and not matches_cuisine(place, meal_pref.cuisine)
+                )
             ):
+                continue
+            # Unknown hours stay eligible, matching schedule() and _ground_itinerary().
+            hours = opening_intervals(place.opening_hours)
+            if hours and not any(opens <= start and end <= closes for opens, closes in hours):
                 continue
             other_district = _normalize_district(place.district) != _normalize_district(
                 item.district
             )
             distance = haversine_km(item.latitude, item.longitude, place.latitude, place.longitude)
-            if other_district and distance > _NEARBY_DISTRICT_KM:
+            if other_district and (not allow_transfer or distance > _NEARBY_DISTRICT_KM):
                 continue
             trial = day.copy()
             trial[index] = item.model_copy(
                 update={field: getattr(place, field) for field in PlaceResponse.model_fields}
             )
+            if other_district:
+                trial = group_budget_day(trial, index, request)
+                if trial is None:
+                    continue
             trial = cls._fill_transit_info(
                 trial, request.transport_mode, start_coords, member_count=request.member_count
             )
@@ -1596,11 +1569,18 @@ class GeminiService:
             if not 1 <= item.order_index <= request.places_per_day:
                 raise ValueError("Gemini returned a stop order outside the requested range.")
             seen_slots.add(slot)
-            schedule = _model_dict(item, exclude=_PLACE_FIELDS)
-            if not schedule.get("time_slot"):
-                schedule["time_slot"] = f"{item.start_time} - {item.end_time}"
-            schedule["transit_info"] = None
-            items.append(ItineraryItemResponse(**_model_dict(place), **schedule))
+            timing = _model_dict(item, exclude=_PLACE_FIELDS)
+            if not timing.get("time_slot"):
+                timing["time_slot"] = f"{item.start_time} - {item.end_time}"
+            timing["transit_info"] = None
+            items.append(
+                ItineraryItemResponse(
+                    **_model_dict(place),
+                    tags=place.tags,
+                    catalog_category=place.catalog_category,
+                    **timing,
+                )
+            )
         expected_must_visits = [
             pid for pid in dict.fromkeys(request.must_visit_ids) if pid in canonical
         ]
@@ -1611,7 +1591,64 @@ class GeminiService:
                 "Gemini itinerary omitted must_visit_ids: %s",
                 ", ".join(missing_must_visits),
             )
-        return TripGenerationResponse(itinerary_items=items)
+        items.sort(key=lambda item: (item.day_number, item.order_index))
+        valid = not missing_must_visits and len(scheduled_ids) == len(items)
+        for day in range(1, request.days + 1):
+            bounds = request.day_bounds(day)
+            previous_end = bounds[0]
+            wanted = {p.meal: p for p in request.wanted_meals(day)}
+            meals = []
+            cafes = snacks = activities = 0
+            for item in (i for i in items if i.day_number == day):
+                place = canonical[item.place_id]
+                start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
+                if start is None or end is None or not previous_end <= start < end <= bounds[1]:
+                    valid = False
+                elif (hours := opening_intervals(place.opening_hours)) and not any(
+                    lo <= start and end <= hi for lo, hi in hours
+                ):
+                    valid = False
+                previous_end = end if end is not None else bounds[0]
+                item.meal = meal_at(place.category, item.start_time)
+                item.is_lunch = item.meal == "lunch"
+                if item.meal:
+                    meals.append(item.meal)
+                    pref = wanted.get(item.meal)
+                    if (
+                        not pref
+                        or is_dessert(place)
+                        or not matches_cuisine(place, pref.cuisine)
+                        or (pref.area == "district" and place.district != pref.district)
+                    ):
+                        valid = False
+                elif place.category == "food":
+                    snacks += 1
+                elif place.category == "cafe":
+                    cafes += 1
+                    if (
+                        start is not None
+                        and end is not None
+                        and any(
+                            start <= MEAL_WINDOWS[m][1] and end > MEAL_WINDOWS[m][0] for m in wanted
+                        )
+                    ):
+                        valid = False
+                else:
+                    activities += 1
+            if sorted(meals) != sorted(wanted) or cafes > 2 or snacks > 1 or not activities:
+                valid = False
+        if valid:
+            home_districts = [
+                request.districts[(i.day_number - 1) % len(request.districts)] for i in items
+            ]
+            if not uncovered_districts(request, items) and all(
+                i.district == d for i, d in zip(items, home_districts, strict=True)
+            ):
+                return TripGenerationResponse(itinerary_items=items)
+        repaired = schedule(request, places, proposal=items)
+        if valid and [i.district for i in items] == [i.district for i in repaired.itinerary_items]:
+            return TripGenerationResponse(itinerary_items=items)
+        return repaired
 
     @staticmethod
     def _ground_swaps(

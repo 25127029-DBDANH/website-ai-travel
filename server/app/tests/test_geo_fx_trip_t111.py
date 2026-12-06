@@ -662,6 +662,7 @@ async def test_ai_self_drive_zero_fare_and_start_coords_first_leg() -> None:
     ]
     base_req = {
         "start_location": "Bến xe Miền Tây",
+        "day_end": "16:30",
         "start_lat": 10.7410,
         "start_lng": 106.6186,
         "budget": 2_000_000,

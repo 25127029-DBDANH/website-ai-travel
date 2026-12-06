@@ -28,10 +28,10 @@ globalThis.localStorage = {
   clear: () => memStore.clear()
 };
 
-test('T-113: 4-page wizard structure, legacy draft migration, and removed UI/i18n artifacts', () => {
+test('T-113: wizard structure, legacy draft migration, and removed UI/i18n artifacts', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['start', 'when_where', 'who', 'vibe']
+    ['start', 'when_where', 'meals', 'who', 'vibe']
   );
   assert.deepEqual(SUBMIT_STEP_IDS, ['vibe']);
   assert.equal(DRAFT_VERSION, 5);

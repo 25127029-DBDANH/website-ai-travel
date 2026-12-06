@@ -1,3 +1,4 @@
+import { applicableMealDays, mealPreference } from './mealPlanning.js';
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { preferenceOptions } from '../i18n/translations.js';
 import {
@@ -204,6 +205,8 @@ export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
   return {
     ...defaultTripOptions(),
     start_location: startLocation,
+    districts: null, // Follow the starting address until the first manual selection.
+    meals: [],
     start_lat: null,
     start_lng: null,
     days,
@@ -309,17 +312,50 @@ export function customBudgetPatch(current, raw) {
 
 export function districtFromStartLocation(startLocation) {
   const value = String(startLocation || '').toLocaleLowerCase('vi-VN');
+  const numbered = value.match(/\b(?:quận|quan|district|q\.?)\s*(1[0-2]|[1-9])\b/);
+  if (numbered) return ['2', '9'].includes(numbered[1]) ? 'Thủ Đức' : `Quận ${numbered[1]}`;
   const matches = [
-    [/thủ\s*đức|thảo\s*điền|quận\s*2|q\.?\s*2\b|quận\s*9|q\.?\s*9\b/, 'Thủ Đức'],
+    [/thủ\s*đức|thảo\s*điền/, 'Thủ Đức'],
     [/bình\s*thạnh/, 'Bình Thạnh'],
     [/phú\s*nhuận/, 'Phú Nhuận'],
-    [/quận\s*7|q\.?\s*7\b|district\s*7/, 'Quận 7'],
-    [/quận\s*5|q\.?\s*5\b|district\s*5|chợ\s*lớn/, 'Quận 5'],
-    [/quận\s*4|q\.?\s*4\b|district\s*4/, 'Quận 4'],
-    [/quận\s*3|q\.?\s*3\b|district\s*3/, 'Quận 3'],
-    [/quận\s*1|q\.?\s*1\b|district\s*1/, 'Quận 1']
+    [/chợ\s*lớn/, 'Quận 5']
   ];
   return matches.find(([pattern]) => pattern.test(value))?.[1] || 'Quận 1';
+}
+
+export function selectedDistricts(form) {
+  return Array.isArray(form.districts) ? form.districts : [districtFromStartLocation(form.start_location)];
+}
+
+export function validateDistricts(form) {
+  const count = selectedDistricts(form).length;
+  return count >= 1 && count <= 5 ? {} : { districts: 'range' };
+}
+
+export function requestedMeals(form, applicable = applicableMealDays(form)) {
+  const districts = selectedDistricts(form);
+  return Object.entries(applicable)
+    .filter(([, days]) => days.length)
+    .map(([meal]) => {
+      const pref = mealPreference(form, meal, districts);
+      return pref.want ? pref : { meal, want: false, cuisine: pref.cuisine, area: 'near_route' };
+    });
+}
+
+export function validateMeals(form, districtRows) {
+  const applicable = applicableMealDays(form);
+  const wanted = requestedMeals(form, applicable).filter(pref => pref.want);
+  if (districtRows && wanted.some(pref => pref.area === 'district' && !districtRows.some(row => row.district === pref.district))) {
+    return { meals: 'inactive' };
+  }
+  if (wanted.some(pref => pref.area === 'district' && form.avoid_districts?.includes(pref.district))) {
+    return { meals: 'avoided' };
+  }
+  const capacity = PLACES_PER_DAY_BY_PACE[derivePace(form)] - 1;
+  for (let day = 1; day <= Math.min(form.days, 14); day++) {
+    if (wanted.filter(pref => applicable[pref.meal].includes(day)).length > capacity) return { meals: 'capacity' };
+  }
+  return {};
 }
 
 export function rawSpecialNotes(customNotes = '') {
@@ -528,8 +564,8 @@ export function isValidInterestList(interests) {
   );
 }
 
-export function validateTripForm(form, budgetDraft = null, now = new Date()) {
-  const errors = {};
+export function validateTripForm(form, budgetDraft = null, now = new Date(), districtRows) {
+  const errors = { ...validateDistricts(form), ...validateMeals(form, districtRows) };
   const start = String(form.start_location || '').trim();
   if (!start || start.length > 200) {
     errors.start_location = 'start';
@@ -605,7 +641,8 @@ export function buildAiRequest(rawForm) {
     start_location,
     budget,
     days,
-    districts: [districtFromStartLocation(start_location)],
+    districts: selectedDistricts(form),
+    meals: requestedMeals(form),
     places_per_day: PLACES_PER_DAY_BY_PACE[pace] || 4,
     companion,
     member_count,
@@ -678,6 +715,9 @@ export function buildTripCreatePayload(aiRequest, generated, source = 'form') {
     group_type: aiRequest.companion,
     source
   };
+  for (const key of ['budget_warning', 'district_warning', 'meal_warning']) {
+    if (generated?.[key]) tripPayload[key] = generated[key];
+  }
   if (generated?.itinerary_items?.length) {
     tripPayload.itinerary_items = generated.itinerary_items;
   }

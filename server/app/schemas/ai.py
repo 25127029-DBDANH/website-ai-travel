@@ -67,6 +67,31 @@ class DayScheduleWindow(BaseModel):
         return self
 
 
+Meal = Literal["breakfast", "lunch", "dinner"]
+Cuisine = Literal[
+    "any", "vietnamese", "chinese", "asian", "western", "vegetarian", "seafood_hotpot"
+]
+MEAL_WINDOWS: dict[Meal, tuple[int, int]] = {
+    "breakfast": (390, 540),
+    "lunch": (660, 810),
+    "dinner": (1050, 1200),
+}
+
+
+class MealPreference(BaseModel):
+    meal: Meal
+    want: bool
+    cuisine: Cuisine = "any"
+    area: Literal["near_route", "district"] = "near_route"
+    district: str | None = Field(default=None, max_length=40)
+
+    @model_validator(mode="after")
+    def validate_area(self) -> "MealPreference":
+        if self.area == "district" and not (self.district or "").strip():
+            raise ValueError("Hãy chọn quận cho bữa ăn.")
+        return self
+
+
 class TripConceptRequest(BaseModel):
     """Thông tin form gửi lên để AI đề xuất concept chuyến đi."""
 
@@ -75,7 +100,8 @@ class TripConceptRequest(BaseModel):
     start_lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
     budget: int = Field(gt=0)
     days: int = Field(ge=1, le=14)
-    districts: list[str] = Field(min_length=1)
+    districts: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=5)
+    meals: list[MealPreference] = Field(default_factory=list, max_length=3)
     places_per_day: int = Field(ge=3, le=6)
     companion: Literal["solo", "couple", "friends", "family"]
     member_count: int = Field(ge=1)
@@ -152,7 +178,44 @@ class TripConceptRequest(BaseModel):
             if entry.day_number in seen_days:
                 raise ValueError("Duplicate day_number in day_schedules.")
             seen_days.add(entry.day_number)
+        if len({pref.meal for pref in self.meals}) != len(self.meals):
+            raise ValueError("Mỗi loại bữa ăn chỉ được chọn một lần.")
+        for pref in self.meals:
+            if (
+                pref.want
+                and pref.area == "district"
+                and (pref.district not in self.districts or pref.district in self.avoid_districts)
+            ):
+                raise ValueError("Quận của bữa ăn phải thuộc các quận đi và không bị tránh.")
+        for day in range(1, self.days + 1):
+            if len(self.wanted_meals(day)) >= self.places_per_day:
+                raise ValueError(
+                    f"Ngày {day} cần thêm điểm dừng hoặc bớt bữa ăn để còn ít nhất một điểm chơi."
+                )
         return self
+
+    def day_bounds(self, day: int) -> tuple[int, int]:
+        schedule = next((s for s in self.day_schedules if s.day_number == day), self)
+        start = _parse_hhmm_minutes(schedule.day_start or "08:30")
+        end = (
+            _parse_hhmm_minutes(schedule.day_end)
+            if schedule.day_end
+            else max(_DEFAULT_DAY_END_MINUTES, min(1439, start + _MIN_DAY_WINDOW_MINUTES))
+        )
+        return start, end
+
+    def wanted_meals(self, day: int) -> list[MealPreference]:
+        start, end = self.day_bounds(day)
+        preferences = self.meals or [MealPreference(meal=m, want=True) for m in MEAL_WINDOWS]
+        return sorted(
+            (
+                p
+                for p in preferences
+                if p.want
+                and min(end, MEAL_WINDOWS[p.meal][1]) - max(start, MEAL_WINDOWS[p.meal][0]) >= 45
+            ),
+            key=lambda p: MEAL_WINDOWS[p.meal][0],
+        )
 
 
 class ConceptResponse(BaseModel):
@@ -217,6 +280,7 @@ class ItineraryItemResponse(PlaceResponse):
     time_slot: str
     start_time: str
     end_time: str
+    meal: Meal | None = None
     is_lunch: bool = False
     transit_info: TransitInfoResponse | None = None
     visited: bool = False
@@ -252,6 +316,8 @@ class TripGenerationResponse(BaseModel):
     total_estimated: int | None = Field(
         default=None, description="Tổng chi phí ước tính của nhóm (VND)."
     )
+    district_warning: str | None = None
+    meal_warning: str | None = None
     budget_warning: str | None = Field(
         default=None, description="Cảnh báo khi lịch trình vượt ngân sách nhóm."
     )

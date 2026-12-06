@@ -1,3 +1,5 @@
+import { itineraryMeal } from "../../lib/mealPlanning.js";
+
 import {
   ArrowLeft,
   Award,
@@ -48,7 +50,7 @@ export default function TripSummaryView({
 
     items.forEach((item) => {
       const cost = (Number(item.estimated_cost) || 0) * memberCount;
-      if (item.category === 'food' || item.is_lunch) {
+      if (item.category === 'food' || itineraryMeal(item)) {
         diningCost += cost;
       } else {
         activitiesCost += cost;
