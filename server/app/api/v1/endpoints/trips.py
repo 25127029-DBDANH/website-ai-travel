@@ -398,7 +398,7 @@ async def create_trip(
         type="trip_fallback" if is_fallback else "trip_created",
         title="Lịch trình dự phòng đã lưu" if is_fallback else "Đã lưu lịch trình mới",
         body=(
-            f'Gemini đang quá tải, đã dùng lịch dự phòng cho chuyến "{trip.title}".'
+            f'AI đang quá tải, đã dùng lịch dự phòng cho chuyến "{trip.title}".'
             if is_fallback
             else f'Chuyến đi "{trip.title}" ({trip.days} ngày) đã sẵn sàng.'
         ),

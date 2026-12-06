@@ -44,6 +44,28 @@ services:
         value: gemini-3.5-flash-lite,gemini-3.5-flash
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
+      # AI chính (OpenAI-compatible, mặc định NVIDIA free). Chưa đặt AI_API_KEY thì vẫn chỉ dùng Gemini.
+      # Đổi sang OpenRouter: AI_BASE_URL=https://openrouter.ai/api/v1, AI_MODEL=deepseek/deepseek-v4.1-flash, key OpenRouter.
+      - key: AI_PROVIDER
+        value: openai_compatible
+      - key: AI_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: AI_MODEL
+        value: deepseek-ai/deepseek-v4.1-flash
+      - key: AI_ZDR
+        value: "true"
+      - key: AI_DAILY_TOKEN_BUDGET
+        value: "3000000"
+      - key: AI_TIMEOUT_SECONDS
+        value: "25"
+      # Chặn phí: lần gọi tốn hơn số USD này thì khoá model đó tới 0h giờ VN (0 = chỉ dùng model miễn phí).
+      - key: AI_MAX_COST_PER_CALL
+        value: "0"
+      # Giới hạn token câu trả lời (gồm token suy nghĩ); bị cắt thì sang model sau.
+      - key: AI_MAX_OUTPUT_TOKENS
+        value: "6000"
+      - key: AI_API_KEY
+        sync: false
       # Các biến bí mật & cấu hình theo môi trường — nhập thủ công trên dashboard
       - key: DATABASE_URL
         sync: false
