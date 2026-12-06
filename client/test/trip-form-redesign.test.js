@@ -300,11 +300,11 @@ test('api.matchCount hides the counter (null) when backend is off, on 404 or on 
         json: async () => ({ count: 42, samples: [{ id: 1, name_vi: 'Chợ Bến Thành', photo_url: '/images/a.jpg' }] })
       };
     };
-    const ok = await api.matchCount({ interests: ['street_food', 'history'], districts: ['Quận 1'] });
+    const ok = await api.matchCount({ interests: ['street_food', 'history'], districts: ['Quận 5', 'Quận 10'] });
     assert.deepEqual(ok, { count: 42, samples: [{ id: '1', name_vi: 'Chợ Bến Thành', photo_url: '/images/a.jpg' }] });
     assert.ok(lastUrl.includes('/api/v1/places/match-count?'));
     assert.equal(new URL(lastUrl).searchParams.get('interests'), 'street_food,history');
-    assert.equal(new URL(lastUrl).searchParams.get('districts'), 'Quận 1');
+    assert.equal(new URL(lastUrl).searchParams.get('districts'), 'Quận 5,Quận 10');
 
     globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
     assert.equal(await api.matchCount({ interests: ['street_food'] }), null);
@@ -332,9 +332,10 @@ test('api.matchCount hides the counter (null) when backend is off, on 404 or on 
   }
 });
 
-test('every interest and 4-page step has vi/en copy and local images', () => {
+test('every interest and wizard step has vi/en copy and local images', () => {
   const keys = [
     ...INTEREST_KEYS.map((k) => `form.interest.${k}`),
+    'form.meals.title', 'form.meals.hint',
     ...['start', 'when_where', 'who', 'vibe'].flatMap((id) => [`form.step.${id}.title`, `form.step.${id}.hint`])
   ];
   for (const lang of ['vi', 'en']) {

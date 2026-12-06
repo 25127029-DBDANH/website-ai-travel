@@ -7,15 +7,18 @@ Endpoints:
     GET  /api/v1/places/{place_id}      — get place detail from the local catalog
     GET  /api/v1/places/nearby          — find nearby places (for Swap feature)
 """
+
 from __future__ import annotations
 
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
 from app.services.places_service import (
+    active_districts,
     count_interest_matches,
     get_nearby_places,
     get_place_by_id,
@@ -93,6 +96,18 @@ async def get_nearby_places_endpoint(
         limit=limit,
     )
     return {"total": len(places), "results": places}
+
+
+class DistrictCount(BaseModel):
+    district: str
+    count: int
+
+
+@router.get(
+    "/districts", response_model=list[DistrictCount], summary="Quận có địa điểm đang hoạt động"
+)
+async def list_districts(db: DBSession):
+    return await active_districts(db)
 
 
 @router.get("/match-count", summary="Đếm địa điểm theo sở thích và quận")

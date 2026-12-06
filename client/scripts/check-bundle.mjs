@@ -44,6 +44,7 @@ function inspect(url) {
   const file = resolve(root, '.' + decodeURIComponent(url.pathname));
   if (relative(root, file).startsWith('..')) throw new Error('Module outside dist: ' + file);
   const source = readFileSync(file);
+  if (source.includes('My Banh Mi')) errors.push(url.pathname + ' contains the hero photo pool');
   const gzip = gzipSync(source).length;
   sizes.push({ chunk: url.pathname, 'raw kB': source.length / 1000, 'gzip kB': gzip / 1000 });
   if (entries.has(url.href) && gzip > budget) errors.push(url.pathname + ' exceeds 155 kB gzip');

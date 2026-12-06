@@ -66,6 +66,8 @@ def _generation_request() -> TripGenerationRequest:
             "start_location": "Quận 1, TP. Hồ Chí Minh",
             "budget": 3_000_000,
             "days": 1,
+            # Ngày ngắn chỉ có bữa trưa: 3 điểm (1 quán ăn) đủ cho bộ xếp lịch có bữa ăn (#85).
+            "day_end": "15:00",
             "districts": ["Quận 1"],
             "places_per_day": 3,
             "companion": "friends",
@@ -321,7 +323,9 @@ async def test_provider_itinerary_is_grounded_and_keeps_gemini_source() -> None:
     result = await service.generate_itinerary(_generation_request(), PLACES)
 
     assert result.source == "gemini"
-    assert [i.place_id for i in result.itinerary_items] == ["q1-1", "q1-2", "q1-3"]
+    # Bộ xếp lịch có bữa ăn (#85) đặt quán ăn q1-3 vào khung trưa, quán cà phê sang chiều.
+    assert [i.place_id for i in result.itinerary_items] == ["q1-1", "q1-3", "q1-2"]
+    assert [i.place_id for i in result.itinerary_items if i.is_lunch] == ["q1-3"]
     assert result.itinerary_items[0].place_name == "Place q1-1"  # filled from the catalog
     assert service.get_status()["active_model"] == "deepseek-ai/deepseek-v4.1-flash"
     gemini.models.generate_content.assert_not_called()

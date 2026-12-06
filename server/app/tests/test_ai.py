@@ -161,7 +161,7 @@ async def test_gemini_service_filters_out_avoid_districts_in_concept_and_itinera
         PlaceResponse.model_validate(_sample_place("q1-2", "Quận 1", "cafe")),
         PlaceResponse.model_validate(_sample_place("q1-3", "Quận 1", "sightseeing")),
         PlaceResponse.model_validate(_sample_place("q3-1", "Quận 3", "food")),
-        PlaceResponse.model_validate(_sample_place("q3-2", "Quận 3", "cafe")),
+        PlaceResponse.model_validate(_sample_place("q3-2", "Quận 3", "food")),
         PlaceResponse.model_validate(_sample_place("q3-3", "Quận 3", "sightseeing")),
     ]
     service = GeminiService(api_key=None)
@@ -185,7 +185,7 @@ async def test_gemini_service_filters_out_avoid_districts_in_concept_and_itinera
 
 
 @pytest.mark.asyncio
-async def test_gemini_service_keeps_places_when_avoid_districts_would_empty_catalog() -> None:
+async def test_gemini_service_rejects_empty_pool_after_district_exclusion() -> None:
     from app.schemas.ai import PlaceResponse, TripConceptRequest
     from app.services.gemini_service import GeminiService
 
@@ -195,8 +195,10 @@ async def test_gemini_service_keeps_places_when_avoid_districts_would_empty_cata
         _concept_payload(districts=["Quận 1"], avoid_districts=["Quận 1"])
     )
 
-    concept = await service.suggest_concept(concept_req, places)
-    assert concept.recommended_districts == ["Quận 1"]
+    from app.services.gemini_service import GeminiServiceError
+
+    with pytest.raises(GeminiServiceError):
+        await service.suggest_concept(concept_req, places)
 
 
 @pytest_asyncio.fixture
@@ -210,6 +212,7 @@ async def ai_client(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> Asy
     application.state.gemini_service = GeminiService(api_key=None)
 
     sample_catalog = [
+        PlaceResponse.model_validate(_sample_place("q1-dinner", "Quận 1", "food")),
         PlaceResponse.model_validate(_sample_place("q1-1", "Quận 1", "food")),
         PlaceResponse.model_validate(_sample_place("q1-2", "Quận 1", "cafe")),
         PlaceResponse.model_validate(_sample_place("q1-3", "Quận 1", "sightseeing")),
@@ -396,7 +399,7 @@ def test_apply_constraints_filters_closed_places_and_keeps_unparseable_hours() -
     ]
 
 
-def test_apply_constraints_keeps_must_visit_even_in_avoid_district_and_logs_unknown(
+def test_apply_constraints_excludes_avoided_must_visit_and_logs_unknown(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     from app.schemas.ai import PlaceResponse, TripConceptRequest
@@ -425,7 +428,7 @@ def test_apply_constraints_keeps_must_visit_even_in_avoid_district_and_logs_unkn
     with caplog.at_level(logging.DEBUG, logger="app.services.gemini_service"):
         filtered = GeminiService._apply_constraints(places, req)
 
-    assert [p.place_id for p in filtered] == ["q1-open", "q7-must"]
+    assert [p.place_id for p in filtered] == ["q1-open"]
     assert any("non-existent-id" in record.message for record in caplog.records)
 
 
@@ -523,7 +526,7 @@ def test_ground_itinerary_warns_without_raising_when_must_visit_missing(
 
     places = [
         PlaceResponse.model_validate(_sample_place("p1", "Quận 1", "food")),
-        PlaceResponse.model_validate(_sample_place("p2", "Quận 1", "cafe")),
+        PlaceResponse.model_validate(_sample_place("p2", "Quận 1", "food")),
         PlaceResponse.model_validate(_sample_place("p3", "Quận 1", "sightseeing")),
         PlaceResponse.model_validate(_sample_place("p-must", "Quận 1", "sightseeing")),
     ]
@@ -660,7 +663,7 @@ async def test_generate_itinerary_fills_transit_info_for_second_stop_onwards() -
             _make_place("q1-a", "Quận 1", "food", lat=10.7769, lon=106.7009)
         ),
         PlaceResponse.model_validate(
-            _make_place("q1-b", "Quận 1", "cafe", lat=10.7800, lon=106.6950)
+            _make_place("q1-b", "Quận 1", "food", lat=10.7800, lon=106.6950)
         ),
         PlaceResponse.model_validate(
             _make_place("q1-c", "Quận 1", "sightseeing", lat=10.7750, lon=106.6980)
@@ -696,7 +699,7 @@ async def test_generate_itinerary_transit_info_uses_correct_transport_mode() -> 
 
     places = [
         PlaceResponse.model_validate(_make_place("a", "Quận 1", "food", lat=10.776, lon=106.700)),
-        PlaceResponse.model_validate(_make_place("b", "Quận 1", "cafe", lat=10.780, lon=106.695)),
+        PlaceResponse.model_validate(_make_place("b", "Quận 1", "food", lat=10.780, lon=106.695)),
         PlaceResponse.model_validate(
             _make_place("c", "Quận 1", "sightseeing", lat=10.775, lon=106.698)
         ),
@@ -719,7 +722,7 @@ async def test_generate_itinerary_walk_mode_fare_is_zero() -> None:
 
     places = [
         PlaceResponse.model_validate(_make_place("w1", "Quận 1", "food", lat=10.776, lon=106.700)),
-        PlaceResponse.model_validate(_make_place("w2", "Quận 1", "cafe", lat=10.780, lon=106.695)),
+        PlaceResponse.model_validate(_make_place("w2", "Quận 1", "food", lat=10.780, lon=106.695)),
         PlaceResponse.model_validate(
             _make_place("w3", "Quận 1", "sightseeing", lat=10.775, lon=106.698)
         ),
@@ -957,7 +960,9 @@ def test_shortlist_places_keeps_must_visit_categories_and_approved_districts() -
     assert len(shortlisted) <= 40
     assert "food" in categories
     assert "sightseeing" in categories
-    assert all(p.district == "Quận 1" or p.place_id == outside_q1.place_id for p in shortlisted)
+    assert all(
+        p.district in gen_req.districts or p.place_id == outside_q1.place_id for p in shortlisted
+    )
 
     # When approved district has fewer stops than days * places_per_day, relax to full catalog.
     sparse_places = [
@@ -1063,8 +1068,8 @@ async def test_generate_schema_excludes_place_fields_and_grounds_response() -> N
                         "place_id": places[idx].place_id,
                         "day_number": 1,
                         "order_index": idx + 1,
-                        "start_time": f"{8 + idx * 2:02}:30",
-                        "end_time": f"{10 + idx * 2}:00",
+                        "start_time": ["08:30", "10:05", "12:30"][idx],
+                        "end_time": ["10:00", "10:55", "14:00"][idx],
                         "is_lunch": idx == 2,
                     }
                     for idx in range(3)
@@ -1080,7 +1085,9 @@ async def test_generate_schema_excludes_place_fields_and_grounds_response() -> N
         models = _FakeModels()
 
     service = GeminiService(client=_FakeClient())
-    req = TripGenerationRequest.model_validate(_generation_payload(days=1, places_per_day=3))
+    req = TripGenerationRequest.model_validate(
+        _generation_payload(days=1, places_per_day=3, day_end="15:00")
+    )
     result = await service.generate_itinerary(req, places)
 
     assert len(captured_schemas) == 1
@@ -1168,7 +1175,10 @@ async def test_generate_rejects_catalog_id_outside_approved_shortlist() -> None:
 
     req = TripGenerationRequest.model_validate(_generation_payload())
     places = [
-        PlaceResponse.model_validate(_sample_place(f"q1-{i}", "Quận 1")) for i in range(3)
+        PlaceResponse.model_validate(
+            _sample_place(f"q1-{i}", "Quận 1", "food" if i < 2 else "culture")
+        )
+        for i in range(3)
     ] + [PlaceResponse.model_validate(_sample_place("q3", "Quận 3"))]
     plan = ItineraryPlanResponse(
         itinerary_items=[
@@ -1246,7 +1256,10 @@ async def test_sdk_sends_lean_schema_and_transport_timeout_without_internal_retr
         monkeypatch.setattr(genai, "Client", make_client)
         service = GeminiService(api_key="test-only", timeout_seconds=0.5, max_attempts=1)
         places = [
-            PlaceResponse.model_validate(_sample_place(f"q1-{i}", "Quận 1")) for i in range(3)
+            PlaceResponse.model_validate(
+                _sample_place(f"q1-{i}", "Quận 1", "food" if i < 2 else "culture")
+            )
+            for i in range(3)
         ]
         req = TripGenerationRequest.model_validate(_generation_payload())
         try:
@@ -1517,6 +1530,7 @@ def test_trip_concept_schema_validates_day_schedules() -> None:
     valid = TripConceptRequest.model_validate(
         _concept_payload(
             days=2,
+            places_per_day=4,
             day_schedules=[
                 {"day_number": 1, "day_start": "16:00", "day_end": "23:00"},
                 {"day_number": 2, "day_start": "08:00", "day_end": "20:00"},
@@ -1551,7 +1565,11 @@ async def test_fallback_itinerary_honors_per_day_schedules_and_group_cars() -> N
     from app.services.gemini_service import GeminiService
 
     places = [
-        PlaceResponse.model_validate(_sample_place(f"q1-{i}", "Quận 1", "food"))
+        PlaceResponse.model_validate(
+            _sample_place(
+                f"q1-{i}", "Quận 1", "food" if i % 2 else "culture", opening_hours=["08:00 - 23:00"]
+            )
+        )
         for i in range(1, 7)
     ]
     service = GeminiService(api_key=None)
@@ -1623,7 +1641,7 @@ async def test_trip_concept_schema_validates_one_sided_day_windows(
     ai_client: AsyncClient,
 ) -> None:
     from app.schemas.ai import TripConceptRequest
-    from app.services.gemini_service import _build_day_time_slots
+    from app.services.meal_planning import day_slots
 
     valid_morning = TripConceptRequest.model_validate(_concept_payload(day_start="09:00"))
     assert valid_morning.day_start == "09:00"
@@ -1635,13 +1653,15 @@ async def test_trip_concept_schema_validates_one_sided_day_windows(
     valid_evening_end = TripConceptRequest.model_validate(_concept_payload(day_end="22:00"))
     assert valid_evening_end.day_end == "22:00"
 
-    min_end_slots = _build_day_time_slots(3, None, "12:30")
-    assert min_end_slots[0][0] == "08:30"
-    assert min_end_slots[-1][1] <= "12:30"
+    min_end_slots = day_slots(valid_min_end, 1)
+    assert min_end_slots[0].start == 8 * 60 + 30
+    assert min_end_slots[-1].end <= 12 * 60 + 30
 
-    late_start_slots = _build_day_time_slots(3, "19:00", None)
-    assert late_start_slots[0][0] == "19:00"
-    assert late_start_slots[-1][1] <= "23:59"
+    late_start_slots = day_slots(
+        TripConceptRequest.model_validate(_concept_payload(day_start="19:00")), 1
+    )
+    assert late_start_slots[0].start == 19 * 60
+    assert late_start_slots[-1].end <= 23 * 60 + 59
 
     for invalid_window in (
         {"day_start": "21:00"},
@@ -1701,7 +1721,7 @@ async def test_fallback_itinerary_excludes_night_only_venues_from_daytime_slots(
                     **_sample_place(
                         f"day-{i}",
                         "Quận 1",
-                        "food" if i % 3 == 0 else "cafe" if i % 2 == 0 else "sightseeing",
+                        "food" if i in (3, 5, 6) else "cafe" if i % 2 == 0 else "sightseeing",
                         place_name=f"Day Venue {i}",
                         opening_hours=["08:00 - 21:00"],
                     ),
@@ -1895,7 +1915,9 @@ async def test_generate_fits_tight_group_budget(budget_scenario):
 
     service, catalog, plan = budget_scenario
     request = TripGenerationRequest.model_validate(
-        _generation_payload(days=2, places_per_day=4, member_count=4, budget=691_200)
+        _generation_payload(
+            day_end="16:30", days=2, places_per_day=4, member_count=4, budget=691_200
+        )
     )
     result = await service.generate_itinerary(request, catalog)
     assert result.source == "gemini"
@@ -1919,7 +1941,9 @@ async def test_generate_retains_affordable_plan_and_prompts_group_cap(budget_sce
 
     service, catalog, plan = budget_scenario
     request = TripGenerationRequest.model_validate(
-        _generation_payload(days=2, places_per_day=4, member_count=4, budget=4_006_656)
+        _generation_payload(
+            day_end="16:30", days=2, places_per_day=4, member_count=4, budget=4_006_656
+        )
     )
     result = await service.generate_itinerary(request, catalog)
     assert result.total_estimated == request.budget and result.budget_warning is None
@@ -1954,7 +1978,12 @@ async def test_fallback_repairs_even_when_cheap_places_are_outside_prompt(budget
     catalog += [expensive[0].model_copy(update={"place_id": f"extra-{i}"}) for i in range(48)]
     request = TripGenerationRequest.model_validate(
         _generation_payload(
-            days=2, places_per_day=4, member_count=4, prefer_indoor=True, budget=691_200
+            day_end="16:30",
+            days=2,
+            places_per_day=4,
+            member_count=4,
+            prefer_indoor=True,
+            budget=691_200,
         )
     )
     result = await GeminiService().generate_itinerary(request, catalog)
@@ -2044,6 +2073,8 @@ async def test_budget_repair_respects_pinned_places_hours_and_nearby_districts(b
             transport_mode="walk",
             member_count=4,
             budget=1,
+            districts=["Quận 1", "Quận 3"],
+            day_end="16:30",
             must_visit_ids=["high-6"],
             avoid_districts=["Quận 4"],
         )
@@ -2081,7 +2112,9 @@ async def test_adjacent_budget_swaps_can_share_one_longer_ride(budget_scenario):
             price = 35_000 if p.place_id in {"high-0", "high-1"} else 0
             places.append(p.model_copy(update={"latitude": 10.77, "estimated_cost": price}))
     request = TripGenerationRequest.model_validate(
-        _generation_payload(days=2, places_per_day=4, member_count=4, budget=600_000)
+        _generation_payload(
+            day_end="16:30", days=2, places_per_day=4, member_count=4, budget=600_000
+        )
     )
     result = await service.generate_itinerary(request, places)
     assert result.total_estimated <= request.budget

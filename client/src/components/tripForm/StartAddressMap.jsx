@@ -177,7 +177,7 @@ export default function StartAddressMap({ lat, lng, onMovePin, ariaLabel, dragHi
         ref={containerRef}
         role="region"
         aria-label={ariaLabel}
-        className="h-52 w-full overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-2 sm:h-56"
+        className="isolate h-52 w-full overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-2 sm:h-56"
       />
       <p className="text-xs leading-relaxed text-vn-ink-2">{dragHint}</p>
     </div>

@@ -1,3 +1,4 @@
+import { haversineKm } from '../../lib/transitPricing.js';
 import {
   FAILOVER_TIMEOUT_MS,
   getTileProviders,
@@ -170,92 +171,106 @@ export function shortestTurn(from, to) {
   return ((to - from + 180) % 360 + 360) % 360 - 180;
 }
 
-export function buildRouteLegs(pins) {
-  const legs = [];
+const clampUnit = n => Math.max(0, Math.min(1, n));
+const smoothStep = n => n * n * (3 - 2 * n);
+
+export function geographicRoute(stops, snapshot) {
+  const pins = stops.map(({ longitude, latitude }) => [longitude, latitude]);
+  // Compare the same catalogue locations, before OSRM snaps them onto a street.
+  // 60 m only detects a catalogue coordinate change against the snapshot; it is not a
+  // pin-to-road limit. Pins may sit well off the street (Dinh Độc Lập is ~121 m inside its
+  // grounds), so each leg keeps its connector from the snapped road point to the real pin.
+  const matches = pins.map(([lng, lat], i) => {
+    const original = snapshot.stops[i];
+    return original && haversineKm(lat, lng, original[1], original[0]) <= 0.060;
+  });
+  return pins.slice(1).map((end, i) => [
+    pins[i], ...(matches[i] && matches[i + 1] ? snapshot.legs[i] ?? [] : []), end
+  ]);
+}
+
+export function projectRoute(lines, project) {
+  return lines.map(line => line.map(([lng, lat]) => project(lat, lng)));
+}
+
+function svgPath(points) {
+  return points.map(({ x, y }, i) => `${i ? 'L' : 'M'}${x},${y}`).join(' ');
+}
+
+export function buildRouteTrack(lines) {
   let distance = 0;
-  for (let i = 1; i < pins.length; i++) {
-    const start = pins[i - 1];
-    const dx = pins[i].x - start.x;
-    const dy = pins[i].y - start.y;
-    const length = Math.hypot(dx, dy);
-    const heading = Math.atan2(dy, dx) * 180 / Math.PI;
-    legs.push({ start, dx, dy, length, heading, distance });
-    distance += length;
-  }
-  return legs;
-}
-
-const clampUnit = (n) => Math.max(0, Math.min(1, n));
-const smoothStep = (n) => n * n * (3 - 2 * n);
-
-export function computeRouteProgressState({
-  scrollProgress = 0,
-  totalLength = 0,
-  lenAt = [],
-  reducedMotion = false
-} = {}) {
-  const total = Math.max(0, Number(totalLength) || 0);
-  const lastIdx = Math.max(0, lenAt.length - 1);
-
-  if (reducedMotion) {
-    return {
-      drawnLength: total,
-      strokeDasharray: total,
-      strokeDashoffset: 0,
-      activeIdx: lastIdx,
-      nearPinIdx: -1
+  const lenAt = [0];
+  const segments = [];
+  const legs = lines.map((points, legIndex) => {
+    const startDistance = distance;
+    const parts = [];
+    for (let i = 1; i < points.length; i++) {
+      const start = points[i - 1], end = points[i];
+      const dx = end.x - start.x, dy = end.y - start.y;
+      const length = Math.hypot(dx, dy);
+      if (!length) continue;
+      parts.push({ start, end, dx, dy, length, distance, legIndex, heading: Math.atan2(dy, dx) * 180 / Math.PI });
+      distance += length;
+    }
+    lenAt.push(distance);
+    segments.push(...parts);
+    const middle = (startDistance + distance) / 2;
+    const segment = parts.find(s => s.distance + s.length >= middle);
+    const fraction = segment && (middle - segment.distance) / segment.length;
+    const arrow = segment && {
+      x: segment.start.x + segment.dx * fraction, y: segment.start.y + segment.dy * fraction, angle: segment.heading
     };
+    // Draw the last approach to the pin separately from the street polyline.
+    const arrival = parts.at(-1);
+    return { path: svgPath(points), road: svgPath(parts.map(s => s.start)), arrival, startDistance, arrow };
+  });
+
+  const phases = [];
+  let duration = 0;
+  function append(phase, cost) {
+    phases.push({ ...phase, begin: duration, cost });
+    duration += cost;
   }
-
-  const normalized = Math.min(1, Math.max(0, (Number(scrollProgress || 0) - 0.04) / 0.9));
-  const cursor = normalized * total;
-  const nextPin = lenAt.findIndex((distance) => distance > cursor);
-  let drawnLength = total;
-  if (nextPin > 0) {
-    const start = lenAt[nextPin - 1];
-    const length = lenAt[nextPin] - start;
-    const fraction = (cursor - start) / length;
-    // Reserve the first and last 6% of each leg for a short stop at its pin.
-    drawnLength = start + length * smoothStep(clampUnit((fraction - 0.06) / 0.88));
+  // Relative to route size, so resizing/zooming does not change the scroll rhythm.
+  const unitsPerDegree = distance / 6000;
+  let entryBlend = 0;
+  for (const [i, segment] of segments.entries()) {
+    const next = segments[i + 1];
+    const atStop = next && next.legIndex !== segment.legIndex;
+    const delta = next ? shortestTurn(segment.heading, next.heading) : 0;
+    const pivot = atStop || Math.abs(delta) > 25;
+    const exitBlend = pivot ? 0 : delta / 2;
+    append({ kind: 'drive', segment, entryBlend, exitBlend }, segment.length);
+    if (pivot) {
+      append({ kind: 'turn', segment, delta }, Math.max(atStop ? 45 : 0, Math.abs(delta)) * unitsPerDegree);
+    }
+    entryBlend = -exitBlend;
   }
-  const strokeDashoffset = Math.max(0, total - drawnLength);
-
-  let activeIdx = 0;
-  for (let i = 0; i < lenAt.length; i += 1) {
-    if (drawnLength >= lenAt[i] - 4) activeIdx = i;
-  }
-
-  const nearPinIdx =
-    drawnLength < 5 ? -1 : lenAt.findIndex((l) => Math.abs(drawnLength - l) < 16);
-
-  return {
-    drawnLength,
-    strokeDasharray: total,
-    strokeDashoffset,
-    activeIdx,
-    nearPinIdx
-  };
+  return { legs, lenAt, phases, duration, totalLength: distance, path: legs.map(l => l.path).join(' '),
+    origin: lines[0]?.[0] ?? { x: 0, y: 0 } };
 }
 
-export function routeVehiclePose(legs, drawnLength) {
-  const legIndex = legs.findIndex((leg) => leg.distance + leg.length >= drawnLength);
-  const index = legIndex < 0 ? legs.length - 1 : legIndex;
-  const leg = legs[index];
-  if (!leg) return { x: 0, y: 0, stopY: 0, angle: 0, lean: 0, parking: 0 };
+export function routeVehiclePose(track, cursor) {
+  const phase = track.phases.find(p => cursor <= p.begin + p.cost) ?? track.phases.at(-1);
+  if (!phase) return { ...track.origin, angle: 0, drawnLength: 0 };
+  const s = phase.segment;
+  const t = clampUnit((cursor - phase.begin) / phase.cost);
+  if (phase.kind === 'turn') {
+    return { ...s.end, angle: s.heading + phase.delta * smoothStep(t), drawnLength: s.distance + s.length };
+  }
+  // Adjacent gentle bends meet at their common half-angle, without a dwell.
+  const angle = s.heading + phase.entryBlend * smoothStep(clampUnit(1 - 4 * t))
+    + phase.exitBlend * smoothStep(clampUnit(4 * t - 3));
+  return { x: s.start.x + s.dx * t, y: s.start.y + s.dy * t, angle, drawnLength: s.distance + s.length * t };
+}
 
-  const fraction = leg.length ? clampUnit((drawnLength - leg.distance) / leg.length) : 0;
-  const approach = smoothStep(clampUnit((fraction - 0.8) / 0.2));
-  const departure = smoothStep(clampUnit(1 - fraction / 0.2));
-  const incoming = shortestTurn(legs[index - 1]?.heading ?? leg.heading, leg.heading);
-  const outgoing = shortestTurn(leg.heading, legs[index + 1]?.heading ?? leg.heading);
-  return {
-    x: leg.start.x + leg.dx * fraction,
-    y: leg.start.y + leg.dy * fraction,
-    stopY: fraction < 0.5 ? leg.start.y : leg.start.y + leg.dy,
-    angle: leg.heading + (outgoing * approach - incoming * departure) / 2,
-    lean: Math.max(-7, Math.min(7, (outgoing * approach + incoming * departure) / 18)),
-    parking: Math.max(approach, departure)
-  };
+export function computeRouteProgressState(track, scrollProgress, reducedMotion = false) {
+  const progress = reducedMotion ? 1 : clampUnit((scrollProgress - 0.04) / 0.9);
+  const pose = routeVehiclePose(track, progress * track.duration);
+  const activeIdx = track.lenAt.findLastIndex(length => length <= pose.drawnLength + 1e-7);
+  const nearPinIdx = reducedMotion || pose.drawnLength < 5 ? -1 :
+    track.lenAt.findIndex(length => Math.abs(length - pose.drawnLength) < 16);
+  return { ...pose, activeIdx, nearPinIdx };
 }
 
 // Subscribe only while the map needs scroll updates. Resuming samples the current value.

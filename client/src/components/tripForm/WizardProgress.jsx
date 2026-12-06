@@ -6,7 +6,7 @@ export default function WizardProgress({ steps, currentStep, maxStepIndex, statu
     0,
     steps.findIndex((step) => step.id === currentStep)
   );
-  const currentTitle = t(`form.step.${currentStep}.title`);
+  const currentTitle = t(currentStep === 'meals' ? 'form.meals.title' : `form.step.${currentStep}.title`);
   const progressPercent = Math.round(((currentIndex + 1) / steps.length) * 100);
 
   return (
@@ -35,13 +35,13 @@ export default function WizardProgress({ steps, currentStep, maxStepIndex, statu
         />
       </div>
 
-      <ol className="mt-3 hidden grid-cols-4 gap-1.5 sm:grid">
+      <ol className="mt-3 hidden grid-cols-5 gap-1.5 sm:grid">
         {steps.map((step, index) => {
           const isCurrent = step.id === currentStep;
           const priorComplete = steps.slice(0, index).every((prior) => statuses[prior.id] === 'complete');
           const isReached = index <= maxStepIndex || priorComplete;
           const isComplete = !isCurrent && index <= maxStepIndex && statuses[step.id] === 'complete';
-          const title = t(`form.step.${step.id}.title`);
+          const title = t(step.id === 'meals' ? 'form.meals.title' : `form.step.${step.id}.title`);
 
           return (
             <li key={step.id} className="min-w-0">

@@ -7,6 +7,7 @@ Key features:
   - Search places by keyword, district, category, indoor/outdoor.
   - Safe distance calculation with Haversine formula + numerical clamping [-1, 1].
 """
+
 from __future__ import annotations
 
 import math
@@ -76,15 +77,31 @@ async def count_places(
     return int(total or 0)
 
 
+async def active_districts(db: AsyncSession) -> list[dict]:
+    count = func.count(Place.id).label("count")
+    query = (
+        select(Place.district, count)
+        .where(Place.is_active.is_(True), Place.district.is_not(None), Place.district != "")
+        .group_by(Place.district)
+        .order_by(count.desc(), Place.district)
+    )
+    return [dict(row) for row in (await db.execute(query)).mappings()]
+
+
 async def count_interest_matches(
     db: AsyncSession, *, interests: list[str], districts: list[str]
 ) -> dict[str, Any]:
     """Count matching catalog rows and return up to six photos in display order."""
     keys = [key for key in dict.fromkeys(interests) if key in INTEREST_DEFINITIONS]
-    stmt = _apply_place_filters(select(
-        Place.id, func.coalesce(Place.name_vi, Place.name).label("name_vi"),
-        Place.photo_url, Place.category, Place.tags,
-    ))
+    stmt = _apply_place_filters(
+        select(
+            Place.id,
+            func.coalesce(Place.name_vi, Place.name).label("name_vi"),
+            Place.photo_url,
+            Place.category,
+            Place.tags,
+        )
+    )
     if districts:
         stmt = stmt.where(Place.district.in_(districts))
     photo_rank = case(
@@ -92,9 +109,13 @@ async def count_interest_matches(
         (Place.photo_url.ilike("%unsplash%"), 1),
         else_=0,
     )
-    rows = await db.execute(stmt.order_by(
-        photo_rank, Place.average_rating.desc().nulls_last(), Place.id,
-    ))
+    rows = await db.execute(
+        stmt.order_by(
+            photo_rank,
+            Place.average_rating.desc().nulls_last(),
+            Place.id,
+        )
+    )
     count = 0
     samples = []
     for row in rows.mappings():
@@ -113,7 +134,7 @@ async def search_places(
     district: str | None = None,
     category: str | None = None,
     is_indoor: bool | None = None,
-    limit: int = 20,
+    limit: int | None = 20,
     offset: int = 0,
 ) -> list[dict[str, Any]]:
     """
