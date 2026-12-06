@@ -1,5 +1,9 @@
 import { Buffer } from 'node:buffer';
 import { expect, test } from './fixtures.js';
+import snapshot from '../../client/src/lib/catalogSnapshot.json' with { type: 'json' };
+
+// Số địa điểm theo quận lấy từ snapshot để crawl thêm dữ liệu không làm vỡ E2E (T-134).
+const DISTRICT_COUNTS = ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11'].map((d) => snapshot.districts[d]);
 
 const TRANSPARENT_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -126,7 +130,7 @@ test.describe('Smoke checks', () => {
     await page.goto('/');
     const zones = page.locator('#khu');
     await expect(zones.locator('dt')).toHaveText(['District 1', 'District 3', 'District 5', 'District 10', 'District 11']);
-    await expect(zones.locator('dd')).toHaveText(['113 places', '79 places', '90 places', '96 places', '65 places']);
+    await expect(zones.locator('dd')).toHaveText(DISTRICT_COUNTS.map((n) => `${n} places`));
     await expect(page.locator('#cach-dung, a[href="#cach-dung"]')).toHaveCount(0);
     const footer = page.getByRole('contentinfo');
     await expect(footer.getByRole('navigation', { name: /Sài Gòn Guide — Main sections/i })).toBeVisible();
@@ -161,7 +165,7 @@ test.describe('Smoke checks', () => {
     const list = page.locator('#hero-districts');
     await trigger.hover();
     await expect(list.getByRole('listitem')).toHaveCount(5);
-    await expect(list.getByText('113', { exact: true })).toBeVisible();
+    await expect(list.getByText(String(DISTRICT_COUNTS[0]), { exact: true })).toBeVisible();
     await trigger.click();
     await expect(list).toBeHidden();
     await trigger.click();
