@@ -20,6 +20,8 @@ export default defineConfig({
   outputDir: 'test-results',
   use: {
     baseURL,
+    permissions: ['geolocation'],
+    geolocation: { latitude: 10.7769, longitude: 106.7009 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

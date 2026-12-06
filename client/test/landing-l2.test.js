@@ -349,6 +349,7 @@ test('landing L2 contract: CTA banner removed, cta.* keys deleted, images have d
     'components/landing/ZonesSection.jsx',
     'components/SiteHeader.jsx',
     'components/landing/LandingHeader.jsx',
+    'components/FooterLayout.jsx',
     'components/landing/LandingFooter.jsx'
   ];
 
@@ -499,7 +500,7 @@ test('food and café insight follows the snapshot offline and category counts on
   assert.equal(summarizeCatalogStats([], 0).foodCafeCount, 0);
 });
 
-test('landing L2 T-089e: React 18 fetchpriority clean, distinct nav landmarks, >=24px footer OSM target, and EN district labels', () => {
+test('landing L2 T-089e: React 18 fetchpriority clean, distinct nav landmarks, >=44px footer OSM target, and EN district labels', () => {
   assert.equal(formatDistrictLabel('Quận 10', 'en'), 'District 10');
   assert.equal(formatDistrictLabel('Bình Thạnh', 'en'), 'Binh Thanh');
   assert.equal(formatDistrictLabel('Thủ Đức', 'en'), 'Thu Duc');
@@ -518,12 +519,13 @@ test('landing L2 T-089e: React 18 fetchpriority clean, distinct nav landmarks, >
   const headerSrc = fs.readFileSync(path.join(ROOT, 'components/SiteHeader.jsx'), 'utf8');
   const footerSrc = fs.readFileSync(path.join(ROOT, 'components/landing/LandingFooter.jsx'), 'utf8');
   const headerNav = headerSrc.match(/<nav\s+aria-label=\{([^}]+)\}/)?.[1];
-  const footerNav = footerSrc.match(/<nav\s+aria-label=\{([^}]+)\}/)?.[1];
+  const layoutSrc = fs.readFileSync(path.join(ROOT, 'components/FooterLayout.jsx'), 'utf8');
+  const footerNav = layoutSrc.match(/<nav\s+aria-label=\{([^}]+)\}/)?.[1];
   assert.ok(headerNav && footerNav && headerNav !== footerNav, 'Header and footer <nav> landmarks must have distinct aria-label expressions');
   assert.match(
     footerSrc,
-    /<a[\s\S]*?min-h-\[28px\][\s\S]*?openstreetmap\.org\/copyright/,
-    'Footer OSM attribution link must maintain >=24px target height'
+    /<a\s+className="[^"]*\bmin-h-11\b[^"]*"\s+href="https:\/\/www\.openstreetmap\.org\/copyright"/,
+    'Footer OSM attribution link must maintain >=44px target height'
   );
   assert.match(
     footerSrc,

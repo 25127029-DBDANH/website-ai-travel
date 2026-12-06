@@ -2,10 +2,12 @@ import { legColor } from '../../lib/routeColors.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AlertTriangle, ChevronDown, ChevronUp, Map as MapIcon, Maximize2 } from 'lucide-react';
-import { useReducedMotion } from 'motion/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { translateKey, useI18n } from '../../i18n/I18nContext.jsx';
+import { buildFollowTrack, tripMapMode } from '../../lib/tripMapFollow.js';
+import { readVehiclePreference } from '../landing/dayRouteMapLogic.js';
+import { FOLLOW_ZOOM, useTripFollowCamera } from './useTripFollowCamera.js';
 import { cn } from '../../lib/cn.js';
 import { resolveCoords } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
@@ -19,6 +21,18 @@ import {
 } from '../../lib/mapTiles.js';
 
 const HCMC_CENTER = [10.7769, 106.7009];
+
+function useMediaMatch(query) {
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
+  useEffect(() => {
+    const media = window.matchMedia(query);
+    const sync = () => setMatches(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, [query]);
+  return matches;
+}
 
 function toLatLng(stop) {
   const point = resolveCoords(stop.latitude, stop.longitude);
@@ -35,6 +49,7 @@ function escapeHtml(value) {
 }
 
 export default function TripMap({
+  timelineRef,
   stops = [],
   route,
   start,
@@ -51,7 +66,7 @@ export default function TripMap({
   const preferredTileProvider = prefCtx?.prefs?.mapTileProvider || 'auto';
   const [collapsed, setCollapsed] = useState(false);
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
-  const reduced = useReducedMotion();
+  const reduced = useMediaMatch('(prefers-reduced-motion: reduce)');
   const sectionRef = useRef(null);
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -74,10 +89,49 @@ export default function TripMap({
     [stops]
   );
   const hasPoints = points.length > 0;
+  const mapId = useId();
+  const toggleRef = useRef(null);
+  const vehicleRef = useRef(null);
+  const [vehicle] = useState(readVehiclePreference);
+  const [overviewDay, setOverviewDay] = useState(null);
+  const mobile = useMediaMatch('(width < 768px)');
+  const followTrack = useMemo(() => {
+    if (!mobile || !timelineRef || points.length !== stops.length) return null;
+    const coordinates = points.map(point => point.latlng);
+    if (start) coordinates.unshift([start.lat, start.lng]);
+    return buildFollowTrack(route, coordinates, pair => L.CRS.EPSG3857.latLngToPoint(L.latLng(pair), FOLLOW_ZOOM));
+  }, [mobile, timelineRef, points, stops.length, start, route]);
+  const mode = tripMapMode(mobile, followTrack, activeDay, overviewDay);
+  const following = mode === 'follow';
 
   useEffect(() => {
-    if (focusRequest) setCollapsed(false);
-  }, [focusRequest]);
+    setOverviewDay(null);
+  }, [activeDay, mobile]);
+
+  useEffect(() => {
+    if (mode !== 'overview') return;
+    const dismissOutside = event => {
+      if (!sectionRef.current?.contains(event.target)) setOverviewDay(null);
+    };
+    const dismissEscape = event => {
+      if (event.key !== 'Escape') return;
+      setOverviewDay(null);
+      toggleRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', dismissOutside, true);
+    document.addEventListener('keydown', dismissEscape, true);
+    return () => {
+      document.removeEventListener('pointerdown', dismissOutside, true);
+      document.removeEventListener('keydown', dismissEscape, true);
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    if (focusRequest && focusRequest.key.startsWith(`${activeDay}-`)) {
+      setCollapsed(false);
+      setOverviewDay(activeDay);
+    }
+  }, [focusRequest, activeDay]);
 
   useEffect(() => {
     if (collapsed || !hasPoints || !containerRef.current) {
@@ -89,6 +143,7 @@ export default function TripMap({
       scrollWheelZoom: true,
       zoomControl: true
     }).setView(HCMC_CENTER, 13);
+    map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
 
     const preferredId =
       preferredTileProvider !== 'auto' ? preferredTileProvider : readSavedTileProvider();
@@ -201,7 +256,7 @@ export default function TripMap({
     mapRef.current = map;
     const observer = new ResizeObserver(() => {
       if (mapRef.current) {
-        mapRef.current.invalidateSize();
+        mapRef.current.invalidateSize({ animate: false });
       }
     });
     observer.observe(containerRef.current);
@@ -221,6 +276,8 @@ export default function TripMap({
     const map = mapRef.current;
     if (!map || collapsed) return;
 
+    // A late route response replaces the pins. Restore a requested popup only if it was still open.
+    if (focusHandledRef.current?.marker.isPopupOpen()) focusHandledRef.current = null;
     for (const entry of markersRef.current) entry.marker.remove();
     markersRef.current = [];
     if (polylineRef.current) {
@@ -284,7 +341,7 @@ export default function TripMap({
       marker.on('click', () => {
         document
           .getElementById(`stop-${activeDay}-${order}`)
-          ?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+          ?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
         
         if (onOpenDetailRef.current) {
           onOpenDetailRef.current(stop);
@@ -350,7 +407,6 @@ export default function TripMap({
       }
     }
 
-    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
     // A very short leg puts its mid-line badge on top of the stop pins, so hide it
     // until the leg is long enough on screen (pin 30px + badge 22px + gap).
     const syncBadges = () => legBadges.forEach(({ badge, geometry }) => {
@@ -362,7 +418,7 @@ export default function TripMap({
     syncBadges();
     map.on('zoomend', syncBadges);
     return () => map.off('zoomend', syncBadges);
-  }, [points, start, route, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider]);
+  }, [points, start, route, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider, reduced]);
 
   useEffect(() => {
     legLines.current.forEach((line, index) => {
@@ -372,12 +428,24 @@ export default function TripMap({
         opacity: highlightedLeg !== null && !selected ? 0.35 : route?.source === 'osrm' ? 0.95 : 0.7
       });
     });
-  }, [highlightedLeg, points, start, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider]);
+  }, [highlightedLeg, points, start, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider, reduced]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!focusRequest || collapsed || !map) return undefined;
-    if (focusHandledRef.current === focusRequest.token) return undefined;
+    if (!map || !boundsRef.current || following) return;
+    map.invalidateSize({ pan: false });
+    map.fitBounds(boundsRef.current, { padding: [36, 36], maxZoom: 15, animate: mobile || reduced ? false : undefined });
+  }, [mobile, reduced, following, points, start, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider]);
+
+  useTripFollowCamera({
+    follow: following ? followTrack : null, mapRef, timelineRef, vehicleRef, reduced,
+    tileProvider: preferredTileProvider
+  });
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!focusRequest || collapsed || following || !map) return undefined;
+    if (focusHandledRef.current?.token === focusRequest.token) return undefined;
 
     const entry = markersRef.current.find(({ key }) => key === focusRequest.key);
     if (!entry) return undefined;
@@ -386,10 +454,10 @@ export default function TripMap({
     const size = map.getSize();
     if (size.x === 0 || size.y === 0) return undefined;
 
-    focusHandledRef.current = focusRequest.token;
-    sectionRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+    focusHandledRef.current = { token: focusRequest.token, marker: entry.marker };
+    sectionRef.current?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
     if (reduced) {
-      map.setView(entry.latlng, Math.max(map.getZoom(), 15));
+      map.setView(entry.latlng, Math.max(map.getZoom(), 15), { animate: false });
     } else {
       map.flyTo(entry.latlng, Math.max(map.getZoom(), 15), { duration: 0.6 });
     }
@@ -401,18 +469,22 @@ export default function TripMap({
     const timer = window.setTimeout(() => {
       pin?.classList.remove('trip-map-pin--active');
     }, 2000);
-    return () => window.clearTimeout(timer);
-  }, [focusRequest, collapsed, reduced]);
+    return () => {
+      window.clearTimeout(timer);
+      pin?.classList.remove('trip-map-pin--active');
+    };
+  }, [focusRequest, collapsed, following, reduced, points, route, start, activeDay, lang, trafficMode, preferredTileProvider]);
 
   const handleResetZoom = () => {
     if (mapRef.current && boundsRef.current) {
-      mapRef.current.fitBounds(boundsRef.current, { padding: [36, 36], maxZoom: 15 });
+      mapRef.current.fitBounds(boundsRef.current, { padding: [36, 36], maxZoom: 15, animate: reduced ? false : undefined });
     }
   };
 
   return (
     <section
       ref={sectionRef}
+      data-map-mode={mode ?? undefined}
       className={cn(
         'isolate flex flex-col overflow-hidden bg-vn-map',
         isPanelMode ? 'h-full w-full' : 'rounded-2xl border border-vn-rule shadow-sm',
@@ -435,12 +507,27 @@ export default function TripMap({
         </div>
 
         <div className="flex items-center gap-1.5">
-          {hasPoints && (
+          {mode && (
+            <button
+              ref={toggleRef}
+              type="button"
+              aria-controls={mapId}
+              aria-expanded={!following}
+              onClick={() => setOverviewDay(following ? activeDay : null)}
+              className="min-h-11 min-w-11 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 text-xs font-semibold text-vn-ink focus-visible:outline"
+            >
+              {t(following ? 'itinerary.map.fullRoute' : 'itinerary.map.compact')}
+            </button>
+          )}
+          {hasPoints && !following && (
             <button
               type="button"
               onClick={handleResetZoom}
               aria-label={t('itinerary.map.fitAllAria')}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 py-1 text-xs font-semibold text-vn-ink-2 hover:border-vn-ink-2 hover:text-vn-ink"
+              className={cn(
+                'inline-flex items-center justify-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 py-1 text-xs font-semibold text-vn-ink-2 hover:border-vn-ink-2 hover:text-vn-ink',
+                mode ? 'min-h-11 min-w-11' : 'min-h-8'
+              )}
               title={t('itinerary.map.fitAllAria')}
             >
               <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -469,7 +556,12 @@ export default function TripMap({
             {t('itinerary.map.empty')}
           </div>
         ) : (
-          <div className="relative flex-1 w-full h-full">
+          <div
+            id={mapId}
+            className={cn('relative w-full', isPanelMode
+              ? cn('h-full flex-1', mode ? 'min-h-0' : 'min-h-[340px]')
+              : 'h-48 sm:h-60')}
+          >
             {trafficMode && (
               <div className="pointer-events-none absolute left-2 top-2 z-[400] flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
@@ -477,14 +569,23 @@ export default function TripMap({
               </div>
             )}
             <div
+              inert={following ? '' : undefined}
               ref={containerRef}
               role="region"
               aria-label={t('itinerary.map.title')}
-              className={cn(
-                'w-full',
-                isPanelMode ? 'flex-1 min-h-[340px] h-full' : 'h-48 sm:h-60'
-              )}
+              className="trip-map-leaflet h-full w-full"
             />
+            {following && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 z-[500] grid touch-pan-y touch-pinch-zoom cursor-pointer place-items-center"
+                onClick={() => setOverviewDay(activeDay)}
+              >
+                <img ref={vehicleRef} alt="" draggable={false} width="46"
+                  className="pointer-events-none drop-shadow-md"
+                  src={`/images/landing/vehicles/${vehicle}@2x.webp`} />
+              </div>
+            )}
             {tilesUnavailable && (
               <div
                 role="status"

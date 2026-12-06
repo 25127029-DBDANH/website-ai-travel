@@ -112,7 +112,9 @@ wait_ready() {
 }
 
 start_backend() {
+  # Key AI rỗng như CI (e2e.yml): biến môi trường thắng server/.env, E2E không gọi AI thật tốn phí.
   (cd server && CORS_ORIGINS="$preview" DATABASE_URL="sqlite+aiosqlite:///$tmp/e2e.db" \
+    AI_PROVIDER=gemini AI_API_KEY="" GEMINI_API_KEY="" \
     exec python -m uvicorn main:app --host 127.0.0.1 --port "$backend_port") &
   backend_pid=$!
   wait_ready "$backend_pid" "$api/health" \

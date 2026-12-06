@@ -252,6 +252,13 @@ export default function ItineraryPanel({
     [adaptiveStorageKey]
   );
 
+  const timelineRef = useRef(null);
+  useEffect(() => {
+    if (timelineRef.current && window.matchMedia('(width < 768px)').matches) {
+      timelineRef.current.scrollTop = 0;
+    }
+  }, [activeDay]);
+
   const [focusRequest, setFocusRequest] = useState(null);
   const [rainMode, setRainMode] = useState(false);
   const [trafficMode, setTrafficMode] = useState(false);
@@ -762,9 +769,9 @@ export default function ItineraryPanel({
             <EmptyItinerary status={status} />
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-12">
+          <div className="trip-itinerary-grid grid min-h-0 flex-1 grid-cols-1 overflow-hidden md:grid-cols-12">
             {/* Bản đồ trong ngày */}
-            <div className="flex h-full min-h-[320px] flex-col overflow-hidden border-b border-vn-rule bg-vn-map md:col-span-5 md:min-h-0 md:border-b-0 md:border-r">
+            <div className="trip-itinerary-map flex h-full min-h-[320px] flex-col overflow-hidden border-b border-vn-rule bg-vn-map md:col-span-5 md:min-h-0 md:border-b-0 md:border-r">
               <Suspense
                 fallback={
                   <div className="h-full w-full animate-pulse bg-vn-paper-2 p-6 text-xs text-vn-muted">
@@ -773,6 +780,7 @@ export default function ItineraryPanel({
                 }
               >
                 <TripMap
+                  timelineRef={timelineRef}
                   stops={dayItems}
                   start={start}
                   route={route}
@@ -849,7 +857,7 @@ export default function ItineraryPanel({
               ) : null}
 
               {/* Danh sách điểm dừng cuộn */}
-              <div className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
+              <div ref={timelineRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
                 {points.length > 1 && (
                   <div className="mb-3 space-y-0.5">
                     {mapsLink(directions(points.at(-1), points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
@@ -886,6 +894,7 @@ export default function ItineraryPanel({
                       return (
                         <div
                           key={key}
+                          data-map-stop=""
                           id={`stop-${item.day_number}-${item.order_index}`}
                           className="scroll-mt-3"
                         >

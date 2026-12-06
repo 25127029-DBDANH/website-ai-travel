@@ -1,6 +1,7 @@
 // Glyphs: Simple Icons v16.39.0 (CC0), https://simpleicons.org/
 // Meta brand guidelines: https://about.meta.com/brand/resources/
 import { useEffect, useRef, useState } from 'react';
+import FooterLayout from '../FooterLayout.jsx';
 import { localeTag, useI18n } from '../../i18n/I18nContext.jsx';
 
 const socialIcons = {
@@ -85,7 +86,7 @@ function SocialLinks() {
       }}
     >
       <h2 className="text-[15px] font-semibold text-white">{t('footer.contact')}</h2>
-      <div className="mt-2.5 flex gap-2">
+      <div className="mt-2 flex flex-wrap gap-2">
         {Object.entries(socialIcons).map(([name, icon]) => (
           <button key={name} type="button" aria-label={name}
             aria-describedby={active === name ? 'social-tip' : undefined}
@@ -105,7 +106,7 @@ function SocialLinks() {
               setAnnouncement(name);
             }}
             style={{ background: socialBackground[name] }}
-            className="grid size-11 touch-manipulation place-items-center rounded-full border border-white/70 text-white transition-colors duration-150 hover:border-vn-paper focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F08A7C]">
+            className="grid size-11 touch-manipulation place-items-center rounded-xl border border-white/70 lg:rounded-full text-white transition-colors duration-150 hover:border-vn-paper">
             <svg aria-hidden="true" fill="currentColor" viewBox="-1 -1 26 26" width="22" height="22">{name === 'TikTok' && <>
                 <path d={icon} fill="#25F4EE" transform="translate(-1 -.6)" />
                 <path d={icon} fill="#FE2C55" transform="translate(1 .6)" />
@@ -128,67 +129,21 @@ export default function LandingFooter({ catalogSummary, onJumpPlan }) {
   );
   const districts = lang === 'vi' ? catalogSummary.footerDistrictsVi : catalogSummary.footerDistrictsEn;
 
-  const linkClass =
-    'editorial-link inline-flex min-h-[44px] min-w-[44px] touch-manipulation select-none items-center text-[15px] font-medium text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F08A7C]';
-
   return (
-    <footer className="border-t border-vn-paper/15 bg-vn-ink pb-24 pt-14 text-[#E9E1D3] sm:pb-16 sm:pt-16">
-      <div className="mx-auto grid max-w-[1240px] gap-8 px-4 sm:px-6 lg:grid-cols-[2fr_1fr_1fr] lg:items-start lg:gap-12 lg:px-10">
-        <div>
-          <a
-            href="#top"
-            className="inline-flex min-h-[44px] items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#F08A7C]"
-          >
-            <img
-              src="/brand/option-1.svg"
-              alt="Sài Gòn Guide"
-              width="320"
-              height="82"
-              className="h-auto w-36 sm:w-40"
-            />
-          </a>
-          <p className="mt-2.5 max-w-[56ch] text-[15px] leading-[1.65] text-[#CFC5B5]">
-            {t('landing.footer.body', { count: formattedCount, districts })}
-          </p>
-        </div>
-
-        <nav aria-label={`${t('brand.name')} — ${t('landing.nav.main')}`}>
-        <ul className="m-0 list-none p-0">
-          <li>
-            <a href="#plan" onClick={onJumpPlan} className={linkClass}>
-              {t('landing.nav.planShort')}
-            </a>
-          </li>
-          <li>
-            <a href="#mot-ngay" className={linkClass}>
-              {t('landing.nav.day')}
-            </a>
-          </li>
-          <li>
-            <a href="#khu" className={linkClass}>
-              {t('landing.nav.zones')}
-            </a>
-          </li>
-          <li>
-            <a href="#hoi-dap" className={linkClass}>
-              {t('landing.nav.faq')}
-            </a>
-          </li>
-        </ul>
-        </nav>
-        <SocialLinks />
-        <p className="border-t border-vn-paper/20 pt-5 text-sm text-[#CFC5B5] lg:col-span-3">
-          © {new Date().getFullYear()} Sài Gòn Guide ·{' '}
-          <a
-            className="inline-flex min-h-[28px] items-center underline underline-offset-4 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F08A7C]"
-            href="https://www.openstreetmap.org/copyright"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            © OpenStreetMap contributors
-          </a>
-        </p>
-      </div>
-    </footer>
+    <FooterLayout
+      landing
+      description={t('landing.footer.body', { count: formattedCount, districts })}
+      contact={<SocialLinks />}
+      onJumpPlan={onJumpPlan}
+    >
+      <a
+        className="inline-flex min-h-11 min-w-11 items-center underline underline-offset-4 hover:text-white"
+        href="https://www.openstreetmap.org/copyright"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        © OpenStreetMap contributors
+      </a>
+    </FooterLayout>
   );
 }

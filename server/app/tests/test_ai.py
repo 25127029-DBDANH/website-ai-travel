@@ -1499,7 +1499,8 @@ async def test_chain_uses_one_total_deadline(monkeypatch):
     from app.services.gemini_service import GeminiService
 
     loop = asyncio.get_running_loop()
-    start = now = loop.time()
+    # Giá trị cố định làm (start + 5) - start = 4.999… theo số thực (CI từng ra 4999 ms).
+    start = now = 4094.8514764346132
     monkeypatch.setattr(loop, "time", lambda: now)
     monkeypatch.setenv("GEMINI_MODELS", "first,second,third")
     calls = []
@@ -1521,7 +1522,7 @@ async def test_chain_uses_one_total_deadline(monkeypatch):
     service._use_async_sdk = True
     assert await service._generate("prompt", PlaceResponse) is None
     assert calls == [("first", 5000), ("second", 2000)]
-    assert now - start == service.max_total_seconds
+    assert now - start == pytest.approx(service.max_total_seconds)
 
 
 def test_trip_concept_schema_validates_day_schedules() -> None:
