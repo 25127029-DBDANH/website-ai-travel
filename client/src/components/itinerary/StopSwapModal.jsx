@@ -1,6 +1,7 @@
 import { Check, Loader2, MapPin, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl } from '../../lib/api.js';
+import { sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import Modal from '../Modal.jsx';
@@ -119,7 +120,7 @@ export default function StopSwapModal({
           ) : (
             alternatives.map((alt) => {
               const isSelected = selectedReplacement?.place_id === alt.place_id;
-              const altPhoto = alt.photo_url ? assetUrl(alt.photo_url) : null;
+              const altPhoto = alt.photo_url ? assetUrl(sizedPhotoUrl(alt.photo_url, 160, 120)) : null;
               return (
                 <button
                   key={alt.place_id}
@@ -138,6 +139,10 @@ export default function StopSwapModal({
                       <img
                         src={altPhoto}
                         alt={alt.place_name}
+                        width="56"
+                        height="48"
+                        loading="lazy"
+                        decoding="async"
                         className="h-12 w-14 shrink-0 rounded-xl object-cover"
                       />
                     ) : (

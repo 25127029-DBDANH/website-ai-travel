@@ -964,6 +964,7 @@ export default function ItineraryPanel({
                               onBookRide={mode === 'self_drive' || item.transit_info?.mode === 'self_drive' ? undefined : setRideTargetPlace}
                               swapping={swappingKey === key}
                               disabled={Boolean(swappingKey)}
+                              priority={index === 0}
                             />
                           </motion.div>
                         </div>
