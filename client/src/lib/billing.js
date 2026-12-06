@@ -7,8 +7,8 @@ export const PLAN_LIMIT_EVENT = 'hcmc-plan-limit';
 export const DEFAULT_PLANS = [
   {
     code: 'free',
-    name_vi: 'Miễn phí',
-    name_en: 'Free',
+    name_vi: 'Đại Trà',
+    name_en: 'Standard',
     tagline_vi: 'Lập lịch cá nhân đến 7 ngày, có PDF và chế độ ngoại tuyến',
     tagline_en: 'Plan personal trips up to 7 days with PDF export and offline access',
     prices: {},
@@ -32,8 +32,8 @@ export const DEFAULT_PLANS = [
   },
   {
     code: 'plus',
-    name_vi: 'Plus',
-    name_en: 'Plus',
+    name_vi: 'Chất lượng cao',
+    name_en: 'High Quality',
     tagline_vi: 'Lập lịch nhóm tối đa 6 người, không giới hạn lưu và đổi điểm',
     tagline_en: 'Group planning up to 6 members with unlimited saves and swaps',
     prices: {
@@ -272,8 +272,8 @@ export function getPlanDisplayName(planCode, lang = 'vi', fallback = null) {
   return lang === 'vi' ? found.name_vi : found.name_en;
 }
 
-export function getPlanBadgeLabel(planCode) {
-  return normalizePlanCode(planCode) === 'plus' ? 'Plus' : 'Free';
+export function getPlanBadgeLabel(planCode, lang = 'vi') {
+  return getPlanDisplayName(planCode, lang);
 }
 
 export function getPlanLimitMessage(planLimit, t, lang = 'vi') {

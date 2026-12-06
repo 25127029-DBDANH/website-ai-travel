@@ -734,7 +734,7 @@ async def test_mock_complete_idempotency_ownership_notification_and_disable(
         subs = list((await session.execute(sub_query)).scalars().all())
         assert len(subs) == 1
         expires_vn = subs[0].expires_at.replace(tzinfo=timezone.utc).astimezone(_VN_TZ)
-        expected_title = f"Đã kích hoạt gói Plus tới {expires_vn.strftime('%d/%m')}"
+        expected_title = f"Đã kích hoạt gói Chất lượng cao tới {expires_vn.strftime('%d/%m')}"
 
         notifs = list(
             (
