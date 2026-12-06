@@ -30,6 +30,7 @@ from app.db.models import Place  # noqa: E402
 from app.db.session import create_tables, engine, get_db  # noqa: E402
 from app.services.billing_service import PlanLimitReachedError  # noqa: E402
 from app.services.gemini_service import GeminiService  # noqa: E402
+from app.services.llm_provider import build_ai_provider  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -41,9 +42,11 @@ logger = logging.getLogger(__name__)
 async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     settings.validate_runtime_config()
     load_plans_config(reload=True)
+    ai_provider = build_ai_provider(settings)
     application.state.gemini_service = GeminiService(
         api_key=os.getenv("GEMINI_API_KEY"),
         model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
+        ai_provider=ai_provider,
     )
     await create_tables()
     await upgrade_trip_ownership_schema(engine)
@@ -59,6 +62,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         application.state.gemini_service = None
+        if ai_provider is not None:
+            await ai_provider.aclose()
         await engine.dispose()
 
 
