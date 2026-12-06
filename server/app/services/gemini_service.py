@@ -31,6 +31,7 @@ from app.schemas.ai import (
     TripGenerationRequest,
     TripGenerationResponse,
 )
+from app.services.district_profiles import current_profiles
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
 from app.services.llm_provider import ModelBlockedError, OpenAICompatibleProvider
 from app.services.meal_planning import (
@@ -291,6 +292,8 @@ def _shortlist_places(
     }
     categories = {_PREFERENCE_CATEGORIES.get(pref, pref) for pref in preferences}
 
+    affinity = current_profiles().affinities(request.districts, request.interests)
+
     def rank(place: PlaceResponse) -> tuple:
         district = _normalize_district(place.district)
         matches = place.category.casefold() in categories or any(
@@ -301,6 +304,7 @@ def _shortlist_places(
             district not in requested,
             request.prefer_indoor and not place.is_indoor,
             -interest_score(place, request.interests) if request.interests else 0.0,
+            -affinity.get(place.place_id, 0),
             not matches,
             bool(approved) and district not in approved,
             -place.editorial_score,
@@ -724,6 +728,9 @@ class GeminiService:
             )
         if warnings:
             result.district_warning = " ".join(warnings)
+        profiles = current_profiles()
+        for item in result.itinerary_items:
+            item.match_reason = profiles.reason(item.place_id, item.district, request.interests)
         result.total_estimated = total
         if total > request.budget:
             excess = f"{total - request.budget:,}".replace(",", ".")
@@ -1126,6 +1133,21 @@ class GeminiService:
                     INTEREST_DEFINITIONS[k]["label"] for k in dict.fromkeys(request.interests)
                 ]
                 details.append("Sở thích: " + ", ".join(labels))
+                selected = {_normalize_district(d) for d in request.districts}
+                summaries = [
+                    d
+                    + ": "
+                    + ", ".join(INTEREST_DEFINITIONS[s.interest]["label"] for s in strengths)
+                    for d, strengths in current_profiles().strengths.items()
+                    if _normalize_district(d) in selected and strengths
+                ]
+                if summaries:
+                    constraints.append(
+                        "Thế mạnh quận đã chọn: "
+                        + "; ".join(summaries)
+                        + ". Khi các điểm cùng hợp sở thích, ưu tiên quận mạnh về sở thích đó. "
+                        "Tôn trọng điểm bắt buộc, bữa ăn và các lựa chọn của khách."
+                    )
             for value, bands in (
                 (request.vibe_energy, ("nhịp thong thả", "cân bằng", "khám phá nhiều")),
                 (request.vibe_spend, ("ưu tiên bình dân", "tầm trung", "chịu chi, nơi đẹp/sang")),

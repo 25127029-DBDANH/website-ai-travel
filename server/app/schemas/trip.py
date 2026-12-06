@@ -11,6 +11,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
+from app.schemas.ai import InterestKey, MatchReason
+
 _SAFE_DATA_IMAGE_RE = re.compile(
     r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$",
     re.IGNORECASE,
@@ -58,6 +60,8 @@ class ItineraryItemIn(BaseModel):
     checkin_note: str | None = Field(default=None, max_length=500)
     checkin_photo: str | None = None
     photo_url: str | None = None
+
+    match_reason: MatchReason | None = Field(default=None, exclude=True)
 
     _legacy_numbers: dict[str, str] = PrivateAttr(default_factory=dict)
 
@@ -128,6 +132,7 @@ class TripCreate(BaseModel):
     travel_date: str | None = None
     source: str | None = None
     ai_source: str | None = None
+    interests: list[InterestKey] | None = Field(default=None, max_length=5)
     # Full itinerary items array from AI or form generation
     itinerary_items: list[ItineraryItemIn] = Field(default_factory=list)
 

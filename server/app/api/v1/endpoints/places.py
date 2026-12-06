@@ -13,10 +13,11 @@ from __future__ import annotations
 from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db
+from app.schemas.ai import InterestKey
 from app.services.places_service import (
     active_districts,
     count_interest_matches,
@@ -98,9 +99,15 @@ async def get_nearby_places_endpoint(
     return {"total": len(places), "results": places}
 
 
+class DistrictStrength(BaseModel):
+    interest: InterestKey
+    place_count: int
+
+
 class DistrictCount(BaseModel):
     district: str
     count: int
+    strengths: list[DistrictStrength] = Field(max_length=3)
 
 
 @router.get(

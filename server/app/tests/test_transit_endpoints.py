@@ -707,6 +707,7 @@ async def test_adapt_then_put_trip_preserves_visited_stop_without_extra_fields(
     """Adapt followed by PUT /trips/{id} keeps the visited item dict byte-for-byte identical."""
     headers = {"x-session-id": "00000000-0000-4000-8000-000000000035"}
     visited_stop = {
+        "match_reason": None,
         "day_number": 1,
         "order_index": 1,
         "place_id": "p-tao-dan",
@@ -810,6 +811,7 @@ async def test_adapt_then_put_preserves_legacy_types_on_visited_stop(
 
     headers = {"x-session-id": "00000000-0000-4000-8000-000000000036"}
     legacy_visited_stop = {
+        "match_reason": None,
         "day_number": "1",
         "order_index": 1,
         "place_id": "p-legacy-tao-dan",

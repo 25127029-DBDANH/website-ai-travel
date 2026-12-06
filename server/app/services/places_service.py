@@ -18,6 +18,7 @@ from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Place
+from app.services.district_profiles import DistrictProfiles, profiles_for, remember_profiles
 from app.services.interests import INTEREST_DEFINITIONS, matches_any, remember_catalog_fields
 
 
@@ -77,15 +78,32 @@ async def count_places(
     return int(total or 0)
 
 
+async def load_district_profiles(db: AsyncSession) -> DistrictProfiles:
+    query = select(
+        Place.id,
+        Place.district,
+        Place.category,
+        Place.name,
+        Place.name_vi,
+        Place.tags,
+        Place.description,
+    ).where(Place.is_active.is_(True))
+    return profiles_for((await db.execute(query)).mappings())
+
+
 async def active_districts(db: AsyncSession) -> list[dict]:
-    count = func.count(Place.id).label("count")
-    query = (
-        select(Place.district, count)
-        .where(Place.is_active.is_(True), Place.district.is_not(None), Place.district != "")
-        .group_by(Place.district)
-        .order_by(count.desc(), Place.district)
-    )
-    return [dict(row) for row in (await db.execute(query)).mappings()]
+    profiles = await load_district_profiles(db)
+    return [
+        {
+            "district": district,
+            "count": count,
+            "strengths": [
+                {"interest": s.interest, "place_count": s.place_count}
+                for s in profiles.strengths[district]
+            ],
+        }
+        for district, count in sorted(profiles.counts.items(), key=lambda row: (-row[1], row[0]))
+    ]
 
 
 async def count_interest_matches(
@@ -175,6 +193,8 @@ async def search_places(
 
     result = await db.execute(stmt)
     rows = [place.to_dict() for place in result.scalars()]
+    if limit is None and not (q or district or category or offset) and is_indoor is None:
+        remember_profiles(rows)
     remember_catalog_fields(rows)
     return rows
 

@@ -228,8 +228,19 @@ async def test_district_counts_and_legacy_generate(client, test_database, monkey
         await db.commit()
     districts = await client.get("/api/v1/places/districts")
     assert districts.status_code == 200
+    strengths = {
+        1: [("french_architecture", 4), ("history", 5), ("museums_art", 4)],
+        10: [("local_life", 27), ("street_food", 32), ("nightlife_street", 7)],
+        5: [("chinatown", 25), ("parks", 4), ("temples_churches", 11)],
+        3: [("local_classics", 4), ("temples_churches", 10), ("cafe_hopping", 10)],
+    }
     assert districts.json() == [
-        dict(district=f"Quận {d}", count=n) for d, n in ((1, 139), (10, 107), (5, 101), (3, 94))
+        dict(
+            district=f"Quận {d}",
+            count=n,
+            strengths=[{"interest": key, "place_count": count} for key, count in strengths[d]],
+        )
+        for d, n in ((1, 139), (10, 107), (5, 101), (3, 94))
     ]
     response = await client.post(
         "/api/v1/ai/generate", json=_generation_payload(districts=["Quận 5"])
