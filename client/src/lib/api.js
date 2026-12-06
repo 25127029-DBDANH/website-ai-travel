@@ -1,6 +1,8 @@
 // Data layer & API Gateway with rich HCMC catalog, detailed time slots, contingency scenarios,
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
+import { mockDistrictPlaces, mockMealItinerary } from './mockMealItinerary.js';
+import snapshot from './catalogSnapshot.json' with { type: 'json' };
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
 import {
   DEFAULT_PLANS,
@@ -1587,6 +1589,7 @@ export function generateScheduleForDay(dayNumber, placeCount = 4, seed = 0, star
       time_slot: slotInfo.slot,
       start_time: slotInfo.start,
       end_time: slotInfo.end,
+      meal: slotInfo.isLunch ? 'lunch' : null,
       is_lunch: Boolean(slotInfo.isLunch),
       transit_info: transit,
       visited: false
@@ -1603,6 +1606,13 @@ export function makeItinerary(days, placesPerDay = 4, seed = 0, startLocation = 
     items.push(...dayStops);
   }
   return items;
+}
+
+function makeRequestedItinerary(payload, days, count, seed = 0) {
+  if (!payload.districts?.length) {
+    return makeItinerary(days, count, seed, payload.start_location || '', payload.transport_mode || 'grab_bike');
+  }
+  return mockMealItinerary({ ...payload, days }, PLACES, count, seed);
 }
 
 export function budgetFor(trip, items) {
@@ -1728,8 +1738,12 @@ async function getBackendTrip(tripId) {
   }
   try {
     const data = await request('GET', `/api/v1/trips/${tripId}`);
-    cacheBackendTrip(data.trip, data.itinerary_items || []);
-    return data;
+    const cached = cacheBackendTrip(data.trip, data.itinerary_items || []);
+    const trip = { ...data.trip };
+    for (const key of ['budget_warning', 'district_warning', 'meal_warning']) {
+      if (cached?.trip[key]) trip[key] = cached.trip[key];
+    }
+    return { ...data, trip };
   } catch (err) {
     if (err?.code === 'NETWORK_ERROR' && (!tripId || tripId === 'demo' || String(tripId).startsWith('demo'))) {
       return getLocalTripData(tripId || 'demo');
@@ -2114,6 +2128,30 @@ async function applyDayAdaptation(tripId, day, options) {
   return saveBackendItems(tripId, mergeAdaptedDayItems(items, dayNumber, adapted));
 }
 
+export const snapshotDistricts = Object.entries(snapshot.districts)
+  .map(([district, count]) => ({ district, count }))
+  .sort((a, b) => b.count - a.count);
+
+let districtRequest;
+function listDistricts() {
+  if (!isBackendEnabled()) return Promise.resolve(snapshotDistricts);
+  const key = `travel.districts.${API_BASE}`;
+  const valid = rows => Array.isArray(rows) && rows.every(row =>
+    typeof row?.district === 'string' && row.district.trim() && Number.isInteger(row.count) && row.count > 0);
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(key));
+    if (valid(cached)) return Promise.resolve(cached);
+  } catch { /* Session storage can be unavailable. */ }
+  if (!districtRequest) {
+    districtRequest = request('GET', '/api/v1/places/districts').then(rows => {
+      if (!valid(rows)) return snapshotDistricts;
+      try { sessionStorage.setItem(key, JSON.stringify(rows)); } catch { /* Private mode. */ }
+      return rows;
+    }).catch(() => snapshotDistricts).finally(() => { districtRequest = null; });
+  }
+  return districtRequest;
+}
+
 let matchCountUnsupported = false;
 
 export function resetMatchCountSupport() {
@@ -2369,15 +2407,14 @@ export const api = {
       const days = Math.min(14, Math.max(1, Number(payload.days) || 2));
       const budget = Number(payload.budget) || 3000000;
       const districts = Array.isArray(payload.districts) && payload.districts.length
-        ? payload.districts.slice(0, 3)
+        ? payload.districts.slice(0, 5)
         : ['Quận 1', 'Quận 3'];
-      const highlights = PLACES
-        .filter((p) => districts.some((d) => p.district.toLowerCase().includes(d.replace(/^tp\.\s*/i, '').toLowerCase())))
+      const highlights = mockDistrictPlaces(PLACES, districts)
         .slice(0, 3)
         .map((p) => p.place_name);
       return {
         summary: `Gợi ý lịch trình ${days} ngày tại TP.HCM khám phá ${districts.join(', ')} với ngân sách ${budget.toLocaleString('vi-VN')} VND.`,
-        highlights: highlights.length ? highlights : PLACES.slice(0, 3).map((p) => p.place_name),
+        highlights,
         recommended_districts: districts,
         route_overview: districts.join(' → '),
         confirmation_question: 'Bạn có đồng ý với concept lịch trình này không?',
@@ -2390,13 +2427,7 @@ export const api = {
     if (!isBackendEnabled()) {
       const days = Math.min(14, Math.max(1, Number(payload.days) || 2));
       const placesPerDay = Math.min(6, Math.max(3, Number(payload.places_per_day) || 4));
-      const items = makeItinerary(
-        days,
-        placesPerDay,
-        0,
-        payload.start_location || 'Quận 1, TP. Hồ Chí Minh',
-        payload.transport_mode || 'grab_bike'
-      );
+      const items = makeRequestedItinerary({ ...payload, start_location: payload.start_location || 'Quận 1' }, days, placesPerDay);
       return { itinerary_items: items };
     }
     return postAiRequest('/ai/generate', payload, { signal });
@@ -2446,6 +2477,7 @@ export const api = {
   },
   // T-044/T-045: đếm địa điểm hợp gu. Endpoint tuỳ chọn — tắt backend, 404 hay lỗi đều trả null
   // để UI ẩn bộ đếm, không báo lỗi. Gọi không kèm token: đây là dữ liệu catalog công khai.
+  listDistricts,
   matchCount: async ({ interests = [], districts = [] } = {}) => {
     if (!isBackendEnabled() || matchCountUnsupported) return null;
     const cleanInterests = (Array.isArray(interests) ? interests : []).filter(Boolean);
@@ -2503,8 +2535,10 @@ export const api = {
         : null;
     const items = Array.isArray(payload.itinerary_items) && payload.itinerary_items.length
       ? payload.itinerary_items
-      : makeItinerary(days, placesPerDay, seed, payload.start_location || '', payload.transport_mode || 'grab_bike');
+      : makeRequestedItinerary(payload, days, placesPerDay, seed);
 
+    const warnings = Object.fromEntries(['budget_warning', 'district_warning', 'meal_warning']
+      .filter(key => typeof payload[key] === 'string').map(key => [key, payload[key]]));
     const body = {
       title: payload.title || `Khám phá Sài Gòn ${days} ngày`,
       days,
@@ -2536,6 +2570,7 @@ export const api = {
       const mockTrip = {
         id,
         ...body,
+        ...warnings,
         status: 'completed',
         created_at: new Date().toISOString(),
         cover_photo: items[0]?.photo_url || photo('trip-palace.jpg'),
@@ -2549,7 +2584,7 @@ export const api = {
     }
 
     const trip = await request('POST', '/api/v1/trips/', body, { signal });
-    cacheBackendTrip(trip, items);
+    cacheBackendTrip({ ...trip, ...warnings }, items);
     return trip;
   },
 

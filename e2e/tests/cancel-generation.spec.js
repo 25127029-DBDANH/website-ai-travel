@@ -59,6 +59,8 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
 
   const nextBtn = page.getByRole('button', { name: 'Tiếp', exact: true });
   await nextBtn.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Bữa ăn', exact: true })).toBeVisible();
+  await nextBtn.click();
   await expect(page.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })).toBeVisible();
 
   await nextBtn.click();
@@ -98,6 +100,8 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
 
   // Verify user's form choice (2N1Đ) stayed intact
   await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Bữa ăn', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
   await expect(page.getByRole('button', { name: '2N1Đ', exact: true })).toHaveAttribute(
     'aria-pressed',

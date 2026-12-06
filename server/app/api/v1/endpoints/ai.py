@@ -35,7 +35,7 @@ from app.services.billing_service import (
     update_quota,
 )
 from app.services.gemini_service import GeminiService, GeminiServiceError
-from app.services.places_service import search_places
+from app.services.places_service import active_districts, search_places
 
 router = APIRouter(prefix="/ai", tags=["AI"], responses={402: {"model": PlanLimitErrorOut}})
 DBSession = Annotated[AsyncSession, Depends(get_db)]
@@ -73,6 +73,8 @@ def _to_place_response(place: dict[str, Any]) -> PlaceResponse:
         place_id=str(place.get("id") or place.get("place_id") or ""),
         place_name=str(place.get("name_vi") or place.get("name") or ""),
         category=category,
+        catalog_category=raw_category,
+        tags=place.get("tags") or [],
         description=str(place.get("description") or ""),
         address=str(place.get("address") or ""),
         district=str(place.get("district") or ""),
@@ -102,7 +104,7 @@ async def _load_catalog(
     *,
     district: str | None = None,
 ) -> list[PlaceResponse]:
-    rows = await search_places(db, district=_normalize_district(district), limit=400)
+    rows = await search_places(db, district=_normalize_district(district), limit=None)
     places = [
         normalized
         for normalized in (_to_place_response(row) for row in rows)
@@ -114,6 +116,12 @@ async def _load_catalog(
             detail="No verified places are available for AI planning.",
         )
     return places
+
+
+async def _validate_meal_districts(payload: TripConceptRequest, db: AsyncSession) -> None:
+    requested = {p.district for p in payload.meals if p.area == "district"}
+    if requested and requested.difference(row["district"] for row in await active_districts(db)):
+        raise HTTPException(422, "Quận của bữa ăn phải có địa điểm đang hoạt động.")
 
 
 def _service_unavailable() -> HTTPException:
@@ -183,6 +191,7 @@ async def suggest_trip_concept(
     user: User | None = Depends(get_optional_user),
     session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> ConceptResponse:
+    await _validate_meal_districts(payload, db)
     entitlements = await enforce_max_days(db, user, session_id, payload.days)
     service = _get_service(request)
     places = await _load_catalog(db)
@@ -207,6 +216,7 @@ async def generate_trip_itinerary(
     user: User | None = Depends(get_optional_user),
     session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> TripGenerationResponse:
+    await _validate_meal_districts(payload, db)
     entitlements = await enforce_max_days(db, user, session_id, payload.days)
     service = _get_service(request)
     places = await _load_catalog(db)

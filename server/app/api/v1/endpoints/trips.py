@@ -29,6 +29,7 @@ from app.schemas.trip import (
     TripUpdate,
 )
 from app.services.billing_service import enforce_saved_trips_limit
+from app.services.meal_planning import meal_at
 from app.services.notification_service import safe_create_notification
 from app.utils.time import utc_now
 
@@ -43,6 +44,13 @@ def _parse_items(trip: Trip) -> list[dict]:
         return json.loads(trip.itinerary_json) if trip.itinerary_json else []
     except (json.JSONDecodeError, TypeError):
         return []
+
+
+def _with_meal(item: dict) -> dict:
+    if not any(field in item for field in ("start_time", "meal", "is_lunch")):
+        return item
+    meal = meal_at(item.get("category"), item.get("start_time"))
+    return {**item, "meal": meal, "is_lunch": meal == "lunch"}
 
 
 def _parse_prefs(trip: Trip) -> list[str]:
@@ -110,7 +118,7 @@ def _clone_items(items: list[dict]) -> list[dict]:
 
 def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
     """Return the shared-trip view used by both public reads and clones."""
-    public_items = _public_items(_parse_items(trip))
+    public_items = [_with_meal(item) for item in _public_items(_parse_items(trip))]
     public_trip = _trip_out(trip, public_items).model_copy(
         update={
             "budget": 0,
@@ -249,7 +257,8 @@ def _demo_trip_response() -> TripDetailOut:
                 "time_slot": f"{start_time} - {end_time}",
                 "start_time": start_time,
                 "end_time": end_time,
-                "is_lunch": order_index == 2,
+                "meal": meal_at(category, start_time),
+                "is_lunch": meal_at(category, start_time) == "lunch",
                 "transit_info": transit,
                 "visited": False,
                 "is_accepted": True,
@@ -444,7 +453,7 @@ async def get_trip(
 
     return TripDetailOut(
         trip=TripOut(**trip_dict),
-        itinerary_items=items,
+        itinerary_items=[_with_meal(item) for item in items],
         budget_summary=budget,
     )
 
@@ -475,7 +484,11 @@ def _ensure_visited_items_locked(
             continue
         key = (old_item.get("day_number"), old_item.get("order_index"))
         new_item = incoming_by_key.get(key)
-        if new_item is None or not new_item.get("visited") or new_item != old_item:
+        if (
+            new_item is None
+            or not new_item.get("visited")
+            or _with_meal(new_item) != _with_meal(old_item)
+        ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="ITEM_VISITED_LOCKED",

@@ -263,7 +263,9 @@ test('settings omit removed controls and legacy preferences do not crash or over
   await expect(page.locator('#trip-day-start')).toHaveValue('');
   await expect(page.locator('#trip-day-end')).toHaveValue('');
 
-  // Page 2 -> Page 3 -> Page 4 (Budget & interests: baseline 3,000,000 VND + collapsed More options).
+  // Time & starting point -> Meals -> Your travel party -> Budget & interests (Budget & interests: baseline 3,000,000 VND + collapsed More options).
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Meals', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.locator('#trip-budget-summary')).toContainText('₫3,000,000');

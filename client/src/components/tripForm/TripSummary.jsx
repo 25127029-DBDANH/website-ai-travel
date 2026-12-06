@@ -2,7 +2,7 @@ import { ChevronUp, MapPinned, Pencil } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
-import { compactVnd, dayHoursSummaryText, derivePace } from '../../lib/tripFormLogic.js';
+import { compactVnd, dayHoursSummaryText, derivePace, requestedMeals, selectedDistricts } from '../../lib/tripFormLogic.js';
 
 export function stayLabel(form, t) {
   const value = String(form.start_location || '').trim();
@@ -46,6 +46,13 @@ function buildRows(form, t, lang) {
       value: timeParts.join(' · ')
     },
     { id: 'area', step: 'when_where', label: t('form.summary.area'), value: stayLabel(form, t) },
+    { id: 'districts', step: 'when_where', label: t('form.districts.title'),
+      value: selectedDistricts(form).map(d => formatDistrictLabel(d, lang)).join(', ') || t('form.summary.none') },
+    { id: 'meals', step: 'meals', label: t('form.meals.title'),
+      value: requestedMeals(form).filter(pref => pref.want).map(pref =>
+        [t(`itinerary.meal.${pref.meal}`), t(`form.meals.cuisine.${pref.cuisine}`),
+          pref.area === 'district' ? formatDistrictLabel(pref.district, lang) : t('form.meals.nearRoute')].join(' · ')
+      ).join(' / ') || t('form.summary.none') },
     { id: 'group', step: 'who', label: t('form.summary.group'), value: groupTags.join(' · ') },
     {
       id: 'budget',

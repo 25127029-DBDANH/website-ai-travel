@@ -17,10 +17,10 @@ import { suggestTransport } from '../src/lib/tripOptions.js';
 
 const NOW = new Date('2026-11-24T02:00:00Z'); // 2026-11-24 (Tue) in Asia/Ho_Chi_Minh
 
-test('WIZARD_STEPS defines the 4 steps in order, first one optional', () => {
+test('WIZARD_STEPS defines the 5 steps in order, first one optional', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['start', 'when_where', 'who', 'vibe']
+    ['start', 'when_where', 'meals', 'who', 'vibe']
   );
   assert.equal(WIZARD_STEPS[0].optional, true);
   assert.ok(WIZARD_STEPS.find((s) => s.id === 'when_where').fields.includes('day_start'));
@@ -77,6 +77,7 @@ test('stepStatus and firstIncompleteStep jump to vibe when complete or first mis
   assert.deepEqual(stepStatus(base, { now: NOW }), {
     start: 'complete',
     when_where: 'complete',
+    meals: 'complete',
     who: 'complete',
     vibe: 'complete'
   });

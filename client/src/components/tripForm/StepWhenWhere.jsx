@@ -7,6 +7,7 @@ import { cn } from '../../lib/cn.js';
 import { dayHoursSummaryText, daysPatch, getInvalidScheduleDays, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
 import { addDateDays, DAY_PRESETS, hcmcDate } from '../../lib/tripOptions.js';
 import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper } from './controls.jsx';
+import DistrictPicker from './DistrictPicker.jsx';
 import StartAddressField from './StartAddressField.jsx';
 
 const CARD_BASE =
@@ -14,7 +15,7 @@ const CARD_BASE =
 const CARD_ON = 'border-vn-lacquer bg-vn-lacquer/10 text-vn-ink';
 const CARD_OFF = 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft';
 
-export default function StepWhenWhere({ form, onPatch, errors, t, lang = 'vi', highlighted, headingRef }) {
+export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, lang = 'vi', highlighted, headingRef }) {
   const { limits } = useEntitlements();
   const maxDays = limits?.max_days ?? null;
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
@@ -374,6 +375,7 @@ export default function StepWhenWhere({ form, onPatch, errors, t, lang = 'vi', h
           t={t}
         />
       </div>
+      <DistrictPicker rows={districtRows} {...{ form, onPatch, errors, t, lang }} />
     </div>
   );
 }
