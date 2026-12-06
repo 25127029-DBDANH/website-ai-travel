@@ -2247,6 +2247,16 @@ components:
       description: Một địa điểm thay thế kèm lý do phù hợp.
     SmartSwapRequest:
       properties:
+        language:
+          type: string
+          enum:
+          - vi
+          - en
+          - zh
+          - ko
+          - ja
+          title: Language
+          default: vi
         current_item:
           $ref: '#/components/schemas/ItineraryItemResponse'
         reason:
@@ -2361,6 +2371,16 @@ components:
       description: Thông tin chặng di chuyển do backend bổ sung cho mỗi điểm.
     TripConceptRequest:
       properties:
+        language:
+          type: string
+          enum:
+          - vi
+          - en
+          - zh
+          - ko
+          - ja
+          title: Language
+          default: vi
         start_location:
           type: string
           minLength: 1
@@ -2568,6 +2588,16 @@ components:
       title: TripDetailOut
     TripGenerationRequest:
       properties:
+        language:
+          type: string
+          enum:
+          - vi
+          - en
+          - zh
+          - ko
+          - ja
+          title: Language
+          default: vi
         start_location:
           type: string
           minLength: 1

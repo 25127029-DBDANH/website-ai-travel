@@ -1,6 +1,7 @@
 // Data layer & API Gateway with rich HCMC catalog, detailed time slots, contingency scenarios,
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
+import { getInitialLanguage, matchNavigatorLanguage } from '../i18n/localeTag.js';
 import { mockDistrictPlaces, mockMealItinerary } from './mockMealItinerary.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
@@ -130,10 +131,11 @@ async function postAiRequest(path, payload, { signal } = {}) {
     };
     const token = getAuthToken();
     if (token) headers['Authorization'] = `Bearer ${token}`;
+    const language = matchNavigatorLanguage(globalThis.document?.documentElement?.lang) ?? getInitialLanguage();
     const fetchOptions = {
       method: 'POST',
       headers,
-      body: JSON.stringify(payload)
+      body: JSON.stringify({ ...payload, language })
     };
     if (signal) fetchOptions.signal = signal;
     response = await fetch(`${AI_API_BASE}${path}`, fetchOptions);

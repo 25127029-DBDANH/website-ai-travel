@@ -7,6 +7,7 @@ import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 import pytest_asyncio
@@ -237,6 +238,57 @@ async def test_ai_concept_endpoint_accepts_legacy_payload_returns_200(
     body = response.json()
     assert body["source"] == "fallback"
     assert body["recommended_districts"] == ["Quận 1"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("endpoint", ["concept", "generate", "swap"])
+@pytest.mark.parametrize(
+    ("language", "expected"),
+    [
+        (None, "Vietnamese"),
+        ("vi", "Vietnamese"),
+        ("en", "English"),
+        ("zh", "Simplified Chinese"),
+        ("ko", "Korean"),
+        ("ja", "Japanese"),
+        ("fr", None),
+    ],
+)
+async def test_ai_output_language(ai_client, monkeypatch, endpoint, language, expected):
+    from app.services.gemini_service import GeminiService
+
+    generate = AsyncMock(return_value=None)
+    monkeypatch.setattr(GeminiService, "_generate", generate)
+    if endpoint == "swap":
+        current = _sample_place("previous-stop", "Quận 1")
+        payload = {
+            "current_item": {
+                **current,
+                "day_number": 1,
+                "order_index": 1,
+                "time_slot": "08:30 - 09:30",
+                "start_time": "08:30",
+                "end_time": "09:30",
+            }
+        }
+    else:
+        payload = _generation_payload() if endpoint == "generate" else _concept_payload()
+    if language is not None:
+        payload["language"] = language
+
+    response = await ai_client.post(f"/api/v1/ai/{endpoint}", json=payload)
+    if expected is None:
+        assert response.status_code == 422, response.text
+        assert response.json()["detail"][0]["loc"] == ["body", "language"]
+        generate.assert_not_awaited()
+        return
+
+    assert response.status_code == 200, response.text
+    generate.assert_awaited_once()
+    prompt = generate.await_args.args[0]
+    assert f"Write all free-text fields in {expected}" in prompt
+    assert "place names, place_id values, districts, and addresses exactly as supplied" in prompt
+    assert "no Markdown" in prompt
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { htmlLangTag, STORAGE_KEY } from '../src/i18n/localeTag.js';
 
 // Provide a simple in-memory localStorage for Node test environment
 const store = new Map();
@@ -11,6 +12,40 @@ globalThis.localStorage = {
 };
 
 const { api, ApiError, USE_BACKEND, isBackendEnabled, setUseBackend } = await import('../src/lib/api.js');
+
+test('AI requests follow the displayed language across locale changes', async (t) => {
+  const root = { lang: htmlLangTag('en') };
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } });
+  t.after(() => {
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+    localStorage.removeItem(STORAGE_KEY);
+  });
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push([new URL(url).pathname, JSON.parse(options.body).language]);
+    return { ok: true, json: async () => ({}) };
+  });
+
+  // The selection is saved before the Japanese dictionary finishes loading.
+  localStorage.setItem(STORAGE_KEY, 'ja');
+  await api.suggestTripConcept();
+  root.lang = htmlLangTag('ja');
+  await api.suggestTripConcept();
+  await api.generateAiItinerary();
+  await api.suggestPlaceSwaps();
+  root.lang = htmlLangTag('zh');
+  await api.suggestPlaceSwaps();
+
+  assert.deepEqual(calls, [
+    ['/api/v1/ai/concept', 'en'],
+    ['/api/v1/ai/concept', 'ja'],
+    ['/api/v1/ai/generate', 'ja'],
+    ['/api/v1/ai/swap', 'ja'],
+    ['/api/v1/ai/swap', 'zh'],
+  ]);
+});
 
 test('API Gateway defaults to VITE_USE_BACKEND = true and can toggle to Mock Data mode', async () => {
   assert.equal(USE_BACKEND, true);
