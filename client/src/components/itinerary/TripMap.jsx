@@ -48,6 +48,21 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function resolveStopOrder(rawOrder, fallbackIndex) {
+  if (
+    rawOrder !== null &&
+    rawOrder !== undefined &&
+    rawOrder !== '' &&
+    typeof rawOrder !== 'boolean'
+  ) {
+    const parsed = Number(rawOrder);
+    if (Number.isFinite(parsed)) {
+      return Math.trunc(parsed);
+    }
+  }
+  return Math.trunc(Number(fallbackIndex)) + 1;
+}
+
 export default function TripMap({
   timelineRef,
   stops = [],
@@ -293,13 +308,14 @@ export default function TripMap({
     const bounds = L.latLngBounds([]);
     for (const { stop, latlng, index } of points) {
       bounds.extend(latlng);
-      const order = stop.order_index ?? index + 1;
+      const order = resolveStopOrder(stop.order_index, index);
+      const safeOrder = Number(order);
       const isAccepted = Boolean(stop.is_accepted);
       const isVisited = Boolean(stop.visited);
       
       const pinContent = isVisited 
         ? '<span style="font-weight:900;font-size:15px;line-height:1;">✓</span>' 
-        : order;
+        : safeOrder;
 
       const pinClasses = isVisited
         ? '!bg-vn-jade-ink !border-vn-paper-hi !text-white ring-2 ring-vn-jade-soft shadow-md'
@@ -307,13 +323,13 @@ export default function TripMap({
 
       const icon = L.divIcon({
         className: 'trip-map-marker',
-        html: `<span class="trip-map-pin ${pinClasses}" title="${isVisited ? 'Đã đi qua chặng này ✓' : `Chặng ${order}`}">${pinContent}</span>`,
+        html: `<span class="trip-map-pin ${pinClasses}" title="${isVisited ? 'Đã đi qua chặng này ✓' : `Chặng ${safeOrder}`}">${pinContent}</span>`,
         iconSize: [30, 30],
         iconAnchor: [15, 15]
       });
       const marker = L.marker(latlng, {
         icon,
-        title: `${order}. ${stop.place_name}`,
+        title: `${safeOrder}. ${stop.place_name}`,
         alt: stop.place_name
       }).addTo(map);
 
