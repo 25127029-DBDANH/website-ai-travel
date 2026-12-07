@@ -28,8 +28,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 10080  # 7 days
     CORS_ORIGINS: str = (
-        "http://localhost:5173,http://localhost:3000,"
-        "http://127.0.0.1:5173,http://127.0.0.1:3000"
+        "http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000"
     )
     # Optional regex for dynamic preview origins (e.g. Vercel PR previews).
     # Must be anchored with ^...$ and scoped to this project and Vercel team slug, e.g.:
@@ -62,6 +61,14 @@ class Settings(BaseSettings):
     PUBLIC_WEB_URL: str = "http://localhost:5173"
     BILLING_ENFORCE: bool = True
     PAYMENT_PROVIDER: str = "mock"
+
+    ALLOW_MOCK_PAYMENTS: bool = False
+
+    @property
+    def mock_payments_allowed(self) -> bool:
+        return self.APP_ENV.strip().lower() != "production" or (
+            self.PAYMENT_PROVIDER == "mock" and self.ALLOW_MOCK_PAYMENTS
+        )
 
     @field_validator(
         "SMTP_HOST",
@@ -116,6 +123,13 @@ class Settings(BaseSettings):
             raise ValueError(
                 "JWT_SECRET must be set to a strong, non-default secret when APP_ENV=production."
             )
+        if self.PAYMENT_PROVIDER == "mock":
+            if self.mock_payments_allowed:
+                logger.warning(
+                    "mock payments enabled in production — users can upgrade without paying"
+                )
+            else:
+                logger.info("Mock checkout is disabled in production.")
         if self.DATABASE_URL.strip().lower().startswith("sqlite"):
             logger.warning(
                 "APP_ENV=production is configured with a SQLite DATABASE_URL; "

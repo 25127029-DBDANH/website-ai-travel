@@ -1002,3 +1002,62 @@ async def test_ai_concept_and_swap_enforce_user_and_ip_rate_limits(
     )
     assert blocked_swap.status_code == 429
     assert "Retry-After" in blocked_swap.headers
+
+
+async def test_production_blocks_mock_payments(authenticated_client, test_database, monkeypatch):
+    client = authenticated_client
+    monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "mock")
+    monkeypatch.setattr(settings, "ALLOW_MOCK_PAYMENTS", False)
+    monkeypatch.setattr(settings, "APP_ENV", "development")
+    payload = {"plan_code": "plus", "billing": "monthly"}
+    pending = await client.post(
+        "/api/v1/billing/checkout",
+        json=payload,
+        headers={"Idempotency-Key": "pending-production-test"},
+    )
+    assert pending.status_code == 201
+    payment_id = pending.json()["payment_id"]
+
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    plans = await client.get("/api/v1/billing/plans")
+    assert plans.json()["checkout_enabled"] is False
+    checkout = await client.post(
+        "/api/v1/billing/checkout",
+        json=payload,
+        headers={"Idempotency-Key": "checkout-production-test"},
+    )
+    complete = await client.post(
+        f"/api/v1/billing/mock/{payment_id}/complete", json={"result": "success"}
+    )
+    for response in (checkout, complete):
+        assert response.status_code == 403
+        assert response.json()["detail"] == "MOCK_PAYMENT_DISABLED"
+    _, session_factory = test_database
+    async with session_factory() as db:
+        assert await db.scalar(select(func.count()).select_from(Payment)) == 1
+        assert (await db.get(Payment, payment_id)).status == "pending"
+    assert (await client.get("/api/v1/billing/me")).json()["plan"] == "free"
+
+
+@pytest.mark.parametrize(("environment", "allow"), [("production", True), ("development", False)])
+async def test_mock_checkout_enabled(client, monkeypatch, environment, allow):
+    monkeypatch.setattr(settings, "APP_ENV", environment)
+    monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "mock")
+    monkeypatch.setattr(settings, "ALLOW_MOCK_PAYMENTS", allow)
+    _, headers = await _register_user(client)
+    assert (await client.get("/api/v1/billing/plans")).json()["checkout_enabled"] is True
+    assert (await _upgrade_user_via_mock(client, headers))["plan"] == "plus"
+
+
+def test_mock_payment_warning_in_production(monkeypatch, caplog):
+    monkeypatch.setattr(settings, "APP_ENV", "production")
+    monkeypatch.setattr(settings, "JWT_SECRET", "test-production-secret")
+    monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "mock")
+    monkeypatch.setattr(settings, "ALLOW_MOCK_PAYMENTS", True)
+    settings.validate_runtime_config()
+    assert any(
+        record.levelname == "WARNING"
+        and record.message
+        == "mock payments enabled in production — users can upgrade without paying"
+        for record in caplog.records
+    )
