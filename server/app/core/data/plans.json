@@ -2,8 +2,8 @@
   "plans": [
     {
       "code": "free",
-      "name_vi": "Miễn phí",
-      "name_en": "Free",
+      "name_vi": "Đại Trà",
+      "name_en": "Standard",
       "tagline_vi": "Lập lịch cá nhân đến 7 ngày, có PDF và chế độ ngoại tuyến",
       "tagline_en": "Plan personal trips up to 7 days with PDF export and offline access",
       "prices": {},
@@ -27,8 +27,8 @@
     },
     {
       "code": "plus",
-      "name_vi": "Plus",
-      "name_en": "Plus",
+      "name_vi": "Chất lượng cao",
+      "name_en": "High Quality",
       "tagline_vi": "Lập lịch nhóm tối đa 6 người, không giới hạn lưu và đổi điểm",
       "tagline_en": "Group planning up to 6 members with unlimited saves and swaps",
       "prices": {

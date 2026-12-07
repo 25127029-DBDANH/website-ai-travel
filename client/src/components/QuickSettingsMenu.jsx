@@ -215,7 +215,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
   };
 
   const isPlusPlan = normalizePlanCode(plan) === 'plus';
-  const planBadge = getPlanBadgeLabel(plan);
+  const planBadge = getPlanBadgeLabel(plan, lang);
   const planName = getPlanDisplayName(plan, lang, { plan_name_vi, plan_name_en });
   const aiUsed = usage?.ai_trips_per_month ?? 0;
   const aiLimit = limits?.ai_trips_per_month ?? null;
