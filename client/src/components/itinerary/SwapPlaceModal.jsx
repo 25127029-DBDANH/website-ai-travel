@@ -5,6 +5,7 @@ import { getSwapAlternatives } from '../../lib/catalogService.js';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { assetUrl } from '../../lib/api.js';
+import { sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
 import Modal from '../Modal.jsx';
 
 export default function SwapPlaceModal({
@@ -116,10 +117,13 @@ export default function SwapPlaceModal({
                   <div className="flex items-start gap-3 min-w-0">
                     {alt.photo_url && (
                       <img
-                        src={assetUrl(alt.photo_url)}
+                        src={assetUrl(sizedPhotoUrl(alt.photo_url, 240, 180))}
                         alt={alt.place_name}
+                        width="80"
+                        height="64"
                         className="h-16 w-20 shrink-0 rounded-xl object-cover border border-vn-rule/60"
                         loading="lazy"
+                        decoding="async"
                       />
                     )}
                     <div className="min-w-0 flex-1">

@@ -25,6 +25,9 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6xkAAAAASUVORK5CYII=', 'base64') }));
     await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: [stop] } }));
+    // The stop has no photo, so its timeline card asks the catalog once (T-144).
+    await page.route('**/api/v1/places/market', route => route.request().method() === 'OPTIONS'
+      ? route.fallback() : route.fulfill({ json: { id: 'market', name_vi: 'Market' } }));
     let calls = 0;
     await page.route('**/geo/route', route => {
       if (route.request().method() === 'OPTIONS') return route.fallback();
