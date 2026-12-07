@@ -68,13 +68,14 @@ class ModelBlockedError(RuntimeError):
 
 
 class DailyTokenBudget:
-    """In-process token counter that resets at midnight Asia/Ho_Chi_Minh."""
+    """In-process token counter with reservation that resets at midnight Asia/Ho_Chi_Minh."""
 
     def __init__(self, limit: int, *, clock: Callable[[], datetime] | None = None) -> None:
         self.limit = max(0, int(limit))
         self._clock = clock or (lambda: datetime.now(HCMC_TZ))
         self._day = self._today()
         self.used = 0
+        self.reserved = 0
 
     def _today(self) -> date:
         return self._clock().astimezone(HCMC_TZ).date()
@@ -88,15 +89,39 @@ class DailyTokenBudget:
         if today != self._day:
             self._day = today
             self.used = 0
+            self.reserved = 0
 
     def add(self, tokens: int) -> None:
         self._roll()
         self.used += max(0, int(tokens))
 
+    def reserve(self, estimated_tokens: int) -> int | None:
+        """Reserve tokens before calling an AI provider; return None if budget is exhausted."""
+        self._roll()
+        if self.limit == 0:
+            return 0
+        remaining = self.limit - (self.used + self.reserved)
+        if remaining <= 0:
+            return None
+        amount = min(max(1, int(estimated_tokens)), remaining)
+        self.reserved += amount
+        return amount
+
+    def settle(self, reserved_tokens: int, actual_tokens: int) -> None:
+        """Release a prior reservation and record actual (or fallback estimated) token usage."""
+        self._roll()
+        self.reserved = max(0, self.reserved - max(0, int(reserved_tokens)))
+        self.used += max(0, int(actual_tokens))
+
+    def release(self, reserved_tokens: int) -> None:
+        """Release a prior reservation when no request was actually sent to the provider."""
+        self._roll()
+        self.reserved = max(0, self.reserved - max(0, int(reserved_tokens)))
+
     def exhausted(self) -> bool:
         """True when a positive limit is reached; a limit of 0 disables the budget."""
         self._roll()
-        return self.limit > 0 and self.used >= self.limit
+        return self.limit > 0 and (self.used + self.reserved) >= self.limit
 
     def seconds_until_reset(self) -> float:
         now = self._clock().astimezone(HCMC_TZ)
@@ -271,6 +296,7 @@ class OpenAICompatibleProvider:
         app_url: str | None = None,
         max_cost_per_call: float = 0.0,
         max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS,
+        budget: DailyTokenBudget | None = None,
     ) -> None:
         if not api_key or not model or not base_url:
             raise ValueError("base_url, api_key and model are required.")
@@ -284,9 +310,15 @@ class OpenAICompatibleProvider:
             dict.fromkeys(m.strip() for m in (model, *fallback_models) if m.strip())
         )
         self.zdr = zdr
+        if self.zdr and not self.is_openrouter:
+            logger.warning(
+                "AI_ZDR=True is only enforced via request parameters on OpenRouter; "
+                "provider=%s uses its own account data-retention policy.",
+                self.label,
+            )
         self.reasoning = reasoning
         self.timeout_seconds = timeout_seconds
-        self.budget = DailyTokenBudget(daily_token_budget, clock=budget_clock)
+        self.budget = budget or DailyTokenBudget(daily_token_budget, clock=budget_clock)
         self.max_cost_per_call = _non_negative(max_cost_per_call, 0.0)
         # 0 disables the cap; reasoning tokens count inside completion tokens.
         self.max_output_tokens = max(0, int(max_output_tokens or 0))
@@ -392,6 +424,7 @@ class OpenAICompatibleProvider:
         mode: StructuredMode,
         status: int,
         started: float,
+        reserved: int = 0,
     ) -> float | None:
         usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else None
         reasoning_tokens = 0
@@ -409,7 +442,7 @@ class OpenAICompatibleProvider:
             completion_tokens = math.ceil(len(content or "") / 3)
             total = prompt_tokens + completion_tokens
             estimated = True
-        self.budget.add(total)
+        self.budget.settle(reserved, total)
         routed = payload.get("provider")
         routed = routed if isinstance(routed, str) and _SAFE_LABEL_RE.match(routed) else "-"
         returned = payload.get("model")
@@ -464,15 +497,31 @@ class OpenAICompatibleProvider:
                 raise httpx.ReadTimeout("AI provider call exceeded its time budget.")
             mode = self.structured_mode(model)
             body = self._body(model, prompt, system, schema, name, mode)
+            prompt_chars = sum(len(m["content"]) for m in body["messages"])
+            est_prompt = max(1, math.ceil(prompt_chars / 3))
+            reserved = self.budget.reserve(est_prompt)
+            if reserved is None:
+                raise ModelBlockedError(
+                    model, "daily_budget", retry_after=self.budget.seconds_until_reset()
+                )
             started = time.perf_counter()
-            response = await self._client.post("/chat/completions", json=body, timeout=remaining)
+            try:
+                response = await self._client.post("/chat/completions", json=body, timeout=remaining)
+            except (httpx.ConnectError, httpx.ConnectTimeout):
+                self.budget.release(reserved)
+                raise
+            except Exception:
+                self.budget.settle(reserved, est_prompt)
+                raise
             status = response.status_code
             if status == 200:
                 try:
                     payload = response.json()
                 except ValueError:
+                    self.budget.settle(reserved, est_prompt)
                     raise ValueError("AI provider returned a non-JSON body.") from None
                 if not isinstance(payload, dict):
+                    self.budget.settle(reserved, est_prompt)
                     raise ValueError("AI provider returned an unexpected body.")
                 content = None
                 finish_reason = None
@@ -482,9 +531,8 @@ class OpenAICompatibleProvider:
                     message = choices[0].get("message")
                     if isinstance(message, dict) and isinstance(message.get("content"), str):
                         content = message["content"]
-                prompt_chars = sum(len(m["content"]) for m in body["messages"])
                 cost = self._record_usage(
-                    model, payload, prompt_chars, content, mode, status, started
+                    model, payload, prompt_chars, content, mode, status, started, reserved=reserved
                 )
                 # The call is already paid for, so its result is still used below.
                 self._check_cost(model, cost)
@@ -496,6 +544,7 @@ class OpenAICompatibleProvider:
                     )
                     raise ValueError("AI provider response was cut off at max_tokens.")
                 return strip_optional_nulls(parse_json_content(content), schema)
+            self.budget.settle(reserved, est_prompt)
             if mode != "prompt" and self._is_format_error(response):
                 next_mode = _MODE_ORDER[_MODE_ORDER.index(mode) + 1]
                 self._modes[model] = next_mode

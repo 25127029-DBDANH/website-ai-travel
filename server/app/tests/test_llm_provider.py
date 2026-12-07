@@ -466,16 +466,59 @@ async def test_daily_budget_skips_provider_until_next_hcmc_day() -> None:
 
 
 @pytest.mark.asyncio
-async def test_daily_budget_exhausted_goes_straight_to_gemini() -> None:
+async def test_daily_budget_exhausted_skips_both_provider_and_gemini() -> None:
     handler = Recorder(_ok("{}"))
     provider = _provider(handler, model="primary", daily_token_budget=10)
     provider.budget.add(10)
     gemini = _gemini_client(_place("q1", "food", 10.77))
     service = GeminiService(client=gemini, ai_provider=provider)
 
-    assert await service._generate("prompt", PlaceResponse)
+    assert await service._generate("prompt", PlaceResponse) is None
     assert handler.requests == []
-    assert gemini.models.generate_content.call_args.kwargs["model"] == "gem"
+    gemini.models.generate_content.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_shared_budget_counts_gemini_backup_calls_and_blocks_when_exhausted() -> None:
+    handler = Recorder(httpx.Response(503))
+    provider = _provider(handler, model="primary", daily_token_budget=250)
+    gemini = _gemini_client(_place("q1", "food", 10.77))
+    gemini.models.generate_content.return_value = SimpleNamespace(
+        text=json.dumps(_place("q1", "food", 10.77)),
+        usage_metadata=SimpleNamespace(total_token_count=100),
+    )
+    service = GeminiService(client=gemini, ai_provider=provider)
+
+    # Failed primary call counts estimated prompt tokens (~160) + Gemini backup counts 100 -> >= 250
+    assert await service._generate("prompt", PlaceResponse) is not None
+    assert provider.budget.used >= 250
+    assert provider.budget.exhausted()
+
+    # Subsequent call skips both providers
+    assert await service._generate("prompt", PlaceResponse) is None
+    assert gemini.models.generate_content.call_count == 1
+
+
+def test_daily_token_budget_reservation_prevents_concurrent_overshoot() -> None:
+    from app.services.llm_provider import DailyTokenBudget
+
+    budget = DailyTokenBudget(100)
+    r1 = budget.reserve(60)
+    assert r1 == 60
+    assert budget.reserved == 60
+    assert not budget.exhausted()
+
+    r2 = budget.reserve(60)
+    assert r2 == 40
+    assert budget.reserved == 100
+    assert budget.exhausted()
+    assert budget.reserve(10) is None
+
+    budget.release(r2)
+    assert budget.reserved == 60
+    budget.settle(r1, 55)
+    assert budget.reserved == 0
+    assert budget.used == 55
 
 
 # --- configuration -----------------------------------------------------------------------
