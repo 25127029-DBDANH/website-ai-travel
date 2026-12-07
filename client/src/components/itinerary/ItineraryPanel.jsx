@@ -949,6 +949,7 @@ export default function ItineraryPanel({
                               onOpenDetail={handleOpenDetail}
                               swapping={swappingKey === key}
                               disabled={Boolean(swappingKey)}
+                              priority={index === 0}
                             />
                           </motion.div>
                         </div>

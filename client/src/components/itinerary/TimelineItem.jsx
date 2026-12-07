@@ -8,13 +8,14 @@ import {
 import { useState } from 'react';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { api, assetUrl } from '../../lib/api.js';
+import { api } from '../../lib/api.js';
 import { isPlanLimitError } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatClockTime } from '../../lib/preferences.js';
 import CategoryTile from '../CategoryTile.jsx';
 import StopSwapModal from './StopSwapModal.jsx';
+import { useStopPhoto } from './useStopPhoto.js';
 
 export default function TimelineItem({
   item,
@@ -23,7 +24,8 @@ export default function TimelineItem({
   onSwap,
   onOpenDetail,
   swapping = false,
-  disabled = false
+  disabled = false,
+  priority = false
 }) {
   const { lang, t } = useI18n();
   const prefCtx = usePreferences();
@@ -35,12 +37,10 @@ export default function TimelineItem({
   const [swapError, setSwapError] = useState('');
   const [swapReason, setSwapReason] = useState('');
   const [swapSource, setSwapSource] = useState(null);
-  const [failedPhoto, setFailedPhoto] = useState(null);
 
   const isAccepted = Boolean(item.is_accepted);
   const isVisited = Boolean(item.visited);
-  const photo =
-    item.photo_url && item.photo_url !== failedPhoto ? assetUrl(item.photo_url) : null;
+  const photo = useStopPhoto(item);
   const rawTimeSlot = item.time_slot || `${item.start_time || '08:30'} - ${item.end_time || '10:15'}`;
   const timeSlot = formatClockTime(rawTimeSlot, timeFormat);
 
@@ -118,16 +118,20 @@ export default function TimelineItem({
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
           {/* Ảnh gọn 4:3 trên desktop, 16:9 trên mobile */}
-          {photo ? (
+          {photo.src ? (
             <div className="aspect-[16/9] max-h-36 w-full shrink-0 overflow-hidden rounded-xl bg-vn-paper-2 sm:aspect-[4/3] sm:max-h-none sm:w-28">
               <img
-                src={photo}
+                key={photo.url}
+                src={photo.src}
+                srcSet={photo.srcSet || undefined}
+                sizes={photo.srcSet ? '(min-width: 640px) 112px, 100vw' : undefined}
                 alt={item.place_name}
-                loading="lazy"
+                loading={priority ? 'eager' : 'lazy'}
+                fetchpriority={priority ? 'high' : undefined}
                 decoding="async"
                 width="224"
                 height="168"
-                onError={() => setFailedPhoto(item.photo_url)}
+                onError={photo.onError}
                 className="h-full w-full object-cover"
               />
             </div>

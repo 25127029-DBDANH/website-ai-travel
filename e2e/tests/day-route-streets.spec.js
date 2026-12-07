@@ -117,41 +117,59 @@ test.describe('mobile camera continuity (T-121b)', () => {
       const sprite = viewport.querySelector('#route-vehicle svg');
       const b = sprite.viewBox.baseVal;
       const c = new DOMPoint(b.x + b.width / 2, b.y + b.height / 2).matrixTransform(sprite.getScreenCTM());
-      return { tx: m.e, ty: m.f, x: c.x, y: c.y, scroll: scrollY };
+      // The sticky map moves on screen before it pins. Measure drift inside the map.
+      const frame = viewport.getBoundingClientRect();
+      return {
+        tx: m.e, ty: m.f, scroll: scrollY,
+        x: c.x - frame.left - frame.width / 2,
+        y: c.y - frame.top - frame.height / 2
+      };
     });
     const roads = page.locator('#route-draw path');
     await expect(page.locator('.day-route-leaflet.leaflet-container')).toBeAttached();
     await expect(roads).toHaveCount(6);
     const overlay = page.locator('.day-route-scene svg[role="group"]');
     await expect(overlay).toHaveAttribute('preserveAspectRatio', 'none');
+    await expect(page.locator('.day-route-scene')).toHaveCSS('transform', /^matrix/);
+    await page.evaluate(async () => { await document.fonts.ready; });
+    await scrollRoute(page, 0);
     const streetPath = overlay.locator(':scope > path').first();
     const initialPath = await streetPath.getAttribute('d');
     let prev = await read();
     const rates = [];
     let maxVehicle = 0;
+    let maxOffCenter = Math.hypot(prev.x, prev.y);
+    function record(now) {
+      const scrolled = Math.abs(now.scroll - prev.scroll);
+      const pan = Math.hypot(now.tx - prev.tx, now.ty - prev.ty);
+      if (scrolled > 0) rates.push(pan / scrolled);
+      else expect(pan, 'camera moved with scroll held still').toBeLessThanOrEqual(0.01);
+      maxVehicle = Math.max(maxVehicle, Math.hypot(now.x - prev.x, now.y - prev.y));
+      maxOffCenter = Math.max(maxOffCenter, Math.hypot(now.x, now.y));
+      prev = now;
+    }
     // Keep the original ~3–4 CSS px sampling interval as the section grows.
     const samples = await page.locator('#mot-ngay').evaluate(section =>
       Math.ceil((section.offsetHeight - innerHeight) / 4)
     );
     for (let step = 1; step <= samples; step++) {
       await scrollRoute(page, step / samples);
+      record(await read());
       if (step === Math.ceil(samples / 3)) {
         releaseCatalog();
         await expect(page.locator('#mot-ngay [data-stop="0"]')).toContainText(/54[.,]300đ/);
         expect(await streetPath.getAttribute('d')).toBe(initialPath);
+        record(await read());
       }
-      const now = await read();
-      const scrolled = now.scroll - prev.scroll;
-      if (scrolled > 0) rates.push(Math.hypot(now.tx - prev.tx, now.ty - prev.ty) / scrolled);
-      maxVehicle = Math.max(maxVehicle, Math.hypot(now.x - prev.x, now.y - prev.y));
-      prev = now;
     }
     const sorted = rates.filter(r => r > 0).sort((a, b) => a - b);
+    expect(sorted.length, 'camera visibly panned during the drive').toBeGreaterThan(0);
     const typical = sorted[Math.floor(sorted.length * 0.75)];
     console.log(`T121B camera pan: typical ${typical.toFixed(1)} px, max ${sorted.at(-1).toFixed(1)} px per scrolled px; vehicle drift max ${maxVehicle.toFixed(1)} px/step`);
     // A jump would show as one step panning much faster than the steady drive rate.
     expect(sorted.at(-1)).toBeLessThanOrEqual(8);
     expect(sorted.at(-1)).toBeLessThanOrEqual(typical * 1.15);
     expect(maxVehicle).toBeLessThanOrEqual(8);
+    expect(maxOffCenter).toBeLessThanOrEqual(8);
   });
 });

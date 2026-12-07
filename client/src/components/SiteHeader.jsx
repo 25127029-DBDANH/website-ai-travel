@@ -21,7 +21,7 @@ import NotificationBell from './NotificationBell.jsx';
 import QuickSettingsMenu from './QuickSettingsMenu.jsx';
 
 export default function SiteHeader({ variant = 'app', onJumpPlan }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { user, loading, openAuth, logout } = useAuth();
   const { plan } = useEntitlements();
   const location = useLocation();
@@ -30,7 +30,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const isMyTrips = location.pathname === '/trips';
   const isPricing = location.pathname === '/pricing';
   const isSettings = location.pathname === '/settings';
-  const planBadge = getPlanBadgeLabel(plan);
+  const planBadge = getPlanBadgeLabel(plan, lang);
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);

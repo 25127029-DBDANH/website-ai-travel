@@ -27,9 +27,10 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
       ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: [stop] } }));
     await page.route('**/api/v1/places/nearby**', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: { places: [] } }));
+    // The stop has no photo, so its timeline card asks the catalog once (T-144).
     await page.route('**/api/v1/places/market', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: {
-        id: 'market', name: 'Market', latitude: destination[0], longitude: destination[1]
+        id: 'market', name: 'Market', name_vi: 'Market', latitude: destination[0], longitude: destination[1]
       } }));
     let calls = 0;
     await page.route('**/geo/route', route => {

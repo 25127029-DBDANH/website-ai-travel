@@ -197,8 +197,8 @@ test('formatting helpers use localeTag and avoid leaking Vietnamese in zh/ko/ja'
     const notifRel = formatNotificationTime(new Date(Date.now() - 5 * 60_000).toISOString(), Date.now(), code, 'now');
     assert.doesNotMatch(notifRel, /phút|trước/i, `notifications formatRelativeTime leaked Vietnamese in ${code}: ${notifRel}`);
 
-    const freeName = getPlanDisplayName('free', code, { plan_name_vi: 'Miễn phí', plan_name_en: 'Free' });
-    assert.doesNotMatch(freeName, /Miễn phí/i, `getPlanDisplayName leaked Vietnamese in ${code}: ${freeName}`);
+    const freeName = getPlanDisplayName('free', code, { plan_name_vi: 'Đại Trà', plan_name_en: 'Standard' });
+    assert.doesNotMatch(freeName, /Đại Trà/i, `getPlanDisplayName leaked Vietnamese in ${code}: ${freeName}`);
 
     assert.ok(formatVnd(150_000, code).includes('150,000'));
     assert.ok(formatPlanPriceVnd(99_000, code).includes('99,000'));

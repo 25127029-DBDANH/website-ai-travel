@@ -2,8 +2,8 @@ import { expect, test } from './fixtures.js';
 
 const MOCK_BILLING_FREE = {
   plan: 'free',
-  plan_name_vi: 'Miễn phí',
-  plan_name_en: 'Free',
+  plan_name_vi: 'Đại Trà',
+  plan_name_en: 'Standard',
   subscription: null,
   limits: { ai_trips_per_month: 10, max_days: 7, swaps_per_trip: null, saved_trips: null },
   usage: { ai_trips_per_month: 3, saved_trips: 1, period: '2026-12' }
@@ -392,12 +392,12 @@ test('signed-in billing summary, header controls, and clearing device data prese
     }
   }
 
-  // Back in English at 1440px: verify Plan & account group shows user + Free badge + 3/10 quota.
+  // Back in English at 1440px: verify Plan & account group shows user + Standard badge + 3/10 quota.
   const { panel } = await openQuickSettings(page, 1440, 'en');
   await expect(panel).toBeVisible();
   const billingGroup = await openSettingsGroup(panel, 1440, 'Plan & account');
   await expect(billingGroup).toContainText('Nguyễn Minh Anh');
-  await expect(billingGroup).toContainText('Free');
+  await expect(billingGroup).toContainText('Standard');
   await expect(billingGroup).toContainText('3/10');
   await expect(billingGroup.getByRole('link', { name: 'View plans' })).toBeVisible();
   await expect(billingGroup.getByRole('button', { name: 'Sign out' })).toBeVisible();
