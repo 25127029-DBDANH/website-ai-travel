@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
+import { useAiModelName } from '../context/NotificationContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, assetUrl, snapshotDistricts } from '../lib/api.js';
@@ -39,6 +40,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
   const { lang, t } = useI18n();
   const { loading } = useAuth();
   const { refreshEntitlements } = useEntitlements();
+  const aiModel = useAiModelName();
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
 
@@ -385,7 +387,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       session: generationSession,
       tripRequest,
       suggestTripConcept: api.suggestTripConcept,
-      onFallbackConcept: (requestError) => makeFallbackConcept(tripRequest, requestError, formatVnd, lang),
+      onFallbackConcept: (requestError) => makeFallbackConcept(tripRequest, requestError, formatVnd, lang, aiModel),
       onSuccess: (nextConcept) => {
         setPendingTrip(tripRequest);
         setConcept(nextConcept);

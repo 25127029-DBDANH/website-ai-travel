@@ -393,3 +393,44 @@ test('rollback preserves a concurrent successful read', async () => {
   assert.equal(inbox.getState().unread, 1);
   assert.deepEqual(inbox.getState().items.map(item => item.read), [true, false]);
 });
+
+test('createServerInbox tracks aiModelLabel changes and keeps label when ai.state is unrecognized', async () => {
+  let systemPayload = { ai: { state: 'ok', since: null, model_label: 'GPT' } };
+  const client = fakeClient();
+  client.getSystemStatus = async () => systemPayload;
+  const inbox = createServerInbox(client);
+  let notifications = 0;
+  inbox.subscribe(() => {
+    notifications += 1;
+  });
+
+  const first = inbox.refresh();
+  client.calls.list[0].resolve(unreadPage);
+  await first;
+  assert.equal(inbox.getState().aiStatus?.modelLabel, 'GPT');
+  assert.equal(inbox.getState().aiModelLabel, 'GPT');
+
+  // Same state & model_label: quiet poll does not notify.
+  notifications = 0;
+  const quiet = inbox.refresh();
+  client.calls.list[1].resolve({ items: [raw(1), raw(2)], unread_count: 2, has_more: false });
+  await quiet;
+  assert.equal(notifications, 0);
+
+  // Only model_label changes: sameAiStatus detects the change and notifies consumers.
+  systemPayload = { ai: { state: 'ok', since: null, model_label: 'Claude' } };
+  const changed = inbox.refresh();
+  client.calls.list[2].resolve({ items: [raw(1), raw(2)], unread_count: 2, has_more: false });
+  await changed;
+  assert.equal(notifications, 1);
+  assert.equal(inbox.getState().aiStatus?.modelLabel, 'Claude');
+  assert.equal(inbox.getState().aiModelLabel, 'Claude');
+
+  // Invalid state still preserves aiModelLabel for badges and subtitles.
+  systemPayload = { ai: { state: 'unknown', since: null, model_label: 'GPT' } };
+  const strangeState = inbox.refresh();
+  client.calls.list[3].resolve({ items: [raw(1), raw(2)], unread_count: 2, has_more: false });
+  await strangeState;
+  assert.equal(inbox.getState().aiStatus, null);
+  assert.equal(inbox.getState().aiModelLabel, 'GPT');
+});

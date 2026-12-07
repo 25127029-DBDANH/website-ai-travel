@@ -55,6 +55,7 @@ class AiStatusOut(BaseModel):
     state: Literal["ok", "degraded", "quota"]
     since: UtcTimestamp | None = None
     active_model: str | None = None
+    model_label: str | None = None
     last_error_kind: str
 
 

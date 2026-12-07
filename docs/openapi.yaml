@@ -1343,7 +1343,12 @@ components:
           anyOf:
           - type: string
           - type: 'null'
-          description: Model Gemini gần nhất trả kết quả thành công.
+          description: Model gần nhất trả kết quả thành công.
+        model_label:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Họ của model thành công gần nhất hoặc model chính khi chưa có kết quả. Trả null khi chưa cấu hình hoặc không nhận diện được họ model.
         last_error_kind:
           type: string
           title: Last Error Kind
