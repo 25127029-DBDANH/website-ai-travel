@@ -24,6 +24,7 @@ import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
+import { useAiModelName } from '../context/NotificationContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, ApiError } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
@@ -61,6 +62,7 @@ export default function TripPage() {
   const { id } = useParams();
   const { lang, t } = useI18n();
   const { refreshEntitlements } = useEntitlements();
+  const aiModel = useAiModelName();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -133,12 +135,12 @@ export default function TripPage() {
     const usedFallback = aiConceptSource === 'fallback' || aiGenerationSource === 'fallback';
     setToast({
       message: usedFallback
-        ? t('trip.toast.createdFallback')
+        ? t('trip.toast.createdFallback', { model: aiModel })
         : t('trip.toast.createdSuccess'),
       tone: usedFallback ? 'error' : 'success'
     });
     navigate(location.pathname, { replace: true, state: null });
-  }, [t, location.key, location.pathname, location.state, navigate]);
+  }, [t, aiModel, location.key, location.pathname, location.state, navigate]);
 
   const displayTitle = useMemo(() => {
     if (!trip) return '';

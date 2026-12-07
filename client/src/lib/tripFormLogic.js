@@ -850,8 +850,9 @@ export async function executeApproveConcept({
   }
 }
 
-export function makeFallbackConcept(tripRequest, error, formatVndFn, lang) {
+export function makeFallbackConcept(tripRequest, error, formatVndFn, lang, modelName) {
   const district = tripRequest.districts.join(', ');
+  const model = modelName || translateKey(lang, 'ai.defaultName');
   return {
     source: 'fallback',
     summary: translateKey(lang, 'form.concept.fallbackSummary', {
@@ -863,7 +864,7 @@ export function makeFallbackConcept(tripRequest, error, formatVndFn, lang) {
     highlights: [],
     recommended_districts: tripRequest.districts,
     route_overview: district,
-    confirmation_question: translateKey(lang, 'form.concept.fallbackConfirm'),
+    confirmation_question: translateKey(lang, 'form.concept.fallbackConfirm', { model }),
     fallback_reason: error?.message || ''
   };
 }
