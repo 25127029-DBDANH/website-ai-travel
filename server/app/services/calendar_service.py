@@ -21,6 +21,7 @@ DEFAULT_START_TIME: str = "09:00"
 DEFAULT_END_TIME: str = "11:00"
 VALARM_TRIGGER: str = "-PT30M"  # Nhắc trước 30 phút
 MAX_OCTETS_PER_LINE: int = 75  # RFC 5545 Section 3.1 line folding limit
+SAFE_ICS_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 # ---------------------------------------------------------------------------
@@ -40,8 +41,8 @@ def escape_ics_text(text: str | None) -> str:
     if not text:
         return ""
 
-    # Must replace backslash first so we don't double-escape later backslashes
-    escaped = str(text).replace("\\", "\\\\")
+    # Strip NUL bytes and replace backslash first so we don't double-escape later backslashes
+    escaped = str(text).replace("\x00", "").replace("\\", "\\\\")
     escaped = escaped.replace(";", "\\;")
     escaped = escaped.replace(",", "\\,")
     # Normalize CRLF or LF to literal \n
@@ -49,9 +50,22 @@ def escape_ics_text(text: str | None) -> str:
     return escaped
 
 
+def sanitize_ics_id(raw_id: str | None) -> str:
+    """Return raw_id when it matches a strict safe ID charset, else a hashed slug."""
+    if isinstance(raw_id, str) and SAFE_ICS_ID_RE.fullmatch(raw_id):
+        return raw_id
+    digest = hashlib.sha256(str(raw_id or "").encode("utf-8")).hexdigest()[:12]
+    return f"trip-{digest}"
+
+
+def build_safe_ics_filename(trip_id: str | None) -> str:
+    """Build a safe Content-Disposition filename derived from a validated/hashed trip ID."""
+    return f"lich-trinh-saigon-{sanitize_ics_id(trip_id)}.ics"
+
+
 def fold_line(line: str, max_octets: int = MAX_OCTETS_PER_LINE) -> str:
     """
-    Fold a single content line according to RFC 5545 Section 3.1.
+    Fold a single content line according to RFC 5545 Section 3.1 in O(n) time.
     No physical line may exceed max_octets (75 UTF-8 bytes).
     Folds are inserted as CRLF followed by a single space character (0x20).
 
@@ -62,46 +76,38 @@ def fold_line(line: str, max_octets: int = MAX_OCTETS_PER_LINE) -> str:
     Returns:
         Folded line string with \\r\\n and continuation spaces.
     """
+    if max_octets < 1:
+        raise ValueError("max_octets must be at least 1")
+
     encoded = line.encode("utf-8")
     if len(encoded) <= max_octets:
         return line
 
     chunks: list[str] = []
-    remaining = line
-    first_chunk = True
+    current_chars: list[str] = []
+    current_bytes = 0
+    # Continuation lines are prefixed by a single 0x20 space octet.
+    limit = max_octets
+    continuation_limit = max(1, max_octets - 1)
 
-    while remaining:
-        # Subsequent continuation lines begin with a space (1 byte),
-        # so maximum content length is max_octets - 1.
-        limit = max_octets if first_chunk else (max_octets - 1)
-
-        # Greedily accumulate characters until byte limit is reached
-        accumulated_chars: list[str] = []
-        current_byte_len = 0
-
-        for char in remaining:
-            char_bytes = char.encode("utf-8")
-            if current_byte_len + len(char_bytes) > limit:
-                break
-            accumulated_chars.append(char)
-            current_byte_len += len(char_bytes)
-
-        if not accumulated_chars:
-            # Fallback: if a single character exceeds limit (edge case)
-            chunk_str = remaining[0]
+    for char in line:
+        char_bytes = len(char.encode("utf-8"))
+        if current_chars and current_bytes + char_bytes > limit:
+            chunks.append("".join(current_chars))
+            current_chars = [char]
+            current_bytes = char_bytes
+            limit = continuation_limit
         else:
-            chunk_str = "".join(accumulated_chars)
+            current_chars.append(char)
+            current_bytes += char_bytes
 
-        chunks.append(chunk_str)
-        remaining = remaining[len(chunk_str) :]
-        first_chunk = False
+    if current_chars:
+        chunks.append("".join(current_chars))
 
     return "\r\n ".join(chunks)
 
 
-def _parse_time_pair(
-    start_raw: Any, end_raw: Any, time_slot: Any = None
-) -> tuple[str, str]:
+def _parse_time_pair(start_raw: Any, end_raw: Any, time_slot: Any = None) -> tuple[str, str]:
     """Extract and validate start and end times in HH:MM format."""
     start_str = str(start_raw).strip() if start_raw else ""
     end_str = str(end_raw).strip() if end_raw else ""
@@ -117,14 +123,8 @@ def _parse_time_pair(
     match_start = re.search(r"(\d{1,2}):(\d{2})", start_str)
     match_end = re.search(r"(\d{1,2}):(\d{2})", end_str)
 
-    sh, sm = (
-        (int(match_start.group(1)), int(match_start.group(2)))
-        if match_start
-        else (9, 0)
-    )
-    eh, em = (
-        (int(match_end.group(1)), int(match_end.group(2))) if match_end else (11, 0)
-    )
+    sh, sm = (int(match_start.group(1)), int(match_start.group(2))) if match_start else (9, 0)
+    eh, em = (int(match_end.group(1)), int(match_end.group(2))) if match_end else (11, 0)
 
     # Clamp hours and minutes
     sh = min(23, max(0, sh))
@@ -136,10 +136,11 @@ def _parse_time_pair(
 
 
 def _generate_uid(trip_id: str, day_num: int, index: int, place_name: str) -> str:
-    """Generate deterministic, collision-resistant UID for an activity."""
+    """Generate deterministic, collision-resistant UID using a safe ID prefix."""
+    safe_id = sanitize_ics_id(trip_id)
     raw = f"{trip_id}_{day_num}_{index}_{place_name}"
-    digest = hashlib.sha1(raw.encode("utf-8")).hexdigest()[:12]
-    return f"{trip_id}-d{day_num}-idx{index}-{digest}@saigonguide.app"
+    digest = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+    return f"{safe_id}-d{day_num}-idx{index}-{digest}@saigonguide.app"
 
 
 # ---------------------------------------------------------------------------
@@ -221,7 +222,7 @@ def generate_ics_content(
             cost = getattr(item, "estimated_cost", 0) or 0
 
         # Calculate calendar date for this activity
-        day_offset = max(0, day_number - 1)
+        day_offset = min(365, max(0, day_number - 1))
         event_date = resolved_start_date + timedelta(days=day_offset)
 
         start_time_str, end_time_str = _parse_time_pair(start_raw, end_raw, time_slot)
@@ -233,9 +234,7 @@ def generate_ics_content(
 
         uid = _generate_uid(trip_id, day_number, index, place_name)
         cost_formatted = (
-            f"{cost:,.0f} VND"
-            if isinstance(cost, (int, float)) and cost > 0
-            else "Miễn phí"
+            f"{cost:,.0f} VND" if isinstance(cost, (int, float)) and cost > 0 else "Miễn phí"
         )
 
         desc_body = (

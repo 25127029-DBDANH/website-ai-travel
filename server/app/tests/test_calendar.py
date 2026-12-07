@@ -2,16 +2,29 @@
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, date, datetime
+from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient
 from icalendar import Calendar
 
+from app.api.v1.endpoints import calendar as calendar_endpoint
+from app.schemas.calendar import (
+    MAX_ADDRESS_LENGTH,
+    MAX_CALENDAR_ITEMS,
+    MAX_CALENDAR_TITLE_LENGTH,
+    MAX_DESCRIPTION_LENGTH,
+    MAX_EXPORT_ICS_BODY_BYTES,
+    MAX_PLACE_NAME_LENGTH,
+)
 from app.services.calendar_service import (
+    build_safe_ics_filename,
     escape_ics_text,
     fold_line,
     generate_ics_content,
+    sanitize_ics_id,
 )
 from app.tests.conftest import create_trip
 
@@ -165,8 +178,11 @@ async def test_get_calendar_ics_demo_1_with_start_date(client: AsyncClient) -> N
 
 
 async def test_get_calendar_ics_not_found(client: AsyncClient) -> None:
-    """GET /api/v1/calendar/ics/unknown-id returns 404 NOT FOUND."""
-    response = await client.get("/api/v1/calendar/ics/unknown-id-404")
+    """GET /api/v1/calendar/ics/unknown-id with guest session returns 404 NOT FOUND."""
+    response = await client.get(
+        "/api/v1/calendar/ics/unknown-id-404",
+        headers={"x-session-id": str(uuid4())},
+    )
     assert response.status_code == 404
     data = response.json()
     assert "Không tìm thấy chuyến đi" in data["detail"]
@@ -284,3 +300,330 @@ async def test_vtimezone_asia_ho_chi_minh_block(client: AsyncClient) -> None:
     assert "TZNAME:ICT\r\n" in body
     assert "END:STANDARD\r\n" in body
     assert "END:VTIMEZONE\r\n" in body
+
+
+# ---------------------------------------------------------------------------
+# Security Tests: Authorization Matrix, Public Share Projection & Input Bounds
+# ---------------------------------------------------------------------------
+@pytest.mark.integration
+@pytest.mark.parametrize("route_kind", ["ics", "preview"])
+async def test_calendar_authorization_matrix_user_owned_trip(
+    client: AsyncClient,
+    trip_payload: dict[str, object],
+    route_kind: str,
+) -> None:
+    """Verify owner / other user / other guest / anonymous / share / revoke matrix."""
+    owner_username = f"cal_owner_{uuid4().hex[:10]}"
+    owner_reg = await client.post(
+        "/api/v1/auth/register",
+        json={"username": owner_username, "password": "SaigonTrip!2026"},
+    )
+    assert owner_reg.status_code == 201, owner_reg.text
+    owner_headers = {"Authorization": f"Bearer {owner_reg.json()['token']}"}
+
+    other_reg = await client.post(
+        "/api/v1/auth/register",
+        json={"username": f"cal_other_{uuid4().hex[:10]}", "password": "SaigonTrip!2026"},
+    )
+    assert other_reg.status_code == 201, other_reg.text
+    other_headers = {"Authorization": f"Bearer {other_reg.json()['token']}"}
+
+    private_note = "PRIVATE_ROOM_KEY_402"
+    private_checkin_photo = "https://example.com/private-checkin.jpg"
+    private_expense = 987654
+    private_special_note = "PRIVATE_OWNER_PHONE_0900123456"
+    private_home = "Hẻm 99 Riêng Tư, Quận 5"
+
+    created = await client.post(
+        "/api/v1/trips/",
+        headers=owner_headers,
+        json={
+            **trip_payload,
+            "title": "Lịch riêng chủ chuyến",
+            "special_notes": private_special_note,
+            "start_location": private_home,
+            "itinerary_items": [
+                {
+                    "day_number": 1,
+                    "order_index": 1,
+                    "place_name": "Bảo tàng Mỹ thuật TP.HCM",
+                    "address": "97A Phó Đức Chính, Quận 1",
+                    "description": "Điểm tham quan công khai",
+                    "estimated_cost": 30000,
+                    "expense_amount": private_expense,
+                    "checkin_photo": private_checkin_photo,
+                    "checkin_time": "2026-12-01T09:15:00",
+                    "note": private_note,
+                    "visited": True,
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    trip_id = created.json()["id"]
+    endpoint = f"/api/v1/calendar/{route_kind}/{trip_id}"
+
+    # 1. Owner -> 200
+    owner_res = await client.get(endpoint, headers=owner_headers)
+    assert owner_res.status_code == 200, owner_res.text
+
+    # 2. Other authenticated user -> 404
+    other_res = await client.get(endpoint, headers=other_headers)
+    assert other_res.status_code == 404
+
+    # 3. Other guest session -> 404
+    other_guest_res = await client.get(endpoint, headers={"x-session-id": str(uuid4())})
+    assert other_guest_res.status_code == 404
+
+    # 4. Anonymous -> 401
+    anon_res = await client.get(endpoint)
+    assert anon_res.status_code == 401
+
+    # 5. Active share token -> 200 with ONLY public fields
+    share_res = await client.post(f"/api/v1/trips/{trip_id}/share", headers=owner_headers)
+    assert share_res.status_code == 200, share_res.text
+    share_token = share_res.json()["token"]
+
+    for shared_url in (
+        f"{endpoint}?share_token={share_token}",
+        f"/api/v1/calendar/shared/{share_token}/{route_kind}",
+    ):
+        public_res = await client.get(shared_url)
+        assert public_res.status_code == 200, public_res.text
+        text_body = public_res.text
+        unfolded_body = text_body.replace("\r\n ", "")
+        for corpus in (text_body, unfolded_body):
+            assert private_note not in corpus
+            assert private_checkin_photo not in corpus
+            assert str(private_expense) not in corpus
+            assert private_special_note not in corpus
+            assert private_home not in corpus
+        if route_kind == "ics":
+            assert "Bảo tàng Mỹ thuật" in unfolded_body
+            assert "30\\,000 VND" in unfolded_body
+
+    # 6. Revoked share token -> 404 while owner still succeeds
+    revoke_res = await client.delete(f"/api/v1/trips/{trip_id}/share", headers=owner_headers)
+    assert revoke_res.status_code == 200, revoke_res.text
+
+    for revoked_url in (
+        f"{endpoint}?share_token={share_token}",
+        f"/api/v1/calendar/shared/{share_token}/{route_kind}",
+    ):
+        revoked_res = await client.get(revoked_url)
+        assert revoked_res.status_code == 404
+
+    still_owner = await client.get(endpoint, headers=owner_headers)
+    assert still_owner.status_code == 200
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("route_kind", ["ics", "preview"])
+async def test_calendar_authorization_matrix_guest_owned_trip(
+    client: AsyncClient,
+    trip_payload: dict[str, object],
+    route_kind: str,
+) -> None:
+    """Guest trips allow only the matching x-session-id, denying others and anonymous."""
+    guest_session = str(uuid4())
+    guest_headers = {"x-session-id": guest_session}
+    other_guest_headers = {"x-session-id": str(uuid4())}
+
+    created = await client.post(
+        "/api/v1/trips/",
+        headers=guest_headers,
+        json={
+            **trip_payload,
+            "title": "Lịch khách ẩn danh",
+            "itinerary_items": [
+                {
+                    "day_number": 1,
+                    "order_index": 1,
+                    "place_name": "Nhà hát Thành phố",
+                    "address": "07 Công trường Lam Sơn, Quận 1",
+                }
+            ],
+        },
+    )
+    assert created.status_code == 201, created.text
+    trip_id = created.json()["id"]
+    endpoint = f"/api/v1/calendar/{route_kind}/{trip_id}"
+
+    assert (await client.get(endpoint, headers=guest_headers)).status_code == 200
+    assert (await client.get(endpoint, headers=other_guest_headers)).status_code == 404
+    assert (await client.get(endpoint)).status_code == 401
+
+
+@pytest.mark.parametrize("demo_id", ["demo", "trip-demo-1"])
+@pytest.mark.parametrize("route_kind", ["ics", "preview"])
+async def test_calendar_demo_trips_remain_publicly_accessible(
+    client: AsyncClient,
+    demo_id: str,
+    route_kind: str,
+) -> None:
+    """Pre-seeded demo trips remain accessible without authentication."""
+    response = await client.get(f"/api/v1/calendar/{route_kind}/{demo_id}")
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize("route_kind", ["ics", "preview"])
+async def test_calendar_get_rejects_unsafe_trip_id(
+    authenticated_client: AsyncClient,
+    route_kind: str,
+) -> None:
+    """Path trip_id outside safe ID characters is rejected with 422."""
+    response = await authenticated_client.get(f"/api/v1/calendar/{route_kind}/bad;id%22inject")
+    assert response.status_code == 422
+
+
+async def test_post_export_ics_rejects_oversized_body_before_ics_generation(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Oversized POST body returns 413 before parsing JSON or invoking generate_ics_content."""
+    called = 0
+
+    def spy_generate(*args, **kwargs):
+        nonlocal called
+        called += 1
+        return "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"
+
+    monkeypatch.setattr(calendar_endpoint, "generate_ics_content", spy_generate)
+
+    oversized_bytes = b'{"id":"big","title":"' + (b"a" * (MAX_EXPORT_ICS_BODY_BYTES + 128)) + b'"}'
+    response = await client.post(
+        "/api/v1/calendar/export-ics",
+        content=oversized_bytes,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert called == 0
+
+
+async def test_post_export_ics_rejects_oversized_stream_without_content_length(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Streaming body exceeding MAX_EXPORT_ICS_BODY_BYTES returns 413."""
+    called = 0
+
+    def spy_generate(*args, **kwargs):
+        nonlocal called
+        called += 1
+        return "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"
+
+    monkeypatch.setattr(calendar_endpoint, "generate_ics_content", spy_generate)
+
+    async def chunk_stream():
+        yield b'{"id":"stream","title":"'
+        yield b"x" * (MAX_EXPORT_ICS_BODY_BYTES + 64)
+        yield b'","items":[]}'
+
+    response = await client.post(
+        "/api/v1/calendar/export-ics",
+        content=chunk_stream(),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert called == 0
+
+
+@pytest.mark.parametrize(
+    "bad_payload",
+    [
+        {
+            "id": "too-many-items",
+            "title": "Test",
+            "items": [{"place_name": f"Place {i}"} for i in range(MAX_CALENDAR_ITEMS + 1)],
+        },
+        {
+            "id": "long-title",
+            "title": "T" * (MAX_CALENDAR_TITLE_LENGTH + 1),
+            "items": [],
+        },
+        {
+            "id": "long-place",
+            "title": "Test",
+            "items": [{"place_name": "P" * (MAX_PLACE_NAME_LENGTH + 1)}],
+        },
+        {
+            "id": "long-address",
+            "title": "Test",
+            "items": [{"place_name": "Ok", "address": "A" * (MAX_ADDRESS_LENGTH + 1)}],
+        },
+        {
+            "id": "long-desc",
+            "title": "Test",
+            "items": [{"place_name": "Ok", "description": "D" * (MAX_DESCRIPTION_LENGTH + 1)}],
+        },
+        {
+            "id": "day-out-of-range",
+            "title": "Test",
+            "items": [{"place_name": "Ok", "day_number": 9999}],
+        },
+        {
+            "id": 'unsafe"id\r\nX-Injected:1',
+            "title": "Test",
+            "items": [{"place_name": "Ok"}],
+        },
+        {
+            "id": "../traversal",
+            "title": "Test",
+            "items": [{"place_name": "Ok"}],
+        },
+    ],
+)
+async def test_post_export_ics_rejects_invalid_or_oversized_fields_before_generation(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+    bad_payload: dict[str, object],
+) -> None:
+    """Schema caps and ID validation return 422 before calling generate_ics_content."""
+    called = 0
+
+    def spy_generate(*args, **kwargs):
+        nonlocal called
+        called += 1
+        return "BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n"
+
+    monkeypatch.setattr(calendar_endpoint, "generate_ics_content", spy_generate)
+
+    response = await client.post("/api/v1/calendar/export-ics", json=bad_payload)
+    assert response.status_code == 422
+    assert called == 0
+
+
+def test_fold_line_linear_performance_and_utf8_integrity() -> None:
+    """fold_line runs in linear O(n) time and preserves UTF-8 boundaries."""
+    long_line = "DESCRIPTION:" + ("Khám phá Sài Gòn 🎉 " * 6000)
+    started = time.perf_counter()
+    folded = fold_line(long_line)
+    elapsed = time.perf_counter() - started
+
+    assert elapsed < 1.0
+    assert folded.replace("\r\n ", "") == long_line
+    for physical_line in folded.split("\r\n"):
+        assert len(physical_line.encode("utf-8")) <= 75
+
+
+def test_ics_filename_and_uid_sanitize_unsafe_ids() -> None:
+    """Even if called directly with an unsafe trip_id, UID and filename remain safe."""
+    unsafe_id = 'bad"trip\r\nSUMMARY:FAKE'
+    safe_slug = sanitize_ics_id(unsafe_id)
+    filename = build_safe_ics_filename(unsafe_id)
+    assert safe_slug.startswith("trip-")
+    assert '"' not in filename and "\r" not in filename and "\n" not in filename
+
+    ics_text = generate_ics_content(
+        trip_id=unsafe_id,
+        title="An toàn",
+        items=[{"place_name": "Chợ Bến Thành", "day_number": 1}],
+        start_date=date(2026, 12, 1),
+    )
+    unfolded = ics_text.replace("\r\n ", "")
+    assert "SUMMARY:FAKE" not in unfolded
+    uid_lines = [line for line in unfolded.split("\r\n") if line.startswith("UID:")]
+    assert len(uid_lines) == 1
+    assert uid_lines[0].startswith(f"UID:{safe_slug}-d1-idx1-")
+    parsed = Calendar.from_ical(ics_text)
+    assert any(comp.name == "VEVENT" for comp in parsed.walk())
