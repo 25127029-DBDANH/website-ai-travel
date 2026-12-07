@@ -473,13 +473,13 @@ class GeminiService:
         # Primary OpenAI-compatible provider (NVIDIA/OpenRouter); Gemini stays as backup.
         self._ai_provider = ai_provider
         self._provider_models = frozenset(ai_provider.models) if ai_provider else frozenset()
+        budget_limit = (
+            daily_token_budget if daily_token_budget is not None else DEFAULT_DAILY_TOKEN_BUDGET
+        )
         self.budget = (
             ai_provider.budget
             if ai_provider is not None
-            else DailyTokenBudget(
-                daily_token_budget if daily_token_budget is not None else DEFAULT_DAILY_TOKEN_BUDGET,
-                clock=budget_clock,
-            )
+            else DailyTokenBudget(budget_limit, clock=budget_clock)
         )
         self._budget_tripped = False
         self.max_total_seconds = min(max_total_seconds, _MAX_TOTAL_TIMEOUT_SECONDS)
@@ -849,7 +849,11 @@ class GeminiService:
                 return total
             prompt_toks = getattr(usage, "prompt_token_count", None) or 0
             cand_toks = getattr(usage, "candidates_token_count", None) or 0
-            if isinstance(prompt_toks, int) and isinstance(cand_toks, int) and prompt_toks + cand_toks > 0:
+            if (
+                isinstance(prompt_toks, int)
+                and isinstance(cand_toks, int)
+                and prompt_toks + cand_toks > 0
+            ):
                 return prompt_toks + cand_toks
         return fallback_tokens
 

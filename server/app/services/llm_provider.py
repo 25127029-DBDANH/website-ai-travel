@@ -506,7 +506,9 @@ class OpenAICompatibleProvider:
                 )
             started = time.perf_counter()
             try:
-                response = await self._client.post("/chat/completions", json=body, timeout=remaining)
+                response = await self._client.post(
+                    "/chat/completions", json=body, timeout=remaining
+                )
             except (httpx.ConnectError, httpx.ConnectTimeout):
                 self.budget.release(reserved)
                 raise
