@@ -99,9 +99,9 @@ def valid_places(body):
     )
 
 
-def check_trip_ics(client, trip_id, title):
+def check_trip_ics(client, trip_id, title, *, headers=None):
     try:
-        response = client.get(f"/api/v1/calendar/ics/{trip_id}")
+        response = client.get(f"/api/v1/calendar/ics/{trip_id}", headers=headers)
     except httpx.RequestError as exc:
         raise SmokeFailure(f"FAIL trip calendar export: network {type(exc).__name__}") from exc
 
@@ -257,7 +257,7 @@ def smoke(client, prod=False, include_ai_fallback=False):
             headers=headers,
             json={"title": title, "itinerary_items": items},
         )
-        check_trip_ics(client, trip_id, title)
+        check_trip_ics(client, trip_id, title, headers=headers)
         path = f"{trips}/{trip_id}"
         check(
             client,
