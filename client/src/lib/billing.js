@@ -82,7 +82,51 @@ export function clonePlansResponse() {
       features: { ...plan.features }
     })),
     payment_provider: 'mock',
-    is_mock: true
+    is_mock: true,
+    checkout_enabled: true
+  };
+}
+
+export function isCheckoutEnabled(catalog) {
+  return catalog?.checkout_enabled !== false;
+}
+
+export function isMockPaymentDisabledError(error) {
+  if (!error || typeof error !== 'object') return false;
+  if (error.code === 'MOCK_PAYMENT_DISABLED') return true;
+  return error.status === 403 && String(error.message || '').includes('MOCK_PAYMENT_DISABLED');
+}
+
+export function getPricingBannerMode(catalog, { loading = false, loadError = '' } = {}) {
+  if (loading || loadError || !catalog) return 'none';
+  if (!isCheckoutEnabled(catalog)) return 'checkout_disabled';
+  return catalog.is_mock ? 'mock' : 'none';
+}
+
+export function getPricingPlanActionState({
+  planCode,
+  isCurrent = false,
+  checkoutEnabled = true,
+  submittingCode = null
+} = {}) {
+  const normalized = normalizePlanCode(planCode);
+  if (normalized === 'free') {
+    return isCurrent
+      ? { kind: 'free_current', disabled: true, canCheckout: false }
+      : { kind: 'free_plan_trip', disabled: false, canCheckout: false };
+  }
+  if (isCurrent) {
+    return { kind: 'paid_current', disabled: true, canCheckout: false };
+  }
+  if (!checkoutEnabled) {
+    return { kind: 'checkout_disabled', disabled: true, canCheckout: false };
+  }
+  const isBusy = submittingCode === normalized;
+  return {
+    kind: 'upgrade',
+    disabled: Boolean(submittingCode),
+    isBusy,
+    canCheckout: !submittingCode
   };
 }
 

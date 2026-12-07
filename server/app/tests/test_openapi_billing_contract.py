@@ -58,3 +58,12 @@ def test_documented_billing_paths_exist(spec):
     paths = {path for path in spec["paths"] if path.startswith("/api/v1/billing/")}
     assert paths
     assert paths <= main.app.openapi()["paths"].keys()
+
+
+def test_checkout_availability_contract(spec):
+    for contract in (spec, main.app.openapi()):
+        plans = contract["components"]["schemas"]["BillingPlansOut"]
+        assert "checkout_enabled" in plans["required"]
+        assert plans["properties"]["checkout_enabled"]["type"] == "boolean"
+        responses = contract["paths"]["/api/v1/billing/checkout"]["post"]["responses"]
+        assert responses["403"]["description"] == "MOCK_PAYMENT_DISABLED"

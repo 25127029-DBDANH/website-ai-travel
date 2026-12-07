@@ -4,13 +4,14 @@ import {
   ArrowRight,
   Check,
   FlaskConical,
+  Info,
   Loader2,
   Minus,
   ShieldCheck,
   Sparkles,
   Users
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import SiteFooter from '../components/SiteFooter.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
@@ -24,6 +25,9 @@ import {
   formatPlanPriceVnd,
   generateIdempotencyKey,
   getPlanDisplayName,
+  getPricingBannerMode,
+  getPricingPlanActionState,
+  isMockPaymentDisabledError,
   normalizePlanCode
 } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
@@ -234,6 +238,7 @@ export default function PricingPage() {
   const [checkoutError, setCheckoutError] = useState('');
   const [authPrompted, setAuthPrompted] = useState(false);
 
+  const checkoutDisabledNoticeId = useId();
   const idemRef = useRef({ target: '', key: '' });
 
   const loadPlans = useCallback(async () => {
@@ -259,7 +264,13 @@ export default function PricingPage() {
     loadPlans();
   }, [loadPlans]);
 
+  const plans = catalog?.plans || [];
+  const checkoutEnabled = catalog?.checkout_enabled !== false;
+  const bannerMode = getPricingBannerMode(catalog, { loading, loadError });
+  const normalizedCurrentPlan = normalizePlanCode(currentPlan);
+
   const handleUpgrade = async (planCode, billingCycle) => {
+    if (!checkoutEnabled) return;
     setCheckoutError('');
     if (!user) {
       setAuthPrompted(true);
@@ -287,14 +298,13 @@ export default function PricingPage() {
           : `/billing/checkout/${res.payment_id}`;
       navigate(nextUrl);
     } catch (error) {
+      if (isMockPaymentDisabledError(error)) {
+        setCatalog((prev) => (prev ? { ...prev, checkout_enabled: false } : prev));
+      }
       setCheckoutError(translateApiError(t, error));
       setSubmittingCode(null);
     }
   };
-
-  const plans = catalog?.plans || [];
-  const isMock = catalog ? Boolean(catalog.is_mock) : true;
-  const normalizedCurrentPlan = normalizePlanCode(currentPlan);
   const plusPlan = plans.find((item) => item.code === 'plus');
   const hasPlusToggle = Boolean(plusPlan?.prices?.monthly && plusPlan?.prices?.yearly);
   const yearlySavings = useMemo(() => calcYearlySavings(plusPlan?.prices), [plusPlan?.prices]);
@@ -335,7 +345,23 @@ export default function PricingPage() {
             {t('billing.pricing.subtitle')}
           </p>
 
-          {isMock ? (
+          {bannerMode === 'checkout_disabled' ? (
+            <div
+              id={checkoutDisabledNoticeId}
+              role="status"
+              className="mt-6 flex items-start gap-3 rounded-2xl border border-vn-rule bg-vn-paper-2/70 px-4 py-3.5 text-sm text-vn-ink"
+            >
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink-2" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-bold text-vn-ink">
+                  {t('billing.pricing.checkoutDisabledTitle')}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-vn-ink-2">
+                  {t('billing.pricing.checkoutDisabledBody')}
+                </p>
+              </div>
+            </div>
+          ) : bannerMode === 'mock' ? (
             <div
               role="status"
               className="mt-6 flex items-start gap-3 rounded-2xl border border-vn-saffron bg-vn-saffron-soft/35 px-4 py-3.5 text-sm text-vn-ink"
@@ -488,7 +514,13 @@ export default function PricingPage() {
                   ? t('billing.cycle.yearlyDays', { days: priceSpec?.duration_days || 365 })
                   : t('billing.cycle.monthlyDays', { days: priceSpec?.duration_days || 30 });
 
-              const isBusy = submittingCode === plan.code;
+              const actionState = getPricingPlanActionState({
+                planCode: plan.code,
+                isCurrent,
+                checkoutEnabled,
+                submittingCode
+              });
+              const isBusy = Boolean(actionState.isBusy);
 
               return (
                 <article
@@ -496,7 +528,7 @@ export default function PricingPage() {
                   aria-label={name}
                   className={cn(
                     'flex min-w-0 flex-col rounded-2xl bg-vn-paper-hi p-6 sm:p-8',
-                    isPlus
+                    isPlus && checkoutEnabled
                       ? 'border-2 border-vn-lacquer shadow-lift'
                       : 'border border-vn-rule'
                   )}
@@ -567,24 +599,22 @@ export default function PricingPage() {
                   </ul>
 
                   <div className="mt-8 pt-1">
-                    {isFree ? (
-                      isCurrent ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full border border-vn-rule bg-vn-paper px-5 py-3 text-sm font-semibold text-vn-muted disabled:cursor-not-allowed"
-                        >
-                          {t('billing.pricing.currentPlan')}
-                        </button>
-                      ) : (
-                        <Link
-                          to="/#plan"
-                          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-vn-rule bg-vn-paper-hi px-5 py-3 text-sm font-semibold text-vn-ink transition-colors hover:border-vn-ink-2 hover:bg-vn-paper"
-                        >
-                          {t('billing.pricing.planTrip')}
-                        </Link>
-                      )
-                    ) : isCurrent ? (
+                    {actionState.kind === 'free_current' ? (
+                      <button
+                        type="button"
+                        disabled
+                        className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full border border-vn-rule bg-vn-paper px-5 py-3 text-sm font-semibold text-vn-muted disabled:cursor-not-allowed"
+                      >
+                        {t('billing.pricing.currentPlan')}
+                      </button>
+                    ) : actionState.kind === 'free_plan_trip' ? (
+                      <Link
+                        to="/#plan"
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-vn-rule bg-vn-paper-hi px-5 py-3 text-sm font-semibold text-vn-ink transition-colors hover:border-vn-ink-2 hover:bg-vn-paper"
+                      >
+                        {t('billing.pricing.planTrip')}
+                      </Link>
+                    ) : actionState.kind === 'paid_current' ? (
                       <button
                         type="button"
                         disabled
@@ -592,6 +622,16 @@ export default function PricingPage() {
                       >
                         <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{t('billing.pricing.currentPlan')}</span>
+                      </button>
+                    ) : actionState.kind === 'checkout_disabled' ? (
+                      <button
+                        type="button"
+                        aria-disabled="true"
+                        aria-describedby={checkoutDisabledNoticeId}
+                        onClick={(event) => event.preventDefault()}
+                        className="inline-flex min-h-[48px] w-full cursor-not-allowed items-center justify-center rounded-full border border-vn-rule bg-vn-paper px-5 py-3 text-sm font-semibold text-vn-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2 focus-visible:ring-offset-vn-paper-hi"
+                      >
+                        <span>{t('billing.pricing.checkoutDisabledCta')}</span>
                       </button>
                     ) : (
                       <button

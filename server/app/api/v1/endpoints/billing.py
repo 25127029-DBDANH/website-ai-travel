@@ -45,6 +45,15 @@ def _raise_http(exc: BillingError) -> HTTPException:
     return HTTPException(status_code=exc.status_code, detail=exc.code)
 
 
+def _checkout_enabled() -> bool:
+    return settings.PAYMENT_PROVIDER != "mock" or settings.mock_payments_allowed
+
+
+def _require_checkout_enabled() -> None:
+    if not _checkout_enabled():
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="MOCK_PAYMENT_DISABLED")
+
+
 @router.get("/plans", response_model=BillingPlansOut, summary="Danh sách gói dịch vụ")
 async def get_billing_plans() -> BillingPlansOut:
     """Public catalog of Free / Plus / Pro plans loaded from plans.json."""
@@ -53,6 +62,7 @@ async def get_billing_plans() -> BillingPlansOut:
     return BillingPlansOut(
         plans=plans_cfg.plans,
         payment_provider=provider,
+        checkout_enabled=_checkout_enabled(),
         is_mock=(provider == "mock"),
     )
 
@@ -71,6 +81,8 @@ async def get_billing_me(
 @router.post(
     "/checkout",
     response_model=CheckoutResponse,
+    dependencies=[Depends(_require_checkout_enabled)],
+    responses={403: {"description": "MOCK_PAYMENT_DISABLED"}},
     status_code=status.HTTP_201_CREATED,
     summary="Tạo phiên thanh toán nâng cấp gói",
 )
@@ -128,6 +140,7 @@ async def get_billing_payment(
 @router.post(
     "/mock/{payment_id}/complete",
     response_model=MockCompleteResponse,
+    dependencies=[Depends(_require_checkout_enabled)],
     summary="Hoàn tất thanh toán giả lập (mock)",
 )
 async def complete_mock_payment(
