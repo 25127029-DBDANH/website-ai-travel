@@ -20,7 +20,11 @@ import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { api, assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
-import { GOOGLE_MAPS_LOGO, googleMapsSearchUrl } from '../../lib/externalApps.js';
+import {
+  GOOGLE_MAPS_LOGO,
+  googleMapsSearchUrl,
+  resolveGoogleMapsSourceUrl
+} from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
 import {
   getDisplayPlaceName,
@@ -36,6 +40,15 @@ import PlaceFacts from './PlaceFacts.jsx';
 import PlaceGallery from './PlaceGallery.jsx';
 
 const DRAWER_EASE = [0.23, 1, 0.32, 1];
+
+const ACTION_BTN_BASE =
+  'inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-center text-xs font-semibold leading-tight transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2';
+const ACTION_BTN_PRIMARY =
+  'border-vn-lacquer bg-vn-lacquer text-white hover:border-vn-lacquer-hover hover:bg-vn-lacquer-hover';
+const ACTION_BTN_SECONDARY =
+  'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-ink-2/40 hover:bg-vn-paper';
+const ACTION_BTN_ACTIVE =
+  'border-vn-jade-ink bg-vn-jade-ink text-white hover:border-vn-jade hover:bg-vn-jade';
 
 function useIsDesktop() {
   const [isDesktop, setIsDesktop] = useState(() =>
@@ -84,6 +97,9 @@ export default function PlaceDrawer({
   const isDesktop = useIsDesktop();
   const titleId = useId();
   const swapPanelId = useId();
+  const actionsHeadingId = useId();
+  const goGroupId = useId();
+  const statusGroupId = useId();
   const panelRef = useRef(null);
   const closeBtnRef = useRef(null);
   const scrollRef = useRef(null);
@@ -173,34 +189,37 @@ export default function PlaceDrawer({
     stop?.sourceUrl ||
     stop?.source_url ||
     '';
-  const safeSourceUrl =
-    typeof rawSourceUrl === 'string' && /^https?:\/\//i.test(rawSourceUrl.trim())
-      ? rawSourceUrl.trim()
-      : null;
-  const mapsUrl =
-    safeSourceUrl ||
-    (place
-      ? googleMapsSearchUrl({
-          lat: place.lat,
-          lng: place.lng,
-          name: displayName,
-          address: place.address
-        })
-      : null);
+  const mapsUrl = place
+    ? googleMapsSearchUrl({
+        sourceUrl: rawSourceUrl,
+        lat: place.lat,
+        lng: place.lng,
+        name: displayName,
+        address: place.address
+      })
+    : resolveGoogleMapsSourceUrl(rawSourceUrl);
   const isAccepted = Boolean(stop?.is_accepted);
   const isVisited = Boolean(stop?.visited);
   const timeSlot =
     stop?.time_slot || (stop?.start_time && stop?.end_time ? `${stop.start_time} - ${stop.end_time}` : '');
 
-  const hasItineraryActions = Boolean(
-    actions &&
-      (actions.onToggleAccept ||
-        actions.onSwap ||
-        actions.allowBookRide ||
-        actions.onOpenCheckin ||
-        actions.onToggleVisited ||
-        actions.onLocate)
-  );
+  const canBookRide = Boolean(!isVisited && actions?.allowBookRide);
+  const canLocate = Boolean(actions?.onLocate);
+  const goActionCount = Number(Boolean(mapsUrl)) + Number(canBookRide) + Number(canLocate);
+  const hasGoActions = goActionCount > 0;
+
+  const canToggleAccept = Boolean(!isVisited && actions?.onToggleAccept);
+  const canMarkVisited = Boolean(!isVisited && actions?.onToggleVisited);
+  const showVisitedStatus = Boolean(isVisited && actions);
+  const canCheckin = Boolean(!isVisited && actions?.onOpenCheckin);
+  const statusActionCount =
+    Number(canToggleAccept) +
+    Number(canMarkVisited || showVisitedStatus) +
+    Number(canCheckin);
+  const hasStatusActions = statusActionCount > 0;
+
+  const canSwap = Boolean(!isVisited && actions?.onSwap);
+  const hasAnyActions = hasGoActions || hasStatusActions || canSwap;
 
   const rideStop = place
     ? {
@@ -445,22 +464,22 @@ export default function PlaceDrawer({
 
                       {/* Itinerary stop status banners */}
                       {isVisited ? (
-                        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">
+                        <div className="flex items-start gap-2.5 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/35 p-3 text-xs text-vn-jade-ink">
                           <CheckCircle2
-                            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700"
+                            className="mt-0.5 h-4 w-4 shrink-0 text-vn-jade-ink"
                             aria-hidden="true"
                           />
                           <div>
                             <p className="font-bold">{t('place.visitedBannerTitle')}</p>
-                            <p className="mt-0.5 text-emerald-800">
+                            <p className="mt-0.5 text-vn-ink-2">
                               {t('place.visitedBannerBody')}
                             </p>
                           </div>
                         </div>
                       ) : isAccepted ? (
-                        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-semibold text-emerald-800">
+                        <div className="flex items-center gap-2 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/30 px-3 py-2 text-xs font-semibold text-vn-jade-ink">
                           <CheckCircle2
-                            className="h-4 w-4 shrink-0 text-emerald-600"
+                            className="h-4 w-4 shrink-0 text-vn-jade-ink"
                             aria-hidden="true"
                           />
                           <span>{t('place.acceptedBanner')}</span>
@@ -544,11 +563,11 @@ export default function PlaceDrawer({
                         </div>
                       ) : null}
 
-                      {/* 6. Address + Copy + Google Maps Directions */}
-                      {place?.address || mapsUrl ? (
+                      {/* 6. Address + Copy */}
+                      {place?.address ? (
                         <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5">
-                          {place?.address ? (
-                            <div className="flex items-start gap-2.5 text-sm text-vn-ink-2">
+                          <div className="flex items-start justify-between gap-3 text-sm text-vn-ink-2">
+                            <div className="flex min-w-0 flex-1 items-start gap-2.5">
                               <MapPin
                                 className="mt-0.5 h-4 w-4 shrink-0 text-vn-lacquer-deep"
                                 aria-hidden="true"
@@ -557,185 +576,246 @@ export default function PlaceDrawer({
                                 <p className="text-[11px] font-semibold text-vn-muted">
                                   {t('place.section.address')}
                                 </p>
-                                <p className="mt-0.5 text-xs leading-relaxed text-vn-ink sm:text-sm">
+                                <p className="mt-0.5 break-words text-xs leading-relaxed text-vn-ink sm:text-sm">
                                   {place.address}
                                 </p>
                               </div>
                             </div>
-                          ) : null}
 
-                          <div
-                            className={cn(
-                              'flex flex-wrap items-center gap-2',
-                              place?.address ? 'mt-3 border-t border-vn-rule pt-3' : ''
-                            )}
-                          >
-                            {place?.address ? (
-                              <button
-                                type="button"
-                                onClick={handleCopyAddress}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-rule hover:bg-vn-paper active:scale-[0.97]"
-                              >
-                                {copyState === 'copied' ? (
-                                  <Check className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
-                                ) : (
-                                  <Copy className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
-                                )}
-                                <span>
-                                  {copyState === 'copied'
-                                    ? t('place.copied')
-                                    : copyState === 'error'
-                                      ? t('place.copyError')
-                                      : t('place.copyAddress')}
-                                </span>
-                              </button>
-                            ) : null}
-
-                            {mapsUrl ? (
-                              <a
-                                href={mapsUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.97]"
-                              >
-                                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-vn-paper-hi p-0.5">
-                                  <img
-                                    src={GOOGLE_MAPS_LOGO}
-                                    alt=""
-                                    aria-hidden="true"
-                                    className="h-3.5 w-3.5 object-contain"
-                                  />
-                                </span>
-                                <span>{t('place.directions')}</span>
-                                <ExternalLink className="h-3 w-3 opacity-80" aria-hidden="true" />
-                              </a>
-                            ) : null}
-
-                            <span
-                              role="status"
-                              aria-live="polite"
-                              aria-atomic="true"
-                              className="sr-only"
+                            <button
+                              type="button"
+                              onClick={handleCopyAddress}
+                              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper px-3 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-ink-2/40 hover:bg-vn-paper-2 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2"
                             >
-                              {copyState === 'copied'
-                                ? t('place.copied')
-                                : copyState === 'error'
-                                  ? t('place.copyError')
-                                  : ''}
-                            </span>
+                              {copyState === 'copied' ? (
+                                <Check className="h-3.5 w-3.5 text-vn-jade-ink" aria-hidden="true" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
+                              )}
+                              <span>
+                                {copyState === 'copied'
+                                  ? t('place.copied')
+                                  : copyState === 'error'
+                                    ? t('place.copyError')
+                                    : t('place.copyAddress')}
+                              </span>
+                            </button>
                           </div>
+
+                          <span
+                            role="status"
+                            aria-live="polite"
+                            aria-atomic="true"
+                            className="sr-only"
+                          >
+                            {copyState === 'copied'
+                              ? t('place.copied')
+                              : copyState === 'error'
+                                ? t('place.copyError')
+                                : ''}
+                          </span>
                         </div>
                       ) : null}
 
-                      {/* 7. Itinerary contextual actions */}
-                      {hasItineraryActions ? (
+                      {/* 7. Grouped actions: Go -> Status -> Swap */}
+                      {hasAnyActions ? (
                         <section
-                          aria-label={t('place.section.actions')}
-                          className="space-y-3 border-t border-vn-rule pt-4"
+                          aria-labelledby={actionsHeadingId}
+                          className="space-y-4 border-t border-vn-rule pt-4"
                         >
-                          <h3 className="font-display text-sm font-bold text-vn-ink">
+                          <h3
+                            id={actionsHeadingId}
+                            className="font-display text-sm font-bold text-vn-ink"
+                          >
                             {t('place.section.actions')}
                           </h3>
 
-                          <div className="flex flex-wrap gap-2">
-                            {!isVisited && actions.onToggleAccept ? (
-                              <button
-                                type="button"
-                                onClick={() => actions.onToggleAccept(stop)}
-                                aria-pressed={isAccepted}
-                                className={cn(
-                                  'inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors active:scale-[0.97]',
-                                  isAccepted
-                                    ? 'border border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700'
-                                    : 'border border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-emerald-400 hover:text-emerald-700'
-                                )}
+                          {hasGoActions ? (
+                            <div
+                              role="group"
+                              aria-labelledby={goGroupId}
+                              className="space-y-2"
+                            >
+                              <p
+                                id={goGroupId}
+                                className="text-[11px] font-semibold text-vn-muted"
                               >
-                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>
-                                  {isAccepted
-                                    ? t('itinerary.card.accepted')
-                                    : t('itinerary.card.accept')}
-                                </span>
-                              </button>
-                            ) : null}
+                                {t('place.actions.go')}
+                              </p>
+                              <div className="grid grid-cols-2 gap-2 lg:grid-flow-col lg:auto-cols-fr">
+                                {mapsUrl ? (
+                                  <a
+                                    href={mapsUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={cn(
+                                      ACTION_BTN_BASE,
+                                      ACTION_BTN_PRIMARY,
+                                      goActionCount !== 2 && 'col-span-2 lg:col-span-1'
+                                    )}
+                                  >
+                                    <span className="grid h-4 w-4 shrink-0 place-items-center rounded bg-white/95 p-0.5">
+                                      <img
+                                        src={GOOGLE_MAPS_LOGO}
+                                        alt=""
+                                        aria-hidden="true"
+                                        className="h-3 w-3 object-contain"
+                                      />
+                                    </span>
+                                    <span className="truncate">{t('place.directions')}</span>
+                                    <ExternalLink className="h-3 w-3 shrink-0 opacity-85" aria-hidden="true" />
+                                  </a>
+                                ) : null}
 
-                            {!isVisited && actions.onSwap ? (
+                                {canBookRide ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowRideModal(true)}
+                                    className={cn(
+                                      ACTION_BTN_BASE,
+                                      ACTION_BTN_SECONDARY,
+                                      goActionCount === 1 && 'col-span-2 lg:col-span-1'
+                                    )}
+                                  >
+                                    <Bike className="h-3.5 w-3.5 shrink-0 text-vn-ink-2" aria-hidden="true" />
+                                    <span>{t('place.bookRide')}</span>
+                                  </button>
+                                ) : null}
+
+                                {canLocate ? (
+                                  <button
+                                    type="button"
+                                    onClick={handleLocate}
+                                    className={cn(
+                                      ACTION_BTN_BASE,
+                                      ACTION_BTN_SECONDARY,
+                                      goActionCount === 1 && 'col-span-2 lg:col-span-1'
+                                    )}
+                                  >
+                                    <MapPin className="h-3.5 w-3.5 shrink-0 text-vn-ink-2" aria-hidden="true" />
+                                    <span>{t('itinerary.card.showOnMap')}</span>
+                                  </button>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {hasStatusActions ? (
+                            <div
+                              role="group"
+                              aria-labelledby={statusGroupId}
+                              className="space-y-2"
+                            >
+                              <p
+                                id={statusGroupId}
+                                className="text-[11px] font-semibold text-vn-muted"
+                              >
+                                {t('place.actions.status')}
+                              </p>
+                              <div className="grid grid-cols-2 gap-2 lg:grid-flow-col lg:auto-cols-fr">
+                                {canToggleAccept ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => actions.onToggleAccept(stop)}
+                                    className={cn(
+                                      ACTION_BTN_BASE,
+                                      isAccepted
+                                        ? ACTION_BTN_ACTIVE
+                                        : cn(
+                                            ACTION_BTN_SECONDARY,
+                                            'hover:border-vn-jade hover:bg-vn-jade-soft/20 hover:text-vn-jade-ink'
+                                          ),
+                                      statusActionCount === 1 && 'col-span-2 lg:col-span-1'
+                                    )}
+                                  >
+                                    {isAccepted ? (
+                                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    ) : (
+                                      <Check className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    )}
+                                    <span>
+                                      {isAccepted
+                                        ? t('itinerary.card.unaccept')
+                                        : t('itinerary.card.accept')}
+                                    </span>
+                                  </button>
+                                ) : null}
+
+                                {canMarkVisited ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onClose();
+                                      actions.onToggleVisited(stop);
+                                    }}
+                                    className={cn(
+                                      ACTION_BTN_BASE,
+                                      ACTION_BTN_SECONDARY,
+                                      'hover:border-vn-jade hover:bg-vn-jade-soft/20 hover:text-vn-jade-ink',
+                                      statusActionCount === 1 && 'col-span-2 lg:col-span-1'
+                                    )}
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>{t('itinerary.card.markVisited')}</span>
+                                  </button>
+                                ) : showVisitedStatus ? (
+                                  <span
+                                    className={cn(
+                                      ACTION_BTN_BASE,
+                                      'border-vn-jade-soft bg-vn-jade-soft/45 text-vn-jade-ink',
+                                      statusActionCount === 1 && 'col-span-2 lg:col-span-1'
+                                    )}
+                                  >
+                                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                    <span>{t('itinerary.card.visitedLocked')}</span>
+                                  </span>
+                                ) : null}
+
+                                {canCheckin ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onClose();
+                                      actions.onOpenCheckin(stop);
+                                    }}
+                                    className={cn(
+                                      ACTION_BTN_BASE,
+                                      ACTION_BTN_SECONDARY,
+                                      (statusActionCount === 1 || statusActionCount === 3) &&
+                                        'col-span-2 lg:col-span-1'
+                                    )}
+                                  >
+                                    <Camera className="h-3.5 w-3.5 shrink-0 text-vn-ink-2" aria-hidden="true" />
+                                    <span>{t('place.checkin')}</span>
+                                  </button>
+                                ) : null}
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {canSwap ? (
+                            <div className="border-t border-vn-rule/70 pt-3">
                               <button
                                 type="button"
                                 onClick={() => setShowSwapList((prev) => !prev)}
                                 aria-expanded={showSwapList}
                                 aria-controls={swapPanelId}
                                 className={cn(
-                                  'inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-colors active:scale-[0.97]',
+                                  ACTION_BTN_BASE,
+                                  'w-full lg:w-auto',
                                   showSwapList
                                     ? 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep'
-                                    : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 hover:text-vn-lacquer-deep'
+                                    : 'border-vn-rule bg-vn-paper text-vn-ink-2 hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 hover:text-vn-lacquer-deep'
                                 )}
                               >
-                                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>{t('itinerary.card.swap')}</span>
                               </button>
-                            ) : null}
-
-                            {!isVisited && actions.allowBookRide ? (
-                              <button
-                                type="button"
-                                onClick={() => setShowRideModal(true)}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 hover:text-vn-lacquer-deep active:scale-[0.97]"
-                              >
-                                <Bike className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{t('place.bookRide')}</span>
-                              </button>
-                            ) : null}
-
-                            {!isVisited && actions.onOpenCheckin ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onClose();
-                                  actions.onOpenCheckin(stop);
-                                }}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:bg-vn-paper active:scale-[0.97]"
-                              >
-                                <Camera className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
-                                <span>{t('place.checkin')}</span>
-                              </button>
-                            ) : null}
-
-                            {!isVisited && actions.onToggleVisited ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onClose();
-                                  actions.onToggleVisited(stop);
-                                }}
-                                aria-pressed={false}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-emerald-300 hover:text-emerald-700 active:scale-[0.97]"
-                              >
-                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{t('itinerary.card.markVisited')}</span>
-                              </button>
-                            ) : isVisited ? (
-                              <span className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">
-                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{t('itinerary.card.visitedLocked')}</span>
-                              </span>
-                            ) : null}
-
-                            {actions.onLocate ? (
-                              <button
-                                type="button"
-                                onClick={handleLocate}
-                                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 hover:text-vn-lacquer-deep active:scale-[0.97]"
-                              >
-                                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>{t('itinerary.card.showOnMap')}</span>
-                              </button>
-                            ) : null}
-                          </div>
+                            </div>
+                          ) : null}
 
                           {/* Inline swap alternatives picker */}
-                          {!isVisited && showSwapList && actions.onSwap ? (
+                          {canSwap && showSwapList ? (
                             <div
                               id={swapPanelId}
                               className="space-y-2.5 rounded-2xl border border-vn-rule bg-vn-paper p-3.5"

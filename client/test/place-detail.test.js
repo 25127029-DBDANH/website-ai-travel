@@ -278,10 +278,24 @@ test('namesMatch: strips Vietnamese diacritics, handles đ/Đ, case and whitespa
   assert.equal(namesMatch(null, 'Dinh Độc Lập'), false);
 });
 
-test('googleMapsPlaceUrl: builds valid search URL and rejects invalid coordinates', () => {
+test('googleMapsPlaceUrl: prioritizes source_url and place name, falls back to valid coordinates', () => {
   assert.equal(
     googleMapsPlaceUrl(10.777, 106.6953),
     'https://www.google.com/maps/search/?api=1&query=10.777,106.6953'
+  );
+  assert.equal(
+    googleMapsPlaceUrl(10.77, 106.7, { name: 'Phở Hòa', address: '260C Pasteur' }),
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Phở Hòa, 260C Pasteur')}`
+  );
+  assert.equal(
+    googleMapsPlaceUrl({
+      lat: 10.77,
+      lng: 106.7,
+      nameVi: 'Phở Hòa',
+      address: '260C Pasteur',
+      sourceUrl: 'https://www.google.com/maps/place/Pho+Hoa+Pasteur'
+    }),
+    'https://www.google.com/maps/place/Pho+Hoa+Pasteur'
   );
   assert.equal(googleMapsPlaceUrl(null, 106.6953), null);
   assert.equal(googleMapsPlaceUrl(95, 106.6953), null);

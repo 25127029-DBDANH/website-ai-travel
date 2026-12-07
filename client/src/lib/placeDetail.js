@@ -589,11 +589,28 @@ export function pickNearby(origin, list, { radiusKm = 1.5, limit = 4, excludeId 
   return candidates.slice(0, limit);
 }
 
-export function googleMapsPlaceUrl(lat, lng) {
-  const validLat = parseCoord(lat, -90, 90);
+export function googleMapsPlaceUrl(latOrPlace, lng, options = {}) {
+  if (latOrPlace && typeof latOrPlace === 'object') {
+    return googleMapsSearchUrl({
+      sourceUrl: latOrPlace.sourceUrl || latOrPlace.source_url,
+      name: latOrPlace.nameVi || latOrPlace.name_vi || latOrPlace.place_name || latOrPlace.name,
+      address: latOrPlace.address,
+      lat: latOrPlace.lat ?? latOrPlace.latitude,
+      lng: latOrPlace.lng ?? latOrPlace.longitude,
+      queryPlaceId: latOrPlace.queryPlaceId
+    });
+  }
+  const validLat = parseCoord(latOrPlace, -90, 90);
   const validLng = parseCoord(lng, -180, 180);
-  if (validLat === null || validLng === null) return null;
-  return googleMapsSearchUrl({ lat: validLat, lng: validLng });
+  const { name, address, sourceUrl, source_url, queryPlaceId } = options || {};
+  return googleMapsSearchUrl({
+    sourceUrl: sourceUrl || source_url,
+    name,
+    address,
+    lat: validLat,
+    lng: validLng,
+    queryPlaceId
+  });
 }
 
 export function resolveCategoryKey(category) {
