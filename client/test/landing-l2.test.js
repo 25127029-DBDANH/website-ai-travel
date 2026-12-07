@@ -317,10 +317,10 @@ test('offline hero uses district counts from the catalog snapshot', async (t) =>
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
   const result = await fetchLandingCatalog();
   const stats = summarizeCatalogStats(result.places, result.total);
-  assert.equal(stats.totalPlaces, 443);
+  assert.equal(stats.totalPlaces, 511);
   assert.equal(stats.districts.length, 5);
   assert.deepEqual(stats.districtCounts, {
-    'Quận 1': 113, 'Quận 3': 79, 'Quận 5': 90, 'Quận 10': 96, 'Quận 11': 65
+    'Quận 1': 139, 'Quận 3': 94, 'Quận 5': 101, 'Quận 10': 107, 'Quận 11': 70
   });
   assert.deepEqual(summarizeCatalogStats(), stats);
 });

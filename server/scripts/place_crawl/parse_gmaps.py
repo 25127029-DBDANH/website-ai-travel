@@ -962,3 +962,65 @@ def classify(
             return "VERIFIED_BY_LOCATION"
         return "NOT_FOUND"
     return "VERIFIED" if distance_m <= 150 else "MOVED"
+
+
+def parse_discovery_cards(html: str) -> list[dict]:
+    """Parse all visible cards independently; keep the verification parser's top-three contract."""
+    from xml.etree.ElementTree import tostring
+
+    root = _Document(html).root
+    feed = root.find(".//*[@role='feed']")
+    container = feed if feed is not None else root
+    parents = {child: parent for parent in container.iter() for child in parent}
+    cards = []
+    seen = set()
+    for link in container.iter("a"):
+        href = link.get("href", "")
+        if "/maps/place/" not in href or href in seen:
+            continue
+        card = link
+        while card.get("role") != "article" and (parent := parents.get(card)) is not None:
+            if parent is container or any(
+                a.get("href") != href and "/maps/place/" in a.get("href", "")
+                for a in parent.iter("a")
+            ):
+                break
+            card = parent
+        parsed = parse_result_list(tostring(card, encoding="unicode", method="html"))
+        if not parsed:
+            continue
+        seen.add(href)
+        result = parsed[0]
+        labels = [n.get("aria-label", "") for n in card.iter()]
+        text = _text(card)
+        stars = STARS.search(" ".join(labels)) or STARS.search(text)
+        address = ""
+        for node in card.iter():
+            if node.get("data-item-id") == "address":
+                address = re.sub(
+                    r"^(?:địa chỉ|address)\s*:\s*",
+                    "",
+                    node.get("aria-label") or _text(node),
+                    flags=re.I,
+                )
+                break
+            if (
+                "W4Efsd" in node.get("class", "").split()
+                and not address
+                and not any("W4Efsd" in child.get("class", "").split() for child in node)
+            ):
+                # Use the innermost category · street line, excluding hours and ratings.
+                for part in _text(node).split("·")[1:]:
+                    if re.match(r"\s*\d+[\w /.-]*\s+[^\W\d_]", part):
+                        address = part.strip()
+                        break
+        closed = PERMANENT_CLOSURE.search(" ".join([text, *labels]))
+        cards.append(
+            dict(
+                result,
+                address=address,
+                rating=float(stars[1].replace(",", ".")) if stars else None,
+                closed_status=closed[0] if closed else "",
+            )
+        )
+    return cards
