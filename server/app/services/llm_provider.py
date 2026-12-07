@@ -105,9 +105,7 @@ class DailyTokenBudget:
         self._roll()
         self.used += max(0, int(tokens))
 
-    def reserve(
-        self, prompt_tokens: int, max_output_tokens: int = 0
-    ) -> BudgetReservation | None:
+    def reserve(self, prompt_tokens: int, max_output_tokens: int = 0) -> BudgetReservation | None:
         """Reserve prompt + output tokens before calling an AI provider; None if insufficient."""
         self._roll()
         prompt_needed = max(1, int(prompt_tokens))
@@ -529,7 +527,12 @@ class OpenAICompatibleProvider:
                 raise httpx.ReadTimeout("AI provider call exceeded its time budget.")
             mode = self.structured_mode(model)
             body = self._body(model, prompt, system, schema, name, mode)
-            prompt_chars = sum(len(m["content"]) for m in body["messages"])
+            schema_chars = (
+                len(json.dumps(body["response_format"], ensure_ascii=False, separators=(",", ":")))
+                if "response_format" in body
+                else 0
+            )
+            prompt_chars = sum(len(m["content"]) for m in body["messages"]) + schema_chars
             est_prompt = max(1, math.ceil(prompt_chars / 3))
             reservation = self.budget.reserve(est_prompt, self.max_output_tokens)
             if reservation is None:
@@ -554,8 +557,12 @@ class OpenAICompatibleProvider:
                     try:
                         payload = response.json()
                     except ValueError:
+                        self.budget.settle(reservation, est_prompt)
+                        settled = True
                         raise ValueError("AI provider returned a non-JSON body.") from None
                     if not isinstance(payload, dict):
+                        self.budget.settle(reservation, est_prompt)
+                        settled = True
                         raise ValueError("AI provider returned an unexpected body.")
                     content = None
                     finish_reason = None
@@ -587,9 +594,11 @@ class OpenAICompatibleProvider:
                         )
                         raise ValueError("AI provider response was cut off at max_tokens.")
                     return strip_optional_nulls(parse_json_content(content), schema)
+                self.budget.settle(reservation, est_prompt)
+                settled = True
             finally:
                 if not settled:
-                    self.budget.settle(reservation, est_prompt)
+                    self.budget.settle(reservation, reservation.tokens)
             if mode != "prompt" and self._is_format_error(response):
                 next_mode = _MODE_ORDER[_MODE_ORDER.index(mode) + 1]
                 self._modes[model] = next_mode

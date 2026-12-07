@@ -447,18 +447,18 @@ async def test_missing_usage_is_estimated_and_marked(caplog) -> None:
 @pytest.mark.asyncio
 async def test_daily_budget_skips_provider_until_next_hcmc_day() -> None:
     now = datetime(2026, 12, 5, 23, 0, tzinfo=HCMC_TZ)
-    usage = {"prompt_tokens": 180, "completion_tokens": 80, "total_tokens": 260}
+    usage = {"prompt_tokens": 700, "completion_tokens": 110, "total_tokens": 810}
     handler = Recorder(_ok(json.dumps(_place("q1", "food", 10.77)), usage))
     provider = _provider(
         handler,
         model="primary",
-        daily_token_budget=250,
-        max_output_tokens=80,
+        daily_token_budget=800,
+        max_output_tokens=120,
         budget_clock=lambda: now,
     )
     service = GeminiService(ai_provider=provider)
 
-    assert await service._generate("prompt", PlaceResponse)  # uses 260 tokens > 250
+    assert await service._generate("prompt", PlaceResponse)  # uses 810 tokens > 800
     assert provider.budget.exhausted()
 
     assert await service._generate("prompt", PlaceResponse) is None
@@ -488,17 +488,17 @@ async def test_daily_budget_exhausted_skips_both_provider_and_gemini() -> None:
 @pytest.mark.asyncio
 async def test_shared_budget_counts_gemini_backup_calls_and_blocks_when_exhausted() -> None:
     handler = Recorder(httpx.Response(503))
-    provider = _provider(handler, model="primary", daily_token_budget=500, max_output_tokens=100)
+    provider = _provider(handler, model="primary", daily_token_budget=1500, max_output_tokens=100)
     gemini = _gemini_client(_place("q1", "food", 10.77))
     gemini.models.generate_content.return_value = SimpleNamespace(
         text=json.dumps(_place("q1", "food", 10.77)),
-        usage_metadata=SimpleNamespace(total_token_count=310),
+        usage_metadata=SimpleNamespace(total_token_count=900),
     )
     service = GeminiService(client=gemini, ai_provider=provider)
 
-    # Failed primary call (~200) + Gemini backup (310) -> >= 500
+    # Failed primary call (~670) + Gemini backup (900) -> >= 1500
     assert await service._generate("prompt", PlaceResponse) is not None
-    assert provider.budget.used >= 500
+    assert provider.budget.used >= 1500
     assert provider.budget.exhausted()
 
     # Subsequent call skips both providers
@@ -545,11 +545,11 @@ async def test_concurrent_requests_near_budget_cap_never_exceed_limit() -> None:
         await asyncio.sleep(0.05)
         return _ok(
             json.dumps(_place("q1", "food", 10.77)),
-            {"prompt_tokens": 170, "completion_tokens": 30, "total_tokens": 200},
+            {"prompt_tokens": 700, "completion_tokens": 50, "total_tokens": 750},
         )
 
     handler = Recorder(slow_ok, slow_ok)
-    provider = _provider(handler, model="primary", daily_token_budget=250, max_output_tokens=60)
+    provider = _provider(handler, model="primary", daily_token_budget=900, max_output_tokens=100)
     service = GeminiService(ai_provider=provider)
 
     results = await asyncio.gather(
@@ -557,7 +557,7 @@ async def test_concurrent_requests_near_budget_cap_never_exceed_limit() -> None:
         service._generate("prompt", PlaceResponse),
     )
     assert sum(1 for r in results if r is not None) == 1
-    assert provider.budget.used <= 250
+    assert provider.budget.used <= 900
     assert provider.budget.reserved == 0
 
 
@@ -571,7 +571,7 @@ async def test_cancelled_request_releases_reserved_budget() -> None:
     provider = _provider(
         handler,
         model="primary",
-        daily_token_budget=500,
+        daily_token_budget=1500,
         max_output_tokens=100,
         timeout_seconds=0.05,
     )
@@ -579,6 +579,8 @@ async def test_cancelled_request_releases_reserved_budget() -> None:
 
     assert await service._generate("prompt", PlaceResponse) is None
     assert provider.budget.reserved == 0
+    # Timeout after sending settles full reserved tokens (est_prompt + max_output_tokens)
+    assert provider.budget.used > 100
 
 
 # --- configuration -----------------------------------------------------------------------

@@ -948,8 +948,16 @@ class GeminiService:
                                     response = await asyncio.wait_for(call, timeout)
                                     pending_model = None
                                 else:
+                                    schema_chars = len(
+                                        json.dumps(
+                                            schema, ensure_ascii=False, separators=(",", ":")
+                                        )
+                                    )
                                     est_prompt = max(
-                                        1, math.ceil((len(prompt) + len(system or "")) / 3)
+                                        1,
+                                        math.ceil(
+                                            (len(prompt) + len(system or "") + schema_chars) / 3
+                                        ),
                                     )
                                     max_out = (
                                         provider.max_output_tokens
@@ -968,9 +976,7 @@ class GeminiService:
                                         break
                                     call_config = dict(config)
                                     if reservation.output_tokens > 0:
-                                        call_config["max_output_tokens"] = (
-                                            reservation.output_tokens
-                                        )
+                                        call_config["max_output_tokens"] = reservation.output_tokens
                                     if self._use_async_sdk:
                                         call = self._client.aio.models.generate_content(
                                             model=model,
@@ -1001,8 +1007,16 @@ class GeminiService:
                                                 "ConnectTimeout",
                                             }:
                                                 self.budget.release(reservation)
-                                                settled = True
+                                            elif isinstance(
+                                                sdk_err, (TimeoutError, asyncio.TimeoutError)
+                                            ):
+                                                self.budget.settle(reservation, reservation.tokens)
+                                            else:
+                                                self.budget.settle(reservation, est_prompt)
+                                            settled = True
+                                            pending_model = None
                                             raise
+                                        pending_model = None
                                         fallback_tokens = est_prompt + math.ceil(
                                             len(getattr(response, "text", None) or "") / 3
                                         )
@@ -1012,9 +1026,8 @@ class GeminiService:
                                         )
                                         settled = True
                                     finally:
-                                        pending_model = None
                                         if not settled:
-                                            self.budget.settle(reservation, est_prompt)
+                                            self.budget.settle(reservation, reservation.tokens)
                             if is_provider:
                                 if not response:
                                     raise ValueError("AI provider returned an empty response.")
@@ -1259,11 +1272,7 @@ class GeminiService:
                         "want": m.want,
                         "cuisine": m.cuisine,
                         "area": m.area,
-                        **(
-                            {"district": _sanitize_user_text(m.district)}
-                            if m.district
-                            else {}
-                        ),
+                        **({"district": _sanitize_user_text(m.district)} if m.district else {}),
                     }
                     for m in request.meals
                 ],
@@ -1294,26 +1303,54 @@ class GeminiService:
                 "must_visit_ids": [place.place_id for place in valid_must_visits],
             }
             if isinstance(request, TripGenerationRequest):
-                request_data["approved_districts"] = [
-                    cleaned
-                    for d in request.approved_concept.recommended_districts
-                    if (cleaned := _sanitize_user_text(d))
-                ]
+                districts_by_norm = {_normalize_district(p.district): p.district for p in places}
+                places_by_name = {p.place_name.casefold(): p.place_id for p in places}
+                request_data["approved_districts"] = list(
+                    dict.fromkeys(
+                        districts_by_norm[_normalize_district(d)]
+                        for d in request.approved_concept.recommended_districts
+                        if _normalize_district(d) in districts_by_norm
+                    )
+                )
+                approved_highlights = list(
+                    dict.fromkeys(
+                        places_by_name[h.strip().casefold()]
+                        for h in request.approved_concept.highlights
+                        if h.strip().casefold() in places_by_name
+                    )
+                )
+                if approved_highlights:
+                    request_data["approved_highlight_ids"] = approved_highlights
         else:
             cur = request.current_item
+            canonical_place = catalog_by_id.get(cur.place_id)
             request_data = {
                 "language": request.language,
                 "current_item": {
-                    "place_id": cur.place_id,
-                    "place_name": cur.place_name,
-                    "category": cur.category,
-                    "district": cur.district,
-                    "estimated_cost": cur.estimated_cost,
+                    "place_id": canonical_place.place_id if canonical_place else cur.place_id,
+                    "place_name": (
+                        canonical_place.place_name
+                        if canonical_place
+                        else _sanitize_user_text(cur.place_name)
+                    ),
+                    "category": (
+                        canonical_place.category
+                        if canonical_place
+                        else _sanitize_user_text(cur.category)
+                    ),
+                    "district": (
+                        canonical_place.district
+                        if canonical_place
+                        else _sanitize_user_text(cur.district)
+                    ),
+                    "estimated_cost": (
+                        canonical_place.estimated_cost if canonical_place else cur.estimated_cost
+                    ),
                     "day_number": cur.day_number,
                     "order_index": cur.order_index,
-                    "time_slot": cur.time_slot,
-                    "start_time": cur.start_time,
-                    "end_time": cur.end_time,
+                    "time_slot": _sanitize_user_text(cur.time_slot),
+                    "start_time": _sanitize_user_text(cur.start_time),
+                    "end_time": _sanitize_user_text(cur.end_time),
                     "meal": cur.meal,
                     "is_lunch": cur.is_lunch,
                 },
