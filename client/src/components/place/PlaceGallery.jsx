@@ -8,7 +8,8 @@ import {
   nextSlideIndex,
   photoCreditText,
   prevSlideIndex,
-  resolveGalleryKeyAction
+  resolveGalleryKeyAction,
+  sanitizeHttpUrl
 } from '../../lib/placeDetail.js';
 import CategoryTile from '../CategoryTile.jsx';
 
@@ -189,7 +190,8 @@ export default function PlaceGallery({
   const currentMeta = buildSlideMeta({ index: safeIndex, total, placeName, t });
   const creditText =
     currentPhoto && currentPhoto.credit !== false ? photoCreditText(currentPhoto, lang) : '';
-  const creditUrl = currentPhoto?.sourceUrl || fallbackSourceUrl || null;
+  const creditUrl =
+    sanitizeHttpUrl(currentPhoto?.sourceUrl) || sanitizeHttpUrl(fallbackSourceUrl);
   const showCreditBar = Boolean(creditText && (!currentFailed || creditUrl));
   const regionLabel = t('place.gallery.regionLabel', {
     name: placeName || t('place.gallery.defaultName')

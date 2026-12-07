@@ -9,14 +9,16 @@ import { api } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
 import { checkPassword } from '../lib/passwordPolicy.js';
-import { blockImeEnter, validatePasswordResetForm } from '../lib/recoveryCode.js';
+import { blockImeEnter, buildTokenScrubbedUrl, validatePasswordResetForm } from '../lib/recoveryCode.js';
 
 export default function ResetPasswordPage() {
   const { t } = useI18n();
   const { openAuth } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const token = (searchParams.get('token') || '').trim();
+  const urlToken = (searchParams.get('token') || '').trim();
+  const hasTokenParam = searchParams.has('token');
+  const [token, setToken] = useState(() => urlToken);
 
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -33,6 +35,20 @@ export default function ResetPasswordPage() {
   const submittingRef = useRef(false);
 
   const tokenInvalid = !token || rejectedToken === token;
+
+  // Keep newly navigated reset tokens in memory and remove ?token= from URL/history.
+  useEffect(() => {
+    if (urlToken) {
+      setToken(urlToken);
+    }
+    if (!hasTokenParam || typeof window === 'undefined' || !window.history?.replaceState) {
+      return;
+    }
+    const cleaned = buildTokenScrubbedUrl(window.location.href, 'token');
+    if (cleaned !== null) {
+      window.history.replaceState(window.history.state, '', cleaned);
+    }
+  }, [urlToken, hasTokenParam]);
 
   // Prevent reset token leakage via Referer header when navigating to external links.
   useEffect(() => {
