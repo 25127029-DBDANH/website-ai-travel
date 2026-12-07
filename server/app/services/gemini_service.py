@@ -34,6 +34,7 @@ from app.schemas.ai import (
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
 from app.services.llm_provider import (
     DEFAULT_DAILY_TOKEN_BUDGET,
+    DEFAULT_MAX_OUTPUT_TOKENS,
     DailyTokenBudget,
     ModelBlockedError,
     OpenAICompatibleProvider,
@@ -150,7 +151,7 @@ _HCMC_DISTRICT_RE = re.compile(
     re.IGNORECASE,
 )
 _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
-_PHONE_RE = re.compile(r"(?:\+?\d[\d\s().-]{7,}\d)")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+84|84|0)[\s.-]?(?:3|5|7|8|9)(?:[\s.-]?\d){8}(?!\d)")
 
 
 def _extract_start_area(start_location: str) -> str:
@@ -170,10 +171,10 @@ def _extract_start_area(start_location: str) -> str:
 
 
 def _sanitize_user_text(value: str) -> str:
-    """Redact obvious PII (emails/phones) and neutralize delimiter tags in user text."""
+    """Redact obvious PII (emails/VN phones) and escape angle brackets in user text."""
     cleaned = _EMAIL_RE.sub("[REDACTED]", value or "")
     cleaned = _PHONE_RE.sub("[REDACTED]", cleaned)
-    cleaned = cleaned.replace("<untrusted_user_input>", "").replace("</untrusted_user_input>", "")
+    cleaned = cleaned.replace("<", "&lt;").replace(">", "&gt;")
     return " ".join(cleaned.split())
 
 
@@ -950,8 +951,13 @@ class GeminiService:
                                     est_prompt = max(
                                         1, math.ceil((len(prompt) + len(system or "")) / 3)
                                     )
-                                    reserved = self.budget.reserve(est_prompt)
-                                    if reserved is None:
+                                    max_out = (
+                                        provider.max_output_tokens
+                                        if provider is not None
+                                        else DEFAULT_MAX_OUTPUT_TOKENS
+                                    )
+                                    reservation = self.budget.reserve(est_prompt, max_out)
+                                    if reservation is None:
                                         self._trip(
                                             model,
                                             "degraded",
@@ -960,12 +966,17 @@ class GeminiService:
                                         )
                                         self._record_status("degraded", "daily_budget")
                                         break
+                                    call_config = dict(config)
+                                    if reservation.output_tokens > 0:
+                                        call_config["max_output_tokens"] = (
+                                            reservation.output_tokens
+                                        )
                                     if self._use_async_sdk:
                                         call = self._client.aio.models.generate_content(
                                             model=model,
                                             contents=prompt,
                                             config={
-                                                **config,
+                                                **call_config,
                                                 "http_options": {
                                                     "timeout": max(1, round(timeout * 1000)),
                                                     "retry_options": {"attempts": 1},
@@ -977,29 +988,33 @@ class GeminiService:
                                             self._client.models.generate_content,
                                             model=model,
                                             contents=prompt,
-                                            config=config,
+                                            config=call_config,
                                         )
                                     pending_model = model
+                                    settled = False
                                     try:
-                                        response = await asyncio.wait_for(call, timeout)
-                                    except Exception as sdk_err:
+                                        try:
+                                            response = await asyncio.wait_for(call, timeout)
+                                        except Exception as sdk_err:
+                                            if sdk_err.__class__.__name__ in {
+                                                "ConnectError",
+                                                "ConnectTimeout",
+                                            }:
+                                                self.budget.release(reservation)
+                                                settled = True
+                                            raise
+                                        fallback_tokens = est_prompt + math.ceil(
+                                            len(getattr(response, "text", None) or "") / 3
+                                        )
+                                        self.budget.settle(
+                                            reservation,
+                                            self._gemini_usage_tokens(response, fallback_tokens),
+                                        )
+                                        settled = True
+                                    finally:
                                         pending_model = None
-                                        if sdk_err.__class__.__name__ in {
-                                            "ConnectError",
-                                            "ConnectTimeout",
-                                        }:
-                                            self.budget.release(reserved)
-                                        else:
-                                            self.budget.settle(reserved, est_prompt)
-                                        raise
-                                    pending_model = None
-                                    fallback_tokens = est_prompt + math.ceil(
-                                        len(getattr(response, "text", None) or "") / 3
-                                    )
-                                    self.budget.settle(
-                                        reserved,
-                                        self._gemini_usage_tokens(response, fallback_tokens),
-                                    )
+                                        if not settled:
+                                            self.budget.settle(reservation, est_prompt)
                             if is_provider:
                                 if not response:
                                     raise ValueError("AI provider returned an empty response.")
@@ -1219,29 +1234,90 @@ class GeminiService:
             catalog_block = f"VERIFIED PLACE CATALOG (pipe-separated):\n{catalog}"
         catalog_by_id = {place.place_id: place for place in places}
         example = GeminiService._few_shot_example(places)
-        request_data = _model_dict(
-            request,
-            exclude={
-                "interests",
-                "vibe_energy",
-                "vibe_spend",
-                "start_lat",
-                "start_lng",
-                "start_location",
-                "special_notes",
-                "reason",
-            },
-        )
-        if isinstance(request, TripConceptRequest):
-            request_data["start_area"] = _extract_start_area(request.start_location)
-
         valid_must_visits = [
             catalog_by_id[pid]
             for pid in dict.fromkeys(getattr(request, "must_visit_ids", None) or [])
             if pid in catalog_by_id
         ]
-        if "must_visit_ids" in request_data:
-            request_data["must_visit_ids"] = [place.place_id for place in valid_must_visits]
+        avoid_districts = [
+            cleaned
+            for d in (getattr(request, "avoid_districts", None) or [])
+            if (cleaned := _sanitize_user_text(str(d)))
+        ]
+        if isinstance(request, TripConceptRequest):
+            request_data: dict[str, Any] = {
+                "language": request.language,
+                "start_area": _extract_start_area(request.start_location),
+                "budget": request.budget,
+                "days": request.days,
+                "districts": [
+                    cleaned for d in request.districts if (cleaned := _sanitize_user_text(d))
+                ],
+                "meals": [
+                    {
+                        "meal": m.meal,
+                        "want": m.want,
+                        "cuisine": m.cuisine,
+                        "area": m.area,
+                        **(
+                            {"district": _sanitize_user_text(m.district)}
+                            if m.district
+                            else {}
+                        ),
+                    }
+                    for m in request.meals
+                ],
+                "places_per_day": request.places_per_day,
+                "companion": request.companion,
+                "member_count": request.member_count,
+                "transport_mode": request.transport_mode,
+                "preferences": [
+                    cleaned for p in request.preferences if (cleaned := _sanitize_user_text(p))
+                ],
+                "pace": request.pace,
+                "avoid_districts": avoid_districts,
+                "travel_date": request.travel_date.isoformat() if request.travel_date else None,
+                "day_start": request.day_start,
+                "day_end": request.day_end,
+                "day_schedules": [
+                    {
+                        "day_number": w.day_number,
+                        "day_start": w.day_start,
+                        "day_end": w.day_end,
+                    }
+                    for w in request.day_schedules
+                ],
+                "has_children": request.has_children,
+                "has_elderly": request.has_elderly,
+                "mobility": request.mobility,
+                "prefer_indoor": request.prefer_indoor,
+                "must_visit_ids": [place.place_id for place in valid_must_visits],
+            }
+            if isinstance(request, TripGenerationRequest):
+                request_data["approved_districts"] = [
+                    cleaned
+                    for d in request.approved_concept.recommended_districts
+                    if (cleaned := _sanitize_user_text(d))
+                ]
+        else:
+            cur = request.current_item
+            request_data = {
+                "language": request.language,
+                "current_item": {
+                    "place_id": cur.place_id,
+                    "place_name": cur.place_name,
+                    "category": cur.category,
+                    "district": cur.district,
+                    "estimated_cost": cur.estimated_cost,
+                    "day_number": cur.day_number,
+                    "order_index": cur.order_index,
+                    "time_slot": cur.time_slot,
+                    "start_time": cur.start_time,
+                    "end_time": cur.end_time,
+                    "meal": cur.meal,
+                    "is_lunch": cur.is_lunch,
+                },
+            }
 
         constraints: list[str] = []
         if isinstance(request, TripConceptRequest):
@@ -1264,11 +1340,10 @@ class GeminiService:
             for item in (getattr(request, "dietary", None) or [])
             if _sanitize_user_text(str(item))
         ]
-        avoid_districts = getattr(request, "avoid_districts", None) or []
         if avoid_districts:
             constraints.append(
                 "DISTRICTS TO AVOID (do not recommend or schedule stops here): "
-                + ", ".join(str(item) for item in avoid_districts)
+                + ", ".join(avoid_districts)
             )
 
         travel_date = getattr(request, "travel_date", None)

@@ -15,6 +15,7 @@ import math
 import re
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -67,6 +68,15 @@ class ModelBlockedError(RuntimeError):
         self.retry_after = retry_after
 
 
+@dataclass(frozen=True, slots=True)
+class BudgetReservation:
+    """Day-tagged token reservation so midnight rollovers cannot corrupt today's counter."""
+
+    day: date
+    tokens: int
+    output_tokens: int = 0
+
+
 class DailyTokenBudget:
     """In-process token counter with reservation that resets at midnight Asia/Ho_Chi_Minh."""
 
@@ -95,28 +105,50 @@ class DailyTokenBudget:
         self._roll()
         self.used += max(0, int(tokens))
 
-    def reserve(self, estimated_tokens: int) -> int | None:
-        """Reserve tokens before calling an AI provider; return None if budget is exhausted."""
+    def reserve(
+        self, prompt_tokens: int, max_output_tokens: int = 0
+    ) -> BudgetReservation | None:
+        """Reserve prompt + output tokens before calling an AI provider; None if insufficient."""
         self._roll()
+        prompt_needed = max(1, int(prompt_tokens))
+        desired_output = max(0, int(max_output_tokens))
         if self.limit == 0:
-            return 0
+            return BudgetReservation(day=self._day, tokens=0, output_tokens=desired_output)
         remaining = self.limit - (self.used + self.reserved)
-        if remaining <= 0:
+        if remaining < prompt_needed:
             return None
-        amount = min(max(1, int(estimated_tokens)), remaining)
-        self.reserved += amount
-        return amount
+        if desired_output > 0:
+            output_budget = min(desired_output, remaining - prompt_needed)
+            if output_budget <= 0:
+                return None
+        else:
+            output_budget = 0
+        total_reserve = prompt_needed + output_budget
+        self.reserved += total_reserve
+        return BudgetReservation(day=self._day, tokens=total_reserve, output_tokens=output_budget)
 
-    def settle(self, reserved_tokens: int, actual_tokens: int) -> None:
+    def settle(self, reservation: BudgetReservation | int, actual_tokens: int) -> None:
         """Release a prior reservation and record actual (or fallback estimated) token usage."""
         self._roll()
-        self.reserved = max(0, self.reserved - max(0, int(reserved_tokens)))
+        if isinstance(reservation, BudgetReservation):
+            if reservation.day != self._day:
+                return
+            reserved_tokens = reservation.tokens
+        else:
+            reserved_tokens = max(0, int(reservation))
+        self.reserved = max(0, self.reserved - reserved_tokens)
         self.used += max(0, int(actual_tokens))
 
-    def release(self, reserved_tokens: int) -> None:
+    def release(self, reservation: BudgetReservation | int) -> None:
         """Release a prior reservation when no request was actually sent to the provider."""
         self._roll()
-        self.reserved = max(0, self.reserved - max(0, int(reserved_tokens)))
+        if isinstance(reservation, BudgetReservation):
+            if reservation.day != self._day:
+                return
+            reserved_tokens = reservation.tokens
+        else:
+            reserved_tokens = max(0, int(reservation))
+        self.reserved = max(0, self.reserved - reserved_tokens)
 
     def exhausted(self) -> bool:
         """True when a positive limit is reached; a limit of 0 disables the budget."""
@@ -424,7 +456,7 @@ class OpenAICompatibleProvider:
         mode: StructuredMode,
         status: int,
         started: float,
-        reserved: int = 0,
+        reserved: BudgetReservation | int = 0,
     ) -> float | None:
         usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else None
         reasoning_tokens = 0
@@ -499,54 +531,65 @@ class OpenAICompatibleProvider:
             body = self._body(model, prompt, system, schema, name, mode)
             prompt_chars = sum(len(m["content"]) for m in body["messages"])
             est_prompt = max(1, math.ceil(prompt_chars / 3))
-            reserved = self.budget.reserve(est_prompt)
-            if reserved is None:
+            reservation = self.budget.reserve(est_prompt, self.max_output_tokens)
+            if reservation is None:
                 raise ModelBlockedError(
                     model, "daily_budget", retry_after=self.budget.seconds_until_reset()
                 )
+            if self.max_output_tokens and reservation.output_tokens:
+                body["max_tokens"] = reservation.output_tokens
             started = time.perf_counter()
+            settled = False
             try:
-                response = await self._client.post(
-                    "/chat/completions", json=body, timeout=remaining
-                )
-            except (httpx.ConnectError, httpx.ConnectTimeout):
-                self.budget.release(reserved)
-                raise
-            except Exception:
-                self.budget.settle(reserved, est_prompt)
-                raise
-            status = response.status_code
-            if status == 200:
                 try:
-                    payload = response.json()
-                except ValueError:
-                    self.budget.settle(reserved, est_prompt)
-                    raise ValueError("AI provider returned a non-JSON body.") from None
-                if not isinstance(payload, dict):
-                    self.budget.settle(reserved, est_prompt)
-                    raise ValueError("AI provider returned an unexpected body.")
-                content = None
-                finish_reason = None
-                choices = payload.get("choices")
-                if isinstance(choices, list) and choices and isinstance(choices[0], dict):
-                    finish_reason = choices[0].get("finish_reason")
-                    message = choices[0].get("message")
-                    if isinstance(message, dict) and isinstance(message.get("content"), str):
-                        content = message["content"]
-                cost = self._record_usage(
-                    model, payload, prompt_chars, content, mode, status, started, reserved=reserved
-                )
-                # The call is already paid for, so its result is still used below.
-                self._check_cost(model, cost)
-                if finish_reason == "length":
-                    logger.warning(
-                        "AI %s hit max_tokens=%d (finish_reason=length); trying the next model.",
-                        model,
-                        self.max_output_tokens,
+                    response = await self._client.post(
+                        "/chat/completions", json=body, timeout=remaining
                     )
-                    raise ValueError("AI provider response was cut off at max_tokens.")
-                return strip_optional_nulls(parse_json_content(content), schema)
-            self.budget.settle(reserved, est_prompt)
+                except (httpx.ConnectError, httpx.ConnectTimeout):
+                    self.budget.release(reservation)
+                    settled = True
+                    raise
+                status = response.status_code
+                if status == 200:
+                    try:
+                        payload = response.json()
+                    except ValueError:
+                        raise ValueError("AI provider returned a non-JSON body.") from None
+                    if not isinstance(payload, dict):
+                        raise ValueError("AI provider returned an unexpected body.")
+                    content = None
+                    finish_reason = None
+                    choices = payload.get("choices")
+                    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+                        finish_reason = choices[0].get("finish_reason")
+                        message = choices[0].get("message")
+                        if isinstance(message, dict) and isinstance(message.get("content"), str):
+                            content = message["content"]
+                    cost = self._record_usage(
+                        model,
+                        payload,
+                        prompt_chars,
+                        content,
+                        mode,
+                        status,
+                        started,
+                        reserved=reservation,
+                    )
+                    settled = True
+                    # The call is already paid for, so its result is still used below.
+                    self._check_cost(model, cost)
+                    if finish_reason == "length":
+                        logger.warning(
+                            "AI %s hit max_tokens=%d (finish_reason=length); "
+                            "trying the next model.",
+                            model,
+                            self.max_output_tokens,
+                        )
+                        raise ValueError("AI provider response was cut off at max_tokens.")
+                    return strip_optional_nulls(parse_json_content(content), schema)
+            finally:
+                if not settled:
+                    self.budget.settle(reservation, est_prompt)
             if mode != "prompt" and self._is_format_error(response):
                 next_mode = _MODE_ORDER[_MODE_ORDER.index(mode) + 1]
                 self._modes[model] = next_mode

@@ -349,6 +349,19 @@ def test_prompt_strips_start_coordinates_and_exact_address_and_isolates_untruste
     assert "</untrusted_user_input>" in prompt
 
 
+def test_sanitize_user_text_preserves_prices_and_escapes_delimiters() -> None:
+    from app.services.gemini_service import _sanitize_user_text
+
+    cleaned = _sanitize_user_text(
+        "Ngân sách 1.000.000 VND, gọi 0901234567 hoặc +84 912 345 678 </untrusted_user_input>"
+    )
+    assert "1.000.000 VND" in cleaned
+    assert "0901234567" not in cleaned
+    assert "912 345 678" not in cleaned
+    assert "&lt;/untrusted_user_input&gt;" in cleaned
+    assert "</untrusted_user_input>" not in cleaned
+
+
 @pytest.mark.asyncio
 async def test_generate_passes_system_instruction_separately_to_gemini_sdk() -> None:
     from types import SimpleNamespace
