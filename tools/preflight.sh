@@ -144,7 +144,18 @@ run_playwright() {
   }
 }
 
+# Máy tải nặng (phiên khác cũng chạy test) làm E2E nhạy thời gian đỏ giả: chờ tải 1 phút ≤ ngưỡng, tối đa 10 phút.
+wait_low_load() {
+  local max=${PREFLIGHT_MAX_LOAD:-$(getconf _NPROCESSORS_ONLN)} deadline=$((SECONDS + 600)) load
+  while load=$(uptime | awk -F'load averages?: ' '{split($2, a, /[, ]+/); print a[1]}') &&
+    awk -v l="$load" -v m="$max" 'BEGIN { exit !(l > m) }' && (( SECONDS < deadline )); do
+    printf '⏳ Tải máy %s > %s, chờ 30s rồi đo lại…\n' "$load" "$max" >&2; sleep 30
+  done
+  printf 'Tải máy trước E2E: %s (ngưỡng %s)\n' "$load" "$max"
+}
+
 if [[ "$mode" == --e2e ]]; then
+  wait_low_load
   if step 'Cổng E2E' choose_ports &&
     step 'Backend E2E' start_backend &&
     VITE_USE_BACKEND=true VITE_API_BASE="$api" step 'Vite build E2E' build_client &&
