@@ -3,11 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { translations } from '../src/i18n/translations.js';
+import { translateApiError } from '../src/lib/errors.js';
 import {
   DEFAULT_PLANS,
   PLAN_LIMIT_EVENT,
   calcUsagePercent,
   calcYearlySavings,
+  clonePlansResponse,
   createEntitlementsStore,
   defaultFreeEntitlements,
   formatBillingDate,
@@ -16,7 +18,11 @@ import {
   getPlanBadgeLabel,
   getPlanDisplayName,
   getPlanLimitMessage,
+  getPricingBannerMode,
+  getPricingPlanActionState,
+  isCheckoutEnabled,
   isDayLocked,
+  isMockPaymentDisabledError,
   isPlanLimitError,
   normalizeEntitlements,
   normalizePlanCode,
@@ -353,6 +359,7 @@ test('billing API works cleanly in mock mode and rejects legacy trip_pass checko
   try {
     const plansRes = await api.getBillingPlans();
     assert.equal(plansRes.is_mock, true);
+    assert.equal(plansRes.checkout_enabled, true);
     assert.equal(plansRes.plans.length, 2);
     assert.deepEqual(
       plansRes.plans.map((p) => p.code),
@@ -661,4 +668,143 @@ test('merge regression: 402 PLAN_LIMIT_REACHED skips fallback and abort in execu
   assert.equal(createTripCalls, 0);
   assert.equal(approveError, err402);
   assert.equal(approveFinally, 1);
+});
+
+test('T-150: checkout_enabled=false disables paid upgrade without checkout call; missing field defaults to enabled', () => {
+  const defaultCatalog = clonePlansResponse();
+  assert.equal(defaultCatalog.checkout_enabled, true);
+  assert.equal(isCheckoutEnabled(defaultCatalog), true);
+
+  // Legacy API missing checkout_enabled field -> treated as enabled (true).
+  const legacyCatalog = { plans: DEFAULT_PLANS, is_mock: true };
+  assert.equal(isCheckoutEnabled(legacyCatalog), true);
+  assert.equal(isCheckoutEnabled(null), true);
+  assert.equal(getPricingBannerMode(legacyCatalog), 'mock');
+  assert.equal(getPricingBannerMode(legacyCatalog, { loading: true }), 'none');
+
+  // checkout_enabled: false -> neutral banner, paid upgrade disabled, free & current unchanged.
+  const disabledCatalog = { plans: DEFAULT_PLANS, is_mock: true, checkout_enabled: false };
+  assert.equal(isCheckoutEnabled(disabledCatalog), false);
+  assert.equal(getPricingBannerMode(disabledCatalog), 'checkout_disabled');
+  assert.equal(
+    getPricingBannerMode({ plans: DEFAULT_PLANS, is_mock: false, checkout_enabled: false }),
+    'checkout_disabled'
+  );
+  assert.equal(
+    getPricingBannerMode({ plans: DEFAULT_PLANS, is_mock: false, checkout_enabled: true }),
+    'none'
+  );
+
+  assert.deepEqual(
+    getPricingPlanActionState({ planCode: 'plus', isCurrent: false, checkoutEnabled: false }),
+    { kind: 'checkout_disabled', disabled: true, canCheckout: false }
+  );
+  assert.deepEqual(
+    getPricingPlanActionState({ planCode: 'plus', isCurrent: true, checkoutEnabled: false }),
+    { kind: 'paid_current', disabled: true, canCheckout: false }
+  );
+  assert.deepEqual(
+    getPricingPlanActionState({ planCode: 'free', isCurrent: false, checkoutEnabled: false }),
+    { kind: 'free_plan_trip', disabled: false, canCheckout: false }
+  );
+  assert.deepEqual(
+    getPricingPlanActionState({ planCode: 'free', isCurrent: true, checkoutEnabled: false }),
+    { kind: 'free_current', disabled: true, canCheckout: false }
+  );
+
+  // Enabled (or missing checkout_enabled) keeps normal upgrade flow.
+  assert.deepEqual(
+    getPricingPlanActionState({
+      planCode: 'plus',
+      isCurrent: false,
+      checkoutEnabled: isCheckoutEnabled(legacyCatalog)
+    }),
+    { kind: 'upgrade', disabled: false, isBusy: false, canCheckout: true }
+  );
+});
+
+test('T-150: HTTP 403 MOCK_PAYMENT_DISABLED parses cleanly, translates in all 5 locales, and wires Pricing/Checkout UI', async () => {
+  globalThis.localStorage.clear();
+  setUseBackend(true);
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = async () => ({
+    ok: false,
+    status: 403,
+    json: async () => ({ detail: 'MOCK_PAYMENT_DISABLED' })
+  });
+
+  try {
+    let checkoutErr = null;
+    await assert.rejects(
+      () => api.createBillingCheckout({ plan_code: 'plus', billing: 'monthly' }),
+      (err) => {
+        checkoutErr = err;
+        return err instanceof ApiError && err.status === 403 && err.code === 'MOCK_PAYMENT_DISABLED';
+      }
+    );
+    assert.equal(isMockPaymentDisabledError(checkoutErr), true);
+
+    let completeErr = null;
+    await assert.rejects(
+      () => api.completeMockPayment('pay-disabled-1', 'success'),
+      (err) => {
+        completeErr = err;
+        return err instanceof ApiError && err.status === 403 && err.code === 'MOCK_PAYMENT_DISABLED';
+      }
+    );
+    assert.equal(isMockPaymentDisabledError(completeErr), true);
+    assert.equal(isMockPaymentDisabledError(new ApiError('Other', 'OTHER', 403)), false);
+
+    // Check translations in all 5 locales (vi, en, zh, ko, ja) + zero mock/simulated jargon in user banner/CTA.
+    const dicts = {
+      vi: translations.vi,
+      en: translations.en,
+      zh: (await import('../src/i18n/locales/zh.js')).default,
+      ko: (await import('../src/i18n/locales/ko.js')).default,
+      ja: (await import('../src/i18n/locales/ja.js')).default
+    };
+    const mockJargonRe = /mock|giả lập|simulated|模拟|모의|模擬/i;
+    for (const [code, dict] of Object.entries(dicts)) {
+      const t = (key) => dict[key] ?? key;
+      const errText = translateApiError(t, completeErr);
+      assert.notEqual(errText, 'error.MOCK_PAYMENT_DISABLED', `missing error.MOCK_PAYMENT_DISABLED in ${code}`);
+      assert.notEqual(errText, dict['error.default'], `fell back to default error in ${code}`);
+
+      for (const key of [
+        'billing.pricing.checkoutDisabledCta',
+        'billing.pricing.checkoutDisabledTitle',
+        'billing.pricing.checkoutDisabledBody'
+      ]) {
+        assert.ok(dict[key] && dict[key].trim().length > 0, `missing ${key} in ${code}`);
+        assert.equal(
+          mockJargonRe.test(dict[key]),
+          false,
+          `${code}["${key}"] must not expose mock/simulated wording to end users: ${dict[key]}`
+        );
+      }
+    }
+    assert.equal(translations.vi['billing.pricing.checkoutDisabledCta'], 'Thanh toán chưa mở');
+  } finally {
+    globalThis.fetch = originalFetch;
+    setUseBackend(null);
+  }
+
+  // PricingPage.jsx & BillingCheckoutPage.jsx a11y + guard invariants.
+  const pricingSrc = readSrc('pages/PricingPage.jsx');
+  assert.ok(pricingSrc.includes('catalog?.checkout_enabled !== false'));
+  assert.ok(pricingSrc.includes('if (!checkoutEnabled) return;'));
+  assert.ok(pricingSrc.includes('aria-disabled="true"'));
+  assert.ok(pricingSrc.includes('aria-describedby={checkoutDisabledNoticeId}'));
+  assert.ok(pricingSrc.includes('id={checkoutDisabledNoticeId}'));
+  assert.ok(pricingSrc.includes('role="status"'));
+  assert.ok(pricingSrc.includes("t('billing.pricing.checkoutDisabledCta')"));
+
+  const checkoutSrc = readSrc('pages/BillingCheckoutPage.jsx');
+  assert.ok(checkoutSrc.includes('isMockPaymentDisabledError(error)'));
+  assert.ok(checkoutSrc.includes('setCheckoutDisabled(true)'));
+  assert.ok(checkoutSrc.includes("t('error.MOCK_PAYMENT_DISABLED')"));
+  assert.ok(checkoutSrc.includes('to="/pricing"'));
+  assert.ok(checkoutSrc.includes('setLoading(false)'));
+  assert.ok(checkoutSrc.includes('setSubmitting(null)'));
 });

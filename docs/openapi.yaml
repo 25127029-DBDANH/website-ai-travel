@@ -170,6 +170,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CheckoutResponse'
+        '403':
+          description: MOCK_PAYMENT_DISABLED
         '422':
           description: Validation Error
           content:
@@ -1414,11 +1416,15 @@ components:
         is_mock:
           type: boolean
           title: Is Mock
+        checkout_enabled:
+          type: boolean
+          title: Checkout Enabled
       type: object
       required:
       - plans
       - payment_provider
       - is_mock
+      - checkout_enabled
       title: BillingPlansOut
       description: Public plan catalog plus current payment provider mode.
     BudgetSummary:

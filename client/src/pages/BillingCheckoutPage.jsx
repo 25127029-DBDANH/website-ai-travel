@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Crown,
   FlaskConical,
+  Info,
   Loader2,
   XCircle
 } from 'lucide-react';
@@ -20,7 +21,8 @@ import { api } from '../lib/api.js';
 import {
   formatBillingDate,
   formatPlanPriceVnd,
-  getPlanDisplayName
+  getPlanDisplayName,
+  isMockPaymentDisabledError
 } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
@@ -45,15 +47,24 @@ export default function BillingCheckoutPage() {
   const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [checkoutDisabled, setCheckoutDisabled] = useState(false);
 
   const loadPayment = useCallback(async () => {
-    if (!user || !paymentId) return;
+    if (!user) return;
+    if (!paymentId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setLoadError('');
+    setCheckoutDisabled(false);
     try {
       const detail = await api.getBillingPayment(paymentId);
       setPayment(detail);
     } catch (error) {
+      if (isMockPaymentDisabledError(error)) {
+        setCheckoutDisabled(true);
+      }
       setLoadError(translateApiError(t, error));
     } finally {
       setLoading(false);
@@ -70,7 +81,7 @@ export default function BillingCheckoutPage() {
   }, [authLoading, user, loadPayment]);
 
   const handleComplete = async (result) => {
-    if (!payment || submitting) return;
+    if (!payment || submitting || checkoutDisabled) return;
     setSubmitting(result);
     setActionError('');
     try {
@@ -84,6 +95,9 @@ export default function BillingCheckoutPage() {
       await refreshEntitlements();
       refreshNotifications();
     } catch (error) {
+      if (isMockPaymentDisabledError(error)) {
+        setCheckoutDisabled(true);
+      }
       setActionError(translateApiError(t, error));
     } finally {
       setSubmitting(null);
@@ -114,18 +128,20 @@ export default function BillingCheckoutPage() {
           </Link>
         </div>
 
-        <div
-          role="status"
-          className="mb-6 flex items-start gap-3 rounded-2xl border border-vn-saffron bg-vn-saffron-soft/35 px-4 py-3.5 text-sm text-vn-ink"
-        >
-          <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink" aria-hidden="true" />
-          <div className="min-w-0">
-            <p className="font-bold text-vn-ink">{t('billing.mockBanner.title')}</p>
-            <p className="mt-0.5 text-xs leading-relaxed text-vn-ink-2">
-              {t('billing.mockBanner.body')}
-            </p>
+        {!checkoutDisabled ? (
+          <div
+            role="status"
+            className="mb-6 flex items-start gap-3 rounded-2xl border border-vn-saffron bg-vn-saffron-soft/35 px-4 py-3.5 text-sm text-vn-ink"
+          >
+            <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink" aria-hidden="true" />
+            <div className="min-w-0">
+              <p className="font-bold text-vn-ink">{t('billing.mockBanner.title')}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-vn-ink-2">
+                {t('billing.mockBanner.body')}
+              </p>
+            </div>
           </div>
-        </div>
+        ) : null}
 
         {authLoading || (user && loading) ? (
           <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-10 text-sm font-semibold text-vn-ink-2">
@@ -150,6 +166,26 @@ export default function BillingCheckoutPage() {
             >
               {t('auth.signIn')}
             </button>
+          </section>
+        ) : checkoutDisabled && !payment ? (
+          <section
+            role="alert"
+            className="flex flex-col items-center rounded-2xl border border-vn-rule bg-vn-paper-hi p-8 text-center"
+          >
+            <span className="grid h-14 w-14 place-items-center rounded-2xl bg-vn-paper-2 text-vn-ink-2">
+              <Info className="h-7 w-7" aria-hidden="true" />
+            </span>
+            <h1 className="editorial-h3 mt-4 text-2xl font-bold text-vn-ink">
+              {t('billing.pricing.checkoutDisabledTitle')}
+            </h1>
+            <p className="mt-2 max-w-[42ch] text-sm leading-relaxed text-vn-ink-2">
+              {loadError || t('error.MOCK_PAYMENT_DISABLED')}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link to="/pricing" className="btn-lacquer !text-sm">
+                {t('billing.checkout.backToPricing')}
+              </Link>
+            </div>
           </section>
         ) : loadError || !payment ? (
           <section className="flex flex-col items-center rounded-2xl border border-vn-lacquer-soft bg-vn-paper-hi p-8 text-center">
@@ -214,7 +250,7 @@ export default function BillingCheckoutPage() {
               </div>
             </dl>
 
-            {actionError ? (
+            {actionError && !checkoutDisabled ? (
               <p
                 role="alert"
                 className="mt-4 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3.5 py-2.5 text-xs font-semibold text-vn-lacquer-deep"
@@ -224,42 +260,69 @@ export default function BillingCheckoutPage() {
             ) : null}
 
             {payment.status === 'pending' ? (
-              <div className="mt-6 space-y-4">
-                <p className="text-sm leading-relaxed text-vn-ink-2">
-                  {t('billing.checkout.mockInstructions')}
-                </p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    disabled={Boolean(submitting)}
-                    onClick={() => handleComplete('success')}
-                    className="btn-lacquer w-full !px-4 !text-sm !leading-snug"
-                  >
-                    {submitting === 'success' ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{t('billing.checkout.simulateSuccess')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={Boolean(submitting)}
-                    onClick={() => handleComplete('fail')}
-                    className={cn(
-                      paperBtnClass,
-                      'w-full hover:border-vn-lacquer hover:bg-vn-lacquer/5 hover:text-vn-lacquer-deep'
-                    )}
-                  >
-                    {submitting === 'fail' ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    )}
-                    <span>{t('billing.checkout.simulateFail')}</span>
-                  </button>
+              checkoutDisabled ? (
+                <div
+                  role="alert"
+                  className="mt-6 rounded-xl border border-vn-rule bg-vn-paper p-5"
+                >
+                  <div className="flex items-start gap-3">
+                    <Info
+                      className="mt-0.5 h-5 w-5 shrink-0 text-vn-ink-2"
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-serif text-lg font-bold text-vn-ink">
+                        {t('billing.pricing.checkoutDisabledTitle')}
+                      </h2>
+                      <p className="mt-1 text-sm leading-relaxed text-vn-ink-2">
+                        {actionError || t('error.MOCK_PAYMENT_DISABLED')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="mt-5">
+                    <Link to="/pricing" className="btn-lacquer !text-sm">
+                      {t('billing.checkout.backToPricing')}
+                    </Link>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="mt-6 space-y-4">
+                  <p className="text-sm leading-relaxed text-vn-ink-2">
+                    {t('billing.checkout.mockInstructions')}
+                  </p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      disabled={Boolean(submitting)}
+                      onClick={() => handleComplete('success')}
+                      className="btn-lacquer w-full !px-4 !text-sm !leading-snug"
+                    >
+                      {submitting === 'success' ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{t('billing.checkout.simulateSuccess')}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(submitting)}
+                      onClick={() => handleComplete('fail')}
+                      className={cn(
+                        paperBtnClass,
+                        'w-full hover:border-vn-lacquer hover:bg-vn-lacquer/5 hover:text-vn-lacquer-deep'
+                      )}
+                    >
+                      {submitting === 'fail' ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      )}
+                      <span>{t('billing.checkout.simulateFail')}</span>
+                    </button>
+                  </div>
+                </div>
+              )
             ) : payment.status === 'paid' ? (
               <div
                 role="status"

@@ -23,6 +23,7 @@ class BillingPlansOut(BaseModel):
     plans: list[PlanDefinition]
     payment_provider: str
     is_mock: bool
+    checkout_enabled: bool
 
 
 class SubscriptionOut(BaseModel):

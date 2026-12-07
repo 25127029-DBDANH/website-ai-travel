@@ -32,6 +32,8 @@ services:
       # Chế độ production (bắt buộc JWT_SECRET khác giá trị mặc định)
       - key: APP_ENV
         value: production
+      - key: ALLOW_MOCK_PAYMENTS
+        value: "false"
       # Render tự sinh chuỗi bí mật ngẫu nhiên cho JWT
       - key: JWT_SECRET
         generateValue: true
