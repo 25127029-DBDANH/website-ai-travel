@@ -56,6 +56,7 @@ class User(Base):
     id = Column(String(32), primary_key=True, default=_new_id)
     username = Column(String(60), unique=True, nullable=False, index=True)
     email = Column(String(254), nullable=True, index=True)
+    pending_email = Column(String(254), nullable=True)
     email_verified = Column(Boolean, nullable=False, default=False, server_default=false())
     google_sub = Column(String(64), nullable=True, unique=True, index=True)
     hashed_password = Column(Text, nullable=False)

@@ -76,11 +76,15 @@ def clear_login_failures(username: str, client_ip: str) -> None:
     _attempts.pop(_login_key(username, client_ip), None)
 
 
-def reserve_attempt(scope: str, identity: str, ip: str, limit: int) -> float | None:
+def reserve_attempt(
+    scope: str, identity: str, ip: str, limit: int, *, ip_limit: int | None = None
+) -> float | None:
     """Reserve both windows before awaiting the database, even for concurrent requests."""
     now = time.monotonic()
     keys = ((scope, "identity", identity), (scope, "ip", ip))
-    if any(_count(_attempts, key, now) >= limit for key in keys):
+    if _count(_attempts, keys[0], now) >= limit or _count(_attempts, keys[1], now) >= (
+        ip_limit if ip_limit is not None else limit
+    ):
         return None
     for key in keys:
         _record(_attempts, key, now)
@@ -95,6 +99,20 @@ def release_attempt(scope: str, identity: str, ip: str, stamp: float) -> None:
             timestamps.remove(stamp)
             if not timestamps:
                 del _attempts[key]
+
+
+def release_identity_attempt(scope: str, identity: str, stamp: float) -> None:
+    key = (scope, "identity", identity)
+    timestamps = _attempts.get(key)
+    if timestamps and stamp in timestamps:
+        timestamps.remove(stamp)
+        if not timestamps:
+            del _attempts[key]
+
+
+def clear_identity_attempts(scope: str, identity: str) -> None:
+    """Clear an identity window after successful authentication."""
+    _attempts.pop((scope, "identity", identity), None)
 
 
 def check_transit_rate_limit(client_ip: str) -> None:
