@@ -25,9 +25,13 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6xkAAAAASUVORK5CYII=', 'base64') }));
     await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: [stop] } }));
+    await page.route('**/api/v1/places/nearby**', route => route.request().method() === 'OPTIONS'
+      ? route.fallback() : route.fulfill({ json: { places: [] } }));
     // The stop has no photo, so its timeline card asks the catalog once (T-144).
     await page.route('**/api/v1/places/market', route => route.request().method() === 'OPTIONS'
-      ? route.fallback() : route.fulfill({ json: { id: 'market', name_vi: 'Market' } }));
+      ? route.fallback() : route.fulfill({ json: {
+        id: 'market', name: 'Market', name_vi: 'Market', latitude: destination[0], longitude: destination[1]
+      } }));
     let calls = 0;
     await page.route('**/geo/route', route => {
       if (route.request().method() === 'OPTIONS') return route.fallback();
@@ -60,9 +64,12 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
     expect(params.get('origin')).toBe(origin.join(','));
     expect(params.get('destination')).toBe(destination.join(','));
     expect(params.get('travelmode')).toBe('driving');
-    await page.getByRole('button', { name: /More actions for this stop/ }).click();
-    await expect(page.getByRole('menu')).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /Book a ride/i })).toHaveCount(0);
+    await page.locator('#stop-1-1').getByRole('button', { name: /Details/i }).click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('button', { name: /Book ride|Book a ride/i })).toHaveCount(0);
+    const placeMapsHref = await drawer.getByRole('link', { name: /Directions/i }).getAttribute('href');
+    expect(new URL(placeMapsHref).searchParams.get('query')).toContain('Market');
     expect(fareRequests).toEqual([]);
     expect(errors).toEqual([]);
   });

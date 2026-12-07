@@ -1,11 +1,8 @@
 import {
-  Bike,
   Check,
   CheckCircle2,
-  ExternalLink,
   Info,
   Loader2,
-  MapPin,
   RefreshCw
 } from 'lucide-react';
 import { useState } from 'react';
@@ -14,11 +11,9 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { api } from '../../lib/api.js';
 import { isPlanLimitError } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
-import { googleMapsSearchUrl } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatClockTime } from '../../lib/preferences.js';
 import CategoryTile from '../CategoryTile.jsx';
-import OverflowMenu from './OverflowMenu.jsx';
 import StopSwapModal from './StopSwapModal.jsx';
 import { useStopPhoto } from './useStopPhoto.js';
 
@@ -27,11 +22,7 @@ export default function TimelineItem({
   tripId = null,
   memberCount = 1,
   onSwap,
-  onToggleAccept,
   onOpenDetail,
-  onLocate,
-  onToggleVisited,
-  onBookRide,
   swapping = false,
   disabled = false,
   priority = false
@@ -50,12 +41,6 @@ export default function TimelineItem({
   const isAccepted = Boolean(item.is_accepted);
   const isVisited = Boolean(item.visited);
   const photo = useStopPhoto(item);
-  const mapsUrl = googleMapsSearchUrl({
-    lat: item.latitude,
-    lng: item.longitude,
-    name: item.place_name,
-    address: item.address
-  });
   const rawTimeSlot = item.time_slot || `${item.start_time || '08:30'} - ${item.end_time || '10:15'}`;
   const timeSlot = formatClockTime(rawTimeSlot, timeFormat);
 
@@ -112,70 +97,12 @@ export default function TimelineItem({
     }
   };
 
-  const handleAcceptClick = (e) => {
-    e?.stopPropagation?.();
-    if (onToggleAccept) {
-      onToggleAccept(item);
-    }
-  };
-
   const handleNameClick = (e) => {
     e?.stopPropagation?.();
     if (onOpenDetail) {
       onOpenDetail(item);
     }
   };
-
-  const overflowItems = [];
-  if (!isVisited && onToggleAccept) {
-    overflowItems.push({
-      id: 'accept',
-      label: isAccepted ? t('itinerary.card.unaccept') : t('itinerary.card.accept'),
-      icon: isAccepted ? CheckCircle2 : Check,
-      active: isAccepted,
-      onSelect: handleAcceptClick
-    });
-  }
-  if (!isVisited && onToggleVisited) {
-    overflowItems.push({
-      id: 'visited',
-      label: t('itinerary.card.markVisited'),
-      icon: CheckCircle2,
-      active: false,
-      onSelect: () => onToggleVisited(item)
-    });
-  }
-
-  const secondaryItems = [];
-  if (onLocate) {
-    secondaryItems.push({
-      id: 'locate',
-      label: t('itinerary.card.showOnMap'),
-      icon: MapPin,
-      onSelect: () => onLocate(item)
-    });
-  }
-  if (!isVisited && onBookRide) {
-    secondaryItems.push({
-      id: 'ride',
-      label: t('itinerary.card.bookRide'),
-      icon: Bike,
-      onSelect: () => onBookRide(item)
-    });
-  }
-  if (mapsUrl) {
-    secondaryItems.push({
-      id: 'external-map',
-      label: t('itinerary.card.open'),
-      icon: ExternalLink,
-      href: mapsUrl
-    });
-  }
-
-  if (overflowItems.length > 0 && secondaryItems.length > 0) {
-    overflowItems.push({ type: 'divider', id: 'div-stop' });
-  }
-  overflowItems.push(...secondaryItems);
 
   return (
     <>
@@ -269,9 +196,9 @@ export default function TimelineItem({
               ) : null}
             </div>
 
-            {/* Thanh thao tác: tối đa 2 nút trực tiếp (Chi tiết, Đổi địa điểm) + menu "⋯" */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-vn-rule/60 pt-2">
-              <div className="flex items-center gap-1.5">
+            {/* Thanh thao tác: Chi tiết và Đổi địa điểm */}
+            {onOpenDetail || (!isVisited && onSwap) ? (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-vn-rule/60 pt-2">
                 {onOpenDetail ? (
                   <button
                     type="button"
@@ -299,14 +226,7 @@ export default function TimelineItem({
                   </button>
                 ) : null}
               </div>
-
-              {overflowItems.length > 0 ? (
-                <OverflowMenu
-                  items={overflowItems}
-                  label={`${t('itinerary.card.moreActions')}: ${item.place_name}`}
-                />
-              ) : null}
-            </div>
+            ) : null}
           </div>
         </div>
       </article>

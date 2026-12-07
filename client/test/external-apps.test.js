@@ -10,6 +10,7 @@ import {
   googleMapsSearchUrl,
   googlePlayStoreUrl,
   iosAppStoreUrl,
+  resolveGoogleMapsSourceUrl,
   RIDE_APPS,
   rideAppLaunchPlan,
   rideDestinationText
@@ -149,15 +150,64 @@ test('googleMapsDirectionsUrl & googleMapsSearchUrl: coordinates, Vietnamese enc
 
   assert.equal(googleMapsDirectionsUrl({}), null);
 
-  // googleMapsSearchUrl
+  // googleMapsSearchUrl: prioritizes verified Google Maps source_url, then place name (+ address), coordinates only when unnamed
+  const phoHoaUrl = googleMapsSearchUrl({
+    lat: 10.77,
+    lng: 106.7,
+    name: 'Phở Hòa',
+    address: '260C Pasteur'
+  });
+  assert.equal(
+    phoHoaUrl,
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Phở Hòa, 260C Pasteur')}`
+  );
+  assert.equal(new URL(phoHoaUrl).searchParams.get('query'), 'Phở Hòa, 260C Pasteur');
+
   assert.equal(
     googleMapsSearchUrl({ lat: 10.7798, lng: 106.699, name: 'Nhà thờ Đức Bà' }),
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Nhà thờ Đức Bà')}`
+  );
+  assert.equal(
+    googleMapsSearchUrl({ lat: 10.7798, lng: 106.699 }),
     'https://www.google.com/maps/search/?api=1&query=10.7798,106.699'
   );
   assert.equal(
     googleMapsSearchUrl({ lat: 'invalid', lng: null, name: 'Bưu điện Trung tâm Sài Gòn', address: 'Quận 1' }),
     `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Bưu điện Trung tâm Sài Gòn, Quận 1')}`
   );
+  assert.equal(
+    googleMapsSearchUrl({
+      lat: 10.77,
+      lng: 106.7,
+      name: 'Phở Hòa',
+      address: '260C Pasteur',
+      queryPlaceId: 'ChIJ1234567890'
+    }),
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Phở Hòa, 260C Pasteur')}&query_place_id=ChIJ1234567890`
+  );
+  assert.equal(
+    googleMapsSearchUrl({
+      lat: 10.77,
+      lng: 106.7,
+      name: 'Phở Hòa',
+      sourceUrl: 'https://www.google.com/maps/place/Pho+Hoa+Pasteur'
+    }),
+    'https://www.google.com/maps/place/Pho+Hoa+Pasteur'
+  );
+  // Non-Google-Maps source_url is ignored so Maps links never open Wikipedia/other sites
+  assert.equal(
+    googleMapsSearchUrl({
+      lat: 10.77,
+      lng: 106.7,
+      name: 'Phở Hòa',
+      source_url: 'https://commons.wikimedia.org/wiki/File:Pho.jpg'
+    }),
+    `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Phở Hòa')}`
+  );
+  assert.equal(resolveGoogleMapsSourceUrl('https://maps.app.goo.gl/abc123'), 'https://maps.app.goo.gl/abc123');
+  assert.equal(resolveGoogleMapsSourceUrl('https://maps.google.com/?cid=12345'), 'https://maps.google.com/?cid=12345');
+  assert.equal(resolveGoogleMapsSourceUrl('https://example.com/maps/place'), null);
+  assert.equal(resolveGoogleMapsSourceUrl('javascript:alert(1)'), null);
   assert.equal(googleMapsSearchUrl({ lat: -99, lng: 106.7 }), null);
 });
 
@@ -270,4 +320,26 @@ test('source scan: no unofficial ride schemes, popup-blocked setTimeout window.o
       `Unexpected window.open() call found in client/src/${rel} (use <a href> instead)`
     );
   }
+});
+
+test('T-146 UI guards: TimelineItem removes OverflowMenu and PlaceDrawer groups actions with unaccept support', () => {
+  const timelineSrc = fs.readFileSync(
+    path.join(CLIENT_SRC_DIR, 'components/itinerary/TimelineItem.jsx'),
+    'utf8'
+  );
+  assert.equal(
+    timelineSrc.includes('OverflowMenu'),
+    false,
+    'TimelineItem.jsx must not render OverflowMenu'
+  );
+
+  const drawerSrc = fs.readFileSync(
+    path.join(CLIENT_SRC_DIR, 'components/place/PlaceDrawer.jsx'),
+    'utf8'
+  );
+  assert.ok(drawerSrc.includes("t('place.actions.go')"));
+  assert.ok(drawerSrc.includes("t('place.actions.status')"));
+  assert.ok(drawerSrc.includes("t('itinerary.card.unaccept')"));
+  assert.ok(drawerSrc.includes('role="group"'));
+  assert.ok(drawerSrc.includes('min-h-11'));
 });

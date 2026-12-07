@@ -942,6 +942,8 @@ const ja = {
   "place.section.note": "メモ",
   "place.section.address": "住所",
   "place.section.actions": "旅程の操作",
+  "place.actions.go": "行き方",
+  "place.actions.status": "ステータス",
   "place.section.nearby": "周辺のスポット",
   "place.section.nearbyHint": "1.5 km以内",
   "place.copyError": "コピーできませんでした",

@@ -33,7 +33,6 @@ import {
   selectRushTargetStop,
   sortDayStops
 } from '../../lib/itineraryAdaptive.js';
-import RidePickerModal from '../common/RidePickerModal.jsx';
 import Modal from '../Modal.jsx';
 import BudgetOverview from './BudgetOverview.jsx';
 import EmptyItinerary from './EmptyItinerary.jsx';
@@ -272,7 +271,6 @@ export default function ItineraryPanel({
   const [showChecklistModal, setShowChecklistModal] = useState(false);
   const [calendarSyncSuccess, setCalendarSyncSuccess] = useState(false);
   const [checkedItems, setCheckedItems] = useState(['1', '4', '6']);
-  const [rideTargetPlace, setRideTargetPlace] = useState(null);
 
   const reduced = useReducedMotion();
   const revealedRoute = useRef('');
@@ -377,15 +375,6 @@ export default function ItineraryPanel({
     () => !rainTargetStop && dayItems.some((it) => !it.is_indoor),
     [rainTargetStop, dayItems]
   );
-  const rideOriginStop = useMemo(() => {
-    if (!rideTargetPlace) return null;
-    const idx = dayItems.findIndex(
-      (it) =>
-        it.day_number === rideTargetPlace.day_number &&
-        it.order_index === rideTargetPlace.order_index
-    );
-    return idx > 0 ? dayItems[idx - 1] : null;
-  }, [dayItems, rideTargetPlace]);
 
   const buildPlaceActions = useCallback(
     (stop) => {
@@ -957,11 +946,7 @@ export default function ItineraryPanel({
                               tripId={trip?.id}
                               memberCount={memberCount}
                               onSwap={onSwap}
-                              onToggleAccept={onToggleAccept}
-                              onToggleVisited={onToggleVisited}
                               onOpenDetail={handleOpenDetail}
-                              onLocate={handleLocate}
-                              onBookRide={mode === 'self_drive' || item.transit_info?.mode === 'self_drive' ? undefined : setRideTargetPlace}
                               swapping={swappingKey === key}
                               disabled={Boolean(swappingKey)}
                               priority={index === 0}
@@ -977,16 +962,6 @@ export default function ItineraryPanel({
           </div>
         )}
       </section>
-
-      {/* GỌI XE TRỰC TIẾP TỪ MENU "⋯" */}
-      <RidePickerModal
-        stop={rideTargetPlace}
-        originStop={rideOriginStop}
-        memberCount={memberCount}
-        transportMode={mode}
-        isOpen={Boolean(rideTargetPlace)}
-        onClose={() => setRideTargetPlace(null)}
-      />
 
       {/* MODAL CHẾ ĐỘ TRỜI MƯA */}
       <Modal

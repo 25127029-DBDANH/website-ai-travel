@@ -1023,6 +1023,8 @@ export const zh = {
   'place.section.note': '备注',
   'place.section.address': '地址',
   'place.section.actions': '行程操作',
+  'place.actions.go': '前往方式',
+  'place.actions.status': '行程状态',
   'place.section.nearby': '附近地点',
   'place.section.nearbyHint': '1.5 公里内',
   'place.copyAddress': '复制',

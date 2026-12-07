@@ -110,15 +110,56 @@ export function googleMapsDirectionsUrl({ lat, lng, name, address, transportMode
   return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${travelMode}${extra}`;
 }
 
-export function googleMapsSearchUrl({ lat, lng, name, address } = {}) {
+export function resolveGoogleMapsSourceUrl(url) {
+  const trimmed = cleanText(url);
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    const host = parsed.hostname.toLowerCase();
+    const pathname = parsed.pathname.toLowerCase();
+    const isGoogleMapsHost =
+      host === 'maps.google.com' ||
+      host === 'maps.app.goo.gl' ||
+      ((host === 'google.com' || host.endsWith('.google.com')) &&
+        (pathname === '/maps' || pathname.startsWith('/maps/'))) ||
+      (host === 'goo.gl' && (pathname === '/maps' || pathname.startsWith('/maps/')));
+    return isGoogleMapsHost ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function googleMapsSearchUrl({
+  lat,
+  lng,
+  name,
+  address,
+  sourceUrl,
+  source_url,
+  queryPlaceId
+} = {}) {
+  const verifiedMapsUrl = resolveGoogleMapsSourceUrl(sourceUrl || source_url);
+  if (verifiedMapsUrl) {
+    return verifiedMapsUrl;
+  }
+
+  const cleanName = cleanText(name);
+  const placeId = cleanText(queryPlaceId);
+  if (cleanName) {
+    const textQuery = buildTextQuery(cleanName, address);
+    const placeIdParam = placeId ? `&query_place_id=${encodeURIComponent(placeId)}` : '';
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(textQuery)}${placeIdParam}`;
+  }
+
   const coords = resolveCoords(lat, lng);
   if (coords) {
     return `https://www.google.com/maps/search/?api=1&query=${coords.lat},${coords.lng}`;
   }
 
-  const textQuery = buildTextQuery(name, address);
-  if (textQuery) {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(textQuery)}`;
+  const cleanAddress = cleanText(address);
+  if (cleanAddress) {
+    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(cleanAddress)}`;
   }
 
   return null;

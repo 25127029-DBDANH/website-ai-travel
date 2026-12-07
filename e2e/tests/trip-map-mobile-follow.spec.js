@@ -81,8 +81,11 @@ test.describe('mobile day map', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await visit(page);
     await expect(page.locator('[data-map-mode="follow"]')).toBeVisible();
-    await page.locator('#stop-1-3').getByRole('button', { name: /More actions for this stop/ }).click();
-    await page.getByRole('menuitem', { name: 'Show on map' }).click();
+    await page.locator('#stop-1-3').getByRole('button', { name: 'Details', exact: true }).click();
+    const drawer = page.getByRole('dialog');
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('button', { name: 'Show on map', exact: true }).click();
+    await expect(drawer).toBeHidden();
     await expect(page.locator('[data-map-mode="overview"] .leaflet-popup')).toContainText('Place 1.3');
     await page.getByRole('navigation', { name: 'Select day' }).getByRole('button').nth(1).click();
     await expect(page.locator('[data-map-mode="follow"]')).toBeVisible();

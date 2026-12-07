@@ -942,6 +942,8 @@ const ko = {
   "place.section.note": "메모",
   "place.section.address": "주소",
   "place.section.actions": "일정 관리",
+  "place.actions.go": "이동하기",
+  "place.actions.status": "진행 상태",
   "place.section.nearby": "주변 장소",
   "place.section.nearbyHint": "1.5 km 이내",
   "place.copyError": "복사하지 못했습니다",
