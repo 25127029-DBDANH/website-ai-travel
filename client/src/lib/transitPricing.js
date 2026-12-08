@@ -240,3 +240,76 @@ export function recalculateDayTransits(
   }
   return nextItems;
 }
+
+function parsePositiveNumber(value) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+    return null;
+  }
+  const num = Number(value);
+  return Number.isFinite(num) && num > 0 ? num : null;
+}
+
+function roundKm(value) {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * Resolve consistent leg distance, duration, and whether live backend provider quotes
+ * match the chosen distance for RidePickerModal.
+ * Priority: displayed day route leg (e.g. OSRM) > live /transit/estimate > stored transit_info > Haversine*1.3.
+ */
+export function resolveRideLegMetrics({ stop, originStop = null, routeLeg = null, live = null } = {}) {
+  const originCoords = resolvePointCoords(originStop);
+  const destCoords = resolvePointCoords(stop);
+  const routeDistance = parsePositiveNumber(routeLeg?.distance_km);
+  const liveDistance = parsePositiveNumber(live?.distance_km);
+  const storedDistance = parsePositiveNumber(stop?.transit_info?.distance_km);
+
+  const hasReliableDistance =
+    routeDistance !== null ||
+    liveDistance !== null ||
+    Boolean(originCoords && destCoords) ||
+    storedDistance !== null;
+
+  let distanceKm = null;
+  if (routeDistance !== null) {
+    distanceKm = roundKm(routeDistance);
+  } else if (liveDistance !== null) {
+    distanceKm = roundKm(liveDistance);
+  } else if (storedDistance !== null) {
+    distanceKm = roundKm(storedDistance);
+  } else if (originCoords && destCoords) {
+    distanceKm = estimateRoadDistanceKm(
+      originCoords.lat,
+      originCoords.lng,
+      destCoords.lat,
+      destCoords.lng
+    );
+  }
+
+  const routeDuration = parsePositiveNumber(routeLeg?.duration_min);
+  const storedDuration = parsePositiveNumber(stop?.transit_info?.duration_min);
+  const liveDuration = parsePositiveNumber(live?.duration_min);
+  const estimatedMin = hasReliableDistance
+    ? (routeDuration !== null ? Math.max(1, Math.round(routeDuration)) : null) ??
+      (storedDuration !== null ? Math.max(1, Math.round(storedDuration)) : null) ??
+      (liveDuration !== null ? Math.max(1, Math.round(liveDuration)) : null) ??
+      Math.max(2, Math.round((distanceKm / 20) * 60))
+    : null;
+
+  // Backend /transit/estimate quotes Haversine*1.3 distances; avoid mixing those fares
+  // with a significantly different road-routed distance (e.g. OSRM 3.1 km vs 2.31 km).
+  const providers =
+    Array.isArray(live?.providers) &&
+    distanceKm !== null &&
+    (routeDistance === null || (liveDistance !== null && Math.abs(liveDistance - distanceKm) < 0.05))
+      ? live.providers
+      : undefined;
+
+  return {
+    hasReliableDistance,
+    distanceKm,
+    estimatedMin,
+    providers
+  };
+}
