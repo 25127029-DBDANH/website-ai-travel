@@ -42,6 +42,7 @@ APPROVED_TYPES = {
         "game_arcade",
         "karaoke",
         "live_music",
+        "theater",
         "amusement",
         "walking_street",
     },
@@ -173,12 +174,23 @@ def test_group_key_full_and_missing_parts():
     assert make_group_key(None, None, None, None) == "-|-|-|-"
 
 
-def test_real_catalog_rows_get_group_key_and_null_taxonomy():
+def test_real_catalog_rows_have_valid_type_code_and_group_key():
+    # T-171b: since T-171 every catalog row is labelled, so group_key names its type.
+    leaves = {t["code"] for t in load_taxonomy()["place_types"] if t["parent_code"]}
     assert len(hcmc_data.PLACES) == 511
     for row in hcmc_data.PLACES:
-        assert row["group_key"] == make_group_key(row["district"], None, None, row["price_tier"])
-        assert all(row[field] is None for field in NEW_PLACE_FIELDS if field != "group_key")
-        assert row["dishes"] is None
+        assert row["type_code"] in leaves, row["name"]
+        assert row["group_key"] == make_group_key(
+            row["district"], row["type_code"], row["cuisine_code"], row["price_tier"]
+        )
+        assert row["group_key"].split("|")[1] != "-", row["name"]
+
+
+def test_committed_catalog_has_no_unlabelled_rows():
+    """Guard (T-171b): a crawl merge must not leave rows without type_code in the catalog."""
+    raw = json.loads(hcmc_data.CATALOG_PATH.read_text(encoding="utf-8"))
+    missing = [row["name"] for row in raw if not row.get("type_code")]
+    assert not missing, f"Chạy classify_places.py để gán nhãn: {missing[:5]}"
 
 
 def _catalog_row(name: str, **extra) -> dict:

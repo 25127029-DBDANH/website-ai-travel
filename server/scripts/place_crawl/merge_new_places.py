@@ -8,6 +8,7 @@ import argparse
 import csv
 import json
 import re
+import sys
 from collections import Counter
 from contextlib import ExitStack
 from datetime import datetime
@@ -261,6 +262,21 @@ def catalog_entry(candidate, result, catalog, used_photos):
     )
 
 
+def label_new_rows(places, old_count):
+    """T-171b: new rows get rule labels (no AI) so the catalog never holds unlabelled rows."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        from classify_places import label_rows
+    finally:
+        sys.path.pop(0)
+    # The whole list feeds brand detection; only rows after old_count are taken.
+    labelled, records = label_rows(places, use_ai=False)
+    for record in records[old_count:]:
+        if "luật không chắc, chưa chạy AI" in record["notes"]:
+            print(f"review\ttype_code\t{record['name']}\t{record['type_code']}")
+    return places[:old_count] + labelled[old_count:]
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, default=CACHE / "filtered.csv")
@@ -313,6 +329,11 @@ def main(argv=None):
     for key in sorted(after):
         print(*key, before[key], after[key], after[key] - before[key], sep="\t")
     print(f"Tổng: {len(catalog)} → {len(places)}")
+    if args.dry_run:
+        if len(places) > len(catalog):
+            print(f"Nhãn: {len(places) - len(catalog)} điểm mới gán bằng luật khi ghi thật")
+    else:
+        places = label_new_rows(places, len(catalog))
     snapshot = snapshot_for(places, prior)
     if not args.dry_run:
         # Stage both serializations before replacing either file, catalog first.

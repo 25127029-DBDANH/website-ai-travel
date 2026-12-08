@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from app.db.taxonomy import catalog_row_errors
 from app.services.interests import interest_score
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -98,6 +99,8 @@ def test_merge_dry_run_schema_snapshot_and_retry(batch, capsys):
     output = capsys.readouterr().out
     assert "khu_vui_choi" in output
     assert "review\tis_indoor\tĐấu trường Sao Băng thử nghiệm" in output
+    # T-171b: a dry run previews the new row unlabelled; the real write labels it by rules.
+    assert "Nhãn: 1 điểm mới gán bằng luật khi ghi thật" in output
     assert json.loads(catalog.read_text()) == original and json.loads(snapshot.read_text()) == prior
     assert merge.main(args) == 0
     merged = json.loads(catalog.read_text())
@@ -105,6 +108,7 @@ def test_merge_dry_run_schema_snapshot_and_retry(batch, capsys):
     assert merged[:-1] == original and len(set(p["name"] for p in merged)) == len(original) + 1
     assert new["is_indoor"] is False
     assert set(new) == set(original[0])
+    assert new["type_code"] and not catalog_row_errors(new)
     assert interest_score(new, ["family_fun"]) == 1.5 and "bowling" in new["tags"]
     assert (new["open_time"], new["close_time"]) == ("08:00", "22:30")
     assert new["verified_at"] == "2026-12-06" and len(new["photo_urls"]) == 3

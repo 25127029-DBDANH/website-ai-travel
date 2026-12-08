@@ -54,7 +54,9 @@ PRICE_IN = 0.10 / 1_000_000
 PRICE_OUT = 0.50 / 1_000_000
 SAMPLE_SEED = 171
 SAMPLE_SHARE = 0.10
-NOTE_THEATER = "taxonomy chưa có mã nhà hát/sân khấu, tạm xếp live_music"
+# Codes a rule once used as a stand-in. A row still holding the stand-in is relabelled
+# (rules only, no AI) when the rule now gives the proper code: T-171b split theater out.
+STAND_INS = {"theater": "live_music"}
 
 FOOD_TYPES = {"restaurant", "eatery", "street_food", "dessert"}
 MEAL_TYPES = {"restaurant", "eatery", "street_food"}
@@ -71,6 +73,7 @@ DURATION_MIN = {
     "game_arcade": 90,
     "karaoke": 120,
     "live_music": 120,
+    "theater": 120,
     "amusement": 120,
     "walking_street": 60,
     "museum": 90,
@@ -95,6 +98,7 @@ DEFAULT_TIMES = {
     "game_arcade": ["afternoon", "evening"],
     "karaoke": ["evening", "night"],
     "live_music": ["evening", "night"],
+    "theater": ["evening"],
     "amusement": ["morning", "afternoon"],
     "walking_street": ["evening", "night"],
     "museum": ["morning", "afternoon"],
@@ -336,7 +340,7 @@ def place_type(row: dict[str, Any], f: Facts) -> tuple[str, float, list[str]]:
     ):
         if f.tag("di sản"):
             return "heritage", 0.85, []
-        return "live_music", 0.8, [NOTE_THEATER]
+        return "theater", 0.85, []
     if f.tag("walking street", "phố đi bộ") or f.name("walking street", "book street"):
         return "walking_street", 0.9, []
     if f.tag("water park", "amusement park", "amusement park ride", "khu vui chơi"):
@@ -855,9 +859,17 @@ def label_rows(
     chains, brands = chain_brands(catalog), brand_tags(catalog)
     todo = [i for i, row in enumerate(catalog) if relabel or needs_label(row)]
     labels = {i: rule_label(catalog[i], chains, brands) for i in todo}
+    retype = set()
+    for i, row in enumerate(catalog):
+        if i not in labels and row.get("type_code") in STAND_INS.values():
+            label = rule_label(row, chains, brands)
+            if STAND_INS.get(label.type_code) == row["type_code"]:
+                labels[i] = label
+                retype.add(i)
+    # Retyped rows come from a confident rule, so they never reach the AI layer.
     unsure = [(i, catalog[i]) for i in todo if labels[i].confidence < CONFIDENT]
-    sources = {i: "rule" for i in todo}
-    flags: dict[int, list[str]] = {i: list(labels[i].notes) for i in todo}
+    sources = {i: "rule" for i in labels}
+    flags: dict[int, list[str]] = {i: list(labels[i].notes) for i in labels}
     if unsure and use_ai:
         if provider is None:
             raise ValueError("provider is required when use_ai is True")
@@ -891,7 +903,12 @@ def label_rows(
         if i in labels:
             values = finish(row, labels[i])
             for key in LABEL_KEYS:
-                if relabel or key not in row or (key == "type_code" and not row.get(key)):
+                if (
+                    relabel
+                    or i in retype
+                    or key not in row
+                    or (key == "type_code" and not row.get(key))
+                ):
                     row[key] = values[key]
             source, confidence, notes = sources[i], round(labels[i].confidence, 2), flags[i]
         else:

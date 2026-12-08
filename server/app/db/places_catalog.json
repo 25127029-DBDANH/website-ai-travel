@@ -6173,7 +6173,7 @@
     ],
     "verified_at": "2026-11-27",
     "name_en": "Ben Thanh Theater",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -6181,8 +6181,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -6417,7 +6416,7 @@
     ],
     "verified_at": "2026-11-27",
     "name_en": "Youth World Theater – Ho Chi Minh City Academy of Theater and Cinema",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -6425,8 +6424,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -8924,7 +8922,7 @@
     ],
     "verified_at": "2026-11-27",
     "name_en": "Sân Khấu Nhỏ Drama Theater",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -8932,8 +8930,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -9249,7 +9246,7 @@
     ],
     "verified_at": "2026-11-27",
     "name_en": "Xóm Kịch Theater",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -9257,8 +9254,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -11882,7 +11878,7 @@
     ],
     "verified_at": "2026-11-27",
     "name_en": "Theater the Cho Lon",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -11890,8 +11886,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -11924,7 +11919,7 @@
     ],
     "verified_at": "2026-11-27",
     "name_en": "Ho Chi Minh City Hát Bội Theater",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -11932,8 +11927,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -15153,7 +15147,7 @@
     ],
     "verified_at": "2026-11-27",
     "name_en": "Hoa Binh Theater",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -15161,8 +15155,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -20986,7 +20979,7 @@
     ],
     "verified_at": "2026-11-28",
     "name_en": "The Golden Dragon Water Puppet Theater",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -20994,8 +20987,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -23431,7 +23423,7 @@
     "entry_fee_vnd": 325000,
     "price_tier": "cao",
     "price_text": "300.000–350.000 ₫ (vé kịch, Ticketbox/IDECAF)",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -23439,8 +23431,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },
@@ -23478,7 +23469,7 @@
     "entry_fee_vnd": 250000,
     "price_tier": "vua",
     "price_text": "210.000–300.000 ₫ (vé kịch, Vioapp/Ticketbox)",
-    "type_code": "live_music",
+    "type_code": "theater",
     "cuisine_code": null,
     "dishes": [],
     "brand": null,
@@ -23486,8 +23477,7 @@
       "main_activity"
     ],
     "best_times": [
-      "evening",
-      "night"
+      "evening"
     ],
     "duration_min": 120
   },

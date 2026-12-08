@@ -115,6 +115,13 @@
       "legacy_category": "entertainment"
     },
     {
+      "code": "theater",
+      "parent_code": "entertainment",
+      "name_vi": "Nhà hát, sân khấu kịch",
+      "name_en": "Theater",
+      "legacy_category": "entertainment"
+    },
+    {
       "code": "amusement",
       "parent_code": "entertainment",
       "name_vi": "Khu vui chơi",

@@ -118,9 +118,19 @@ def test_rule_layer_hours_drive_meal_roles_and_best_times():
     assert {"evening", "night"} <= set(late["best_times"])
 
 
-def test_rule_layer_flags_theaters_and_unsure_places():
-    theater, _ = label(row("Sân khấu Xóm Kịch", "culture", ["Performing arts theater"]))
-    assert theater.type_code == "live_music" and cp.NOTE_THEATER in theater.notes
+def test_rule_layer_splits_theaters_and_flags_unsure_places():
+    theater, values = label(row("Sân khấu Xóm Kịch", "culture", ["Performing arts theater"]))
+    assert (theater.type_code, theater.notes) == ("theater", [])
+    assert theater.confidence >= cp.CONFIDENT and values["meal_roles"] == ["main_activity"]
+    drama, _ = label(row("Nhà hát Kịch IDECAF", "entertainment", ["sân khấu kịch"]))
+    assert drama.type_code == "theater"
+    # Music stages and phòng trà keep live_music (T-171b).
+    for name, tags in (
+        ("Sân khấu C30 Hòa Bình", ["sân khấu ca nhạc"]),
+        ("Phòng trà Vừng ơi mở ra", ["giải trí"]),
+        ("Acoustic Bar", ["Live music bar"]),
+    ):
+        assert label(row(name, "entertainment", tags))[0].type_code == "live_music", name
     unsure, _ = label(row("Cheer House Restaurant", "food", ["Fine dining restaurant"]))
     assert unsure.confidence < cp.CONFIDENT  # no cuisine evidence: goes to the AI layer
 
@@ -238,6 +248,24 @@ def test_script_is_idempotent(tmp_path):
     provider = FakeProvider(meter)
     again, _ = cp.label_rows(labelled, provider=provider, meter=meter)
     assert again == labelled and provider.calls == 0
+
+
+def test_stand_in_live_music_moves_to_theater_without_ai():
+    # T-171b: rows labelled before the theater code existed are relabelled by rules only.
+    theater = row("Hoa Binh Theater", "culture", ["Performing arts theater"])
+    bar = row("Acoustic Bar", "entertainment", ["Live music bar"])
+    old, _ = cp.label_rows([theater, bar], use_ai=False)
+    old[0] |= {"type_code": "live_music", "best_times": ["night"], "duration_min": 90}
+    meter = cp.UsageMeter()
+    provider = FakeProvider(meter)
+    new, records = cp.label_rows(old, provider=provider, meter=meter)
+    assert provider.calls == 0
+    assert [r["type_code"] for r in new] == ["theater", "live_music"]
+    assert new[0]["duration_min"] == cp.DURATION_MIN["theater"]
+    assert new[0]["best_times"] == cp.DEFAULT_TIMES["theater"]
+    assert new[1] == old[1] and records[0]["source"] == "rule"
+    again, _ = cp.label_rows(new, provider=provider, meter=meter)
+    assert again == new and provider.calls == 0
 
 
 def test_dry_run_writes_nothing(tmp_path):

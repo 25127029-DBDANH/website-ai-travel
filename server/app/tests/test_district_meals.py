@@ -158,10 +158,43 @@ async def test_all_default_meals_for_long_day(catalog):
 def test_cuisine_tags(catalog, cuisine, tag):
     from app.services.meal_planning import matches_cuisine
 
-    food = catalog[0].model_copy(update={"category": "food", "tags": [tag]})
+    # Unlabelled place (T-171b): no taxonomy codes, so the regex fallback decides.
+    food = catalog[0].model_copy(
+        update={"category": "food", "tags": [tag], "type_code": None, "cuisine_code": None}
+    )
     assert matches_cuisine(food, cuisine)
     assert matches_cuisine(food, "any")
     assert not matches_cuisine(food.model_copy(update={"tags": []}), cuisine)
+
+
+@pytest.mark.parametrize(
+    "cuisine,code",
+    [
+        ("vietnamese", "vn_south"),
+        ("chinese", "cantonese"),
+        ("asian", "japanese"),
+        ("western", "western"),
+        ("vegetarian", "vegetarian"),
+        ("seafood_hotpot", "seafood"),
+    ],
+)
+def test_cuisine_codes_for_labelled_places(catalog, cuisine, code):
+    from app.services.meal_planning import CUISINE_TAGS, matches_cuisine
+
+    # Same idea as the two regex tests above, through codes: a labelled place matches
+    # its cuisine_code and ignores words in its name or tags.
+    food = catalog[0].model_copy(
+        update=dict(
+            category="food",
+            place_name="Quán thử Pho Pasta",
+            tags=["Pho restaurant", "Sushi restaurant"],
+            type_code="restaurant",
+            cuisine_code=code,
+        )
+    )
+    assert {c for c in CUISINE_TAGS if matches_cuisine(food, c)} == {cuisine}
+    assert matches_cuisine(food, "any")
+    assert not matches_cuisine(food.model_copy(update={"cuisine_code": None}), cuisine)
 
 
 async def test_expand_by_centroid_and_warn_for_unavailable_cuisine(catalog):
@@ -362,7 +395,8 @@ async def test_gemini_near_route_lunch_uses_closer_open_restaurant(catalog, monk
 @pytest.mark.parametrize(
     "name,expected",
     [
-        ("Lotteria Lý Chính Thắng", set()),
+        # T-171 labels Lotteria eatery/western with dish pizza_burger; GĐ kept it (09/12).
+        ("Lotteria Lý Chính Thắng", {"western"}),
         ("HỦ TIẾU DÊ Gia Đạt", {"vietnamese"}),
         ("Dimsum Ông Sủi", {"chinese"}),
         ("Saiko Sushi", {"asian"}),
@@ -513,7 +547,10 @@ async def test_claude_breakfast_and_district_dinner(
 def test_dish_keywords_without_cuisine_tags(catalog, name, cuisine):
     from app.services.meal_planning import matches_cuisine
 
-    place = catalog[0].model_copy(update=dict(place_name=name, tags=["Family restaurant"]))
+    # Unlabelled place (T-171b): no taxonomy codes, so the regex fallback reads the name.
+    place = catalog[0].model_copy(
+        update=dict(place_name=name, tags=["Family restaurant"], type_code=None, cuisine_code=None)
+    )
     assert matches_cuisine(place, cuisine)
 
 
@@ -609,6 +646,7 @@ async def test_claude_case_covers_every_chosen_district(catalog, source, monkeyp
 
     from app.schemas.ai import ItineraryPlanResponse
     from app.services.gemini_service import _shortlist_places
+    from app.services.meal_planning import matches_cuisine
 
     areas = ["Quận 1", "Quận 5", "Quận 10"]
     request = _claude_request(areas, 2)
@@ -645,13 +683,11 @@ async def test_claude_case_covers_every_chosen_district(catalog, source, monkeyp
         assert_district_blocks([p.district for p in stops])
         assert [p.meal for p in stops if p.meal] == ["breakfast", "dinner"]
     dinners = [p for p in items if p.meal == "dinner"]
-    assert all(
-        any(
-            k in t.lower() for t in p.tags for k in ("người hoa", "chinese", "dim sum", "cantonese")
-        )
-        for p in dinners
-    )
-    assert any(p.district == "Quận 5" for p in dinners)
+    # T-171b: judge by taxonomy codes (e.g. ÂN KÝ MÌ Gia is chinese), not tag keywords.
+    by_id = {p.place_id: p for p in catalog}
+    assert all(matches_cuisine(by_id[p.place_id], "chinese") for p in dinners)
+    # Dinner has no district constraint here. Chinese venues now exist outside Quận 5
+    # (e.g. ÂN KÝ MÌ Gia in Quận 10), so the old "a Q5 dinner" check only held for old data.
     assert_no_dessert_meals(items)
 
 
