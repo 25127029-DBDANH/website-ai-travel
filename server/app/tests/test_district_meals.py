@@ -215,6 +215,7 @@ async def test_expand_by_centroid_and_warn_for_unavailable_cuisine(catalog):
                 latitude=10.7 + offset,
                 opening_hours=[],
                 tags=[],
+                brand=None,  # T-174: distinct synthetic places, not branches of one chain
             )
         )
         for pid, d, c, offset in rows
@@ -362,6 +363,7 @@ async def test_gemini_near_route_lunch_uses_closer_open_restaurant(catalog, monk
                 category=category,
                 latitude=lat,
                 opening_hours=["18:00 - 22:00"] if pid == "closed" else ["08:00 - 20:00"],
+                brand=None,  # T-174: distinct synthetic places, not branches of one chain
             )
         )
         for pid, category, lat in rows
@@ -570,6 +572,7 @@ async def test_gemini_repairs_geography_in_otherwise_valid_schedule(catalog, mon
                 category=category,
                 estimated_cost=0,
                 tags=[],
+                brand=None,  # T-174: distinct synthetic places, not branches of one chain
             )
         )
         for pid, area, category in [
@@ -748,6 +751,7 @@ async def test_dessert_is_snack_and_meal_falls_back_to_any_cuisine(catalog):
                 tags=tags,
                 opening_hours=["07:00 - 22:00"],
                 estimated_cost=0,
+                brand=None,  # T-174: distinct synthetic places, not branches of one chain
             )
         )
         for pid, name, category, tags in rows
@@ -779,7 +783,10 @@ async def test_district_coverage_warning_names_unreachable_district(catalog):
     ]
     places = [
         catalog[0].model_copy(
-            update=dict(place_id=pid, district=d, category=c, opening_hours=hours, tags=[])
+            # T-174: brand=None, distinct synthetic places, not branches of one chain.
+            update=dict(
+                place_id=pid, district=d, category=c, opening_hours=hours, tags=[], brand=None
+            )
         )
         for pid, d, c, hours in rows
     ]

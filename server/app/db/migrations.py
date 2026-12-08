@@ -8,6 +8,8 @@ runs `ALTER TABLE ... ADD COLUMN` for any missing nullable column declared in
 
 How to add a new column later:
   Append a single `(table_name, column_name, ddl_type)` tuple to `COLUMN_MIGRATIONS`.
+How to add a new table later:
+  Declare the model in `models.py` and append its table name to `TABLE_MIGRATIONS`.
 """
 
 from __future__ import annotations
@@ -19,6 +21,9 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 logger = logging.getLogger(__name__)
+
+# New tables created on databases that only run ensure_schema() (CREATE TABLE IF NOT EXISTS).
+TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures",)
 
 # Declarative list of additive columns: (table, column, sql_ddl_type)
 COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
@@ -77,7 +82,11 @@ def _inspect_existing_columns(sync_conn: Connection) -> dict[str, set[str]]:
 
 
 async def ensure_schema(conn: AsyncConnection) -> None:
-    """Add any missing declared columns and indexes safely on SQLite and PostgreSQL."""
+    """Add any missing declared tables, columns and indexes on SQLite and PostgreSQL."""
+    from app.db.models import Base
+
+    tables = [Base.metadata.tables[name] for name in TABLE_MIGRATIONS]
+    await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables, checkfirst=True))
     existing_columns = await conn.run_sync(_inspect_existing_columns)
 
     for table, column, ddl_type in COLUMN_MIGRATIONS:

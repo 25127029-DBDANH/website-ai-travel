@@ -29,6 +29,11 @@ from app.schemas.trip import (
     TripUpdate,
 )
 from app.services.billing_service import enforce_saved_trips_limit
+from app.services.exposure_service import (
+    exposure_owner_key,
+    safe_record_shown,
+    safe_record_visited,
+)
 from app.services.meal_planning import meal_at
 from app.services.notification_service import safe_create_notification
 from app.utils.time import utc_now
@@ -298,6 +303,10 @@ def _owner_filter(owner: TripOwner):
     return and_(Trip.user_id.is_(None), Trip.session_id == owner.session_id)
 
 
+def _exposure_key(owner: TripOwner) -> str | None:
+    return exposure_owner_key(owner.user.id if owner.user else None, owner.session_id)
+
+
 def _owner_fields(owner: TripOwner) -> dict:
     if owner.user is not None:
         return {"user_id": owner.user.id, "session_id": None}
@@ -390,6 +399,9 @@ async def create_trip(
     trip.total_estimated = budget.total_estimated
     await db.flush()
     await db.refresh(trip)
+
+    # T-174: every distinct place of the saved plan counts once as shown to this owner.
+    await safe_record_shown(db, _exposure_key(owner), (item.get("place_id") for item in items))
 
     is_fallback = trip.ai_source == "fallback"
     await safe_create_notification(
@@ -517,11 +529,21 @@ async def update_trip(
             if it.get("day_number") is not None and it.get("order_index") is not None
         }
         now_iso = datetime.now(timezone.utc).isoformat()
+        visited_now = []
         for item in incoming_items:
             old_item = existing_by_key.get((item.get("day_number"), item.get("order_index")))
             newly_visited = item.get("visited") and not (old_item and old_item.get("visited"))
+            if newly_visited:
+                visited_now.append(item.get("place_id"))
             if newly_visited and not item.get("checkin_time"):
                 item["checkin_time"] = now_iso
+        # T-174: count only places this save adds (e.g. a swap) and stops newly visited.
+        owner_key = _exposure_key(owner)
+        before = {it.get("place_id") for it in existing_items}
+        added = [it.get("place_id") for it in incoming_items if it.get("place_id") not in before]
+        await safe_record_shown(db, owner_key, added)
+        for place_id in visited_now:
+            await safe_record_visited(db, owner_key, place_id)
         trip.itinerary_json = json.dumps(incoming_items)
         trip.place_count = len(incoming_items)
         if incoming_items:
@@ -574,6 +596,9 @@ async def update_trip_item(
         )
     if "visited" in updates:
         item["visited"] = updates["visited"]
+        if updates["visited"] is True:
+            # Visited stops are locked above, so this is always a false -> true change.
+            await safe_record_visited(db, _exposure_key(owner), item.get("place_id"))
     if "is_accepted" in updates:
         item["is_accepted"] = updates["is_accepted"]
     if "photo_url" in updates:

@@ -7,7 +7,8 @@ Authors :
 Tables created by Base.metadata.create_all():
   users, password_reset_tokens, trips, places, places_cache,
   place_types, cuisines, dishes, place_dishes,
-  notifications, notification_reads, subscriptions, payments, usage_counters
+  notifications, notification_reads, subscriptions, payments, usage_counters,
+  place_exposures
 """
 
 from __future__ import annotations
@@ -494,6 +495,19 @@ class Payment(Base):
     idempotency_key = Column(String(128), unique=True, nullable=False)
     created_at = Column(DateTime, nullable=False, default=utc_now)
     paid_at = Column(DateTime, nullable=True)
+
+
+class PlaceExposure(Base):
+    """Per-owner counters used to prefer places a traveler has not seen yet (T-174)."""
+
+    __tablename__ = "place_exposures"
+
+    # owner_key is `u:<user_id>` or `s:<session uuid>`; place_id is the itinerary place id.
+    owner_key = Column(String(64), primary_key=True)
+    place_id = Column(String(128), primary_key=True)
+    shown_count = Column(Integer, nullable=False, default=0)
+    visited_count = Column(Integer, nullable=False, default=0)
+    last_shown_at = Column(DateTime, nullable=True)
 
 
 class UsageCounter(Base):
