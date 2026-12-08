@@ -1,5 +1,3 @@
-import { itineraryMeal } from "../../lib/mealPlanning.js";
-
 import {
   ArrowLeft,
   Award,
@@ -22,6 +20,7 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl, downloadIcsFile } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import { computeSummaryExpenses } from '../../lib/tripSummary.js';
 
 export default function TripSummaryView({
   trip,
@@ -43,37 +42,10 @@ export default function TripSummaryView({
   const checkinPhotos = useMemo(() => items.filter((it) => it.checkin_photo), [items]);
 
   // Phân tích chi tiêu thực tế
-  const expenseStats = useMemo(() => {
-    let activitiesCost = 0;
-    let diningCost = 0;
-    let transportCost = 0;
-
-    items.forEach((item) => {
-      const cost = (Number(item.estimated_cost) || 0) * memberCount;
-      if (item.category === 'food' || itineraryMeal(item)) {
-        diningCost += cost;
-      } else {
-        activitiesCost += cost;
-      }
-      if (item.transit_info?.estimated_fare_vnd) {
-        const fare = Number(item.transit_info.estimated_fare_vnd);
-        transportCost += item.transit_info.mode === 'grab_bike' ? fare * memberCount : fare;
-      }
-    });
-
-    const totalSpent = activitiesCost + diningCost + transportCost;
-    const remaining = initialBudget - totalSpent;
-    const isUnderBudget = remaining >= 0;
-
-    return {
-      activitiesCost,
-      diningCost,
-      transportCost,
-      totalSpent,
-      remaining: Math.abs(remaining),
-      isUnderBudget
-    };
-  }, [items, initialBudget]);
+  const expenseStats = useMemo(
+    () => computeSummaryExpenses(items, { memberCount, initialBudget }),
+    [items, memberCount, initialBudget]
+  );
 
   // Nhóm các điểm đến theo ngày
   const itemsByDay = useMemo(() => {
