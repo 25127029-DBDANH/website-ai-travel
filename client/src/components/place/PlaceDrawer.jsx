@@ -372,7 +372,7 @@ export default function PlaceDrawer({
                     ) : (
                       <>
                         <div className="relative aspect-[16/9] w-full shrink-0 overflow-hidden bg-vn-paper-2">
-                          {displayPhoto ? (
+                          {String(displayPhoto || '').trim() ? (
                             <img
                               src={displayPhoto}
                               alt={displayName}
@@ -653,6 +653,7 @@ export default function PlaceDrawer({
                                     className={cn(
                                       ACTION_BTN_BASE,
                                       ACTION_BTN_PRIMARY,
+                                      'px-2.5 sm:px-3',
                                       goActionCount !== 2 && 'col-span-2 lg:col-span-1'
                                     )}
                                   >
@@ -664,7 +665,7 @@ export default function PlaceDrawer({
                                         className="h-3 w-3 object-contain"
                                       />
                                     </span>
-                                    <span className="truncate">{t('place.directions')}</span>
+                                    <span className="whitespace-nowrap">{t('place.directions')}</span>
                                     <ExternalLink className="h-3 w-3 shrink-0 opacity-85" aria-hidden="true" />
                                   </a>
                                 ) : null}
@@ -676,6 +677,7 @@ export default function PlaceDrawer({
                                     className={cn(
                                       ACTION_BTN_BASE,
                                       ACTION_BTN_SECONDARY,
+                                      'px-2.5 sm:px-3',
                                       goActionCount === 1 && 'col-span-2 lg:col-span-1'
                                     )}
                                   >

@@ -19,9 +19,9 @@ export default function NotFoundPage() {
             404
           </p>
           <h1 className="mt-2 font-serif text-xl font-bold text-vn-ink">
-            {t('itinerary.notFound.title')}
+            {t('notFound.title')}
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">{t('itinerary.notFound.body')}</p>
+          <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">{t('notFound.body')}</p>
           <Link to="/" className="btn-lacquer mt-6 !min-h-[44px] !px-6 !text-sm">
             {t('nav.backHome')}
           </Link>

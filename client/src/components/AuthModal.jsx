@@ -242,6 +242,7 @@ export default function AuthModal() {
             id="auth-form"
             onSubmit={handleSubmit}
             onKeyDown={blockImeEnter}
+            noValidate
             className="mt-4 grid gap-3"
           >
             <div className="grid gap-1.5">

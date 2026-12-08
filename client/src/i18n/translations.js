@@ -287,14 +287,14 @@ export const translations = {
 
     'form.title': 'How many days are you in Saigon?',
     'form.subtitle':
-      'Answer four questions and get your plan day by day: times, ticket prices and the estimated fare for each ride.',
+      'Answer five quick steps and get your plan day by day: times, ticket prices and the estimated fare for each ride.',
     'form.tab.form': 'Quick form',
     'form.tab.sentence': 'Describe it',
     'form.quickFill.label': 'Fill it in with one sentence',
     'form.quickFill.placeholder':
       'e.g. 2 days in District 1, family of 4, 3 million VND, love food and coffee',
     'form.quickFill.apply': 'Apply',
-    'form.quickFill.hint': 'Press Enter or tap Apply to fill in the form below.',
+    'form.quickFill.hint': 'Press Enter or tap Fill in from my description to fill in the form below.',
     'form.startLabel': 'Starting point',
     'form.startDefault': 'District 1, Ho Chi Minh City',
     'form.startPlaceholder': 'e.g. District 1, Ho Chi Minh City',
@@ -636,6 +636,8 @@ export const translations = {
     'itinerary.loading': 'Loading your trip...',
     'itinerary.generating.title': 'Building your itinerary...',
     'itinerary.generating.hint': 'This usually takes 10–15 seconds.',
+    'notFound.title': 'Page not found',
+    'notFound.body': 'This link may be broken or the page has been moved.',
     'itinerary.notFound.title': 'Trip not found',
     'itinerary.notFound.body': 'This link may be wrong or the trip was removed.',
     'itinerary.earlyNote': "Tip: answer the guide's question to start building your plan.",
@@ -1746,14 +1748,14 @@ export const translations = {
 
     'form.title': 'Bạn ở Sài Gòn mấy ngày?',
     'form.subtitle':
-      'Trả lời 4 câu, lịch hiện ra theo từng ngày: giờ đi, giá vé, cước xe từng chặng.',
+      'Qua 5 bước gọn nhẹ, lịch hiện ra theo từng ngày: giờ đi, giá vé, cước xe từng chặng.',
     'form.tab.form': 'Form nhanh',
     'form.tab.sentence': 'Mô tả chuyến đi',
     'form.quickFill.label': 'Điền nhanh bằng 1 câu',
     'form.quickFill.placeholder':
       'VD: 2 ngày ở Quận 1 với gia đình 4 người, 3 triệu, thích ăn uống và cà phê',
     'form.quickFill.apply': 'Áp dụng',
-    'form.quickFill.hint': 'Nhấn Enter hoặc Áp dụng để tự điền vào form bên dưới.',
+    'form.quickFill.hint': 'Nhấn Enter hoặc Tự điền từ mô tả để điền nhanh vào form bên dưới.',
     'form.startLabel': 'Điểm xuất phát',
     'form.startDefault': 'Quận 1, TP. Hồ Chí Minh',
     'form.startPlaceholder': 'VD: Quận 1, TP. Hồ Chí Minh',
@@ -2093,6 +2095,8 @@ export const translations = {
     'itinerary.loading': 'Đang tải chuyến đi...',
     'itinerary.generating.title': 'Đang sắp xếp lịch trình cho bạn...',
     'itinerary.generating.hint': 'Thường mất khoảng 10-15 giây.',
+    'notFound.title': 'Không tìm thấy trang',
+    'notFound.body': 'Đường dẫn có thể sai hoặc trang đã được chuyển đi.',
     'itinerary.notFound.title': 'Không tìm thấy chuyến đi',
     'itinerary.notFound.body': 'Đường dẫn có thể sai hoặc chuyến đi đã bị xóa.',
     'itinerary.earlyNote': 'Mẹo: trả lời câu hỏi của trợ lý để bắt đầu dựng lịch trình.',
