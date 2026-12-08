@@ -260,7 +260,12 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       requestAnimationFrame(() => sentenceRef.current?.focus());
       return;
     }
-    const applied = applyParsedToForm(form, parsed, lastParse);
+    const applied = applyParsedToForm(form, parsed, lastParse, districtRows);
+    if (applied.parse.keys.length === 0) {
+      setQuickFillError(t('form.sentence.parsedNone'));
+      requestAnimationFrame(() => sentenceRef.current?.focus());
+      return;
+    }
     const adjusted = autoAdjustments(form, applied.form);
     setForm(adjusted.form);
     setLastParse(applied.parse);

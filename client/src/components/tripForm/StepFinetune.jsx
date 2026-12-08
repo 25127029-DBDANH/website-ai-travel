@@ -128,10 +128,10 @@ export default function StepFinetune({ form, onPatch, errors, districtRows, t, l
         .join(' · ') || empty
   };
 
-  const avoidDistrictOptions =
-    Array.isArray(districtRows) && districtRows.length
-      ? districtRows.map(({ district, count }) => ({ name: district, count }))
-      : CATALOG_DISTRICTS;
+  const liveAvoidOptions = Array.isArray(districtRows)
+    ? districtRows.filter((row) => row?.district).map(({ district, count }) => ({ name: district, count }))
+    : [];
+  const avoidDistrictOptions = liveAvoidOptions.length ? liveAvoidOptions : CATALOG_DISTRICTS;
 
   return (
     <div className="border-t border-vn-rule pt-5">

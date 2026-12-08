@@ -263,4 +263,12 @@ test('parseDraft drops legacy non-catalog avoid_districts while retaining Quận
   const parsed = parseDraft(legacyRaw);
   assert.ok(parsed);
   assert.deepEqual(parsed.form.avoid_districts, ['Quận 10', 'Quận 11']);
+
+  const liveRows = [
+    { district: 'Quận 10', count: 107 },
+    { district: 'Bình Thạnh', count: 15 }
+  ];
+  const parsedLive = parseDraft(legacyRaw, undefined, liveRows);
+  assert.ok(parsedLive);
+  assert.deepEqual(parsedLive.form.avoid_districts, ['Quận 10', 'Bình Thạnh']);
 });

@@ -1,5 +1,6 @@
 import { isValidSouthVnCoord } from './geoApi.js';
 import {
+  allowedAvoidDistricts,
   defaultTripForm,
   derivePace,
   FORM_DIETARY,
@@ -17,7 +18,6 @@ import {
   validateDaySchedules
 } from './tripFormLogic.js';
 import {
-  DISTRICTS,
   suggestTransport,
   TRIP_OPTION_VALUES
 } from './tripOptions.js';
@@ -275,7 +275,7 @@ export function serializeDraft({ form, step, sentence = '' }) {
   });
 }
 
-export function parseDraft(raw, fallbackStartLocation) {
+export function parseDraft(raw, fallbackStartLocation, districtRows) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
 
   let data;
@@ -310,6 +310,8 @@ export function parseDraft(raw, fallbackStartLocation) {
     f.start_lng !== null &&
     f.start_lng !== undefined &&
     isValidSouthVnCoord(f.start_lat, f.start_lng);
+
+  const validAvoidDistricts = allowedAvoidDistricts(districtRows);
 
   const form = {
     ...base,
@@ -347,7 +349,7 @@ export function parseDraft(raw, fallbackStartLocation) {
       ? f.dietary.filter((item) => FORM_DIETARY.includes(item))
       : [],
     avoid_districts: Array.isArray(f.avoid_districts)
-      ? f.avoid_districts.filter((d) => DISTRICTS.includes(d)).slice(0, MAX_AVOID_DISTRICTS)
+      ? f.avoid_districts.filter((d) => validAvoidDistricts.includes(d)).slice(0, MAX_AVOID_DISTRICTS)
       : [],
     must_visit: mustVisit,
     custom_notes: typeof f.custom_notes === 'string' ? f.custom_notes : ''
@@ -361,9 +363,9 @@ export function parseDraft(raw, fallbackStartLocation) {
   };
 }
 
-export function readSessionDraft(fallbackStartLocation) {
+export function readSessionDraft(fallbackStartLocation, districtRows) {
   try {
-    return parseDraft(window.sessionStorage.getItem(DRAFT_STORAGE_KEY), fallbackStartLocation);
+    return parseDraft(window.sessionStorage.getItem(DRAFT_STORAGE_KEY), fallbackStartLocation, districtRows);
   } catch {
     return null;
   }

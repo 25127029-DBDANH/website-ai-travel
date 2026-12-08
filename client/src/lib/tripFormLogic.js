@@ -366,7 +366,7 @@ export function buildSpecialNotes(customNotes = '') {
   return rawSpecialNotes(customNotes).slice(0, 500);
 }
 
-function parsedPatch(parsed) {
+function parsedPatch(parsed, districtRows) {
   const patch = {};
   if (parsed.start_location) {
     patch.start_location = parsed.start_location;
@@ -394,8 +394,9 @@ function parsedPatch(parsed) {
   const dietary = (parsed.dietary || []).filter((value) => FORM_DIETARY.includes(value));
   if (dietary.length) patch.dietary = dietary;
 
+  const supportedAvoidDistricts = allowedAvoidDistricts(districtRows);
   const avoid = (parsed.avoid_districts || [])
-    .filter((district) => DISTRICTS.includes(district))
+    .filter((district) => supportedAvoidDistricts.includes(district))
     .slice(0, MAX_AVOID_DISTRICTS);
   if (avoid.length) patch.avoid_districts = avoid;
 
@@ -419,7 +420,7 @@ function parsedPatch(parsed) {
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Undo the previous parse for fields the user has not touched since, then apply the new one.
-export function applyParsedToForm(form, parsed, lastParse = null) {
+export function applyParsedToForm(form, parsed, lastParse = null, districtRows) {
   const base = { ...form };
   if (lastParse) {
     const revertKeys = lastParse.revertKeys || lastParse.keys;
@@ -430,7 +431,7 @@ export function applyParsedToForm(form, parsed, lastParse = null) {
     }
   }
 
-  const patch = parsedPatch(parsed);
+  const patch = parsedPatch(parsed, districtRows);
   const displayKeys = Object.keys(patch).filter(
     (key) => key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng'
   );
@@ -615,7 +616,7 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
   };
 }
 
-function allowedAvoidDistricts(districtRows) {
+export function allowedAvoidDistricts(districtRows) {
   if (!Array.isArray(districtRows) || !districtRows.length) return DISTRICTS;
   const rows = districtRows.map((row) => row?.district).filter(Boolean);
   return rows.length ? rows : DISTRICTS;

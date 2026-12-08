@@ -349,7 +349,38 @@ test('parseTripSentence recognizes Quận 10 and Quận 11 without false Quận 
     NOW
   );
   assert.equal(parsedAvoid.district, 'Quận 3');
-  assert.deepEqual(parsedAvoid.avoid_districts, ['Quận 11', 'Quận 10']);
+  assert.deepEqual(parsedAvoid.avoid_districts, ['Quận 10', 'Quận 11']);
+
+  const commaAvoid = parseTripSentence('tránh Q1, Q10', NOW);
+  assert.deepEqual(commaAvoid.avoid_districts, ['Quận 1', 'Quận 10']);
+  assert.equal(commaAvoid.district, null);
+  assert.equal(commaAvoid.start_location, null);
+
+  const avoidThenGo = parseTripSentence('tránh Q10, đi Q1', NOW);
+  assert.deepEqual(avoidThenGo.avoid_districts, ['Quận 10']);
+  assert.equal(avoidThenGo.district, 'Quận 1');
+  assert.equal(avoidThenGo.start_location, 'Quận 1, TP. Hồ Chí Minh');
+
+  const mixedAvoid = parseTripSentence('tránh Q1, Q.10 và Q.11, ở Q3', NOW);
+  assert.deepEqual(mixedAvoid.avoid_districts, ['Quận 1', 'Quận 10', 'Quận 11']);
+  assert.equal(mixedAvoid.district, 'Quận 3');
+
+  const nonDistrictAvoid = parseTripSentence('tránh nắng, đi Q1', NOW);
+  assert.deepEqual(nonDistrictAvoid.avoid_districts, []);
+  assert.equal(nonDistrictAvoid.district, 'Quận 1');
+
+  const manyAvoid = parseTripSentence('tránh Quận 4, Quận 7, Bình Thạnh, Quận 10', NOW);
+  assert.deepEqual(manyAvoid.avoid_districts, ['Quận 4', 'Quận 7', 'Bình Thạnh', 'Quận 10']);
+  const filteredAfterSlice = applyParsedToForm(defaultTripForm(), manyAvoid);
+  assert.deepEqual(filteredAfterSlice.form.avoid_districts, ['Quận 10']);
+
+  for (const staleSentence of ['tránh Quận 7', 'tránh TP. Thủ Đức']) {
+    const staleParsed = parseTripSentence(staleSentence, NOW);
+    const staleApplied = applyParsedToForm(defaultTripForm(), staleParsed);
+    assert.deepEqual(staleApplied.parse.keys, []);
+  }
+  const tripFormSrc = readFileSync(new URL('../src/components/TripForm.jsx', import.meta.url), 'utf8');
+  assert.ok(tripFormSrc.includes('applied.parse.keys.length === 0'));
 
   const parsedD10 = parseTripSentence('1 ngày ở Quận 10, 2 triệu', NOW);
   assert.equal(parsedD10.district, 'Quận 10');
@@ -363,6 +394,14 @@ test('parseTripSentence recognizes Quận 10 and Quận 11 without false Quận 
     avoid_districts: ['Quận 10', 'Quận 7', 'Quận 11']
   });
   assert.deepEqual(applied.form.avoid_districts, ['Quận 10', 'Quận 11']);
+
+  const appliedLive = applyParsedToForm(
+    defaultTripForm(),
+    { avoid_districts: ['Quận 4', 'Quận 7', 'Quận 10'] },
+    null,
+    [{ district: 'Quận 10', count: 107 }, { district: 'Quận 4', count: 12 }]
+  );
+  assert.deepEqual(appliedLive.form.avoid_districts, ['Quận 4', 'Quận 10']);
 
   const reqDefault = buildAiRequest({
     ...defaultTripForm(),

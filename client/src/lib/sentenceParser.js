@@ -229,6 +229,29 @@ const DISTRICT_MATCHERS = [
 const AVOID_CLAUSE_PATTERN =
   /\b(?:tranh|khong\s+(?:muon\s+)?(?:di|den|ghe)|bo\s+qua|avoid|skip)\s+((?:(?:\bq|\btp)\.|[^.,;!?\n])+)/g;
 
+const LEADING_DISTRICT_CONTINUATION = new RegExp(
+  `^\\s*(?:,|/|&|\\b(?:va|and|hoac|or)\\b)\\s*(?:(?:va|and|hoac|or)\\s+)?(?:${DISTRICT_MATCHERS.map(
+    (matcher) => matcher.pattern.source
+  ).join('|')})`
+);
+
+function extractOrderedDistricts(segment) {
+  const hits = [];
+  for (const matcher of DISTRICT_MATCHERS) {
+    matcher.pattern.lastIndex = 0;
+    let hit;
+    while ((hit = matcher.pattern.exec(segment)) !== null) {
+      hits.push({ index: hit.index, name: matcher.name });
+    }
+  }
+  hits.sort((a, b) => a.index - b.index);
+  const ordered = [];
+  for (const { name } of hits) {
+    if (!ordered.includes(name)) ordered.push(name);
+  }
+  return ordered;
+}
+
 function firstMatching(text, patterns) {
   return Object.entries(patterns).find(([, pattern]) => pattern.test(text))?.[0] ?? null;
 }
@@ -246,20 +269,29 @@ function parseGroupSize(text) {
 function parseDistricts(text) {
   const avoidDistricts = [];
   let remaining = text;
+  let lastEnd = 0;
 
   for (const match of text.matchAll(AVOID_CLAUSE_PATTERN)) {
-    const clause = match[1];
-    let foundInClause = false;
-    for (const matcher of DISTRICT_MATCHERS) {
-      matcher.pattern.lastIndex = 0;
-      if (matcher.pattern.test(clause)) {
-        foundInClause = true;
-        if (!avoidDistricts.includes(matcher.name)) avoidDistricts.push(matcher.name);
+    if (match.index < lastEnd) continue;
+    const initial = extractOrderedDistricts(match[1]);
+    if (initial.length === 0) continue;
+
+    for (const name of initial) {
+      if (!avoidDistricts.includes(name)) avoidDistricts.push(name);
+    }
+
+    let end = match.index + match[0].length;
+    while (end < text.length) {
+      const cont = LEADING_DISTRICT_CONTINUATION.exec(text.slice(end));
+      if (!cont) break;
+      for (const name of extractOrderedDistricts(cont[0])) {
+        if (!avoidDistricts.includes(name)) avoidDistricts.push(name);
       }
+      end += cont[0].length;
     }
-    if (foundInClause) {
-      remaining = remaining.replace(match[0], ' ');
-    }
+
+    remaining = remaining.slice(0, match.index) + ' '.repeat(end - match.index) + remaining.slice(end);
+    lastEnd = end;
   }
 
   let district = null;
@@ -278,7 +310,7 @@ function parseDistricts(text) {
   return {
     district,
     start_location,
-    avoid_districts: avoidDistricts.slice(0, 3)
+    avoid_districts: avoidDistricts
   };
 }
 
