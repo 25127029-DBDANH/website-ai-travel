@@ -1,3 +1,4 @@
+import { isDayLocked } from './billing.js';
 import { applicableMealDays, mealPreference } from './mealPlanning.js';
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { preferenceOptions } from '../i18n/translations.js';
@@ -564,7 +565,7 @@ export function isValidInterestList(interests) {
   );
 }
 
-export function validateTripForm(form, budgetDraft = null, now = new Date(), districtRows) {
+export function validateTripForm(form, budgetDraft = null, now = new Date(), districtRows, maxDays = null) {
   const errors = { ...validateDistricts(form), ...validateMeals(form, districtRows) };
   const start = String(form.start_location || '').trim();
   if (!start || start.length > 200) {
@@ -572,6 +573,8 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
   }
   if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
     errors.days = 'days';
+  } else if (isDayLocked(form.days, maxDays)) {
+    errors.days = 'days_locked';
   }
   if (!isValidTravelDate(form.travel_date, now)) {
     errors.travel_date = 'travel_date';

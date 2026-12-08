@@ -1,3 +1,4 @@
+import { isDayLocked } from './billing.js';
 import { isValidSouthVnCoord } from './geoApi.js';
 import {
   defaultTripForm,
@@ -125,7 +126,7 @@ function budgetError(form, budgetDraft) {
   );
 }
 
-export function validateStep(stepId, form, { budgetDraft = null, now = new Date(), districtRows } = {}) {
+export function validateStep(stepId, form, { budgetDraft = null, now = new Date(), districtRows, maxDays = null } = {}) {
   const errors = {};
   if (!form || typeof form !== 'object') return errors;
 
@@ -140,6 +141,8 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       Object.assign(errors, validateDistricts(form));
       if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
         errors.days = 'days';
+      } else if (isDayLocked(form.days, maxDays)) {
+        errors.days = 'days_locked';
       }
       if (!isValidTravelDate(form.travel_date, now)) {
         errors.travel_date = 'travel_date';

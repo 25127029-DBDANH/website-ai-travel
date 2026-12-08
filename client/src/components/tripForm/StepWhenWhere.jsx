@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { useEntitlements } from '../../context/EntitlementsContext.jsx';
 import { isDayLocked } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
-import { dayHoursSummaryText, daysPatch, getInvalidScheduleDays, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
+import { dayHoursSummaryText, daysPatch, getInvalidScheduleDays, isValidTravelDate, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
 import { addDateDays, DAY_PRESETS, hcmcDate } from '../../lib/tripOptions.js';
 import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper } from './controls.jsx';
 import DistrictPicker from './DistrictPicker.jsx';
@@ -61,6 +61,9 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   const today = hcmcDate();
   const minDate = addDateDays(today, -1);
   const maxDate = addDateDays(today, 365);
+  const travelDateError =
+    errorText('travel_date') ||
+    (form.travel_date && !isValidTravelDate(form.travel_date) ? t('form.validation.travel_date') : '');
 
   return (
     <div className="space-y-6">
@@ -217,13 +220,13 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
               max={maxDate}
               value={form.travel_date}
               onChange={(event) => onPatch({ travel_date: event.target.value })}
-              aria-invalid={Boolean(errors?.travel_date) || undefined}
-              aria-describedby={errors?.travel_date ? 'trip-travel-date-error' : 'trip-travel-date-hint'}
-              className={cn('input pl-10', errors?.travel_date && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
+              aria-invalid={Boolean(travelDateError) || undefined}
+              aria-describedby={travelDateError ? 'trip-travel-date-error' : 'trip-travel-date-hint'}
+              className={cn('input pl-10', travelDateError && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
             />
           </div>
-          <FieldError id="trip-travel-date-error" message={errorText('travel_date')} />
-          {!errors?.travel_date && (
+          <FieldError id="trip-travel-date-error" message={travelDateError} />
+          {!travelDateError && (
             <p id="trip-travel-date-hint" className="mt-1.5 text-xs text-vn-ink-2">
               {t('form.travelDateHint')}
             </p>

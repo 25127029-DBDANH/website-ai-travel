@@ -22,14 +22,17 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
   const suggested = suggestTransport(form);
   const walkDisabled = form.mobility === 'limited';
 
+  const isGroupType = form.companions === 'friends' || form.companions === 'family';
+  const largeGroupWalk = form.transport_mode === 'walk' && Number(form.group_size) >= 6;
   const groupSizeOptions = useMemo(
     () =>
       GROUP_SIZES.map((count) => ({
         value: count,
         label: t('form.options.groupCount', { count }),
-        icon: count === 1 ? User : Users
+        icon: count === 1 ? User : Users,
+        disabled: isGroupType && count < 2
       })),
-    [t]
+    [t, isGroupType]
   );
 
   const transportOptions = useMemo(
@@ -130,8 +133,15 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
             onChange={(mode) => onPatch({ transport_mode: mode, transport_manual: true })}
             dataSelect="transport-mode"
           />
-          <p id="trip-transport-hint" className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
-            {walkDisabled ? t('form.transportWalkDisabled') : t('form.transport.hint')}
+          <p
+            id="trip-transport-hint"
+            className={`mt-1.5 text-xs leading-relaxed ${!walkDisabled && largeGroupWalk ? 'font-medium text-amber-800' : 'text-vn-ink-2'}`}
+          >
+            {walkDisabled
+              ? t('form.transportWalkDisabled')
+              : largeGroupWalk
+                ? t('form.transport.largeGroupWalkHint')
+                : t('form.transport.hint')}
           </p>
         </div>
       </div>

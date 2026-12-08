@@ -228,7 +228,7 @@ export default function StartAddressField({
   const listboxId = `${baseId}-address-listbox`;
   const optionId = (idx) => `${baseId}-address-opt-${idx}`;
   const hasSuggestionPopup = listOpen && suggestions.length > 0;
-  const showPopup = hasSuggestionPopup || (listOpen && Boolean(searchStatus));
+  const showPopup = hasSuggestionPopup || (listOpen && (searching || Boolean(searchStatus)));
 
   return (
     <div ref={rootRef} className={cn('min-w-0', highlighted && HIGHLIGHT_RING)}>
@@ -273,6 +273,7 @@ export default function StartAddressField({
           onChange={(event) => {
             shouldSearchRef.current = true;
             setGeoNotice('');
+            setSearchStatus('');
             onChange({
               start_location: event.target.value,
               start_lat: null,
@@ -373,11 +374,13 @@ export default function StartAddressField({
                 aria-live="polite"
                 className="px-3.5 py-2.5 text-xs font-medium text-vn-ink-2"
               >
-                {searchStatus === 'rate_limited'
-                  ? t('form.address.rateLimited')
-                  : searchStatus === 'error'
-                    ? t('form.address.searchError')
-                    : t('form.address.noResults')}
+                {searching
+                  ? t('form.address.searching')
+                  : searchStatus === 'rate_limited'
+                    ? t('form.address.rateLimited')
+                    : searchStatus === 'error'
+                      ? t('form.address.searchError')
+                      : t('form.address.noResults')}
               </p>
             )}
           </div>
