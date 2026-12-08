@@ -753,6 +753,14 @@ def parse_args(argv=None):
         help="Chấm lại tất cả result.json trong cache mà không mở trình duyệt",
     )
     parser.add_argument("--input", type=Path, metavar="CSV")
+    parser.add_argument("--cache-dir", type=Path, default=CACHE, metavar="DIR")
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=CSV_PATH,
+        metavar="CSV",
+        help="File CSV lưu kết quả kiểm chứng",
+    )
     parser.add_argument(
         "--profile-dir",
         type=_non_empty_path,
@@ -779,12 +787,12 @@ def main(argv=None):
     args = parse_args(argv)
     places = read_places(args.input)
     if args.reclassify:
-        reclassify(places, cache_dir=CACHE, csv_path=CSV_PATH)
+        reclassify(places, cache_dir=args.cache_dir, csv_path=args.output)
         return 0
     return crawl(
         places,
-        cache_dir=CACHE,
-        csv_path=CSV_PATH,
+        cache_dir=args.cache_dir,
+        csv_path=args.output,
         limit=args.limit,
         only=args.only,
         refresh=args.refresh,

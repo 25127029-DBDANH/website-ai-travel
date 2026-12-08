@@ -99,6 +99,76 @@ GROUPS = {
     "tttm": Group("shopping", ("trung tâm thương mại", "mall"), ("mua sắm",)),
     "cho_dem": Group("shopping", ("chợ đêm",), ("chợ", "buổi tối")),
     "nha_sach": Group("shopping", ("đường sách", "nhà sách lớn"), ("nhà sách", "mua sắm")),
+    # Ẩm thực mở rộng (không thêm cà phê)
+    "mon_hoa": Group(
+        "food",
+        ("quán ăn người hoa", "dim sum", "hủ tiếu mì"),
+        ("người Hoa", "hủ tiếu", "đặc sản"),
+        150,
+    ),
+    "mon_viet": Group(
+        "food",
+        ("phở", "cơm tấm", "bún bò", "bánh mì", "bún riêu"),
+        ("bình dân", "đặc sản", "phở", "bánh mì"),
+        150,
+    ),
+    "nha_hang_chau_a": Group(
+        "food",
+        ("nhà hàng nhật", "nhà hàng hàn quốc", "nhà hàng thái"),
+        ("nổi tiếng", "ẩm thực châu Á"),
+        150,
+    ),
+    "lau": Group("food", ("quán lẩu", "lẩu hải sản"), ("lẩu", "nhậu", "nổi tiếng"), 150),
+    "nuong": Group("food", ("quán nướng", "bbq"), ("nướng", "nhậu"), 150),
+    "quan_chay": Group(
+        "food",
+        ("quán chay", "nhà hàng chay"),
+        ("chay", "bình dân", "địa phương"),
+        100,
+    ),
+    # Tham quan
+    "bao_tang_di_tich": Group(
+        "culture",
+        ("bảo tàng", "di tích lịch sử"),
+        ("bảo tàng", "lịch sử", "di sản"),
+        50,
+    ),
+    "chua_nha_tho": Group(
+        "culture",
+        ("chùa", "nhà thờ", "hội quán"),
+        ("tôn giáo", "di sản", "người Hoa"),
+        50,
+    ),
+    "cong_vien": Group("park", ("công viên",), ("công viên", "cây xanh"), 50),
+    # Giải trí mở rộng
+    "karaoke": Group("entertainment", ("karaoke",), ("giải trí", "buổi tối", "giới trẻ"), 100),
+    "phong_tra": Group(
+        "entertainment",
+        ("phòng trà", "nhạc sống"),
+        ("buổi tối", "nhạc sống", "giới trẻ"),
+        80,
+    ),
+    "bar_pub": Group("entertainment", ("bar", "pub"), ("buổi tối", "giới trẻ", "nhậu"), 100),
+    "game_center": Group(
+        "entertainment",
+        ("game center", "khu trò chơi điện tử"),
+        ("vui chơi", "giới trẻ"),
+        80,
+    ),
+    # Mua sắm mở rộng
+    "cho": Group("shopping", ("chợ",), ("chợ", "mua sắm"), 150),
+    "pho_chuyen_doanh": Group(
+        "shopping",
+        ("phố chuyên doanh", "phố mua sắm"),
+        ("mua sắm", "địa phương"),
+        80,
+    ),
+    "luu_niem": Group(
+        "shopping",
+        ("cửa hàng lưu niệm", "quà lưu niệm"),
+        ("mua sắm", "lưu niệm"),
+        50,
+    ),
 }
 # Excel's _is_chain_cafe needs a pre-labelled café/chain column; search results have neither.
 CHAIN = re.compile(
@@ -107,10 +177,21 @@ CHAIN = re.compile(
 )
 
 
-def query_plan():
+def resolve_districts(districts=None):
+    if not districts:
+        return DISTRICTS
+    selected = tuple(dict.fromkeys(districts))
+    invalid = [d for d in selected if d not in DISTRICTS]
+    if invalid:
+        raise ValueError(f"Quận không hợp lệ: {', '.join(invalid)}")
+    return selected
+
+
+def query_plan(districts=None):
+    target_districts = resolve_districts(districts)
     for group, spec in GROUPS.items():
         for term in spec.terms:
-            for district in DISTRICTS:
+            for district in target_districts:
                 yield group, district, f"{term}, {district}, Thành phố Hồ Chí Minh"
 
 
@@ -202,7 +283,7 @@ class MapsCache:
         if is_blocked(final, raw, status):
             raise Blocked
         if (status and status >= 400) or not maps_url(final):
-            raise ValueError(f"Trang Maps không khả dụng (HTTP {status})")
+            raise ValueError(f"Trang Maps không khả dụng (HTTP {status}, url={final})")
         body = strip_html(raw)
         with atomic_text(path) as f:
             f.write(f'<base href="{html.escape(final, quote=True)}">\n{body}')
@@ -221,9 +302,13 @@ class MapsCache:
 
 
 def search_rows(plan, maps):
-    for group, district, query in plan:
+    items = list(plan)
+    total = len(items)
+    for idx, (group, district, query) in enumerate(items, 1):
         spec = GROUPS[group]
-        for hit in maps.results(build_search_url(query)):
+        hits = list(maps.results(build_search_url(query)))
+        print(f"[{idx}/{total}] {group} | {district} | {query} → {len(hits)}", flush=True)
+        for hit in hits:
             yield dict(
                 name=hit["name"],
                 name_vi=hit["name"],
@@ -322,7 +407,8 @@ def enrich(row, maps):
     return dict(row, address=hit["address"] or row["address"], **measures)
 
 
-def filter_rows(rows, catalog, maps, cap=12):
+def filter_rows(rows, catalog, maps, cap=12, districts=None):
+    allowed_districts = set(resolve_districts(districts))
     selected = []
     counts = Counter()
     for row in rows:
@@ -330,7 +416,7 @@ def filter_rows(rows, catalog, maps, cap=12):
         key = (row["district"], row["group"])
         if (
             not spec
-            or row["district"] not in DISTRICTS
+            or row["district"] not in allowed_districts
             or row["category"] != spec.category
             or row["source"] not in SOURCES
             or counts[key] >= cap
@@ -358,22 +444,33 @@ def filter_rows(rows, catalog, maps, cap=12):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="cmd", required=True)
-    commands.add_parser("plan")
+    plan_cmd = commands.add_parser("plan")
     run = commands.add_parser("run")
     filt = commands.add_parser("filter")
+    for command in (plan_cmd, run, filt):
+        command.add_argument(
+            "--districts",
+            nargs="+",
+            metavar="DISTRICT",
+            help="Giới hạn quận (mặc định cả 5 quận)",
+        )
     for command in (run, filt):
         command.add_argument("--cache-dir", type=Path, default=CACHE)
         command.add_argument("--profile-dir", type=Path)
         command.add_argument("--dry-run", action="store_true", help="Chỉ đọc cache Maps")
         command.add_argument("--output", type=Path)
+        command.add_argument("--headed", action="store_true", help="Hiện cửa sổ Chromium")
     run.add_argument("--limit-queries", type=int)
-    run.add_argument("--headed", action="store_true", help="Hiện cửa sổ Chromium")
     filt.add_argument("--input", type=Path, nargs="+", required=True)
     filt.add_argument("--catalog", type=Path, default=CATALOG)
     filt.add_argument("--cap", type=int, default=12, help="Trần mỗi nhóm trong một quận")
     args = parser.parse_args(argv)
+    try:
+        districts = resolve_districts(args.districts)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.cmd == "plan":
-        for group, district, query in query_plan():
+        for group, district, query in query_plan(districts):
             print(group, district, query, sep="\t")
         return 0
     if (getattr(args, "limit_queries", 0) or 0) < 0 or getattr(args, "cap", 0) < 0:
@@ -382,11 +479,11 @@ def main(argv=None):
         with ExitStack() as stack:
             maps = MapsCache(args, stack)
             if args.cmd == "run":
-                rows = list(search_rows(islice(query_plan(), args.limit_queries), maps))
+                rows = list(search_rows(islice(query_plan(districts), args.limit_queries), maps))
                 output = args.output or args.cache_dir / "candidates_gmaps.csv"
             else:
                 catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
-                rows = filter_rows(read_candidates(args.input), catalog, maps, args.cap)
+                rows = filter_rows(read_candidates(args.input), catalog, maps, args.cap, districts)
                 output = args.output or args.cache_dir / "filtered.csv"
             write_candidates(output, rows)
             print(f"{len(rows)} ứng viên → {output}. Cache thiếu {maps.misses} trang.")

@@ -38,10 +38,35 @@ def test_query_matrix_and_tags():
     from app.services.interests import INTEREST_DEFINITIONS
 
     districts = {f"Quận {n}" for n in (1, 3, 5, 10, 11)}
-    groups = {"an_vat", "khu_vui_choi", "giai_tri", "tttm", "cho_dem", "nha_sach"}
+    expected_groups = {
+        "an_vat",
+        "khu_vui_choi",
+        "giai_tri",
+        "tttm",
+        "cho_dem",
+        "nha_sach",
+        "mon_hoa",
+        "mon_viet",
+        "nha_hang_chau_a",
+        "lau",
+        "nuong",
+        "quan_chay",
+        "bao_tang_di_tich",
+        "chua_nha_tho",
+        "cong_vien",
+        "karaoke",
+        "phong_tra",
+        "bar_pub",
+        "game_center",
+        "cho",
+        "pho_chuyen_doanh",
+        "luu_niem",
+    }
+    assert set(d.GROUPS) == expected_groups
+    assert all(spec.category != "cafe" for spec in d.GROUPS.values())
     plan = list(d.query_plan())
     assert {(group, district) for group, district, _ in plan} == set(
-        itertools.product(groups, districts)
+        itertools.product(expected_groups, districts)
     )
     for group, district, query in plan:
         assert district in query
@@ -50,6 +75,42 @@ def test_query_matrix_and_tags():
             spec.category in v["categories"] and set(spec.tags) & set(v["tags"])
             for v in INTEREST_DEFINITIONS.values()
         )
+
+
+def test_districts_filter_and_cli(tmp_path, capsys):
+    subset = ["Quận 10", "Quận 11"]
+    assert d.main(["plan", "--districts", *subset]) == 0
+    lines = [line.split("\t") for line in capsys.readouterr().out.strip().splitlines()]
+    assert {district for _, district, _ in lines} == set(subset)
+    assert {group for group, _, _ in lines} == set(d.GROUPS)
+
+    q1 = candidate(district="Quận 1", lat="10.7725", lng="106.698")
+    q10 = candidate(
+        name="Chè Mây Quận 10",
+        name_vi="Chè Mây Quận 10",
+        district="Quận 10",
+        lat="10.773",
+        lng="106.667",
+    )
+    q11 = candidate(
+        name="Ốc Nướng Đầm Sen",
+        name_vi="Ốc Nướng Đầm Sen",
+        district="Quận 11",
+        lat="10.7635",
+        lng="106.6568",
+    )
+    selected = d.filter_rows([q1, q10, q11], [], None, districts=subset)
+    assert [r["district"] for r in selected] == ["Quận 10", "Quận 11"]
+
+    with pytest.raises(SystemExit) as exc:
+        d.main(["plan", "--districts", "Quận 99"])
+    assert exc.value.code == 2
+
+    args = crawl_gmaps.parse_args(
+        ["--cache-dir", str(tmp_path / "cache"), "--output", str(tmp_path / "out.csv")]
+    )
+    assert args.cache_dir == tmp_path / "cache"
+    assert args.output == tmp_path / "out.csv"
 
 
 @pytest.mark.parametrize(
