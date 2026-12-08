@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.dependencies import get_optional_user
+from app.core.rate_limit import check_ai_rate_limit
 from app.core.request_ip import _client_ip
 from app.db.models import User
 from app.db.session import get_db
@@ -193,6 +194,7 @@ async def suggest_trip_concept(
 ) -> ConceptResponse:
     await _validate_meal_districts(payload, db)
     entitlements = await enforce_max_days(db, user, session_id, payload.days)
+    check_ai_rate_limit("concept", build_owner_key(user, session_id), _client_ip(request))
     service = _get_service(request)
     places = await _load_catalog(db)
     return await _run_with_quota(
@@ -241,6 +243,7 @@ async def suggest_place_swaps(
     user: User | None = Depends(get_optional_user),
     session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> SmartSwapResponse:
+    check_ai_rate_limit("swap", build_owner_key(user, session_id), _client_ip(request))
     service = _get_service(request)
     places = await _load_catalog(db, district=payload.current_item.district)
 

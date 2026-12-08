@@ -47,6 +47,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         api_key=os.getenv("GEMINI_API_KEY"),
         model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
         ai_provider=ai_provider,
+        daily_token_budget=settings.AI_DAILY_TOKEN_BUDGET,
     )
     await create_tables()
     await upgrade_trip_ownership_schema(engine)
