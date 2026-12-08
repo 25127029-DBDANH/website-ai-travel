@@ -18,7 +18,7 @@ import {
   nextBudget,
   validateTripForm
 } from '../src/lib/tripFormLogic.js';
-import { hasParsedTripContent } from '../src/lib/tripOptions.js';
+import { CATALOG_DISTRICTS, DISTRICTS, hasParsedTripContent } from '../src/lib/tripOptions.js';
 
 const NOW = new Date('2026-11-24T02:00:00Z');
 
@@ -246,7 +246,7 @@ test('buildAiRequest produces payload conforming to server TripConceptRequest sc
     pace_override: 'relaxed',
     custom_notes: 'Đi cùng người lớn tuổi',
     dietary: ['vegetarian', 'no_seafood'],
-    avoid_districts: ['Quận 7']
+    avoid_districts: ['Quận 10']
   };
 
   const req = buildAiRequest(form);
@@ -266,7 +266,7 @@ test('buildAiRequest produces payload conforming to server TripConceptRequest sc
   assert.equal(req.special_notes, 'Đi cùng người lớn tuổi');
   assert.ok(req.special_notes.length <= 500);
   assert.deepEqual(req.dietary, ['vegetarian', 'no_seafood']);
-  assert.deepEqual(req.avoid_districts, ['Quận 7']);
+  assert.deepEqual(req.avoid_districts, ['Quận 10']);
 });
 
 test('validateTripForm requires start_location, positive budget, and at least one preference', () => {
@@ -325,4 +325,57 @@ test('getInvalidScheduleDays flags only the specific invalid day schedule', () =
   assert.equal(invalid[1], undefined);
   assert.deepEqual(invalid[2], { day_end: 'day_hours_min' });
   assert.equal(invalid[3], undefined);
+});
+
+test('CATALOG_DISTRICTS and DISTRICTS stay synced with catalogSnapshot.json without stale districts', () => {
+  const snapshot = JSON.parse(readFileSync(new URL('../src/lib/catalogSnapshot.json', import.meta.url), 'utf8'));
+  const expectedEntries = Object.entries(snapshot.districts).map(([name, count]) => ({ name, count }));
+
+  assert.deepEqual(CATALOG_DISTRICTS, expectedEntries);
+  assert.deepEqual(DISTRICTS, ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11']);
+  assert.equal(
+    CATALOG_DISTRICTS.reduce((sum, item) => sum + item.count, 0),
+    snapshot.total
+  );
+
+  for (const stale of ['Quận 4', 'Quận 7', 'Bình Thạnh', 'Phú Nhuận', 'Thủ Đức']) {
+    assert.equal(DISTRICTS.includes(stale), false, `Expected stale district ${stale} to be absent`);
+  }
+});
+
+test('parseTripSentence recognizes Quận 10 and Quận 11 without false Quận 1 matches and filters avoid_districts', () => {
+  const parsedAvoid = parseTripSentence(
+    '2 ngày ở Quận 3 với bạn bè, thích cà phê, tránh Quận 10 và Q.11',
+    NOW
+  );
+  assert.equal(parsedAvoid.district, 'Quận 3');
+  assert.deepEqual(parsedAvoid.avoid_districts, ['Quận 11', 'Quận 10']);
+
+  const parsedD10 = parseTripSentence('1 ngày ở Quận 10, 2 triệu', NOW);
+  assert.equal(parsedD10.district, 'Quận 10');
+  assert.equal(parsedD10.start_location, 'Quận 10, TP. Hồ Chí Minh');
+
+  const parsedD11 = parseTripSentence('1 ngày quanh Đầm Sen Quận 11, 2 triệu', NOW);
+  assert.equal(parsedD11.district, 'Quận 11');
+  assert.equal(parsedD11.start_location, 'Quận 11, TP. Hồ Chí Minh');
+
+  const applied = applyParsedToForm(defaultTripForm(), {
+    avoid_districts: ['Quận 10', 'Quận 7', 'Quận 11']
+  });
+  assert.deepEqual(applied.form.avoid_districts, ['Quận 10', 'Quận 11']);
+
+  const reqDefault = buildAiRequest({
+    ...defaultTripForm(),
+    avoid_districts: ['Quận 10', 'Quận 7', 'Bình Thạnh', 'Quận 11']
+  });
+  assert.deepEqual(reqDefault.avoid_districts, ['Quận 10', 'Quận 11']);
+
+  const reqLiveRows = buildAiRequest(
+    {
+      ...defaultTripForm(),
+      avoid_districts: ['Quận 10', 'Quận 4']
+    },
+    [{ district: 'Quận 10', count: 107 }, { district: 'Quận 4', count: 12 }]
+  );
+  assert.deepEqual(reqLiveRows.avoid_districts, ['Quận 10', 'Quận 4']);
 });

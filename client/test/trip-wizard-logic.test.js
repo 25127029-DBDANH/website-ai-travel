@@ -67,7 +67,7 @@ test('validateStep validates every step including travel_date bounds and >= 4h d
   assert.equal(validateStep('vibe', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
   assert.equal(validateStep('vibe', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
   assert.equal(
-    validateStep('vibe', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 7'] }).avoid_districts,
+    validateStep('vibe', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'] }).avoid_districts,
     'avoid_districts'
   );
 });
@@ -248,4 +248,19 @@ test('normalizePlaceResult handles both backend and local catalog shapes', () =>
     { id: 'p-cho-ben-thanh', name: 'Chợ Bến Thành', district: 'Quận 1' }
   );
   assert.equal(normalizePlaceResult({}), null);
+});
+
+test('parseDraft drops legacy non-catalog avoid_districts while retaining Quận 10 and Quận 11', () => {
+  const legacyRaw = JSON.stringify({
+    version: DRAFT_VERSION,
+    form: {
+      ...defaultTripForm(),
+      avoid_districts: ['Quận 7', 'Quận 10', 'Bình Thạnh', 'Quận 11']
+    },
+    step: 'vibe',
+    sentence: ''
+  });
+  const parsed = parseDraft(legacyRaw);
+  assert.ok(parsed);
+  assert.deepEqual(parsed.form.avoid_districts, ['Quận 10', 'Quận 11']);
 });

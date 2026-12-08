@@ -115,6 +115,7 @@ export default function StepVibe({
   form,
   onPatch,
   errors,
+  districtRows,
   t,
   lang,
   highlighted,
@@ -335,6 +336,7 @@ export default function StepVibe({
         form={form}
         onPatch={onPatch}
         errors={errors}
+        districtRows={districtRows}
         t={t}
         lang={lang}
         highlighted={highlighted}

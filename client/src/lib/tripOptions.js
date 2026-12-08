@@ -1,3 +1,5 @@
+import snapshot from './catalogSnapshot.json' with { type: 'json' };
+
 export const COMPANION_SIZES = { solo: 1, couple: 2, friends: 4, family: 4 };
 
 export const COMPANION_ALIAS = {
@@ -104,17 +106,10 @@ export function suggestTransport(form) {
   return null;
 }
 
-// Synced with server/app/db/hcmc_data.py (327 places across 8 core HCMC districts).
-export const CATALOG_DISTRICTS = [
-  { name: 'Quận 1', count: 42 },
-  { name: 'Quận 3', count: 40 },
-  { name: 'Quận 4', count: 40 },
-  { name: 'Quận 5', count: 40 },
-  { name: 'Quận 7', count: 42 },
-  { name: 'Bình Thạnh', count: 41 },
-  { name: 'Phú Nhuận', count: 40 },
-  { name: 'Thủ Đức', count: 42 }
-];
+// Synced with client/src/lib/catalogSnapshot.json (active HCMC catalog districts).
+export const CATALOG_DISTRICTS = Object.entries(snapshot.districts || {})
+  .filter(([name, count]) => typeof name === 'string' && name.trim() && Number(count) > 0)
+  .map(([name, count]) => ({ name, count: Number(count) }));
 
 export const DISTRICTS = CATALOG_DISTRICTS.map((item) => item.name);
 

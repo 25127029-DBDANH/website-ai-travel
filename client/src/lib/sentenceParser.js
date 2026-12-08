@@ -217,6 +217,8 @@ const DISTRICT_MATCHERS = [
   { name: 'Thủ Đức', startLabel: 'Thủ Đức, TP. Hồ Chí Minh', pattern: /\b(?:tp\.?\s*thu duc|thu duc|quan\s*2|q\.?\s*2|district\s*2|quan\s*9|q\.?\s*9)\b/g },
   { name: 'Bình Thạnh', startLabel: 'Bình Thạnh, TP. Hồ Chí Minh', pattern: /\b(?:binh thanh|landmark\s*81|ba chieu)\b/g },
   { name: 'Phú Nhuận', startLabel: 'Phú Nhuận, TP. Hồ Chí Minh', pattern: /\b(?:phu nhuan|phan xich long)\b/g },
+  { name: 'Quận 11', startLabel: 'Quận 11, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*11|q\.?\s*11|district\s*11|dam sen)\b/g },
+  { name: 'Quận 10', startLabel: 'Quận 10, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*10|q\.?\s*10|district\s*10|su van hanh|van hanh mall)\b/g },
   { name: 'Quận 7', startLabel: 'Quận 7, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*7|q\.?\s*7|district\s*7|phu my hung)\b/g },
   { name: 'Quận 5', startLabel: 'Quận 5, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*5|q\.?\s*5|district\s*5|cho lon)\b/g },
   { name: 'Quận 4', startLabel: 'Quận 4, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*4|q\.?\s*4|district\s*4|vinh khanh)\b/g },
@@ -225,7 +227,7 @@ const DISTRICT_MATCHERS = [
 ];
 
 const AVOID_CLAUSE_PATTERN =
-  /\b(?:tranh|khong\s+(?:muon\s+)?(?:di|den|ghe)|bo\s+qua|avoid|skip)\s+([^.,;!?\n]+)/g;
+  /\b(?:tranh|khong\s+(?:muon\s+)?(?:di|den|ghe)|bo\s+qua|avoid|skip)\s+((?:(?:\bq|\btp)\.|[^.,;!?\n])+)/g;
 
 function firstMatching(text, patterns) {
   return Object.entries(patterns).find(([, pattern]) => pattern.test(text))?.[0] ?? null;

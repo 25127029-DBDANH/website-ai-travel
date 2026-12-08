@@ -380,7 +380,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setSubmitting(true);
     if (DEMO) { clearSessionDraft(); navigate('/trip/demo'); return; }
 
-    const tripRequest = buildAiRequest(form);
+    const tripRequest = buildAiRequest(form, districtRows);
     setPendingTrip(tripRequest);
     setSubmissionStage('concept');
     await executeConceptRequest({
@@ -482,6 +482,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
               {step === 'vibe' && (
                 <StepVibe
                   {...sharedStepProps}
+                  districtRows={districtRows}
                   lang={lang}
                   budgetDraft={budgetDraft}
                   onBudgetDraftChange={setBudgetDraft}

@@ -615,7 +615,13 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
   };
 }
 
-export function buildAiRequest(rawForm) {
+function allowedAvoidDistricts(districtRows) {
+  if (!Array.isArray(districtRows) || !districtRows.length) return DISTRICTS;
+  const rows = districtRows.map((row) => row?.district).filter(Boolean);
+  return rows.length ? rows : DISTRICTS;
+}
+
+export function buildAiRequest(rawForm, districtRows) {
   const legacyPreferences = Array.isArray(rawForm?.preferences) ? rawForm.preferences : [];
   const form = migrateLegacyForm(rawForm);
   const start_location = String(form.start_location || '').trim();
@@ -633,8 +639,9 @@ export function buildAiRequest(rawForm) {
     preferences = legacyPreferences.filter((pref) => preferenceOptions.includes(pref));
   }
   const dietary = (form.dietary || []).filter((item) => TRIP_OPTION_VALUES.dietary.includes(item));
+  const supportedAvoidDistricts = allowedAvoidDistricts(districtRows);
   const avoid_districts = (form.avoid_districts || [])
-    .filter((district) => DISTRICTS.includes(district))
+    .filter((district) => supportedAvoidDistricts.includes(district))
     .slice(0, MAX_AVOID_DISTRICTS);
 
   const req = {

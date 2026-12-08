@@ -25,7 +25,7 @@ const SECTION_FIELDS = {
 
 const ALL_ADVANCED_FIELDS = Object.values(SECTION_FIELDS).flat();
 
-export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', highlighted, onSearchPlaces }) {
+export default function StepFinetune({ form, onPatch, errors, districtRows, t, lang = 'vi', highlighted, onSearchPlaces }) {
   const [placeQuery, setPlaceQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -127,6 +127,11 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
         .filter(Boolean)
         .join(' · ') || empty
   };
+
+  const avoidDistrictOptions =
+    Array.isArray(districtRows) && districtRows.length
+      ? districtRows.map(({ district, count }) => ({ name: district, count }))
+      : CATALOG_DISTRICTS;
 
   return (
     <div className="border-t border-vn-rule pt-5">
@@ -368,7 +373,7 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
           <fieldset id="trip-avoid-districts" tabIndex={-1} className={cn('min-w-0 outline-none', hl('avoid_districts'))}>
             <legend className="sr-only">{t('form.options.avoid_districts')}</legend>
             <div className="flex flex-wrap gap-1.5">
-              {CATALOG_DISTRICTS.map(({ name }) => {
+              {avoidDistrictOptions.map(({ name }) => {
                 const selected = form.avoid_districts.includes(name);
                 const disabled = !selected && form.avoid_districts.length >= MAX_AVOID_DISTRICTS;
                 return (
