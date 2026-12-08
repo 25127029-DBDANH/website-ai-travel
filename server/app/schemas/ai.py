@@ -241,6 +241,15 @@ class PlaceResponse(BaseModel):
     # Keep these internal inputs out of the itinerary and Gemini response schemas.
     catalog_category: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
     tags: SkipJsonSchema[list[str] | Json[list[str]]] = Field(default_factory=list, exclude=True)
+    # Taxonomy fields (T-167) for grouping and ranking. Like the two fields above they stay
+    # out of API output, the AI response schema and the Smart Swap prompt, which dumps places.
+    type_code: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
+    cuisine_code: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
+    brand: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
+    duration_min: SkipJsonSchema[int | None] = Field(default=None, exclude=True)
+    group_key: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
+    meal_roles: SkipJsonSchema[list[str] | None] = Field(default=None, exclude=True)
+    best_times: SkipJsonSchema[list[str] | None] = Field(default=None, exclude=True)
     description: str
     address: str
     district: str

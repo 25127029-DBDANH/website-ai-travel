@@ -6,6 +6,7 @@ Authors :
 
 Tables created by Base.metadata.create_all():
   users, password_reset_tokens, trips, places, places_cache,
+  place_types, cuisines, dishes, place_dishes,
   notifications, notification_reads, subscriptions, payments, usage_counters
 """
 
@@ -179,6 +180,24 @@ class Place(Base):
     tags: Mapped[str] = mapped_column(Text, default="[]")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    # Taxonomy (T-167): codes from app/db/taxonomy.json, NULL until a place is labelled.
+    type_code: Mapped[str | None] = mapped_column(String(40), index=True)
+    cuisine_code: Mapped[str | None] = mapped_column(String(40))
+    brand: Mapped[str | None] = mapped_column(String(120))
+    duration_min: Mapped[int | None] = mapped_column(Integer)
+    group_key: Mapped[str | None] = mapped_column(String(200), index=True)
+    meal_roles: Mapped[str | None] = mapped_column(Text)  # JSON array string, like tags
+    best_times: Mapped[str | None] = mapped_column(Text)  # JSON array string, like tags
+
+    @staticmethod
+    def _json_list_or_none(value: str | None) -> list[str] | None:
+        if value is None:
+            return None
+        try:
+            parsed = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return None
+        return parsed if isinstance(parsed, list) else None
 
     def tags_list(self) -> list[str]:
         """Deserialise the JSON tags field."""
@@ -273,7 +292,59 @@ class Place(Base):
             "description": self.description,
             "tags": self.tags_list(),
             "is_active": self.is_active,
+            "type_code": self.type_code,
+            "cuisine_code": self.cuisine_code,
+            "brand": self.brand,
+            "duration_min": self.duration_min,
+            "group_key": self.group_key,
+            "meal_roles": self._json_list_or_none(self.meal_roles),
+            "best_times": self._json_list_or_none(self.best_times),
         }
+
+
+# ---------------------------------------------------------------------------
+# TABLES: place_types, cuisines, dishes, place_dishes  (taxonomy, T-167)
+# Seeded from app/db/taxonomy.json by seed_taxonomy() in app/db/hcmc_data.py.
+# ---------------------------------------------------------------------------
+class PlaceType(Base):
+    __tablename__ = "place_types"
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    parent_code: Mapped[str | None] = mapped_column(ForeignKey("place_types.code"))
+    name_vi: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(120), nullable=False)
+    legacy_category: Mapped[str | None] = mapped_column(String(60))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class Cuisine(Base):
+    __tablename__ = "cuisines"
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    parent_code: Mapped[str | None] = mapped_column(ForeignKey("cuisines.code"))
+    name_vi: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(120), nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class Dish(Base):
+    __tablename__ = "dishes"
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    cuisine_code: Mapped[str | None] = mapped_column(ForeignKey("cuisines.code"))
+    name_vi: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_en: Mapped[str] = mapped_column(String(120), nullable=False)
+    meal_roles: Mapped[str] = mapped_column(Text, default="[]", nullable=False)  # JSON array
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
+class PlaceDish(Base):
+    __tablename__ = "place_dishes"
+
+    place_id: Mapped[str] = mapped_column(
+        ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    dish_code: Mapped[str] = mapped_column(ForeignKey("dishes.code"), primary_key=True, index=True)
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,460 @@
+{
+  "version": 1,
+  "_note": "Danh mục địa điểm T-167 (GĐ duyệt 08/12). Mã cha bao gồm mã con. cuisine_code null = món không gắn một ẩm thực cố định. form_cuisine_map đổi lựa chọn ẩm thực ở form (client/src/lib/mealPlanning.js CUISINES, trừ \"any\") sang mã mới.",
+  "meal_roles": [
+    "breakfast",
+    "lunch",
+    "dinner",
+    "snack",
+    "rest_stop",
+    "main_activity"
+  ],
+  "best_times": [
+    "morning",
+    "afternoon",
+    "evening",
+    "night"
+  ],
+  "place_types": [
+    {
+      "code": "food",
+      "parent_code": null,
+      "name_vi": "Ăn uống",
+      "name_en": "Food",
+      "legacy_category": null
+    },
+    {
+      "code": "restaurant",
+      "parent_code": "food",
+      "name_vi": "Nhà hàng",
+      "name_en": "Restaurant",
+      "legacy_category": "food"
+    },
+    {
+      "code": "eatery",
+      "parent_code": "food",
+      "name_vi": "Quán ăn",
+      "name_en": "Eatery",
+      "legacy_category": "food"
+    },
+    {
+      "code": "street_food",
+      "parent_code": "food",
+      "name_vi": "Ăn vặt đường phố",
+      "name_en": "Street food",
+      "legacy_category": "food"
+    },
+    {
+      "code": "dessert",
+      "parent_code": "food",
+      "name_vi": "Tráng miệng",
+      "name_en": "Dessert",
+      "legacy_category": "food"
+    },
+    {
+      "code": "drink",
+      "parent_code": null,
+      "name_vi": "Đồ uống",
+      "name_en": "Drinks",
+      "legacy_category": null
+    },
+    {
+      "code": "cafe",
+      "parent_code": "drink",
+      "name_vi": "Cà phê",
+      "name_en": "Cafe",
+      "legacy_category": "cafe"
+    },
+    {
+      "code": "tea_milk",
+      "parent_code": "drink",
+      "name_vi": "Trà và trà sữa",
+      "name_en": "Tea and milk tea",
+      "legacy_category": "cafe"
+    },
+    {
+      "code": "bar_pub",
+      "parent_code": "drink",
+      "name_vi": "Bar, pub",
+      "name_en": "Bar and pub",
+      "legacy_category": "entertainment"
+    },
+    {
+      "code": "entertainment",
+      "parent_code": null,
+      "name_vi": "Vui chơi giải trí",
+      "name_en": "Entertainment",
+      "legacy_category": null
+    },
+    {
+      "code": "cinema",
+      "parent_code": "entertainment",
+      "name_vi": "Rạp chiếu phim",
+      "name_en": "Cinema",
+      "legacy_category": "entertainment"
+    },
+    {
+      "code": "game_arcade",
+      "parent_code": "entertainment",
+      "name_vi": "Khu trò chơi",
+      "name_en": "Game arcade",
+      "legacy_category": "entertainment"
+    },
+    {
+      "code": "karaoke",
+      "parent_code": "entertainment",
+      "name_vi": "Karaoke",
+      "name_en": "Karaoke",
+      "legacy_category": "entertainment"
+    },
+    {
+      "code": "live_music",
+      "parent_code": "entertainment",
+      "name_vi": "Nhạc sống",
+      "name_en": "Live music",
+      "legacy_category": "entertainment"
+    },
+    {
+      "code": "amusement",
+      "parent_code": "entertainment",
+      "name_vi": "Khu vui chơi",
+      "name_en": "Amusement park",
+      "legacy_category": "entertainment"
+    },
+    {
+      "code": "walking_street",
+      "parent_code": "entertainment",
+      "name_vi": "Phố đi bộ",
+      "name_en": "Walking street",
+      "legacy_category": "entertainment"
+    },
+    {
+      "code": "sightseeing",
+      "parent_code": null,
+      "name_vi": "Tham quan",
+      "name_en": "Sightseeing",
+      "legacy_category": null
+    },
+    {
+      "code": "museum",
+      "parent_code": "sightseeing",
+      "name_vi": "Bảo tàng",
+      "name_en": "Museum",
+      "legacy_category": "culture"
+    },
+    {
+      "code": "religious",
+      "parent_code": "sightseeing",
+      "name_vi": "Đền, chùa, nhà thờ",
+      "name_en": "Religious site",
+      "legacy_category": "culture"
+    },
+    {
+      "code": "heritage",
+      "parent_code": "sightseeing",
+      "name_vi": "Di tích, công trình lịch sử",
+      "name_en": "Heritage site",
+      "legacy_category": "culture"
+    },
+    {
+      "code": "park",
+      "parent_code": "sightseeing",
+      "name_vi": "Công viên",
+      "name_en": "Park",
+      "legacy_category": "park"
+    },
+    {
+      "code": "shopping",
+      "parent_code": null,
+      "name_vi": "Mua sắm",
+      "name_en": "Shopping",
+      "legacy_category": null
+    },
+    {
+      "code": "market",
+      "parent_code": "shopping",
+      "name_vi": "Chợ",
+      "name_en": "Market",
+      "legacy_category": "shopping"
+    },
+    {
+      "code": "mall",
+      "parent_code": "shopping",
+      "name_vi": "Trung tâm thương mại",
+      "name_en": "Shopping mall",
+      "legacy_category": "shopping"
+    },
+    {
+      "code": "specialty_street",
+      "parent_code": "shopping",
+      "name_vi": "Phố chuyên doanh",
+      "name_en": "Specialty street",
+      "legacy_category": "shopping"
+    },
+    {
+      "code": "bookstore",
+      "parent_code": "shopping",
+      "name_vi": "Nhà sách",
+      "name_en": "Bookstore",
+      "legacy_category": "shopping"
+    }
+  ],
+  "cuisines": [
+    {
+      "code": "vn",
+      "parent_code": null,
+      "name_vi": "Việt Nam",
+      "name_en": "Vietnamese"
+    },
+    {
+      "code": "vn_north",
+      "parent_code": "vn",
+      "name_vi": "Miền Bắc",
+      "name_en": "Northern Vietnamese"
+    },
+    {
+      "code": "vn_central",
+      "parent_code": "vn",
+      "name_vi": "Miền Trung",
+      "name_en": "Central Vietnamese"
+    },
+    {
+      "code": "vn_south",
+      "parent_code": "vn",
+      "name_vi": "Miền Nam",
+      "name_en": "Southern Vietnamese"
+    },
+    {
+      "code": "chinese",
+      "parent_code": null,
+      "name_vi": "Trung Hoa",
+      "name_en": "Chinese"
+    },
+    {
+      "code": "cantonese",
+      "parent_code": "chinese",
+      "name_vi": "Quảng Đông",
+      "name_en": "Cantonese"
+    },
+    {
+      "code": "hakka",
+      "parent_code": "chinese",
+      "name_vi": "Khách Gia (Hẹ)",
+      "name_en": "Hakka"
+    },
+    {
+      "code": "teochew",
+      "parent_code": "chinese",
+      "name_vi": "Triều Châu",
+      "name_en": "Teochew"
+    },
+    {
+      "code": "japanese",
+      "parent_code": null,
+      "name_vi": "Nhật Bản",
+      "name_en": "Japanese"
+    },
+    {
+      "code": "korean",
+      "parent_code": null,
+      "name_vi": "Hàn Quốc",
+      "name_en": "Korean"
+    },
+    {
+      "code": "thai",
+      "parent_code": null,
+      "name_vi": "Thái Lan",
+      "name_en": "Thai"
+    },
+    {
+      "code": "western",
+      "parent_code": null,
+      "name_vi": "Âu Mỹ",
+      "name_en": "Western"
+    },
+    {
+      "code": "vegetarian",
+      "parent_code": null,
+      "name_vi": "Chay",
+      "name_en": "Vegetarian"
+    },
+    {
+      "code": "seafood",
+      "parent_code": null,
+      "name_vi": "Hải sản",
+      "name_en": "Seafood"
+    }
+  ],
+  "dishes": [
+    {
+      "code": "pho",
+      "cuisine_code": "vn",
+      "name_vi": "Phở",
+      "name_en": "Pho",
+      "meal_roles": [
+        "breakfast",
+        "lunch"
+      ]
+    },
+    {
+      "code": "bun",
+      "cuisine_code": "vn",
+      "name_vi": "Bún",
+      "name_en": "Rice vermicelli",
+      "meal_roles": [
+        "breakfast",
+        "lunch"
+      ]
+    },
+    {
+      "code": "com",
+      "cuisine_code": "vn",
+      "name_vi": "Cơm",
+      "name_en": "Rice dishes",
+      "meal_roles": [
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "code": "hu_tieu_mi",
+      "cuisine_code": "vn_south",
+      "name_vi": "Hủ tiếu, mì",
+      "name_en": "Hu tieu and noodles",
+      "meal_roles": [
+        "breakfast",
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "code": "banh_mi",
+      "cuisine_code": "vn",
+      "name_vi": "Bánh mì",
+      "name_en": "Banh mi",
+      "meal_roles": [
+        "breakfast",
+        "snack"
+      ]
+    },
+    {
+      "code": "lau",
+      "cuisine_code": null,
+      "name_vi": "Lẩu",
+      "name_en": "Hotpot",
+      "meal_roles": [
+        "dinner"
+      ]
+    },
+    {
+      "code": "nuong",
+      "cuisine_code": null,
+      "name_vi": "Nướng",
+      "name_en": "Grill and barbecue",
+      "meal_roles": [
+        "dinner"
+      ]
+    },
+    {
+      "code": "oc_hai_san",
+      "cuisine_code": "seafood",
+      "name_vi": "Ốc, hải sản",
+      "name_en": "Snails and seafood",
+      "meal_roles": [
+        "dinner",
+        "snack"
+      ]
+    },
+    {
+      "code": "dim_sum",
+      "cuisine_code": "cantonese",
+      "name_vi": "Dim sum",
+      "name_en": "Dim sum",
+      "meal_roles": [
+        "breakfast",
+        "lunch"
+      ]
+    },
+    {
+      "code": "sushi_ramen",
+      "cuisine_code": "japanese",
+      "name_vi": "Sushi, ramen",
+      "name_en": "Sushi and ramen",
+      "meal_roles": [
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "code": "pizza_burger",
+      "cuisine_code": "western",
+      "name_vi": "Pizza, burger",
+      "name_en": "Pizza and burgers",
+      "meal_roles": [
+        "lunch",
+        "dinner"
+      ]
+    },
+    {
+      "code": "che_kem",
+      "cuisine_code": "vn",
+      "name_vi": "Chè, kem",
+      "name_en": "Sweet soup and ice cream",
+      "meal_roles": [
+        "snack"
+      ]
+    },
+    {
+      "code": "banh_trang_mieng",
+      "cuisine_code": null,
+      "name_vi": "Bánh, tráng miệng",
+      "name_en": "Cakes and desserts",
+      "meal_roles": [
+        "snack",
+        "rest_stop"
+      ]
+    }
+  ],
+  "form_cuisine_map": {
+    "vietnamese": {
+      "cuisines": [
+        "vn"
+      ],
+      "dishes": []
+    },
+    "chinese": {
+      "cuisines": [
+        "chinese"
+      ],
+      "dishes": []
+    },
+    "asian": {
+      "cuisines": [
+        "japanese",
+        "korean",
+        "thai"
+      ],
+      "dishes": []
+    },
+    "western": {
+      "cuisines": [
+        "western"
+      ],
+      "dishes": []
+    },
+    "vegetarian": {
+      "cuisines": [
+        "vegetarian"
+      ],
+      "dishes": []
+    },
+    "seafood_hotpot": {
+      "cuisines": [
+        "seafood"
+      ],
+      "dishes": [
+        "lau"
+      ]
+    }
+  }
+}
