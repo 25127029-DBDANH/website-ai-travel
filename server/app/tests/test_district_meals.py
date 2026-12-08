@@ -263,7 +263,7 @@ async def test_district_counts_and_legacy_generate(client, test_database, monkey
     districts = await client.get("/api/v1/places/districts")
     assert districts.status_code == 200
     assert districts.json() == [
-        dict(district=f"Quận {d}", count=n) for d, n in ((1, 139), (10, 107), (5, 101), (3, 94))
+        dict(district=f"Quận {d}", count=n) for d, n in ((1, 139), (10, 125), (5, 101), (3, 94))
     ]
     response = await client.post(
         "/api/v1/ai/generate", json=_generation_payload(districts=["Quận 5"])

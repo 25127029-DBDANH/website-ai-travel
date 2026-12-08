@@ -21,13 +21,13 @@ from app.utils.time import utc_now
 
 
 def test_places_count_and_distribution():
-    assert len(PLACES) == 511
+    assert len(PLACES) == 547
     assert Counter(p["district"] for p in PLACES) == {
         "Quận 1": 139,
         "Quận 3": 94,
         "Quận 5": 101,
-        "Quận 10": 107,
-        "Quận 11": 70,
+        "Quận 10": 125,
+        "Quận 11": 88,
     }
 
 
@@ -363,8 +363,8 @@ async def test_seed_preserves_identity_for_rename_and_retires_rejected_places(te
         await seed_places(session)
         rows = (await session.scalars(select(Place))).all()
 
-    assert sum(place.is_active for place in rows) == 511
-    assert len(rows) == 511 + len(rejected)
+    assert sum(place.is_active for place in rows) == 547
+    assert len(rows) == 547 + len(rejected)
     old = {place.id: place for place in rows}
     assert old["old-0"].is_active
     assert old["old-0"].name == old["old-0"].name_vi == "A Little - Cafe And More"

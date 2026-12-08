@@ -162,6 +162,12 @@ def test_indoor_signals(name, label, expected):
     assert merge.indoor_status(name, label, "nha_sach") == (expected, False)
 
 
+def test_new_eateries_are_indoor_unless_outdoor_signal():
+    # T-177: 27 new eateries were saved as outdoor and broke the catalog contract.
+    assert merge.indoor_status("Hủ Tiếu Vĩnh Viễn", "Restaurant", "mon_viet") == (True, False)
+    assert merge.indoor_status("Ốc vỉa hè", "Restaurant", "mon_viet") == (False, False)
+
+
 def test_clean_name_preserves_branch():
     assert merge.clean_name("Ngọc Thạch Quán Q1 ( đặc sản chè Hà Nội )") == "Ngọc Thạch Quán Q1"
     assert merge.clean_name("Trạm Ốc | Ốc Ngon Quận 3") == "Trạm Ốc"

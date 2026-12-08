@@ -177,6 +177,9 @@ def indoor_status(name, maps_label, group):
         label,
     ):
         return True, False
+    if group in GROUPS and GROUPS[group].category in ("food", "cafe"):
+        # Eateries and cafes are roofed shops (test_places_food_and_cafe_realistic_data, T-177).
+        return True, False
     return False, True
 
 
