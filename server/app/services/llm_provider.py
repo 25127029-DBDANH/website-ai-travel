@@ -307,6 +307,42 @@ def _non_negative(value: Any, default: float) -> float:
     return number if math.isfinite(number) and number >= 0 else default
 
 
+def _parse_max_output_tokens(raw: Any) -> int:
+    if raw is None or isinstance(raw, bool):
+        return DEFAULT_MAX_OUTPUT_TOKENS
+    if isinstance(raw, str):
+        raw = raw.strip()
+        if not raw:
+            return DEFAULT_MAX_OUTPUT_TOKENS
+    try:
+        return max(0, int(raw))
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_OUTPUT_TOKENS
+
+
+def _sanitize_error_field(value: Any, *, max_len: int = 64) -> str | None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = str(value)
+    if not isinstance(value, str):
+        return None
+    cleaned = re.sub(r"[\r\n\t]+", " ", value).strip()
+    return cleaned[:max_len] if cleaned else None
+
+
+def _extract_error_fields(response: httpx.Response) -> tuple[str | None, str | None]:
+    """Return only truncated ``error.code`` and ``error.param`` from a JSON error body."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return None, None
+    if not isinstance(payload, dict):
+        return None, None
+    err = payload.get("error")
+    if not isinstance(err, dict):
+        return None, None
+    return _sanitize_error_field(err.get("code")), _sanitize_error_field(err.get("param"))
+
+
 class OpenAICompatibleProvider:
     """Async client for ``POST {base_url}/chat/completions`` with JSON output."""
 
@@ -336,6 +372,7 @@ class OpenAICompatibleProvider:
         host = (urlparse(self.base_url).hostname or "").lower()
         self.host = host
         self.is_openrouter = host == "openrouter.ai" or host.endswith(".openrouter.ai")
+        self.is_openai = host == "api.openai.com"
         self.models = tuple(
             dict.fromkeys(m.strip() for m in (model, *fallback_models) if m.strip())
         )
@@ -413,9 +450,12 @@ class OpenAICompatibleProvider:
         content = prompt if mode == "json_schema" else prompt + _schema_hint(schema)
         messages = [{"role": "system", "content": system}] if system else []
         messages.append({"role": "user", "content": content})
-        body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0.4}
+        body: dict[str, Any] = {"model": model, "messages": messages}
+        if not self.is_openai:
+            body["temperature"] = 0.4
         if self.max_output_tokens:
-            body["max_tokens"] = self.max_output_tokens
+            token_key = "max_completion_tokens" if self.is_openai else "max_tokens"
+            body[token_key] = self.max_output_tokens
         if mode == "json_schema":
             body["response_format"] = {
                 "type": "json_schema",
@@ -622,7 +662,18 @@ class OpenAICompatibleProvider:
                 logger.info("AI %s HTTP 429; retrying after %.1fs.", model, retry_after)
                 await asyncio.sleep(retry_after)
                 continue
-            logger.warning("AI %s HTTP %d (mode=%s).", model, status, mode)
+            if 400 <= status < 500:
+                err_code, err_param = _extract_error_fields(response)
+                logger.warning(
+                    "AI %s HTTP %d (mode=%s, error.code=%s, error.param=%s).",
+                    model,
+                    status,
+                    mode,
+                    err_code or "-",
+                    err_param or "-",
+                )
+            else:
+                logger.warning("AI %s HTTP %d (mode=%s).", model, status, mode)
             if status == 402:
                 # No credit left: every model on this provider is blocked until midnight.
                 self._payment_blocked_day = self.budget.today()
@@ -693,8 +744,5 @@ def build_ai_provider(
         transport=transport,
         app_url=getattr(settings, "PUBLIC_WEB_URL", None),
         max_cost_per_call=_non_negative(getattr(settings, "AI_MAX_COST_PER_CALL", 0.0), 0.0),
-        max_output_tokens=int(
-            getattr(settings, "AI_MAX_OUTPUT_TOKENS", DEFAULT_MAX_OUTPUT_TOKENS)
-            or DEFAULT_MAX_OUTPUT_TOKENS
-        ),
+        max_output_tokens=_parse_max_output_tokens(getattr(settings, "AI_MAX_OUTPUT_TOKENS", None)),
     )

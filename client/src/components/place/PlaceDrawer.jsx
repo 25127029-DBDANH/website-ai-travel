@@ -31,7 +31,8 @@ import {
   photoCreditText,
   resolveCategoryKey,
   resolvePlacePhoto,
-  resolvePlacePhotos
+  resolvePlacePhotos,
+  sanitizeHttpUrl
 } from '../../lib/placeDetail.js';
 import CategoryTile from '../CategoryTile.jsx';
 import RidePickerModal from '../common/RidePickerModal.jsx';
@@ -178,6 +179,7 @@ export default function PlaceDrawer({
   const displayPhoto = !imageFailed ? candidatePhoto : null;
   const showCheckinBadge = Boolean(displayPhoto && stop?.checkin_photo);
   const photoCredit = photoCreditText(place?.photo, lang);
+  const photoSourceUrl = sanitizeHttpUrl(place?.photo?.sourceUrl);
   const showPhotoCredit = Boolean(
     displayPhoto && !stop?.checkin_photo && resolvedPhotoInfo?.credit && photoCredit
   );
@@ -404,9 +406,9 @@ export default function PlaceDrawer({
 
                         {showPhotoCredit ? (
                           <div className="flex justify-end border-b border-vn-rule bg-vn-paper px-4 py-1.5 sm:px-5">
-                            {place.photo.sourceUrl ? (
+                            {photoSourceUrl ? (
                               <a
-                                href={place.photo.sourceUrl}
+                                href={photoSourceUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-1 text-[11px] font-medium text-vn-ink-2 transition-colors hover:text-vn-lacquer-deep hover:underline"

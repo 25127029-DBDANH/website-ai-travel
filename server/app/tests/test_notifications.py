@@ -800,8 +800,37 @@ async def _status(client: AsyncClient) -> dict[str, Any]:
         "since",
         "last_error_kind",
         "active_model",
+        "model_label",
     }
     return body["ai"]
+
+
+@pytest.mark.parametrize(
+    ("primary", "expected"),
+    [
+        ("openai/GPT-6-luna", "GPT"),
+        ("o1-mini", "GPT"),
+        ("o3", "GPT"),
+        ("o4-mini", "GPT"),
+        ("gemini-flash", "Gemini"),
+        ("claude-sonnet", "Claude"),
+        ("meta/Llama-3", "Llama"),
+        ("DeepSeek-v3", "DeepSeek"),
+        ("Qwen3", "Qwen"),
+        ("mistral-large", "Mistral"),
+        ("custom", None),
+    ],
+)
+async def test_system_status_model_label(client, monkeypatch, primary, expected):
+    monkeypatch.setenv("GEMINI_MODELS", primary)
+    service = GeminiService(api_key=None, client=_FakeGemini([]))
+    application = importlib.import_module("main").app
+    monkeypatch.setattr(application.state, "gemini_service", service, raising=False)
+    assert (await _status(client))["model_label"] == expected
+    service.active_model = "vendor/claude-backup"
+    assert (await _status(client))["model_label"] == "Claude"
+    service.active_model = "unknown-backup"
+    assert (await _status(client))["model_label"] is None
 
 
 @pytest.mark.integration
@@ -812,6 +841,7 @@ async def test_system_status_reports_not_configured_without_service(
     with monkeypatch.context() as patch:
         patch.setattr(application.state, "gemini_service", None, raising=False)
         status = await _status(client)
+        assert status["model_label"] is None
         assert status["state"] == "degraded" and status["last_error_kind"] == "not_configured"
 
     monkeypatch.setattr(
@@ -820,6 +850,7 @@ async def test_system_status_reports_not_configured_without_service(
     status = await _status(client)
     assert status["state"] == "degraded" and status["last_error_kind"] == "not_configured"
     assert status["since"] is not None
+    assert status["model_label"] is None
 
 
 @pytest.mark.integration

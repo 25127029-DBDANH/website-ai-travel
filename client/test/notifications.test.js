@@ -14,6 +14,7 @@ import {
   markAllReadInList,
   markReadInList,
   mergeNotifications,
+  normalizeAiModelLabel,
   normalizeAiStatus,
   normalizeNotificationList,
   normalizeServerNotification,
@@ -181,13 +182,30 @@ test('groupNotifications orders groups by category', () => {
   assert.deepEqual(groups.map((group) => group.group), ['trip', 'reminder', 'system']);
 });
 
-test('normalizeAiStatus accepts only ok/degraded/quota', () => {
+test('normalizeAiStatus and normalizeAiModelLabel parse state and model_label safely', () => {
   assert.deepEqual(normalizeAiStatus({ ai: { state: 'degraded', since: '2026-11-29T03:00:00', last_error_kind: 'overloaded' } }), {
     state: 'degraded',
-    since: '2026-11-29T03:00:00.000Z'
+    since: '2026-11-29T03:00:00.000Z',
+    modelLabel: null
   });
-  assert.equal(normalizeAiStatus({ ai: { state: 'broken' } }), null);
+  assert.deepEqual(normalizeAiStatus({ ai: { state: 'ok', since: null, model_label: '  GPT  ' } }), {
+    state: 'ok',
+    since: null,
+    modelLabel: 'GPT'
+  });
+  assert.equal(normalizeAiStatus({ ai: { state: 'broken', model_label: 'GPT' } }), null);
   assert.equal(normalizeAiStatus(null), null);
+
+  // Label is extracted independently even when state is missing or unrecognized.
+  assert.equal(normalizeAiModelLabel({ ai: { state: 'broken', model_label: 'GPT' } }), 'GPT');
+  assert.equal(normalizeAiModelLabel({ ai: { model_label: 'Claude' } }), 'Claude');
+  assert.equal(normalizeAiModelLabel({ ai: { model_label: 'x'.repeat(24) } }), 'x'.repeat(24));
+  assert.equal(normalizeAiModelLabel({ ai: { model_label: 'x'.repeat(25) } }), null);
+  assert.equal(normalizeAiModelLabel({ ai: { model_label: '   ' } }), null);
+  assert.equal(normalizeAiModelLabel({ ai: { model_label: 'GPT\nline2' } }), null);
+  assert.equal(normalizeAiModelLabel({ ai: { model_label: 123 } }), null);
+  assert.equal(normalizeAiModelLabel({ ai: { model_label: null } }), null);
+  assert.equal(normalizeAiModelLabel(null), null);
 });
 
 test('formatRelativeTime gives "5 phút trước" style output', () => {

@@ -125,3 +125,19 @@ export function buildRecoveryCodeFileContent(code, username = '') {
   ];
   return `${lines.join('\n')}\n`;
 }
+
+/**
+ * Return a relative URL (pathname + search + hash) with the given query parameter removed,
+ * or null when the parameter is absent or the URL cannot be parsed.
+ */
+export function buildTokenScrubbedUrl(href, paramName = 'token') {
+  if (typeof href !== 'string' || !href) return null;
+  try {
+    const url = new URL(href);
+    if (!url.searchParams.has(paramName)) return null;
+    url.searchParams.delete(paramName);
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}

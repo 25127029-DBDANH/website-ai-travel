@@ -37,6 +37,22 @@ function cleanString(value) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+export function sanitizeHttpUrl(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
 function parseCoord(value, min, max) {
   if (value === null || value === undefined || value === '') return null;
   const num = Number(value);
@@ -148,7 +164,7 @@ function normalizePhoto(rawPhoto) {
   const url = cleanString(rawPhoto.url);
   if (!url) return null;
   const source = cleanString(rawPhoto.source) || 'Google Maps';
-  const sourceUrl = cleanString(rawPhoto.source_url) || cleanString(rawPhoto.sourceUrl) || null;
+  const sourceUrl = sanitizeHttpUrl(rawPhoto.source_url) || sanitizeHttpUrl(rawPhoto.sourceUrl);
   return { url, source, sourceUrl };
 }
 
@@ -365,7 +381,7 @@ export function normalizePlace(raw) {
   const photoUrl = cleanString(raw.photoUrl ?? raw.photo_url) || null;
   const photo = normalizePhoto(raw.photo);
   const photos = normalizePhotos(raw.photos, photo);
-  const sourceUrl = cleanString(raw.source_url) || cleanString(raw.sourceUrl) || null;
+  const sourceUrl = sanitizeHttpUrl(raw.source_url) || sanitizeHttpUrl(raw.sourceUrl);
   const verifiedAt = cleanString(raw.verified_at) || cleanString(raw.verifiedAt) || null;
   const { openTime, closeTime } = extractHours(raw);
 

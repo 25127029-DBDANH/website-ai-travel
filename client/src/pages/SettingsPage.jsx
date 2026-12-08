@@ -23,6 +23,7 @@ import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
+import { useAiModelName } from '../context/NotificationContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { DEMO, Black } from '../demo.jsx';
 import { api } from '../lib/api.js';
@@ -61,6 +62,7 @@ function SignInCard() {
 
 export default function SettingsPage() {
   const { lang, t } = useI18n();
+  const aiModel = useAiModelName();
   const { user, loading: authLoading, deleteAccount, updateUser } = useAuth();
   const {
     plan,
@@ -364,7 +366,7 @@ export default function SettingsPage() {
               <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">
                 {t('settings.title')}
               </h1>
-              <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle')}</p>
+              <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle', { model: aiModel })}</p>
             </div>
           </div>
 
@@ -454,7 +456,7 @@ export default function SettingsPage() {
                 <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-paper-hi">
                   {t('settings.title')}
                 </h1>
-                <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle')}</p>
+                <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle', { model: aiModel })}</p>
               </div>
             </div>
 

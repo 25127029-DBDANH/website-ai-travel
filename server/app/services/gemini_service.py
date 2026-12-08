@@ -439,6 +439,16 @@ def _resolve_timeout_seconds(timeout_seconds: float | None) -> float:
     return value
 
 
+def _model_label(model: str) -> str | None:
+    name = model.rsplit("/", 1)[-1].lower()
+    if name.startswith(("gpt", "o1", "o3", "o4")):
+        return "GPT"
+    for label in ("Gemini", "Claude", "Llama", "DeepSeek", "Qwen", "Mistral"):
+        if name.startswith(label.lower()):
+            return label
+    return None
+
+
 class GeminiService:
     """Generate concepts, itineraries, and swap options from grounded places.
 
@@ -541,6 +551,9 @@ class GeminiService:
         return {
             "state": self._status_state,
             "active_model": self.active_model,
+            "model_label": _model_label(self.active_model or next(iter(self.models), ""))
+            if self._client is not None or self._ai_provider is not None
+            else None,
             "since": self._status_since,
             "last_error_kind": self._last_error_kind,
         }

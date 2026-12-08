@@ -95,15 +95,34 @@ export function sameNotificationList(left = [], right = []) {
   return left.every((item, index) => item.id === right[index].id && item.read === right[index].read);
 }
 
+export const AI_MODEL_LABEL_MAX_LENGTH = 24;
+
 function sameAiStatus(left, right) {
-  return left === right || (left?.state === right?.state && left?.since === right?.since);
+  return (
+    left === right ||
+    (left?.state === right?.state &&
+      left?.since === right?.since &&
+      left?.modelLabel === right?.modelLabel)
+  );
+}
+
+export function normalizeAiModelLabel(payload) {
+  const raw = payload?.ai?.model_label;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > AI_MODEL_LABEL_MAX_LENGTH || /[\r\n]/.test(trimmed)) return null;
+  return trimmed;
 }
 
 export function normalizeAiStatus(payload) {
   const state = payload?.ai?.state;
   if (!AI_STATES.includes(state)) return null;
   const since = parseTimestamp(payload.ai.since);
-  return { state, since: Number.isFinite(since) ? new Date(since).toISOString() : null };
+  return {
+    state,
+    since: Number.isFinite(since) ? new Date(since).toISOString() : null,
+    modelLabel: normalizeAiModelLabel(payload)
+  };
 }
 
 // Not `toSorted`: Vite 6 builds for its default target (Safari 14 / Chrome 87) and does not
@@ -206,6 +225,7 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
     unread: 0,
     hasMore: false,
     aiStatus: null,
+    aiModelLabel: null,
     status: enabled ? 'loading' : 'ready',
     error: null
   };
@@ -245,6 +265,8 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
       if (system.status === 'fulfilled') {
         const aiStatus = normalizeAiStatus(system.value);
         if (!sameAiStatus(state.aiStatus, aiStatus)) patch.aiStatus = aiStatus;
+        const aiModelLabel = normalizeAiModelLabel(system.value);
+        if (state.aiModelLabel !== aiModelLabel) patch.aiModelLabel = aiModelLabel;
       }
       if (!startedClean || startedAt !== mutationSeq) {
         resyncNeeded = true;

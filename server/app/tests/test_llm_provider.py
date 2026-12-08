@@ -30,6 +30,7 @@ from app.services.llm_provider import (
 
 NVIDIA = "https://integrate.api.nvidia.com/v1"
 OPENROUTER = "https://openrouter.ai/api/v1"
+OPENAI = "https://api.openai.com/v1"
 # Split so secret scanners do not treat the fake key as real.
 SECRET = "nvapi-" + "TESTSECRET0123456789"
 
@@ -837,3 +838,114 @@ def test_settings_accept_blank_cost_guard_values(monkeypatch: pytest.MonkeyPatch
         monkeypatch.setenv(name, "")
     settings = Settings(_env_file=None)
     assert (settings.AI_MAX_COST_PER_CALL, settings.AI_MAX_OUTPUT_TOKENS) == (0.0, 6000)
+
+
+# --- OpenAI host compatibility & 4xx diagnostics (T-157) ---------------------------------
+
+
+@pytest.mark.asyncio
+async def test_openai_request_uses_max_completion_tokens_and_omits_temperature() -> None:
+    handler = Recorder(_ok('{"a": 1}', USAGE))
+    provider = _provider(
+        handler,
+        base_url=OPENAI,
+        model="gpt-6-luna",
+        max_output_tokens=2048,
+    )
+
+    result = await provider.generate_json("PROMPT", "SYS", {"type": "object"}, "Obj")
+
+    assert result == {"a": 1}
+    assert provider.is_openai is True
+    assert not provider.is_openrouter
+    body = handler.bodies[0]
+    assert "temperature" not in body
+    assert "max_tokens" not in body
+    assert body["max_completion_tokens"] == 2048
+    assert body["model"] == "gpt-6-luna"
+
+
+@pytest.mark.asyncio
+async def test_openai_request_with_zero_max_output_tokens_omits_token_caps() -> None:
+    handler = Recorder(_ok('{"a": 1}', USAGE))
+    provider = _provider(
+        handler,
+        base_url=OPENAI,
+        model="gpt-6-luna",
+        max_output_tokens=0,
+    )
+
+    await provider.generate_json("PROMPT", None, {"type": "object"}, "Obj")
+
+    body = handler.bodies[0]
+    assert "temperature" not in body
+    assert "max_tokens" not in body
+    assert "max_completion_tokens" not in body
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "base_url",
+    [OPENROUTER, NVIDIA, "https://api.oneaiapikey.com/v1"],
+    ids=["openrouter", "nvidia", "oneaiapikey"],
+)
+async def test_non_openai_hosts_keep_temperature_and_max_tokens(base_url: str) -> None:
+    handler = Recorder(_ok('{"a": 1}', USAGE))
+    provider = _provider(handler, base_url=base_url, max_output_tokens=3000)
+
+    await provider.generate_json("PROMPT", None, {"type": "object"}, "Obj")
+
+    assert provider.is_openai is False
+    body = handler.bodies[0]
+    assert body["temperature"] == 0.4
+    assert body["max_tokens"] == 3000
+    assert "max_completion_tokens" not in body
+
+
+@pytest.mark.asyncio
+async def test_build_provider_preserves_zero_max_output_tokens() -> None:
+    zero = build_ai_provider(_settings(AI_API_KEY=SECRET, AI_MAX_OUTPUT_TOKENS=0))
+    blank = build_ai_provider(_settings(AI_API_KEY=SECRET, AI_MAX_OUTPUT_TOKENS=""))
+    missing = build_ai_provider(_settings(AI_API_KEY=SECRET))
+    assert zero is not None and blank is not None and missing is not None
+    try:
+        assert zero.max_output_tokens == 0
+        assert blank.max_output_tokens == 6000
+        assert missing.max_output_tokens == 6000
+    finally:
+        await zero.aclose()
+        await blank.aclose()
+        await missing.aclose()
+
+
+@pytest.mark.asyncio
+async def test_4xx_logs_truncated_error_code_and_param_without_leaking_body(caplog) -> None:
+    caplog.set_level(logging.WARNING)
+    long_code = "unsupported_" + "x" * 100
+    response = httpx.Response(
+        400,
+        json={
+            "error": {
+                "message": f"secret-echo-{SECRET}-prompt-leak",
+                "type": "invalid_request_error",
+                "code": long_code,
+                "param": "max_tokens",
+            }
+        },
+    )
+    handler = Recorder(response)
+    provider = _provider(handler, base_url=OPENAI, model="gpt-6-luna")
+
+    with pytest.raises(AIProviderError) as raised:
+        await provider.generate_json("PROMPT", None, {"type": "object"}, "Obj")
+
+    assert raised.value.status_code == 400
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert any(
+        f"error.code={long_code[:64]}" in msg and "error.param=max_tokens" in msg
+        for msg in warnings
+    )
+    assert long_code not in caplog.text
+    assert "secret-echo" not in caplog.text
+    assert SECRET not in caplog.text
+    assert "PROMPT" not in caplog.text

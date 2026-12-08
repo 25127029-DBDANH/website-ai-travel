@@ -2175,14 +2175,20 @@ export function normalizeMatchCount(data) {
 }
 
 export async function downloadIcsFile(trip, items) {
-  const tripId = trip?.id ? String(trip.id) : 'chuyen-di';
+  const rawTripId = trip?.id ? String(trip.id) : 'chuyen-di';
+  const safeTripId =
+    rawTripId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 64) || 'chuyen-di';
   const safeItems = Array.isArray(items) ? items : [];
 
   if (isBackendEnabled() && typeof fetch === 'function') {
     try {
       const headers = {};
       const token = getAuthToken();
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      } else {
+        headers['x-session-id'] = getSessionId();
+      }
 
       let res;
       if (safeItems.length > 0) {
@@ -2191,7 +2197,7 @@ export async function downloadIcsFile(trip, items) {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            id: tripId,
+            id: safeTripId,
             title: trip?.title || 'Chuyến đi Sài Gòn',
             items: safeItems.map((it) => ({
               place_name: String(it.place_name || 'Điểm tham quan'),
@@ -2206,15 +2212,18 @@ export async function downloadIcsFile(trip, items) {
           })
         });
       } else if (trip?.id) {
-        res = await fetch(`${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(tripId)}`, {
-          method: 'GET',
-          headers
-        });
+        res = await fetch(
+          `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}`,
+          {
+            method: 'GET',
+            headers
+          }
+        );
       }
 
       if (res && res.ok) {
         const icsText = await res.text();
-        triggerBrowserIcsDownload(icsText, trip?.id);
+        triggerBrowserIcsDownload(icsText, safeTripId);
         return { source: 'backend', icsText };
       }
     } catch {
@@ -2223,7 +2232,7 @@ export async function downloadIcsFile(trip, items) {
   }
 
   const icsText = generateIcsContent(trip, safeItems);
-  triggerBrowserIcsDownload(icsText, trip?.id);
+  triggerBrowserIcsDownload(icsText, safeTripId);
   return { source: 'local', icsText };
 }
 
