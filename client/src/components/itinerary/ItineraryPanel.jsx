@@ -570,8 +570,8 @@ export default function ItineraryPanel({
     api
       .searchPlaces({
         district: rainTargetStop.district || '',
-        category: targetSlotGroup === 'meal' ? 'food' : targetSlotGroup === 'cafe' ? 'cafe' : '',
         is_indoor: true,
+        category: targetSlotGroup === 'meal' ? 'food' : targetSlotGroup === 'cafe' ? 'cafe' : '',
         limit: 20
       })
       .then((res) => {
