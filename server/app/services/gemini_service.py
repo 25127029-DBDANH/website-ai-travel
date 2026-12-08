@@ -1020,9 +1020,7 @@ class GeminiService:
                                                 "ConnectTimeout",
                                             }:
                                                 self.budget.release(reservation)
-                                            elif isinstance(
-                                                sdk_err, (TimeoutError, asyncio.TimeoutError)
-                                            ):
+                                            elif self._is_timeout_error(sdk_err):
                                                 self.budget.settle(reservation, reservation.tokens)
                                             else:
                                                 self.budget.settle(reservation, est_prompt)

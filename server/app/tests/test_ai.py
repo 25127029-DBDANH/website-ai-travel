@@ -416,6 +416,14 @@ def test_prompt_swap_omits_unknown_client_place_id() -> None:
     assert "</untrusted_user_input>" not in prompt
 
 
+def test_gemini_timeout_detection_includes_httpx_read_timeout() -> None:
+    import httpx
+
+    from app.services.gemini_service import GeminiService
+
+    assert GeminiService._is_timeout_error(httpx.ReadTimeout("provider timed out"))
+
+
 @pytest.mark.asyncio
 async def test_total_deadline_timeout_trips_pending_model(
     monkeypatch: pytest.MonkeyPatch,
