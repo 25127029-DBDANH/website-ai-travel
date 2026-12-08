@@ -10,8 +10,8 @@ import os
 import random
 import re
 import time
-from collections import deque
-from collections.abc import Callable, Sequence
+from collections import Counter, deque
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, TypeVar
 
@@ -46,6 +46,7 @@ from app.services.meal_planning import (
     matches_cuisine,
     meal_at,
     opening_intervals,
+    place_brand,
     prefer_near_route_meals,
     schedule,
     uncovered_districts,
@@ -320,8 +321,15 @@ def _shortlist_places(
     places: Sequence[PlaceResponse],
     *,
     limit: int,
+    exposure: Mapping[str, float] | None = None,
 ) -> list[PlaceResponse]:
-    """Keep required stops, then rank eligible places within the narrowest viable area."""
+    """Keep required stops, then rank eligible places within the narrowest viable area.
+
+    `exposure` (T-174) ranks places this traveler saw less often first, after every
+    traveler wish and before the editorial score. Each group_key fills at most a few rows
+    before the rest of the limit, so the AI sees more kinds of places.
+    """
+    exposure = exposure or {}
     needed = request.days * request.places_per_day
     unique_places = {place.place_id: place for place in places}
     pool = GeminiService._apply_constraints(list(unique_places.values()), request, min_count=needed)
@@ -351,6 +359,7 @@ def _shortlist_places(
             -interest_score(place, request.interests) if request.interests else 0.0,
             not matches,
             bool(approved) and district not in approved,
+            exposure.get(place.place_id, 0),
             -place.editorial_score,
             place.estimated_cost,
             place.place_name,
@@ -389,7 +398,7 @@ def _shortlist_places(
             continue
         if isinstance(request, TripGenerationRequest):
             try:
-                plan = schedule(request, eligible)
+                plan = schedule(request, eligible, exposure=exposure)
             except NoSchedule:
                 continue
             selected.update(p.place_id for p in plan.itinerary_items)
@@ -402,19 +411,33 @@ def _shortlist_places(
     if len(ranked) <= limit:
         return ranked
 
+    # Stops of the feasible plan above stay; extra rows spread over more group_keys.
+    group_cap = max(2, limit // 10)
+    groups = Counter(unique_places[pid].group_key for pid in selected)
+
+    def take(place: PlaceResponse, capped: bool) -> bool:
+        if place.place_id in selected or (
+            capped and place.group_key is not None and groups[place.group_key] >= group_cap
+        ):
+            return False
+        selected.add(place.place_id)
+        groups[place.group_key] += 1
+        return True
+
     for group in ({"food"}, _SIGHTSEEING_CATEGORIES, {"cafe"}):
         count = sum(unique_places[pid].category in group for pid in selected)
         for place in ranked:
             if count >= request.days or len(selected) >= limit:
                 break
-            if place.category in group and place.place_id not in selected:
-                selected.add(place.place_id)
+            if place.category in group and take(place, capped=True):
                 count += 1
 
-    for place in ranked:
-        if len(selected) >= limit:
-            break
-        selected.add(place.place_id)
+    # The capped pass spreads groups; the uncapped pass still fills the limit.
+    for capped in (True, False):
+        for place in ranked:
+            if len(selected) >= limit:
+                break
+            take(place, capped)
     return [place for place in ranked if place.place_id in selected]
 
 
@@ -665,6 +688,8 @@ class GeminiService:
         self,
         request: TripConceptRequest,
         available_places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> ConceptResponse:
         started_at = time.perf_counter()
         places, prompt = self._planning_prompt(
@@ -675,6 +700,7 @@ class GeminiService:
             "Return a concept summary, a few highlights, recommended districts, "
             "a high-level route flow, and a concise confirmation question. Do not "
             "write a timed day-by-day itinerary yet.",
+            exposure=exposure,
         )
         generated = await self._generate(prompt, ConceptResponse) if prompt else None
         source: ResponseSource = "gemini" if generated is not None else "fallback"
@@ -696,6 +722,8 @@ class GeminiService:
         self,
         request: TripGenerationRequest,
         available_places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> TripGenerationResponse:
         started_at = time.perf_counter()
         needed_stops = request.days * request.places_per_day
@@ -715,20 +743,21 @@ class GeminiService:
             "and at least one non-food/non-cafe visit per day. "
             f"{_budget_instructions(request)} Return only place_id and "
             "schedule fields (day_number, order_index, start_time, end_time, is_lunch).",
+            exposure=exposure,
         )
         generated = await self._generate(prompt, ItineraryPlanResponse) if prompt else None
         source: ResponseSource = "gemini" if generated is not None else "fallback"
         try:
             result = (
-                self._ground_itinerary(generated, request, places)
+                self._ground_itinerary(generated, request, places, exposure=exposure)
                 if generated
-                else self._fallback_itinerary(request, places)
+                else self._fallback_itinerary(request, places, exposure=exposure)
             )
         except ValueError as error:
             logger.warning(
                 "Using local itinerary fallback after invalid AI output (%s).", type(error).__name__
             )
-            result = self._fallback_itinerary(request, places)
+            result = self._fallback_itinerary(request, places, exposure=exposure)
             source = "fallback"
         start_coords = (
             (request.start_lat, request.start_lng)
@@ -760,7 +789,9 @@ class GeminiService:
             pool = [p for p in pool if _normalize_district(p.district) in allowed]
             # Budget outranks district coverage: cheaper stops in the same districts
             # first, then leave out whole districts only if that reaches the budget.
-            total = self._fit_budget(result.itinerary_items, request, pool, start_coords, total)
+            total = self._fit_budget(
+                result.itinerary_items, request, pool, start_coords, total, exposure=exposure
+            )
             if total > request.budget:
                 fitted = self._drop_districts_for_budget(
                     result.itinerary_items, request, pool, start_coords
@@ -1227,13 +1258,15 @@ class GeminiService:
         available_places: Sequence[PlaceResponse],
         limit: int,
         instructions: str,
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[PlaceResponse], str]:
         catalog = cls._require_places(available_places)
         minimum = max(
             len(request.must_visit_ids), min(limit, request.days * request.places_per_day)
         )
         while True:
-            places = _shortlist_places(request, catalog, limit=limit)
+            places = _shortlist_places(request, catalog, limit=limit, exposure=exposure)
             prompt = cls._prompt(task, request, places, instructions)
             if len(prompt) <= _MAX_PROMPT_CHARS:
                 return places, prompt
@@ -1564,8 +1597,10 @@ class GeminiService:
         cls,
         request: TripGenerationRequest,
         places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> TripGenerationResponse:
-        return schedule(request, places)
+        return schedule(request, places, exposure=exposure)
 
     @staticmethod
     def _fallback_swaps(
@@ -1675,6 +1710,8 @@ class GeminiService:
         places: Sequence[PlaceResponse],
         start_coords: tuple[float, float] | None,
         total: int,
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> int:
         per_day = request.places_per_day
         # An isolated swap can add a fare that a later neighbouring swap removes.
@@ -1690,7 +1727,14 @@ class GeminiService:
                 first = index - (index % per_day)
                 day = items[first : first + per_day]
                 replacement = cls._cheaper_day(
-                    day, index - first, request, places, used, start_coords, allow_transfer
+                    day,
+                    index - first,
+                    request,
+                    places,
+                    used,
+                    start_coords,
+                    allow_transfer,
+                    exposure=exposure,
                 )
                 if replacement is None:
                     continue
@@ -1822,8 +1866,15 @@ class GeminiService:
         used: set[str],
         start_coords: tuple[float, float] | None,
         allow_transfer: bool,
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[ItineraryItemResponse], int] | None:
-        """Compare a stop's replacements with all affected fares, including departure."""
+        """Compare a stop's replacements with all affected fares, including departure.
+
+        Among cheaper replacements, places this traveler saw less often come first (T-174);
+        every accepted swap still lowers the price, so the budget search still ends.
+        """
+        exposure = exposure or {}
         item = day[index]
         category = "food" if item.is_lunch else item.category
         start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
@@ -1833,9 +1884,12 @@ class GeminiService:
         original = estimate_trip_total(day, request.member_count, request.transport_mode)
         best_key = None
         best_day = day
+        brand_of = {place.place_id: place_brand(place) for place in places}
+        taken = {brand_of.get(pid) for pid in used if pid != item.place_id} - {None}
         for place in places:
             if (
                 place.place_id in used
+                or brand_of[place.place_id] in taken
                 or place.category != category
                 or place.estimated_cost >= item.estimated_cost
             ):
@@ -1872,16 +1926,18 @@ class GeminiService:
                 trial, request.transport_mode, start_coords, member_count=request.member_count
             )
             cost = estimate_trip_total(trial, request.member_count, request.transport_mode)
-            key = (cost, other_district, distance)
+            key = (exposure.get(place.place_id, 0), cost, other_district, distance)
             if best_key is None or key < best_key:
                 best_day, best_key = trial, key
-        return (best_day, original - best_key[0]) if best_key is not None else None
+        return (best_day, original - best_key[1]) if best_key is not None else None
 
     @staticmethod
     def _ground_itinerary(
         result: ItineraryPlanResponse | TripGenerationResponse,
         request: TripGenerationRequest,
         places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> TripGenerationResponse:
         canonical = {place.place_id: place for place in places}
         expected_count = request.days * request.places_per_day
@@ -1924,6 +1980,14 @@ class GeminiService:
             )
         items.sort(key=lambda item: (item.day_number, item.order_index))
         valid = not missing_must_visits and len(scheduled_ids) == len(items)
+        # T-174: two branches of one chain (e.g. two Highlands) need a repair, unless
+        # the traveler pinned both of them.
+        branches: dict[str, set[str]] = {}
+        for pid in scheduled_ids:
+            if brand := place_brand(canonical[pid]):
+                branches.setdefault(brand, set()).add(pid)
+        if any(len(ids) > 1 and not ids <= set(expected_must_visits) for ids in branches.values()):
+            valid = False
         for day in range(1, request.days + 1):
             bounds = request.day_bounds(day)
             previous_end = bounds[0]
@@ -1976,7 +2040,7 @@ class GeminiService:
                 i.district == d for i, d in zip(items, home_districts, strict=True)
             ):
                 return TripGenerationResponse(itinerary_items=items)
-        repaired = schedule(request, places, proposal=items)
+        repaired = schedule(request, places, proposal=items, exposure=exposure)
         if valid and [i.district for i in items] == [i.district for i in repaired.itinerary_items]:
             return TripGenerationResponse(itinerary_items=items)
         return repaired
