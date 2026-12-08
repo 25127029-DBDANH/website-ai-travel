@@ -25,6 +25,13 @@ import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 
+const EXPENSE_CATEGORY_BADGES = {
+  transport: { className: 'bg-teal-100 text-teal-800', key: 'companion.expense.cat.transport' },
+  food: { className: 'bg-amber-100 text-amber-800', key: 'companion.expense.cat.food' },
+  cafe: { className: 'bg-orange-100 text-orange-800', key: 'companion.expense.cat.cafe' },
+  sightseeing: { className: 'bg-blue-100 text-blue-800', key: 'companion.expense.cat.sightseeingShort' }
+};
+
 export default function ExpenseTrackerView({ trip, items = [] }) {
   const { lang, t } = useI18n();
   const totalBudget = Number(trip?.budget) || 5000000;
@@ -155,8 +162,109 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
     return expenses.filter((e) => e.category === activeCategoryFilter);
   }, [expenses, activeCategoryFilter]);
 
+  const renderCategoryBadge = (category) => {
+    const badge = EXPENSE_CATEGORY_BADGES[category] || {
+      className: 'bg-vn-paper-2 text-vn-ink-2',
+      key: 'companion.expense.cat.otherShort'
+    };
+    return (
+      <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-bold', badge.className)}>
+        {t(badge.key)}
+      </span>
+    );
+  };
+
+  const renderDiffValue = (diff) => {
+    if (diff === 0) {
+      return <span className="whitespace-nowrap font-mono tabular-nums font-bold text-vn-muted">{formatVnd(0, lang)}</span>;
+    }
+    if (diff > 0) {
+      return (
+        <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold text-rose-600">
+          <TrendingUp className="h-3 w-3 shrink-0" />
+          +{formatVnd(diff, lang)}
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold text-emerald-600">
+        <TrendingDown className="h-3 w-3 shrink-0" />
+        {formatVnd(diff, lang)}
+      </span>
+    );
+  };
+
+  const renderActualEditor = (exp, { mobile = false } = {}) => {
+    if (editingId === exp.id) {
+      return (
+        <div className={cn(mobile ? 'mt-1 flex items-center gap-1.5' : 'inline-flex items-center justify-end gap-1')}>
+          <input
+            type="number"
+            value={editValue}
+            onChange={(e) => setEditValue(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !isImeComposing(e)) {
+                e.preventDefault();
+                handleUpdateActual(exp.id, editValue);
+              }
+              if (e.key === 'Escape') setEditingId(null);
+            }}
+            className={cn(
+              'rounded-xl border border-vn-lacquer bg-vn-paper-hi text-right font-mono font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-vn-lacquer-soft/60',
+              mobile ? 'min-h-11 min-w-0 flex-1 px-3 py-2 text-sm' : 'w-28 rounded-lg px-2 py-1 text-xs'
+            )}
+            placeholder="0"
+            autoFocus
+          />
+          <button
+            type="button"
+            onClick={() => handleUpdateActual(exp.id, editValue)}
+            className={cn(
+              'shrink-0 bg-vn-lacquer font-bold text-white hover:bg-vn-lacquer-hover',
+              mobile ? 'min-h-11 rounded-xl px-3 text-xs' : 'rounded-lg px-2 py-1 text-[11px]'
+            )}
+          >
+            {t('common.save')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingId(null)}
+            aria-label={t('common.cancel')}
+            className={cn(
+              'grid shrink-0 place-items-center bg-vn-paper-2 text-vn-ink-2 hover:bg-vn-paper-2',
+              mobile ? 'h-11 w-11 rounded-xl' : 'h-8 w-8 rounded-lg'
+            )}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setEditingId(exp.id);
+          setEditValue(String(exp.actual));
+        }}
+        className={cn(
+          'group inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 font-mono font-bold tabular-nums transition-colors',
+          mobile ? 'min-h-11 rounded-xl px-2.5' : 'py-1',
+          exp.isTransit
+            ? 'border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
+            : 'text-vn-ink hover:bg-vn-paper-2 hover:text-vn-lacquer-deep'
+        )}
+        title={t('companion.expense.editActualAria')}
+      >
+        <span>{formatVnd(exp.actual, lang)}</span>
+        <Edit2 className="h-3 w-3 shrink-0 text-vn-muted group-hover:text-vn-lacquer-deep" />
+      </button>
+    );
+  };
+
   return (
-    <div className="space-y-5 animate-fade-in">
+    <div className="min-w-0 space-y-5 animate-fade-in">
       {memberCount > 1 && (
         <div className="flex items-center gap-2 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-3 text-xs font-semibold text-vn-ink">
           <Users className="h-4 w-4 shrink-0 text-vn-lacquer-deep" />
@@ -261,7 +369,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
       </div>
 
       {/* BẢNG SO SÁNH DỰ KIẾN VS THỰC CHI VÀ ĐIỀN CƯỚC DI CHUYỂN */}
-      <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
+      <div className="min-w-0 rounded-2xl border border-vn-rule bg-vn-paper-hi p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vn-rule pb-4">
           <div>
             <h4 className="font-display text-base font-extrabold text-vn-ink">
@@ -301,7 +409,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
               type="button"
               onClick={() => setActiveCategoryFilter(cat.id)}
               className={cn(
-                'rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
+                'min-h-10 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
                 activeCategoryFilter === cat.id
                   ? 'bg-vn-ink text-white'
                   : 'bg-vn-paper-2 text-vn-ink-2 hover:bg-vn-paper-2'
@@ -312,16 +420,89 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
           ))}
         </div>
 
-        <div className="mt-3 divide-y divide-vn-rule overflow-x-auto">
-          <table className="w-full text-left text-xs">
+        {/* DANH SÁCH THẺ GỌN TRÊN MOBILE (< md) */}
+        <div className="mt-3 md:hidden">
+          {filteredExpenses.length === 0 ? (
+            <p className="py-8 text-center text-xs text-vn-muted">
+              {t('companion.expense.emptyCategory')}
+            </p>
+          ) : (
+            <ul className="space-y-2.5">
+              {filteredExpenses.map((exp) => {
+                const diff = exp.actual - exp.planned;
+                const isEditing = editingId === exp.id;
+
+                return (
+                  <li key={exp.id} className="min-w-0 rounded-2xl border border-vn-rule bg-vn-paper p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className={cn('break-words text-sm font-bold text-vn-ink', exp.isTransit && 'font-extrabold text-teal-900')}>
+                          {exp.name}
+                        </p>
+                        <div className="mt-1">{renderCategoryBadge(exp.category)}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExpense(exp.id)}
+                        className="inline-grid h-11 w-11 shrink-0 place-items-center rounded-xl text-vn-muted transition-colors hover:bg-rose-50 hover:text-rose-600"
+                        aria-label={t('companion.expense.deleteAria')}
+                        title={t('companion.expense.deleteAria')}
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-vn-rule/80 pt-2.5 text-xs">
+                      <div className="min-w-0">
+                        <span className="block text-[11px] font-semibold text-vn-muted">
+                          {t('companion.expense.col.estimated')}
+                        </span>
+                        <span className="mt-0.5 block whitespace-nowrap font-mono font-semibold tabular-nums text-vn-ink-2">
+                          {formatVnd(exp.planned, lang)}
+                        </span>
+                      </div>
+                      <div className="min-w-0 text-right">
+                        <span className="block text-[11px] font-semibold text-vn-muted">
+                          {t('companion.expense.col.diff')}
+                        </span>
+                        <div className="mt-0.5">{renderDiffValue(diff)}</div>
+                      </div>
+                      <div className="col-span-2 min-w-0">
+                        {isEditing ? (
+                          <div>
+                            <span className="block text-[11px] font-semibold text-vn-muted">
+                              {t('companion.expense.actualSpent')}
+                            </span>
+                            {renderActualEditor(exp, { mobile: true })}
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-vn-muted">
+                              {t('companion.expense.actualSpent')}
+                            </span>
+                            {renderActualEditor(exp, { mobile: true })}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* BẢNG CHI TIÊU TRÊN MÀN HÌNH LỚN (>= md) */}
+        <div className="mt-3 hidden divide-y divide-vn-rule overflow-x-auto md:block">
+          <table className="w-full min-w-[640px] text-left text-xs">
             <thead>
               <tr className="border-b border-vn-rule font-bold text-vn-muted">
-                <th className="pb-3 pl-1 font-extrabold">{t('companion.expense.col.item')}</th>
-                <th className="pb-3 text-center">{t('companion.expense.col.category')}</th>
-                <th className="pb-3 text-right">{t('companion.expense.col.estimated')}</th>
-                <th className="pb-3 text-right">{t('companion.expense.actualSpent')}</th>
-                <th className="pb-3 text-right">{t('companion.expense.col.diff')}</th>
-                <th className="pb-3 pr-1 text-center">{t('common.delete')}</th>
+                <th className="whitespace-nowrap pb-3 pl-1 font-extrabold">{t('companion.expense.col.item')}</th>
+                <th className="whitespace-nowrap pb-3 text-center">{t('companion.expense.col.category')}</th>
+                <th className="whitespace-nowrap pb-3 text-right">{t('companion.expense.col.estimated')}</th>
+                <th className="whitespace-nowrap pb-3 text-right">{t('companion.expense.actualSpent')}</th>
+                <th className="whitespace-nowrap pb-3 text-right">{t('companion.expense.col.diff')}</th>
+                <th className="whitespace-nowrap pb-3 pr-1 text-center">{t('common.delete')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-vn-rule font-medium">
@@ -334,120 +515,34 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
               ) : (
                 filteredExpenses.map((exp) => {
                   const diff = exp.actual - exp.planned;
-                  const isEditing = editingId === exp.id;
 
                   return (
                     <tr key={exp.id} className="hover:bg-vn-paper transition-colors">
-                      <td className="py-3 pl-1 font-bold text-vn-ink max-w-[280px]">
+                      <td className="max-w-[280px] py-3 pl-1 font-bold text-vn-ink">
                         <span className={cn(exp.isTransit ? 'text-teal-900 font-extrabold' : '')}>
                           {exp.name}
                         </span>
                       </td>
 
-                      <td className="py-3 text-center">
-                        {exp.category === 'transport' ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-teal-100 px-2 py-0.5 text-[10px] font-bold text-teal-800">
-                            {t('companion.expense.cat.transport')}
-                          </span>
-                        ) : exp.category === 'food' ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                            {t('companion.expense.cat.food')}
-                          </span>
-                        ) : exp.category === 'cafe' ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-orange-100 px-2 py-0.5 text-[10px] font-bold text-orange-800">
-                            {t('companion.expense.cat.cafe')}
-                          </span>
-                        ) : exp.category === 'sightseeing' ? (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
-                            {t('companion.expense.cat.sightseeingShort')}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-vn-paper-2 px-2 py-0.5 text-[10px] font-bold text-vn-ink-2">
-                            {t('companion.expense.cat.otherShort')}
-                          </span>
-                        )}
-                      </td>
+                      <td className="py-3 text-center">{renderCategoryBadge(exp.category)}</td>
 
-                      <td className="py-3 text-right font-mono text-vn-muted">
+                      <td className="whitespace-nowrap py-3 text-right font-mono tabular-nums text-vn-muted">
                         {formatVnd(exp.planned, lang)}
                       </td>
 
-                      <td className="py-3 text-right font-mono">
-                        {isEditing ? (
-                          <div className="inline-flex items-center gap-1 justify-end">
-                            <input
-                              type="number"
-                              value={editValue}
-                              onChange={(e) => setEditValue(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !isImeComposing(e)) {
-                                  e.preventDefault();
-                                  handleUpdateActual(exp.id, editValue);
-                                }
-                                if (e.key === 'Escape') setEditingId(null);
-                              }}
-                              className="w-28 rounded-lg border border-vn-lacquer px-2 py-1 text-right font-mono text-xs font-bold focus:outline-none focus:ring-2 focus:ring-vn-lacquer-soft/60"
-                              placeholder="0"
-                              autoFocus
-                            />
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateActual(exp.id, editValue)}
-                              className="rounded-lg bg-vn-lacquer px-2 py-1 text-[11px] font-bold text-white hover:bg-vn-lacquer-hover"
-                            >
-                              {t('common.save')}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingId(null)}
-                              aria-label={t('common.cancel')}
-                              className="grid h-6 w-6 place-items-center rounded-lg bg-vn-paper-2 text-vn-ink-2 hover:bg-vn-paper-2"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingId(exp.id);
-                              setEditValue(String(exp.actual));
-                            }}
-                            className={cn(
-                              'group inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-bold transition-colors',
-                              exp.isTransit
-                                ? 'border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
-                                : 'text-vn-ink hover:bg-vn-paper-2 hover:text-vn-lacquer-deep'
-                            )}
-                            title={t('companion.expense.editActualAria')}
-                          >
-                            <span>{formatVnd(exp.actual, lang)}</span>
-                            <Edit2 className="h-3 w-3 text-vn-muted group-hover:text-vn-lacquer-deep" />
-                          </button>
-                        )}
+                      <td className="whitespace-nowrap py-3 text-right font-mono tabular-nums">
+                        {renderActualEditor(exp)}
                       </td>
 
-                      <td className="py-3 text-right font-mono font-bold">
-                        {diff === 0 ? (
-                          <span className="text-vn-muted">{formatVnd(0, lang)}</span>
-                        ) : diff > 0 ? (
-                          <span className="inline-flex items-center gap-0.5 text-rose-600">
-                            <TrendingUp className="h-3 w-3" />
-                            +{formatVnd(diff, lang)}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-0.5 text-emerald-600">
-                            <TrendingDown className="h-3 w-3" />
-                            {formatVnd(diff, lang)}
-                          </span>
-                        )}
+                      <td className="whitespace-nowrap py-3 text-right font-mono font-bold tabular-nums">
+                        {renderDiffValue(diff)}
                       </td>
 
                       <td className="py-3 pr-1 text-center">
                         <button
                           type="button"
                           onClick={() => handleDeleteExpense(exp.id)}
-                          className="inline-grid h-7 w-7 place-items-center rounded-lg text-vn-muted hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                          className="inline-grid h-9 w-9 place-items-center rounded-lg text-vn-muted hover:bg-rose-50 hover:text-rose-600 transition-colors"
                           aria-label={t('companion.expense.deleteAria')}
                           title={t('companion.expense.deleteAria')}
                         >
