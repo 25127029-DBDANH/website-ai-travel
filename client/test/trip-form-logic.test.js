@@ -500,3 +500,38 @@ test('T-168: single district source accepts Q10/Q11 and strips Bình Thạnh acr
   assert.ok(stepVibeSrc.includes('districtRows={districtRows}'));
   assert.ok(tripFormSrc.includes('districtRows={districtRows}'));
 });
+
+test('T-168b: per-person budget without headcount multiplies by existing form group_size and describes it in badge', () => {
+  const noGroupSentence = '3 ngày 2 đêm ở Sài Gòn, mỗi người 500k, đi xe máy, ăn sáng phở';
+  const parsed = parseTripSentence(noGroupSentence, NOW);
+  assert.equal(parsed.budget_is_per_person, true);
+  assert.equal(parsed.budget_per_person, 500_000);
+  assert.equal(parsed.group_size, null);
+  assert.equal(parsed.companions, null);
+
+  // Form currently has 2 people -> 1,000,000
+  const applied2 = applyParsedToForm({ ...defaultTripForm(), group_size: 2 }, parsed);
+  assert.equal(applied2.form.group_size, 2);
+  assert.equal(applied2.form.budget, 1_000_000);
+
+  // Form currently has 4 people -> 2,000,000
+  const applied4 = applyParsedToForm({ ...defaultTripForm(), group_size: 4 }, parsed);
+  assert.equal(applied4.form.group_size, 4);
+  assert.equal(applied4.form.budget, 2_000_000);
+
+  // Sentence with explicit group_size ("nhóm 5 người, mỗi người 300k") -> 1,500,000 regardless of form group_size
+  const explicitGroup = parseTripSentence('nhóm 5 người, mỗi người 300k', NOW);
+  assert.equal(explicitGroup.budget_is_per_person, true);
+  assert.equal(explicitGroup.budget_per_person, 300_000);
+  assert.equal(explicitGroup.budget, 1_500_000);
+  const applied5 = applyParsedToForm({ ...defaultTripForm(), group_size: 2 }, explicitGroup);
+  assert.equal(applied5.form.group_size, 5);
+  assert.equal(applied5.form.budget, 1_500_000);
+
+  // Badge indicates multiplication by group_size
+  const formatVnd = (n, l = 'vi') => `${new Intl.NumberFormat(l === 'vi' ? 'vi-VN' : 'en-US').format(n)} ₫`;
+  const badges = describeFilledFields(applied2.parse.keys, applied2.form, tVi, formatVnd, 'vi', applied2.parse);
+  const budgetBadge = badges.find((b) => b.includes('1.000.000'));
+  assert.ok(budgetBadge);
+  assert.ok(budgetBadge.includes('500.000') && budgetBadge.includes('2 người'));
+});

@@ -641,6 +641,8 @@ export function parseTripSentence(sentence, now = new Date()) {
   const group_size = parseGroupSize(textForGroupSize);
 
   let budget = null;
+  const budget_is_per_person = Boolean(budgetInfo?.isPerPerson);
+  const budget_per_person = budget_is_per_person ? budgetInfo.value : null;
   if (budgetInfo) {
     if (budgetInfo.isPerPerson) {
       const headcount = group_size
@@ -660,6 +662,8 @@ export function parseTripSentence(sentence, now = new Date()) {
   return {
     days: parseDays(normalized),
     budget,
+    budget_is_per_person,
+    budget_per_person,
     preferences,
     companions,
     transportation,

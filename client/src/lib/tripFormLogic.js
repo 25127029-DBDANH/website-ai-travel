@@ -157,7 +157,7 @@ export function migrateLegacyForm(form) {
   return next;
 }
 
-export function describeFilledFields(keys, form, t, formatVndFn, lang) {
+export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta = null) {
   return keys
     .map((key) => {
       switch (key) {
@@ -173,8 +173,14 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang) {
           return t('form.field.companions', { value: t(`form.option.companions.${form.companions}`) });
         case 'group_size':
           return t('form.field.group_size', { value: form.group_size });
-        case 'budget':
-          return t('form.field.budget', { value: formatVndFn(form.budget, lang) });
+        case 'budget': {
+          const formattedTotal = formatVndFn(form.budget, lang);
+          const perPerson = parseMeta?.budget_per_person;
+          if (perPerson && form.group_size > 0 && form.budget === perPerson * form.group_size) {
+            return `${t('form.field.budget', { value: formattedTotal })} (${formatVndFn(perPerson, lang)} × ${t('form.field.group_size', { value: form.group_size })})`;
+          }
+          return t('form.field.budget', { value: formattedTotal });
+        }
         case 'interests':
           return t('form.field.preferences', {
             value: (form.interests || []).map((key) => t(`form.interest.${key}`)).join(', ')
@@ -376,7 +382,7 @@ export function buildSpecialNotes(customNotes = '') {
   return rawSpecialNotes(customNotes).slice(0, 500);
 }
 
-function parsedPatch(parsed, districtRows) {
+function parsedPatch(parsed, districtRows, baseForm = null) {
   const patch = {};
   const allowed = allowedDistricts(districtRows);
   const parsedDistricts = (
@@ -442,6 +448,11 @@ function parsedPatch(parsed, districtRows) {
       patch.group_size = clampGroupSize('friends', size);
     }
   }
+  if (parsed.budget_is_per_person && parsed.budget_per_person > 0) {
+    const headcount = patch.group_size ?? Math.max(1, Math.round(Number(baseForm?.group_size) || 1));
+    const total = parsed.budget_per_person * headcount;
+    patch.budget = total <= 1_000_000_000 ? total : parsed.budget_per_person;
+  }
   return patch;
 }
 
@@ -459,7 +470,7 @@ export function applyParsedToForm(form, parsed, lastParse = null, districtRows) 
     }
   }
 
-  const patch = parsedPatch(parsed, districtRows);
+  const patch = parsedPatch(parsed, districtRows, base);
   const displayKeys = Object.keys(patch).filter(
     (key) => key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng'
   );
@@ -472,7 +483,8 @@ export function applyParsedToForm(form, parsed, lastParse = null, districtRows) 
       keys: displayKeys,
       revertKeys,
       before: Object.fromEntries(revertKeys.map((key) => [key, base[key]])),
-      after: Object.fromEntries(revertKeys.map((key) => [key, next[key]]))
+      after: Object.fromEntries(revertKeys.map((key) => [key, next[key]])),
+      budget_per_person: parsed.budget_is_per_person ? parsed.budget_per_person : null
     }
   };
 }

@@ -273,7 +273,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setNotices(adjusted.notices);
     setParseSummary({
       count: applied.parse.keys.length,
-      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang),
+      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
     goToStep(firstIncompleteStep(adjusted.form, parsed));
