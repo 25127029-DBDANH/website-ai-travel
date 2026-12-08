@@ -239,7 +239,9 @@ export default function LiveCompanionView({
                     {t('companion.live.estimatedCostPrefix')}{' '}
                     <strong className="text-vn-lacquer-deep">
                       {nextStop.estimated_cost > 0
-                        ? formatVnd(nextStop.estimated_cost, lang)
+                        ? `${formatVnd(nextStop.estimated_cost, lang)}${
+                            memberCount > 1 ? `/${t('itinerary.card.perPersonShort')}` : ''
+                          }`
                         : t('itinerary.free')}
                     </strong>
                   </span>

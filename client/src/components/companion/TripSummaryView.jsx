@@ -20,7 +20,7 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl, downloadIcsFile } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
-import { computeSummaryExpenses } from '../../lib/tripSummary.js';
+import { computeSummaryExpenses, getSummaryProgressState } from '../../lib/tripSummary.js';
 
 export default function TripSummaryView({
   trip,
@@ -39,6 +39,7 @@ export default function TripSummaryView({
   const totalStops = items.length;
   const visitedStops = useMemo(() => items.filter((it) => it.visited), [items]);
   const visitedCount = visitedStops.length;
+  const progressState = getSummaryProgressState(visitedCount, totalStops);
   const checkinPhotos = useMemo(() => items.filter((it) => it.checkin_photo), [items]);
 
   // Phân tích chi tiêu thực tế
@@ -104,9 +105,26 @@ export default function TripSummaryView({
       {/* HERO BANNER: TỔNG KẾT CHUYẾN ĐI */}
       <div className="rounded-2xl bg-vn-ink p-6 text-white sm:p-8">
         <div className="max-w-3xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t('companion.summary.completedBadge')}
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold',
+              progressState === 'completed'
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : progressState === 'in_progress'
+                  ? 'bg-amber-500/20 text-amber-200'
+                  : 'bg-white/15 text-white/90'
+            )}
+          >
+            {progressState === 'completed' ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <Clock className="h-3.5 w-3.5" />
+            )}
+            {progressState === 'completed'
+              ? t('companion.summary.completedBadge')
+              : progressState === 'in_progress'
+                ? t('companion.summary.inProgressBadge', { visited: visitedCount, total: totalStops })
+                : t('companion.summary.notStartedBadge')}
           </span>
 
           <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -393,7 +411,12 @@ export default function TripSummaryView({
                           </h5>
 
                           <p className="mt-0.5 line-clamp-1 text-[11px] text-vn-muted">
-                            {stop.district} · {stop.estimated_cost > 0 ? formatVnd(stop.estimated_cost, lang) : t('itinerary.free')}
+                            {stop.district} ·{' '}
+                            {stop.estimated_cost > 0
+                              ? `${formatVnd(stop.estimated_cost, lang)}${
+                                  memberCount > 1 ? `/${t('itinerary.card.perPersonShort')}` : ''
+                                }`
+                              : t('itinerary.free')}
                           </p>
 
                           {stop.checkin_note && (

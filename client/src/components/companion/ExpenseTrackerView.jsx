@@ -23,6 +23,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import { initialExpenseActual } from '../../lib/tripSummary.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 
 export default function ExpenseTrackerView({ trip, items = [] }) {
@@ -49,7 +50,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         id: `exp-place-${it.day_number}-${it.order_index}-${idx}`,
         name: placeLabel,
         planned: totalPlaceCost,
-        actual: totalPlaceCost,
+        actual: initialExpenseActual(totalPlaceCost, Boolean(it.visited)),
         category: itineraryMeal(it) ? 'food' : (it.category || 'sightseeing'),
         dayNumber: it.day_number,
         isTransit: false
@@ -84,7 +85,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
           id: `exp-transit-${it.day_number}-${it.order_index}-${idx}`,
           name: transitName,
           planned: transitCost,
-          actual: transitCost,
+          actual: initialExpenseActual(transitCost, Boolean(it.visited)),
           category: 'transport',
           dayNumber: it.day_number,
           isTransit: true,
@@ -155,12 +156,21 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
     return expenses.filter((e) => e.category === activeCategoryFilter);
   }, [expenses, activeCategoryFilter]);
 
+  const hasVisitedStops = useMemo(() => items.some((it) => Boolean(it.visited)), [items]);
+
   return (
     <div className="space-y-5 animate-fade-in">
       {memberCount > 1 && (
         <div className="flex items-center gap-2 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-3 text-xs font-semibold text-vn-ink">
           <Users className="h-4 w-4 shrink-0 text-vn-lacquer-deep" />
           <span>{t('companion.expense.groupNotice', { count: memberCount })}</span>
+        </div>
+      )}
+
+      {items.length > 0 && !hasVisitedStops && (
+        <div className="flex items-center gap-2 rounded-2xl border border-vn-rule bg-vn-paper p-3 text-xs font-medium text-vn-ink-2">
+          <AlertCircle className="h-4 w-4 shrink-0 text-vn-muted" aria-hidden="true" />
+          <span>{t('companion.expense.noCheckinNotice')}</span>
         </div>
       )}
 

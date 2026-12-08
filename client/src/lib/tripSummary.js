@@ -50,3 +50,21 @@ export function computeSummaryExpenses(
     isUnderBudget: diff >= 0
   };
 }
+
+/**
+ * Derive progress state from visited stop count vs total planned stops.
+ */
+export function getSummaryProgressState(visitedCount, totalStops) {
+  const total = Math.max(0, Number(totalStops) || 0);
+  const visited = Math.max(0, Number(visitedCount) || 0);
+  if (total > 0 && visited >= total) return 'completed';
+  if (visited > 0) return 'in_progress';
+  return 'not_started';
+}
+
+/**
+ * Unvisited itinerary expenses start at 0 until the traveler checks in or enters actual spend.
+ */
+export function initialExpenseActual(plannedCost, visited) {
+  return visited ? Math.max(0, Number(plannedCost) || 0) : 0;
+}

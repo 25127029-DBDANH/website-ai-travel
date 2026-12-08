@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { computeSummaryExpenses, isDiningSummaryItem } from '../src/lib/tripSummary.js';
+import {
+  computeSummaryExpenses,
+  getSummaryProgressState,
+  initialExpenseActual,
+  isDiningSummaryItem
+} from '../src/lib/tripSummary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -127,7 +132,35 @@ test('TripSummaryView delegates expense calculation to computeSummaryExpenses an
     path.resolve(__dirname, '../src/components/companion/TripSummaryView.jsx'),
     'utf8'
   );
-  assert.match(src, /import \{ computeSummaryExpenses \} from '\.\.\/\.\.\/lib\/tripSummary\.js';/);
+  assert.match(
+    src,
+    /import \{ computeSummaryExpenses, getSummaryProgressState \} from '\.\.\/\.\.\/lib\/tripSummary\.js';/
+  );
   assert.match(src, /computeSummaryExpenses\(items,\s*\{\s*memberCount,\s*initialBudget\s*\}\)/);
   assert.match(src, /\[items,\s*memberCount,\s*initialBudget\]/);
+  assert.ok(src.includes('getSummaryProgressState(visitedCount, totalStops)'));
+  assert.ok(src.includes('itinerary.card.perPersonShort'));
+});
+
+test('getSummaryProgressState and initialExpenseActual track check-in status cleanly', () => {
+  assert.equal(getSummaryProgressState(0, 0), 'not_started');
+  assert.equal(getSummaryProgressState(0, 8), 'not_started');
+  assert.equal(getSummaryProgressState(3, 8), 'in_progress');
+  assert.equal(getSummaryProgressState(8, 8), 'completed');
+
+  assert.equal(initialExpenseActual(200000, false), 0);
+  assert.equal(initialExpenseActual(200000, true), 200000);
+
+  const liveSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/companion/LiveCompanionView.jsx'),
+    'utf8'
+  );
+  assert.ok(liveSrc.includes('itinerary.card.perPersonShort'));
+
+  const expenseSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/companion/ExpenseTrackerView.jsx'),
+    'utf8'
+  );
+  assert.ok(expenseSrc.includes('initialExpenseActual('));
+  assert.ok(expenseSrc.includes('companion.expense.noCheckinNotice'));
 });
