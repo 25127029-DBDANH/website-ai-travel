@@ -1318,6 +1318,10 @@ export const translations = {
     'itinerary.panel.keepSelfDrive': 'Keep stops and use my own vehicle',
     'itinerary.panel.rainKeepBtn': 'Keep stops and switch to GrabCar',
     'itinerary.panel.trafficDelayHint': 'Cross-district travel during 17:00–19:00 adds 20–30 minutes.',
+    'itinerary.panel.trafficDelayHintSameDistrict':
+      'Evening rush hour (17:00–19:00) can slow nearby rides by 10–20 minutes.',
+    'itinerary.panel.trafficNoRushLeg':
+      'No unvisited leg falls inside the 17:00–19:00 rush-hour window today.',
     'itinerary.panel.trafficSwapHeading': 'Swap to a closer spot (under 800 m)',
     'itinerary.panel.trafficKeepBtn': 'Keep the route and add a 20-minute buffer',
     'itinerary.panel.keepOriginal': 'Keep original',
@@ -2781,6 +2785,10 @@ export const translations = {
     'itinerary.panel.keepSelfDrive': 'Giữ các điểm và tiếp tục đi xe riêng',
     'itinerary.panel.rainKeepBtn': 'Giữ nguyên điểm cũ và chuyển sang GrabCar',
     'itinerary.panel.trafficDelayHint': 'Di chuyển liên quận khung 17h–19h thường chậm thêm 20–30 phút.',
+    'itinerary.panel.trafficDelayHintSameDistrict':
+      'Khung giờ cao điểm 17h–19h có thể khiến quãng đường trong quận chậm thêm 10–20 phút.',
+    'itinerary.panel.trafficNoRushLeg':
+      'Hôm nay chưa có chặng nào chưa ghé rơi vào khung giờ cao điểm 17h–19h.',
     'itinerary.panel.trafficSwapHeading': 'Đổi sang điểm gần hơn (< 800m)',
     'itinerary.panel.trafficKeepBtn': 'Giữ nguyên lộ trình và cộng 20 phút dự phòng',
     'itinerary.panel.keepOriginal': 'Giữ nguyên',

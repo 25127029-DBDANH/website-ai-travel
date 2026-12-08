@@ -1238,6 +1238,8 @@ const ja = {
   'itinerary.panel.keepSelfDrive': '訪問先はそのままで、自分の車・バイクで移動',
   "itinerary.panel.rainKeepBtn": "訪問先を維持してGrabCarに変更",
   "itinerary.panel.trafficDelayHint": "17:00〜19:00に地区をまたいで移動すると、通常20〜30分余計にかかります。",
+  "itinerary.panel.trafficDelayHintSameDistrict": "夕方のラッシュ時（17:00〜19:00）は近距離の移動でも10〜20分ほど遅れることがあります。",
+  "itinerary.panel.trafficNoRushLeg": "本日の未訪問区間に17:00〜19:00のラッシュ時間帯に該当するものはありません。",
   "itinerary.panel.trafficSwapHeading": "近くの場所に変更（800m未満）",
   "itinerary.panel.trafficKeepBtn": "ルートを維持して余裕時間を20分追加",
   "itinerary.panel.keepOriginal": "元のままにする",

@@ -1238,6 +1238,8 @@ const ko = {
   'itinerary.panel.keepSelfDrive': '장소는 그대로 두고 개인 차량으로 이동',
   "itinerary.panel.rainKeepBtn": "방문지를 유지하고 GrabCar 이용",
   "itinerary.panel.trafficDelayHint": "17:00~19:00에 다른 지역으로 이동하면 보통 20~30분 더 걸립니다.",
+  "itinerary.panel.trafficDelayHintSameDistrict": "저녁 출퇴근 시간(17:00–19:00)에는 같은 구 내 이동도 10~20분 지연될 수 있습니다.",
+  "itinerary.panel.trafficNoRushLeg": "오늘 미방문 일정 중 17:00–19:00 혼잡 시간대에 해당하는 구간이 없습니다.",
   "itinerary.panel.trafficSwapHeading": "가까운 장소로 변경(800m 미만)",
   "itinerary.panel.trafficKeepBtn": "경로를 유지하고 여유 시간 20분 추가",
   "itinerary.panel.keepOriginal": "원래대로 유지",

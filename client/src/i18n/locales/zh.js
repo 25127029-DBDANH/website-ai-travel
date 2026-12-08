@@ -764,6 +764,8 @@ export const zh = {
   'itinerary.panel.keepSelfDrive': '保留地点并继续自驾',
   'itinerary.panel.rainKeepBtn': '保留站点并改乘 GrabCar',
   'itinerary.panel.trafficDelayHint': '17:00–19:00 跨郡出行通常会额外耗时 20–30 分钟。',
+  'itinerary.panel.trafficDelayHintSameDistrict': '晚高峰（17:00–19:00）期间，同郡区短途出行也可能延误 10–20 分钟。',
+  'itinerary.panel.trafficNoRushLeg': '今天暂无未到访路段落在 17:00–19:00 高峰时段内。',
   'itinerary.panel.trafficSwapHeading': '替换为更近的地点（800 米内）',
   'itinerary.panel.trafficKeepBtn': '保留路线并增加 20 分钟缓冲',
   'itinerary.panel.keepOriginal': '保留原站点',

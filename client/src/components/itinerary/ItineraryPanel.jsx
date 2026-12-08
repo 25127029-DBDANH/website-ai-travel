@@ -28,10 +28,12 @@ import {
   buildRainAlternatives,
   estimateBudgetSwapImpact,
   filterRushAlternatives,
+  resolveEffectiveGoogleMapsMode,
   selectBudgetTargetStop,
   selectRainTargetStop,
-  selectRushTargetStop,
-  sortDayStops
+  selectRushTargetLeg,
+  sortDayStops,
+  stopSlotGroup
 } from '../../lib/itineraryAdaptive.js';
 import Modal from '../Modal.jsx';
 import BudgetOverview from './BudgetOverview.jsx';
@@ -340,9 +342,14 @@ export default function ItineraryPanel({
       });
     return () => controller.abort();
   }, [requestKey, activeDay, demo]);
-  const directions = (destination, origin, waypoints) => googleMapsDirectionsUrl({
-    ...destination, origin, waypoints, transportMode: mode
-  });
+  const effectiveDayMapsMode = resolveEffectiveGoogleMapsMode({ tripMode: mode, rainMode });
+  const directions = (destination, origin, waypoints, transportMode = effectiveDayMapsMode) =>
+    googleMapsDirectionsUrl({
+      ...destination,
+      origin,
+      waypoints,
+      transportMode
+    });
   const mapsLink = (href, label, extraClass = '') => (
     <a
       href={href}
@@ -403,7 +410,12 @@ export default function ItineraryPanel({
         originStop,
         routeLeg,
         memberCount,
-        transportMode: trip?.transport_mode,
+        transportMode: resolveEffectiveGoogleMapsMode({
+          tripMode: trip?.transport_mode,
+          legMode: stop?.transit_info?.mode,
+          rainMode: Number(stop?.day_number) === Number(activeDay) && rainMode,
+          visited: Boolean(stop?.visited)
+        }),
         swapping: Boolean(swappingKey),
         onToggleAccept,
         onSwap,
@@ -424,6 +436,7 @@ export default function ItineraryPanel({
       route,
       memberCount,
       trip?.transport_mode,
+      rainMode,
       swappingKey,
       onToggleAccept,
       onSwap,
@@ -492,11 +505,12 @@ export default function ItineraryPanel({
     setTrafficMode(stored.trafficMode);
   }, [activeDay, dayItems, readAdaptiveDayState]);
 
-  const rushTargetStop = useMemo(() => selectRushTargetStop(dayItems), [dayItems]);
+  const rushTargetLeg = useMemo(() => selectRushTargetLeg(dayItems), [dayItems]);
+  const rushTargetStop = rushTargetLeg?.targetStop || null;
 
   const rushAlternatives = useMemo(
-    () => filterRushAlternatives(items, NEARBY_RUSH_ALTERNATIVES),
-    [items]
+    () => (rushTargetStop ? filterRushAlternatives(items, NEARBY_RUSH_ALTERNATIVES, rushTargetStop) : []),
+    [items, rushTargetStop]
   );
 
   const budgetOptions = useMemo(
@@ -528,12 +542,20 @@ export default function ItineraryPanel({
       return;
     }
 
-    const offlineFallback = buildRainAlternatives({
+    const targetSlotGroup = stopSlotGroup(rainTargetStop);
+    const rainFilterOptions = {
       targetStop: rainTargetStop,
       allItems: items,
-      searchResults: null,
       fallbackAlternatives: NEARBY_RAIN_ALTERNATIVES,
-      lang
+      lang,
+      tripBudget: trip?.budget,
+      dayCount,
+      memberCount
+    };
+
+    const offlineFallback = buildRainAlternatives({
+      ...rainFilterOptions,
+      searchResults: null
     });
 
     if (!rainTargetStop.district) {
@@ -546,17 +568,19 @@ export default function ItineraryPanel({
     setRainAlternatives([]);
     setRainAlternativesLoading(true);
     api
-      .searchPlaces({ district: rainTargetStop.district || '', is_indoor: true, limit: 20 })
+      .searchPlaces({
+        district: rainTargetStop.district || '',
+        category: targetSlotGroup === 'meal' ? 'food' : targetSlotGroup === 'cafe' ? 'cafe' : '',
+        is_indoor: true,
+        limit: 20
+      })
       .then((res) => {
         if (cancelled) return;
         const results = Array.isArray(res?.results) ? res.results : [];
         setRainAlternatives(
           buildRainAlternatives({
-            targetStop: rainTargetStop,
-            allItems: items,
-            searchResults: results,
-            fallbackAlternatives: NEARBY_RAIN_ALTERNATIVES,
-            lang
+            ...rainFilterOptions,
+            searchResults: results
           })
         );
         setRainAlternativesLoading(false);
@@ -571,7 +595,7 @@ export default function ItineraryPanel({
     return () => {
       cancelled = true;
     };
-  }, [showRainModal, rainTargetStop, items, lang]);
+  }, [showRainModal, rainTargetStop, items, lang, trip?.budget, dayCount, memberCount]);
 
   const setDayRain = async (enabled, swap = {}) => {
     const ok = await onToggleRain?.(activeDay, enabled, { isTraffic: trafficMode, ...swap });
@@ -943,7 +967,21 @@ export default function ItineraryPanel({
                           )}
                           {previous && (
                             <div className="mb-1.5 flex items-center sm:pl-10">
-                              {mapsLink(directions(entries[position].point, previous.point), 'trip.route.go', '-ml-2')}
+                              {mapsLink(
+                                directions(
+                                  entries[position].point,
+                                  previous.point,
+                                  undefined,
+                                  resolveEffectiveGoogleMapsMode({
+                                    tripMode: mode,
+                                    legMode: item.transit_info?.mode,
+                                    rainMode,
+                                    visited: Boolean(item.visited)
+                                  })
+                                ),
+                                'trip.route.go',
+                                '-ml-2'
+                              )}
                             </div>
                           )}
                           <motion.div
@@ -1068,13 +1106,27 @@ export default function ItineraryPanel({
       >
         <div className="space-y-4">
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
-            <p className="font-semibold">
-              {dayItems[1]?.place_name || 'Nguyen Hue Walking Street'} →{' '}
-              {dayItems[2]?.place_name || 'Pho Hoa Pasteur'}
-            </p>
-            <p className="mt-1 text-amber-900">
-              {t('itinerary.panel.trafficDelayHint')}
-            </p>
+            {rushTargetLeg ? (
+              <>
+                <p className="font-semibold">
+                  {rushTargetLeg.fromStop?.place_name} → {rushTargetLeg.targetStop?.place_name}
+                  {rushTargetLeg.targetStop?.time_slot || rushTargetLeg.targetStop?.start_time
+                    ? ` (${rushTargetLeg.targetStop.time_slot || rushTargetLeg.targetStop.start_time})`
+                    : ''}
+                </p>
+                <p className="mt-1 text-amber-900">
+                  {t(
+                    rushTargetLeg.isCrossDistrict
+                      ? 'itinerary.panel.trafficDelayHint'
+                      : 'itinerary.panel.trafficDelayHintSameDistrict'
+                  )}
+                </p>
+              </>
+            ) : (
+              <p className="font-medium text-amber-900">
+                {t('itinerary.panel.trafficNoRushLeg')}
+              </p>
+            )}
             {allDayVisited ? (
               <p className="mt-2 font-semibold text-amber-950">
                 {t('itinerary.budget.allVisitedDay')}
@@ -1082,33 +1134,35 @@ export default function ItineraryPanel({
             ) : null}
           </div>
 
-          <div className="space-y-2">
-            <p className="text-xs font-bold text-vn-ink-2">
-              {t('itinerary.panel.trafficSwapHeading')}
-            </p>
-            {rushAlternatives.map((alt) => (
-              <button
-                key={alt.place_id}
-                type="button"
-                disabled={allDayVisited}
-                onClick={() => handleSelectRushAlternative(alt)}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-vn-ink">
-                    {alt.place_name}{' '}
-                    <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
-                  </p>
-                  <p className="mt-0.5 truncate text-[11px] text-slate-500">
-                    {alt.address} · {formatAltDistanceNote(alt, lang)}
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
-                  {formatVnd(alt.estimated_cost, lang)}
-                </span>
-              </button>
-            ))}
-          </div>
+          {rushTargetLeg && rushAlternatives.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-vn-ink-2">
+                {t('itinerary.panel.trafficSwapHeading')}
+              </p>
+              {rushAlternatives.map((alt) => (
+                <button
+                  key={alt.place_id}
+                  type="button"
+                  disabled={allDayVisited}
+                  onClick={() => handleSelectRushAlternative(alt)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-vn-ink">
+                      {alt.place_name}{' '}
+                      <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                      {alt.address} · {formatAltDistanceNote(alt, lang)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
+                    {formatVnd(alt.estimated_cost, lang)}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="border-t border-vn-rule/70 pt-3">
             <button
