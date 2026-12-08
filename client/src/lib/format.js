@@ -24,11 +24,24 @@ const RELATIVE_UNITS = [
   ['minute', 60]
 ];
 
-export function formatRelativeTime(lang, value, now = Date.now()) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
+// Backend stores naive UTC datetimes (utc_now(), no tzinfo), so ISO strings may
+// arrive without "Z". Treat a missing offset as UTC instead of local time.
+export function parseTimestamp(value) {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
+  if (typeof value !== 'string' || !value.trim()) return NaN;
+  const text = value.trim();
+  const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(text);
+  const isoLike = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(text);
+  if (isoLike && !hasZone) return Date.parse(`${text.replace(' ', 'T')}Z`);
+  return Date.parse(text);
+}
 
-  const diffSeconds = Math.round((date.getTime() - now) / 1000);
+export function formatRelativeTime(lang, value, now = Date.now()) {
+  const timestamp = parseTimestamp(value);
+  if (!Number.isFinite(timestamp)) return '';
+
+  const diffSeconds = Math.round((timestamp - now) / 1000);
   const formatter = new Intl.RelativeTimeFormat(localeTag(lang), {
     numeric: 'auto'
   });

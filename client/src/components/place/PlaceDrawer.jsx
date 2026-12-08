@@ -932,6 +932,7 @@ export default function PlaceDrawer({
       <RidePickerModal
         stop={rideStop}
         originStop={actions?.originStop || null}
+        routeLeg={actions?.routeLeg || null}
         memberCount={actions?.memberCount || 1}
         transportMode={actions?.transportMode}
         isOpen={Boolean(showRideModal && rideStop)}
