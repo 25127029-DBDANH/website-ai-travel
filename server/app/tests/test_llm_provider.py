@@ -866,6 +866,42 @@ async def test_openai_request_uses_max_completion_tokens_and_omits_temperature()
 
 
 @pytest.mark.asyncio
+async def test_openai_budget_clamp_uses_max_completion_tokens() -> None:
+    handler = Recorder(_ok('{"a": 1}', USAGE))
+    provider = _provider(
+        handler,
+        base_url=OPENAI,
+        model="gpt-6-luna",
+        max_output_tokens=2048,
+    )
+    schema = {"type": "object"}
+    body = provider._body("gpt-6-luna", "PROMPT", "SYS", schema, "Obj", "json_schema")
+    schema_chars = len(
+        json.dumps(body["response_format"], ensure_ascii=False, separators=(",", ":"))
+    )
+    prompt_chars = sum(len(message["content"]) for message in body["messages"]) + schema_chars
+    estimated_prompt = max(1, (prompt_chars + 2) // 3)
+    remaining_output = 37
+    provider.budget.limit = estimated_prompt + remaining_output
+    handler.responses[0] = _ok(
+        '{"a": 1}',
+        {
+            "prompt_tokens": estimated_prompt,
+            "completion_tokens": 10,
+            "total_tokens": estimated_prompt + 10,
+        },
+    )
+
+    await provider.generate_json("PROMPT", "SYS", schema, "Obj")
+
+    sent = handler.bodies[0]
+    assert sent["max_completion_tokens"] == remaining_output
+    assert "max_tokens" not in sent
+    assert provider.budget.reserved == 0
+    assert provider.budget.used <= provider.budget.limit
+
+
+@pytest.mark.asyncio
 async def test_openai_request_with_zero_max_output_tokens_omits_token_caps() -> None:
     handler = Recorder(_ok('{"a": 1}', USAGE))
     provider = _provider(

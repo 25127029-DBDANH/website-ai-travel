@@ -1340,7 +1340,9 @@ class GeminiService:
             request_data = {
                 "language": request.language,
                 "current_item": {
-                    "place_id": canonical_place.place_id if canonical_place else cur.place_id,
+                    # Client IDs are untrusted. An unknown ID carries no useful catalog context,
+                    # so omit it instead of sending arbitrary input to the model.
+                    "place_id": canonical_place.place_id if canonical_place else None,
                     "place_name": (
                         canonical_place.place_name
                         if canonical_place

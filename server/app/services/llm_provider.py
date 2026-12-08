@@ -580,7 +580,8 @@ class OpenAICompatibleProvider:
                     model, "daily_budget", retry_after=self.budget.seconds_until_reset()
                 )
             if self.max_output_tokens and reservation.output_tokens:
-                body["max_tokens"] = reservation.output_tokens
+                token_key = "max_completion_tokens" if self.is_openai else "max_tokens"
+                body[token_key] = reservation.output_tokens
             started = time.perf_counter()
             settled = False
             try:
@@ -626,13 +627,15 @@ class OpenAICompatibleProvider:
                     # The call is already paid for, so its result is still used below.
                     self._check_cost(model, cost)
                     if finish_reason == "length":
+                        token_key = "max_completion_tokens" if self.is_openai else "max_tokens"
                         logger.warning(
-                            "AI %s hit max_tokens=%d (finish_reason=length); "
+                            "AI %s hit %s=%d (finish_reason=length); "
                             "trying the next model.",
                             model,
-                            self.max_output_tokens,
+                            token_key,
+                            reservation.output_tokens or self.max_output_tokens,
                         )
-                        raise ValueError("AI provider response was cut off at max_tokens.")
+                        raise ValueError(f"AI provider response was cut off at {token_key}.")
                     return strip_optional_nulls(parse_json_content(content), schema)
                 self.budget.settle(reservation, est_prompt)
                 settled = True
