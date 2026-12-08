@@ -52,6 +52,7 @@ async def test_default_meals_on_reviewed_catalog(catalog, district, pace, count)
 
 
 @pytest.mark.parametrize("source", ["gemini", "fallback"])
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_two_districts_and_chinese_lunch(catalog, source, monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -342,6 +343,7 @@ async def test_late_must_visit_between_lunch_and_dinner(catalog):
     assert_no_dessert_meals(result.itinerary_items)
 
 
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_gemini_near_route_lunch_uses_closer_open_restaurant(catalog, monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -482,8 +484,14 @@ async def test_claude_breakfast_and_district_dinner(
 
     async def zigzag(prompt, schema):
         table = prompt.split("VERIFIED PLACE CATALOG (pipe-separated):\n")[1].split("\n\n", 1)[0]
-        rows = [row.split("|") for row in table.splitlines()[1:]]
-        pools = {d: iter([r[0] for r in rows if r[3] == d]) for d in payload["districts"]}
+        # T-176: rows sit under "## district · ..." headings and start with a short code.
+        rows, district = [], None
+        for line in table.splitlines():
+            if line.startswith("## "):
+                district = line[3:].split(" · ")[0]
+            elif line.startswith("P") and line.split("|", 1)[0][1:].isdigit():
+                rows.append((line.split("|", 1)[0], district))
+        pools = {d: iter([code for code, dist in rows if dist == d]) for d in payload["districts"]}
         return ItineraryPlanResponse(
             itinerary_items=[
                 dict(
@@ -556,6 +564,7 @@ def test_dish_keywords_without_cuisine_tags(catalog, name, cuisine):
     assert matches_cuisine(place, cuisine)
 
 
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_gemini_repairs_geography_in_otherwise_valid_schedule(catalog, monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -644,6 +653,7 @@ def _claude_request(districts, days):
 
 
 @pytest.mark.parametrize("source", ["fallback", "gemini"])
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_claude_case_covers_every_chosen_district(catalog, source, monkeypatch):
     from unittest.mock import AsyncMock
 
@@ -877,6 +887,7 @@ async def test_budget_single_district_reaches_its_cheapest_meals(catalog):
         (["Quận 1", "Quận 5", "Quận 10"], 3_000_000, []),
     ],
 )
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_budget_outranks_district_coverage(
     catalog, monkeypatch, source, districts, budget, dropped
 ):
