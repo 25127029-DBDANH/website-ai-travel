@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from app.db.hcmc_data import PLACES
+from app.db.taxonomy import expand_cuisine, load_taxonomy
 from app.schemas.ai import (
     MEAL_WINDOWS,
     ItineraryItemResponse,
@@ -153,6 +154,8 @@ def _dessert(name: str, tags: tuple[str, ...]) -> bool:
 
 def is_dessert(place: PlaceResponse) -> bool:
     """Ice cream, chè, milk tea and bakeries may be a snack, never a main meal."""
+    if getattr(place, "type_code", None):
+        return place.type_code == "dessert"
     return _dessert(place.place_name, tuple(place.tags))
 
 
@@ -196,8 +199,33 @@ def opening_intervals(opening_hours: Sequence[str]) -> list[tuple[int, int]]:
     return intervals
 
 
+# Labelled places (T-171) match the form value through taxonomy codes, not regex.
+# PlaceResponse has no dish list yet, so dishes come from the catalog by display name.
+_FORM_TARGETS = {
+    form: (
+        frozenset(code for c in target.get("cuisines") or [] for code in expand_cuisine(c)),
+        frozenset(target.get("dishes") or []),
+    )
+    for form, target in load_taxonomy()["form_cuisine_map"].items()
+}
+_DISH_CUISINE = {d["code"]: d["cuisine_code"] for d in load_taxonomy()["dishes"]}
+_CATALOG_DISHES = {
+    p["name_vi"] or p["name"]: tuple(p.get("dishes") or ()) for p in PLACES if p.get("dishes")
+}
+
+
 def matches_cuisine(place: PlaceResponse, cuisine: str) -> bool:
-    return cuisine == "any" or cuisine in _cuisines(place.place_name, tuple(place.tags))
+    if cuisine == "any":
+        return True
+    if not getattr(place, "type_code", None):  # not labelled yet: keep the regex guess
+        return cuisine in _cuisines(place.place_name, tuple(place.tags))
+    cuisines, dishes = _FORM_TARGETS.get(cuisine, (frozenset(), frozenset()))
+    if place.cuisine_code in cuisines:
+        return True
+    return any(
+        dish in dishes or _DISH_CUISINE.get(dish) in cuisines
+        for dish in _CATALOG_DISHES.get(place.place_name, ())
+    )
 
 
 def meal_at(category: str | None, start: str | None) -> Meal | None:

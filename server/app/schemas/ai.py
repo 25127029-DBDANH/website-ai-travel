@@ -248,8 +248,13 @@ class PlaceResponse(BaseModel):
     brand: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
     duration_min: SkipJsonSchema[int | None] = Field(default=None, exclude=True)
     group_key: SkipJsonSchema[str | None] = Field(default=None, exclude=True)
-    meal_roles: SkipJsonSchema[list[str] | None] = Field(default=None, exclude=True)
-    best_times: SkipJsonSchema[list[str] | None] = Field(default=None, exclude=True)
+    # Catalog rows (hcmc_data.PLACES) keep these as JSON strings for the DB, like tags.
+    meal_roles: SkipJsonSchema[list[str] | Json[list[str]] | None] = Field(
+        default=None, exclude=True
+    )
+    best_times: SkipJsonSchema[list[str] | Json[list[str]] | None] = Field(
+        default=None, exclude=True
+    )
     description: str
     address: str
     district: str
