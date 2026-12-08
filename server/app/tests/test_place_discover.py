@@ -271,3 +271,396 @@ def test_opera_house_nearby_alias_across_categories():
     old = candidate(name="Nhà hát Thành phố", name_vi="Nhà hát Thành phố", category="attraction")
     assert d.duplicate(row, [old | {"lat": 10.7729}])
     assert not d.duplicate(row, [old | {"lat": 10.7745}])
+
+
+def _feed_html(count: int, *, end_marker: str = "") -> str:
+    cards = [
+        f"""
+        <div role="article">
+          <a aria-label="Quán số {i}"
+             href="/maps/place/Quan_{i}/data=!3d10.77{i:02d}!4d106.69{i:02d}"></a>
+          <span aria-label="4,5 sao">4,5</span><span>(250)</span>
+          <div class="W4Efsd"><span>Quán ăn</span><span> · <span>{i} Lê Lợi</span></span></div>
+        </div>
+        """
+        for i in range(1, count + 1)
+    ]
+    footer = f"<div>{end_marker}</div>" if end_marker else ""
+    return f'<div role="feed">{"".join(cards)}{footer}</div>'
+
+
+def test_discover_run_scrolls_feed_to_target_with_sleep_bounds(tmp_path, monkeypatch):
+    cache, raw = tmp_path / "cache", tmp_path / "raw.csv"
+    sleeps: list[float] = []
+    pages = [_feed_html(10), _feed_html(24), _feed_html(40), _feed_html(52), _feed_html(64)]
+
+    @contextmanager
+    def browser(**kwargs):
+        class Session:
+            def __init__(self):
+                self.step = 0
+                self.url = ""
+
+            def goto(self, url):
+                self.url = url
+                return url, pages[0], 200
+
+            def scroll_feed(self):
+                self.step = min(self.step + 1, len(pages) - 1)
+                return True
+
+            def snapshot(self):
+                return self.url, pages[self.step], 200
+
+        yield Session()
+
+    monkeypatch.setattr(d, "open_browser", browser)
+    monkeypatch.setattr(d.time, "sleep", sleeps.append)
+
+    assert (
+        d.main(
+            [
+                "run",
+                "--districts",
+                "Quận 3",
+                "--cache-dir",
+                str(cache),
+                "--output",
+                str(raw),
+                "--limit-queries",
+                "1",
+            ]
+        )
+        == 0
+    )
+    rows = list(csv.DictReader(raw.open(encoding="utf-8")))
+    assert len(rows) == 52
+    assert len(sleeps) == 3
+    assert all(d.MIN_SLEEP_SECONDS <= s <= d.MAX_SLEEP_SECONDS for s in sleeps)
+    assert rows[0]["gmaps_category"] == "Quán ăn"
+
+
+@pytest.mark.parametrize(
+    "end_marker",
+    ["You've reached the end of the list.", "Bạn đã đến cuối danh sách.", "Hết kết quả"],
+)
+def test_scroll_feed_stops_on_end_marker(end_marker):
+    sleeps: list[float] = []
+    snapshots = [
+        _feed_html(14),
+        _feed_html(18, end_marker=end_marker),
+        _feed_html(30),
+    ]
+
+    class Session:
+        def __init__(self):
+            self.scrolls = 0
+
+        def scroll_feed(self):
+            self.scrolls += 1
+            return True
+
+        def snapshot(self):
+            return (
+                "https://www.google.com/maps/search/?api=1&query=test",
+                snapshots[self.scrolls - 1],
+                200,
+            )
+
+    session = Session()
+    _, body, _ = d.scroll_feed_results(
+        session,
+        "https://www.google.com/maps/search/?api=1&query=test",
+        _feed_html(8),
+        sleep_fn=sleeps.append,
+    )
+    assert session.scrolls == 2
+    assert len(sleeps) == 2
+    assert len(d.parse_discovery_cards(body)) == 18
+
+
+def test_scroll_feed_stops_after_three_stale_scrolls():
+    sleeps: list[float] = []
+    # Initial 8 cards -> scroll 1 grows to 15 -> scrolls 2, 3, 4 stay at 15 -> stop.
+    snapshots = [_feed_html(15), _feed_html(15), _feed_html(15), _feed_html(15), _feed_html(25)]
+
+    class Session:
+        def __init__(self):
+            self.scrolls = 0
+
+        def scroll_feed(self):
+            self.scrolls += 1
+            return True
+
+        def snapshot(self):
+            return (
+                "https://www.google.com/maps/search/?api=1&query=test",
+                snapshots[self.scrolls - 1],
+                200,
+            )
+
+    session = Session()
+    _, body, _ = d.scroll_feed_results(
+        session,
+        "https://www.google.com/maps/search/?api=1&query=test",
+        _feed_html(8),
+        sleep_fn=sleeps.append,
+    )
+    assert session.scrolls == 4
+    assert len(sleeps) == 4
+    assert len(d.parse_discovery_cards(body)) == 15
+
+
+def test_scroll_feed_stops_with_blocked_exit_code(tmp_path, monkeypatch):
+    cache, raw = tmp_path / "cache", tmp_path / "raw.csv"
+
+    @contextmanager
+    def browser(**kwargs):
+        class Session:
+            def goto(self, url):
+                self.url = url
+                return url, _feed_html(8), 200
+
+            def scroll_feed(self):
+                return True
+
+            def snapshot(self):
+                return "https://www.google.com/sorry/index", "Unusual traffic", 429
+
+        yield Session()
+
+    monkeypatch.setattr(d, "open_browser", browser)
+    monkeypatch.setattr(d.time, "sleep", lambda _: None)
+    rc = d.main(
+        [
+            "run",
+            "--districts",
+            "Quận 3",
+            "--cache-dir",
+            str(cache),
+            "--output",
+            str(raw),
+            "--limit-queries",
+            "1",
+        ]
+    )
+    assert rc == d.BLOCKED_EXIT_CODE
+    assert not raw.exists()
+    assert not list(cache.glob("*.html"))
+
+
+def test_gmaps_category_rules_self_consistent_and_filter_wrong_types():
+    for group_name, spec in d.GROUPS.items():
+        assert spec.gmaps_allow, f"{group_name} thiếu gmaps_allow"
+        assert spec.gmaps_deny, f"{group_name} thiếu gmaps_deny"
+        for allowed in spec.gmaps_allow:
+            assert d.matches_gmaps_category(group_name, allowed), (
+                f"{group_name}: allow {allowed!r} bị deny chặn"
+            )
+
+    rejected = [
+        candidate(
+            name="Hoi Hoi Restaurant",
+            name_vi="Hoi Hoi Restaurant",
+            group="chua_nha_tho",
+            category="culture",
+            review_count="120",
+            gmaps_category="Restaurant",
+        ),
+        candidate(
+            name="Thu Nhạc",
+            name_vi="Thu Nhạc",
+            group="giai_tri",
+            category="entertainment",
+            review_count="350",
+            gmaps_category="Musical instrument store",
+        ),
+        candidate(
+            name="Tiệm Bán Đồ",
+            name_vi="Tiệm Bán Đồ",
+            group="giai_tri",
+            category="entertainment",
+            review_count="350",
+            gmaps_category="Store",
+        ),
+        candidate(
+            name="Hobby Center",
+            name_vi="Hobby Center",
+            group="game_center",
+            category="entertainment",
+            review_count="120",
+            gmaps_category="Trading card store",
+        ),
+        candidate(
+            name="Hội An Quán",
+            name_vi="Hội An Quán",
+            group="mon_hoa",
+            category="food",
+            review_count="200",
+            gmaps_category="Vietnamese restaurant",
+        ),
+        candidate(
+            name="Hanh Dung",
+            name_vi="Hanh Dung",
+            group="quan_chay",
+            category="food",
+            review_count="150",
+            gmaps_category="Rice restaurant",
+        ),
+    ]
+    assert d.filter_rows(rejected, [], None) == []
+
+    accepted = [
+        candidate(
+            name="Chùa Xá Lợi",
+            name_vi="Chùa Xá Lợi",
+            group="chua_nha_tho",
+            category="culture",
+            review_count="120",
+            lat="10.7760",
+            lng="106.6880",
+            district="Quận 3",
+            gmaps_category="Buddhist temple",
+        ),
+        candidate(
+            name="Rạp Chiếu Phim Q3",
+            name_vi="Rạp Chiếu Phim Q3",
+            group="giai_tri",
+            category="entertainment",
+            review_count="400",
+            lat="10.7790",
+            lng="106.6860",
+            district="Quận 3",
+            gmaps_category="Movie theater",
+        ),
+        candidate(
+            name="Công Viên Nước Mini",
+            name_vi="Công Viên Nước Mini",
+            group="khu_vui_choi",
+            category="entertainment",
+            review_count="350",
+            lat="10.7810",
+            lng="106.6850",
+            district="Quận 3",
+            gmaps_category="Water park",
+        ),
+        candidate(
+            name="Cyber Gaming Q3",
+            name_vi="Cyber Gaming Q3",
+            group="game_center",
+            category="entertainment",
+            review_count="120",
+            lat="10.7830",
+            lng="106.6870",
+            district="Quận 3",
+            gmaps_category="Internet cafe",
+        ),
+    ]
+    kept = d.filter_rows(accepted, [], None, districts=["Quận 3"])
+    assert [r["name"] for r in kept] == [r["name"] for r in accepted]
+
+
+def test_crawl_photos_by_category_and_group(tmp_path, monkeypatch):
+    args = crawl_gmaps.parse_args(
+        [
+            "--photos",
+            "4",
+            "--photos-by-category",
+            "entertainment=6",
+            "shopping=6",
+            "--photos-by-group",
+            "karaoke=7",
+        ]
+    )
+    assert args.photos == 4
+    assert args.photos_by_category_map == {"entertainment": 6, "shopping": 6}
+    assert args.photos_by_group_map == {"karaoke": 7}
+
+    with pytest.raises(SystemExit):
+        crawl_gmaps.parse_args(["--photos-by-category", "entertainment=9"])
+
+    seen_targets: list[tuple[str, int]] = []
+
+    def fake_collect(place, session, goto, stage, *, photos=1):
+        seen_targets.append((place["name"], photos))
+        return {
+            "name": place["name"],
+            "name_vi": place["name_vi"],
+            "district": place["district"],
+            "status": "VERIFIED",
+            "gmaps_name": place["name"],
+            "review_count": 200,
+            "distance_m": 10.0,
+            "new_lat": place["latitude"],
+            "new_lng": place["longitude"],
+            "closed_status": "",
+            "source_url": "https://www.google.com/maps/place/Test/data=!3d10.77!4d106.69",
+            "photo_found": "yes",
+            "photos_requested": photos,
+            "checked_at": "2026-12-09T00:00:00+00:00",
+        }
+
+    @contextmanager
+    def fake_browser():
+        yield object()
+
+    monkeypatch.setattr(crawl_gmaps, "collect_place", fake_collect)
+    monkeypatch.setattr(crawl_gmaps.time, "sleep", lambda _: None)
+    places = [
+        {
+            "name": "Phở Q3",
+            "name_vi": "Phở Q3",
+            "district": "Quận 3",
+            "address": "1 Võ Văn Tần",
+            "category": "food",
+            "group": "mon_viet",
+            "latitude": 10.776,
+            "longitude": 106.688,
+        },
+        {
+            "name": "Bar Q3",
+            "name_vi": "Bar Q3",
+            "district": "Quận 3",
+            "address": "2 Võ Văn Tần",
+            "category": "entertainment",
+            "group": "bar_pub",
+            "latitude": 10.777,
+            "longitude": 106.689,
+        },
+        {
+            "name": "Chợ Q3",
+            "name_vi": "Chợ Q3",
+            "district": "Quận 3",
+            "address": "3 Võ Văn Tần",
+            "category": "shopping",
+            "group": "cho",
+            "latitude": 10.778,
+            "longitude": 106.690,
+        },
+        {
+            "name": "Karaoke Q3",
+            "name_vi": "Karaoke Q3",
+            "district": "Quận 3",
+            "address": "4 Võ Văn Tần",
+            "category": "entertainment",
+            "group": "karaoke",
+            "latitude": 10.779,
+            "longitude": 106.691,
+        },
+    ]
+    rc = crawl_gmaps.crawl(
+        places,
+        cache_dir=tmp_path / "cache",
+        csv_path=tmp_path / "out.csv",
+        photos=4,
+        photos_by_category={"entertainment": 6, "shopping": 6},
+        photos_by_group={"karaoke": 7},
+        browser_factory=fake_browser,
+    )
+    assert rc == 0
+    assert seen_targets == [
+        ("Phở Q3", 4),
+        ("Bar Q3", 6),
+        ("Chợ Q3", 6),
+        ("Karaoke Q3", 7),
+    ]

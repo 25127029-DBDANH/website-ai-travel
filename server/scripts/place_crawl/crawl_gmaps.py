@@ -129,6 +129,28 @@ class BrowserSession:
         if self.blocked_response:
             raise Blocked
 
+    def scroll_feed(self) -> bool:
+        if self.blocked_response:
+            raise Blocked
+        scrolled = bool(
+            self.page.evaluate(
+                r"""() => {
+                    const feed = document.querySelector('div[role="feed"]');
+                    if (!feed) return false;
+                    feed.scrollTop = feed.scrollHeight;
+                    feed.dispatchEvent(new Event('scroll', { bubbles: true }));
+                    return true;
+                }"""
+            )
+        )
+        if self.blocked_response:
+            raise Blocked
+        return scrolled
+
+    def snapshot(self) -> tuple[str, str, int | None]:
+        raw = _safe_page_content(self.page)
+        return self.page.url, raw, 429 if self.blocked_response else None
+
     def download(self, url):
         if self.blocked_response:
             raise Blocked
@@ -145,7 +167,7 @@ class BrowserSession:
         finally:
             response.dispose()
 
-    def open_photo_gallery(self, timeout_ms: int = 8000) -> str:
+    def open_photo_gallery(self, timeout_ms: int = 8000, *, min_photos: int = 4) -> str:
         if self.blocked_response:
             raise Blocked
         selectors = (
@@ -193,9 +215,12 @@ class BrowserSession:
         if self.blocked_response:
             raise Blocked
 
+        target_photos = max(4, min_photos)
         try:
-            current_count = self.page.evaluate(count_photos_js)
-            if isinstance(current_count, (int, float)) and current_count < 4:
+            for _ in range(2 if target_photos > 4 else 1):
+                current_count = self.page.evaluate(count_photos_js)
+                if not isinstance(current_count, (int, float)) or current_count >= target_photos:
+                    break
                 self.page.evaluate(
                     r"""() => {
                         const scroller = document.querySelector('[role="main"] .m6QErb.DxyBCb')
@@ -204,10 +229,13 @@ class BrowserSession:
                         if (scroller) scroller.scrollBy(0, 900);
                     }"""
                 )
-                self.page.wait_for_function(
-                    f"({count_photos_js})() >= 4",
-                    timeout=max(500, min(2_000, timeout_ms // 3)),
-                )
+                try:
+                    self.page.wait_for_function(
+                        f"({count_photos_js})() >= {target_photos}",
+                        timeout=max(500, min(2_000, timeout_ms // 3)),
+                    )
+                except Exception:
+                    pass
         except Exception:
             pass
 
@@ -408,7 +436,10 @@ def collect_place(place, session, goto, stage, *, photos: int = 1):
     else:
         gallery_html = ""
         if detail and hasattr(session, "open_photo_gallery"):
-            gallery_html = session.open_photo_gallery()
+            try:
+                gallery_html = session.open_photo_gallery(min_photos=photos)
+            except TypeError:
+                gallery_html = session.open_photo_gallery()
         combined_html = f"{html}\n{gallery_html}" if gallery_html else html
         candidates = (
             parse_gallery_photos(combined_html, limit=photos + 4, primary_url=page["photo_url"])
@@ -638,6 +669,39 @@ def reclassify(places=(), *, cache_dir=CACHE, csv_path=CSV_PATH) -> Counter:
     return counts
 
 
+def parse_photo_overrides(specs: list[str] | None) -> dict[str, int]:
+    overrides: dict[str, int] = {}
+    for item in specs or ():
+        key, sep, raw = item.partition("=")
+        key = key.strip()
+        if not sep or not key:
+            raise ValueError(f"Định dạng phải là KEY=N: {item!r}")
+        try:
+            count = int(raw.strip())
+        except ValueError as exc:
+            raise ValueError(f"Số ảnh không hợp lệ trong {item!r}") from exc
+        if not 1 <= count <= 8:
+            raise ValueError(f"Số ảnh phải từ 1 đến 8 trong {item!r}")
+        overrides[key] = count
+    return overrides
+
+
+def resolve_photo_target(
+    place: dict,
+    default_photos: int,
+    *,
+    photos_by_category: dict[str, int] | None = None,
+    photos_by_group: dict[str, int] | None = None,
+) -> int:
+    group = (place.get("group") or "").strip()
+    if photos_by_group and group in photos_by_group:
+        return photos_by_group[group]
+    category = (place.get("category") or "").strip()
+    if photos_by_category and category in photos_by_category:
+        return photos_by_category[category]
+    return default_photos
+
+
 def crawl(
     places,
     *,
@@ -648,12 +712,18 @@ def crawl(
     refresh=None,
     dry_run=False,
     photos: int = 1,
+    photos_by_category: dict[str, int] | None = None,
+    photos_by_group: dict[str, int] | None = None,
     profile_dir: Path | None = None,
     headed: bool = False,
     browser_factory=None,
 ):
     if not 1 <= photos <= 8:
         raise ValueError("--photos phải từ 1 đến 8")
+    for mapping in (photos_by_category or {}, photos_by_group or {}):
+        for key, count in mapping.items():
+            if not 1 <= count <= 8:
+                raise ValueError(f"Số ảnh cho {key!r} phải từ 1 đến 8")
     rows = _read_existing_csv(csv_path)
 
     pages_opened = 0
@@ -680,6 +750,12 @@ def crawl(
                     continue
                 if not slug:
                     raise ValueError(f"Tên không tạo được slug: {place['name']!r}")
+                target_photos = resolve_photo_target(
+                    place,
+                    photos,
+                    photos_by_category=photos_by_category,
+                    photos_by_group=photos_by_group,
+                )
                 if dry_run:
                     if visited >= min(limit, MAX_PLACES):
                         break
@@ -691,7 +767,7 @@ def crawl(
                     if result["name"] != place["name"]:
                         raise ValueError(f"Hai địa điểm dùng chung slug {slug}")
                     cached_photos = int(result.get("photos_requested") or 1)
-                    if dry_run or (slug != refresh and cached_photos >= photos):
+                    if dry_run or (slug != refresh and cached_photos >= target_photos):
                         # Preserve human decisions only for the exact observation reviewed.
                         if rows.get(place["name"], {}).get("checked_at") != result["checked_at"]:
                             rows[place["name"]] = result
@@ -713,7 +789,7 @@ def crawl(
                 cache_dir.mkdir(parents=True, exist_ok=True)
                 with TemporaryDirectory(dir=cache_dir) as temporary:
                     stage = Path(temporary)
-                    result = collect_place(place, session, goto, stage, photos=photos)
+                    result = collect_place(place, session, goto, stage, photos=target_photos)
                     publish_cache(directory, stage, result)
                 rows[place["name"]] = result
                 write_csv(csv_path, rows)
@@ -743,6 +819,18 @@ def parse_args(argv=None):
         default=1,
         metavar="N",
         help="Số ảnh tối đa mỗi địa điểm (1..8, mặc định 1)",
+    )
+    parser.add_argument(
+        "--photos-by-category",
+        nargs="+",
+        metavar="CATEGORY=N",
+        help="Ghi đè số ảnh theo danh mục (vd entertainment=6 shopping=6)",
+    )
+    parser.add_argument(
+        "--photos-by-group",
+        nargs="+",
+        metavar="GROUP=N",
+        help="Ghi đè số ảnh theo nhóm (vd karaoke=6 game_center=6)",
     )
     parser.add_argument("--only", metavar="SLUG")
     parser.add_argument("--refresh", metavar="SLUG")
@@ -778,6 +866,11 @@ def parse_args(argv=None):
         parser.error("--limit phải không âm")
     if not 1 <= args.photos <= 8:
         parser.error("--photos phải từ 1 đến 8")
+    try:
+        args.photos_by_category_map = parse_photo_overrides(args.photos_by_category)
+        args.photos_by_group_map = parse_photo_overrides(args.photos_by_group)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.only and args.refresh and args.only != args.refresh:
         parser.error("--only và --refresh phải cùng slug")
     return args
@@ -798,6 +891,8 @@ def main(argv=None):
         refresh=args.refresh,
         dry_run=args.dry_run,
         photos=args.photos,
+        photos_by_category=args.photos_by_category_map,
+        photos_by_group=args.photos_by_group_map,
         profile_dir=args.profile_dir,
         headed=args.headed,
     )

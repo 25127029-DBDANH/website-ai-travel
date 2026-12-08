@@ -14,6 +14,7 @@ import random
 import re
 import sys
 import time
+import unicodedata
 from collections import Counter
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ from crawl_gmaps import SERVER, Blocked, open_browser, slugify
 from overture import district_of
 from parse_gmaps import (
     PERMANENT_CLOSURE,
+    feed_state,
     haversine_m,
     is_blocked,
     parse_coords_from_url,
@@ -48,10 +50,14 @@ BOUNDARIES = SERVER / "app/tests/fixtures/boundaries"
 DISTRICTS = tuple(f"Quận {n}" for n in (1, 3, 5, 10, 11))
 FIELDS = tuple(
     "name name_vi address district category lat lng group tags source source_url "
-    "evidence rating review_count".split()
+    "evidence rating review_count gmaps_category".split()
 )
 SOURCES = {"gmaps_search", "youtube", "overture"}
 MEASURES = ("lat", "lng", "rating", "review_count")
+OPTIONAL_FIELDS = (*MEASURES, "gmaps_category")
+FEED_TARGET_CARDS = 50
+FEED_MAX_STALE_SCROLLS = 3
+FEED_MAX_SCROLLS = 20
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,8 @@ class Group:
     terms: tuple[str, ...]
     tags: tuple[str, ...]
     reviews: int = 300
+    gmaps_allow: tuple[str, ...] = ()
+    gmaps_deny: tuple[str, ...] = ()
 
 
 GROUPS = {
@@ -75,11 +83,100 @@ GROUPS = {
             "công viên nước",
         ),
         ("vui chơi", "gia đình"),
+        gmaps_allow=(
+            "playground",
+            "escape room",
+            "water park",
+            "theme park",
+            "amusement",
+            "bowling",
+            "skating",
+            "recreation center",
+            "children hall",
+            "fairground",
+            "go-kart",
+            "laser tag",
+            "trampoline",
+            "billiard",
+            "billard",
+            "khu vui chơi",
+            "công viên nước",
+            "công viên giải trí",
+            "trò chơi",
+            "trượt băng",
+            "trượt patin",
+        ),
+        gmaps_deny=(
+            "rv park",
+            "city park",
+            "parking",
+            "store",
+            "shop",
+            "restaurant",
+            "bistro",
+            "cafe",
+            "coffee",
+            "bar",
+            "pub",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "hospital",
+            "supply",
+            "market",
+        ),
     ),
     "giai_tri": Group(
         "entertainment",
         ("rạp phim", "sân khấu kịch", "sân khấu ca nhạc", "phố đi bộ", "phố đêm"),
         ("giải trí", "giới trẻ"),
+        gmaps_allow=(
+            "movie theater",
+            "cinema",
+            "performing arts",
+            "theater",
+            "theatre",
+            "concert hall",
+            "stage",
+            "live music",
+            "pedestrian",
+            "night market",
+            "tourist attraction",
+            "cultural center",
+            "opera house",
+            "amphitheater",
+            "comedy club",
+            "rạp chiếu phim",
+            "rạp phim",
+            "sân khấu",
+            "nhà hát",
+            "phố đi bộ",
+            "phố đêm",
+            "nhạc sống",
+            "điểm thu hút khách du lịch",
+        ),
+        gmaps_deny=(
+            "musical instrument store",
+            "music store",
+            "store",
+            "shop",
+            "restaurant",
+            "bistro",
+            "vietnamese",
+            "chinese",
+            "japanese",
+            "korean",
+            "thai",
+            "cafe",
+            "coffee",
+            "office",
+            "school",
+            "clinic",
+            "hotel",
+            "repair",
+            "flower market",
+        ),
     ),
     "an_vat": Group(
         "food",
@@ -95,36 +192,453 @@ GROUPS = {
         ),
         ("ăn vặt",),
         150,
+        gmaps_allow=(
+            "bistro",
+            "snack",
+            "dessert",
+            "street food",
+            "food court",
+            "fast food",
+            "vietnamese",
+            "seafood",
+            "restaurant",
+            "bakery",
+            "ice cream",
+            "juice",
+            "sweet",
+            "fruit",
+            "cafeteria",
+            "barbecue",
+            "grill",
+            "noodle",
+            "tiffin",
+            "eatery",
+            "deli",
+            "takeout",
+            "quán",
+            "ăn vặt",
+            "chè",
+            "ốc",
+            "bánh",
+            "ẩm thực",
+        ),
+        gmaps_deny=(
+            "coffee shop",
+            "coffee store",
+            "cafe",
+            "grocery store",
+            "convenience store",
+            "clothing store",
+            "electronics store",
+            "gift shop",
+            "book store",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "hospital",
+            "park",
+            "temple",
+            "church",
+            "night club",
+            "karaoke",
+            "shopping mall",
+            "supermarket",
+        ),
     ),
-    "tttm": Group("shopping", ("trung tâm thương mại", "mall"), ("mua sắm",)),
-    "cho_dem": Group("shopping", ("chợ đêm",), ("chợ", "buổi tối")),
-    "nha_sach": Group("shopping", ("đường sách", "nhà sách lớn"), ("nhà sách", "mua sắm")),
+    "tttm": Group(
+        "shopping",
+        ("trung tâm thương mại", "mall"),
+        ("mua sắm",),
+        gmaps_allow=(
+            "shopping mall",
+            "shopping center",
+            "shopping centre",
+            "mall",
+            "department store",
+            "outlet",
+            "trung tâm thương mại",
+            "siêu thị",
+        ),
+        gmaps_deny=(
+            "business center",
+            "office",
+            "restaurant",
+            "cafe",
+            "coffee",
+            "hotel",
+            "school",
+            "clinic",
+            "hospital",
+            "parking",
+            "convenience store",
+            "grocery",
+        ),
+    ),
+    "cho_dem": Group(
+        "shopping",
+        ("chợ đêm",),
+        ("chợ", "buổi tối"),
+        gmaps_allow=(
+            "night market",
+            "market",
+            "bazaar",
+            "food court",
+            "pedestrian",
+            "chợ đêm",
+            "chợ",
+            "phố đêm",
+        ),
+        gmaps_deny=(
+            "supermarket",
+            "hypermarket",
+            "hiking",
+            "restaurant",
+            "cafe",
+            "coffee",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "parking",
+        ),
+    ),
+    "nha_sach": Group(
+        "shopping",
+        ("đường sách", "nhà sách lớn"),
+        ("nhà sách", "mua sắm"),
+        gmaps_allow=(
+            "book store",
+            "bookstore",
+            "books",
+            "bookshop",
+            "book shop",
+            "stationery",
+            "comic",
+            "nhà sách",
+            "hiệu sách",
+            "đường sách",
+        ),
+        gmaps_deny=(
+            "coffee shop",
+            "cafe",
+            "office supply",
+            "grocery",
+            "supermarket",
+            "restaurant",
+            "hotel",
+            "school",
+            "clinic",
+            "library",
+        ),
+    ),
     # Ẩm thực mở rộng (không thêm cà phê)
     "mon_hoa": Group(
         "food",
         ("quán ăn người hoa", "dim sum", "hủ tiếu mì"),
         ("người Hoa", "hủ tiếu", "đặc sản"),
         150,
+        gmaps_allow=(
+            "chinese",
+            "dim sum",
+            "cantonese",
+            "hakka",
+            "mandarin",
+            "taiwanese",
+            "hong kong",
+            "sichuan",
+            "teochew",
+            "noodle",
+            "dumpling",
+            "bistro",
+            "restaurant",
+            "asian",
+            "hot pot",
+            "congee",
+            "soup",
+            "nhà hàng hoa",
+            "món hoa",
+            "hủ tiếu",
+            "mì",
+            "sủi cảo",
+            "há cảo",
+            "quán ăn",
+        ),
+        gmaps_deny=(
+            "vietnamese",
+            "pho",
+            "korean",
+            "japanese",
+            "thai",
+            "italian",
+            "french",
+            "indian",
+            "american",
+            "mexican",
+            "pizza",
+            "sushi",
+            "hamburger",
+            "steak",
+            "bakery",
+            "cafe",
+            "coffee",
+            "tea house",
+            "beer garden",
+            "bar",
+            "pub",
+            "karaoke",
+            "store",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+        ),
     ),
     "mon_viet": Group(
         "food",
         ("phở", "cơm tấm", "bún bò", "bánh mì", "bún riêu"),
         ("bình dân", "đặc sản", "phở", "bánh mì"),
         150,
+        gmaps_allow=(
+            "vietnamese",
+            "pho",
+            "phở",
+            "noodle",
+            "rice",
+            "sandwich",
+            "bánh mì",
+            "bistro",
+            "restaurant",
+            "bakery",
+            "eatery",
+            "soup",
+            "seafood",
+            "asian",
+            "breakfast",
+            "lunch",
+            "deli",
+            "fast food",
+            "quán ăn",
+            "nhà hàng việt",
+            "cơm",
+            "bún",
+        ),
+        gmaps_deny=(
+            "japanese",
+            "korean",
+            "thai",
+            "chinese",
+            "italian",
+            "french",
+            "indian",
+            "mexican",
+            "sushi",
+            "pizza",
+            "cafe",
+            "coffee",
+            "bar",
+            "pub",
+            "karaoke",
+            "store",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "grocery",
+            "supermarket",
+        ),
     ),
     "nha_hang_chau_a": Group(
         "food",
         ("nhà hàng nhật", "nhà hàng hàn quốc", "nhà hàng thái"),
         ("nổi tiếng", "ẩm thực châu Á"),
         150,
+        gmaps_allow=(
+            "japanese",
+            "korean",
+            "thai",
+            "sushi",
+            "ramen",
+            "udon",
+            "izakaya",
+            "yakiniku",
+            "teppanyaki",
+            "shabu",
+            "asian",
+            "fusion",
+            "noodle",
+            "barbecue",
+            "bbq",
+            "hot pot",
+            "buffet",
+            "restaurant",
+            "bistro",
+            "nhật",
+            "hàn quốc",
+            "thái",
+            "châu á",
+        ),
+        gmaps_deny=(
+            "vietnamese",
+            "pho",
+            "italian",
+            "french",
+            "american",
+            "mexican",
+            "pizza",
+            "cafe",
+            "coffee",
+            "tea house",
+            "beer garden",
+            "bar",
+            "pub",
+            "karaoke",
+            "store",
+            "grocery",
+            "supermarket",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+        ),
     ),
-    "lau": Group("food", ("quán lẩu", "lẩu hải sản"), ("lẩu", "nhậu", "nổi tiếng"), 150),
-    "nuong": Group("food", ("quán nướng", "bbq"), ("nướng", "nhậu"), 150),
+    "lau": Group(
+        "food",
+        ("quán lẩu", "lẩu hải sản"),
+        ("lẩu", "nhậu", "nổi tiếng"),
+        150,
+        gmaps_allow=(
+            "hot pot",
+            "hotpot",
+            "shabu",
+            "sukiyaki",
+            "seafood",
+            "crab",
+            "fish",
+            "restaurant",
+            "bistro",
+            "buffet",
+            "vietnamese",
+            "chinese",
+            "thai",
+            "japanese",
+            "korean",
+            "asian",
+            "chicken",
+            "beef",
+            "grill",
+            "barbecue",
+            "lẩu",
+            "hải sản",
+            "nhà hàng",
+            "quán ăn",
+        ),
+        gmaps_deny=(
+            "cafe",
+            "coffee",
+            "tea house",
+            "bakery",
+            "dessert",
+            "ice cream",
+            "pizza",
+            "sandwich",
+            "store",
+            "grocery",
+            "supermarket",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "karaoke",
+            "bar",
+            "pub",
+        ),
+    ),
+    "nuong": Group(
+        "food",
+        ("quán nướng", "bbq"),
+        ("nướng", "nhậu"),
+        150,
+        gmaps_allow=(
+            "barbecue",
+            "bbq",
+            "grill",
+            "yakiniku",
+            "yakitori",
+            "steak",
+            "buffet",
+            "restaurant",
+            "bistro",
+            "korean",
+            "japanese",
+            "vietnamese",
+            "seafood",
+            "izakaya",
+            "meat",
+            "chicken",
+            "nướng",
+            "nhà hàng",
+            "quán ăn",
+        ),
+        gmaps_deny=(
+            "cafe",
+            "coffee",
+            "tea house",
+            "bakery",
+            "dessert",
+            "ice cream",
+            "pizza",
+            "sandwich",
+            "store",
+            "grocery",
+            "supermarket",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "karaoke",
+            "bar",
+            "pub",
+        ),
+    ),
     "quan_chay": Group(
         "food",
         ("quán chay", "nhà hàng chay"),
         ("chay", "bình dân", "địa phương"),
         100,
+        gmaps_allow=(
+            "vegetarian",
+            "vegan",
+            "health food",
+            "organic",
+            "salad",
+            "macrobiotic",
+            "chay",
+            "thực dưỡng",
+        ),
+        gmaps_deny=(
+            "rice restaurant",
+            "seafood",
+            "barbecue",
+            "bbq",
+            "grill",
+            "steak",
+            "chicken",
+            "beef",
+            "pork",
+            "pho",
+            "cafe",
+            "coffee",
+            "bar",
+            "pub",
+            "store",
+            "grocery",
+            "supermarket",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+        ),
     ),
     # Tham quan
     "bao_tang_di_tich": Group(
@@ -132,42 +646,399 @@ GROUPS = {
         ("bảo tàng", "di tích lịch sử"),
         ("bảo tàng", "lịch sử", "di sản"),
         50,
+        gmaps_allow=(
+            "museum",
+            "historical",
+            "history",
+            "heritage",
+            "monument",
+            "memorial",
+            "landmark",
+            "art gallery",
+            "gallery",
+            "exhibition",
+            "cultural",
+            "palace",
+            "fortress",
+            "bảo tàng",
+            "di tích",
+            "lịch sử",
+            "di sản",
+            "triển lãm",
+            "phòng trưng bày",
+        ),
+        gmaps_deny=(
+            "restaurant",
+            "bistro",
+            "cafe",
+            "coffee",
+            "bar",
+            "pub",
+            "store",
+            "shop",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "hospital",
+            "park",
+            "village hall",
+            "market",
+            "mall",
+        ),
     ),
     "chua_nha_tho": Group(
         "culture",
         ("chùa", "nhà thờ", "hội quán"),
         ("tôn giáo", "di sản", "người Hoa"),
         50,
+        gmaps_allow=(
+            "temple",
+            "church",
+            "pagoda",
+            "place of worship",
+            "religious",
+            "shrine",
+            "cathedral",
+            "chapel",
+            "mosque",
+            "monastery",
+            "abbey",
+            "basilica",
+            "synagogue",
+            "assembly hall",
+            "chùa",
+            "nhà thờ",
+            "hội quán",
+            "đền",
+            "miếu",
+            "thánh đường",
+            "tôn giáo",
+            "thờ tự",
+        ),
+        gmaps_deny=(
+            "restaurant",
+            "bistro",
+            "cafe",
+            "coffee",
+            "bar",
+            "pub",
+            "vietnamese",
+            "chinese",
+            "store",
+            "shop",
+            "office",
+            "government",
+            "social security",
+            "clinic",
+            "hospital",
+            "repair",
+            "hotel",
+            "school",
+            "market",
+            "mall",
+        ),
     ),
-    "cong_vien": Group("park", ("công viên",), ("công viên", "cây xanh"), 50),
+    "cong_vien": Group(
+        "park",
+        ("công viên",),
+        ("công viên", "cây xanh"),
+        50,
+        gmaps_allow=(
+            "park",
+            "garden",
+            "botanical",
+            "plaza",
+            "square",
+            "green space",
+            "nature",
+            "công viên",
+            "vườn",
+            "quảng trường",
+        ),
+        gmaps_deny=(
+            "water park",
+            "theme park",
+            "amusement park",
+            "rv park",
+            "car park",
+            "parking",
+            "industrial park",
+            "business park",
+            "restaurant",
+            "bistro",
+            "cafe",
+            "coffee",
+            "store",
+            "shop",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+        ),
+    ),
     # Giải trí mở rộng
-    "karaoke": Group("entertainment", ("karaoke",), ("giải trí", "buổi tối", "giới trẻ"), 100),
+    "karaoke": Group(
+        "entertainment",
+        ("karaoke",),
+        ("giải trí", "buổi tối", "giới trẻ"),
+        100,
+        gmaps_allow=("karaoke",),
+        gmaps_deny=(
+            "store",
+            "shop",
+            "restaurant",
+            "cafe",
+            "coffee",
+            "hotel",
+            "office",
+            "school",
+            "repair",
+            "audio",
+        ),
+    ),
     "phong_tra": Group(
         "entertainment",
         ("phòng trà", "nhạc sống"),
         ("buổi tối", "nhạc sống", "giới trẻ"),
         80,
+        gmaps_allow=(
+            "live music",
+            "music venue",
+            "concert",
+            "lounge",
+            "tea house",
+            "cafe",
+            "bar",
+            "night club",
+            "jazz club",
+            "acoustic",
+            "phòng trà",
+            "nhạc sống",
+            "quán trà",
+            "quán cà phê",
+        ),
+        gmaps_deny=(
+            "musical instrument store",
+            "music store",
+            "music school",
+            "recording studio",
+            "store",
+            "shop",
+            "restaurant",
+            "bistro",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "repair",
+        ),
     ),
-    "bar_pub": Group("entertainment", ("bar", "pub"), ("buổi tối", "giới trẻ", "nhậu"), 100),
+    "bar_pub": Group(
+        "entertainment",
+        ("bar", "pub"),
+        ("buổi tối", "giới trẻ", "nhậu"),
+        100,
+        gmaps_allow=(
+            "bar",
+            "pub",
+            "brewpub",
+            "beer",
+            "cocktail",
+            "wine",
+            "lounge",
+            "night club",
+            "taproom",
+            "izakaya",
+            "gastropub",
+            "club",
+            "quán bar",
+            "quán rượu",
+            "quán bia",
+        ),
+        gmaps_deny=(
+            "karaoke",
+            "snack bar",
+            "juice bar",
+            "salad bar",
+            "espresso bar",
+            "coffee",
+            "cafe",
+            "store",
+            "shop",
+            "restaurant",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "billard",
+            "billiard",
+        ),
+    ),
     "game_center": Group(
         "entertainment",
         ("game center", "khu trò chơi điện tử"),
         ("vui chơi", "giới trẻ"),
         80,
+        gmaps_allow=(
+            "arcade",
+            "game",
+            "gaming",
+            "recreation center",
+            "internet cafe",
+            "amusement",
+            "bowling",
+            "escape room",
+            "indoor playground",
+            "billard",
+            "billiard",
+            "cyber",
+            "esports",
+            "trò chơi",
+            "giải trí",
+            "bida",
+            "quán net",
+            "phòng máy",
+        ),
+        gmaps_deny=(
+            "trading card store",
+            "coffee store",
+            "coffee shop",
+            "tea house",
+            "store",
+            "shop",
+            "restaurant",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "park",
+        ),
     ),
     # Mua sắm mở rộng
-    "cho": Group("shopping", ("chợ",), ("chợ", "mua sắm"), 150),
+    "cho": Group(
+        "shopping",
+        ("chợ",),
+        ("chợ", "mua sắm"),
+        150,
+        gmaps_allow=(
+            "market",
+            "bazaar",
+            "flea market",
+            "farmers",
+            "produce market",
+            "seafood market",
+            "wet market",
+            "chợ",
+        ),
+        gmaps_deny=(
+            "supermarket",
+            "hypermarket",
+            "mini market",
+            "minimarket",
+            "convenience",
+            "restaurant",
+            "cafe",
+            "coffee",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "parking",
+        ),
+    ),
     "pho_chuyen_doanh": Group(
         "shopping",
         ("phố chuyên doanh", "phố mua sắm"),
         ("mua sắm", "địa phương"),
         80,
+        gmaps_allow=(
+            "shopping mall",
+            "shopping center",
+            "shopping centre",
+            "market",
+            "bazaar",
+            "pedestrian",
+            "boutique",
+            "clothing",
+            "fashion",
+            "fabric",
+            "textile",
+            "antique",
+            "craft",
+            "art",
+            "flower",
+            "gift",
+            "souvenir",
+            "phố",
+            "chợ",
+            "mua sắm",
+            "thời trang",
+        ),
+        gmaps_deny=(
+            "tax",
+            "government",
+            "office",
+            "department",
+            "supermarket",
+            "hypermarket",
+            "grocery",
+            "convenience",
+            "electronics",
+            "gold dealer",
+            "repair",
+            "clinic",
+            "hospital",
+            "school",
+            "hotel",
+            "restaurant",
+            "cafe",
+            "coffee",
+            "fruit and vegetable",
+            "toy store",
+        ),
     ),
     "luu_niem": Group(
         "shopping",
         ("cửa hàng lưu niệm", "quà lưu niệm"),
         ("mua sắm", "lưu niệm"),
         50,
+        gmaps_allow=(
+            "gift",
+            "souvenir",
+            "craft",
+            "handicraft",
+            "novelty",
+            "collectible",
+            "pottery",
+            "ceramic",
+            "silk",
+            "antique",
+            "art",
+            "curio",
+            "lưu niệm",
+            "quà tặng",
+            "thủ công",
+            "mỹ nghệ",
+        ),
+        gmaps_deny=(
+            "grocery",
+            "supermarket",
+            "convenience",
+            "electronics",
+            "restaurant",
+            "cafe",
+            "coffee",
+            "hotel",
+            "office",
+            "school",
+            "clinic",
+            "hospital",
+            "repair",
+            "clothing store",
+            "shoe store",
+            "jewelry",
+        ),
     ),
 }
 # Excel's _is_chain_cafe needs a pre-labelled café/chain column; search results have neither.
@@ -219,7 +1090,7 @@ def read_candidates(paths):
     for path in paths:
         with path.open(encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
-            if missing := set(FIELDS).difference(MEASURES, reader.fieldnames or ()):
+            if missing := set(FIELDS).difference(OPTIONAL_FIELDS, reader.fieldnames or ()):
                 raise ValueError(f"{path}: thiếu cột {', '.join(sorted(missing))}")
             for row in reader:
                 yield {k: (row.get(k) or "").strip() for k in FIELDS}
@@ -243,6 +1114,67 @@ def place_pin(url):
     return parse_coords_from_url(path) if "!3d" in path else None
 
 
+def _norm_category(text: str) -> str:
+    return " ".join(unicodedata.normalize("NFC", text or "").casefold().split())
+
+
+def _label_has_term(label: str, term: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(term)}(?!\w)", label))
+
+
+def matches_gmaps_category(group: str, gmaps_category: str) -> bool:
+    label = _norm_category(gmaps_category)
+    if not label:
+        return True
+    spec = GROUPS.get(group)
+    if spec is None:
+        return False
+    if any(_label_has_term(label, _norm_category(term)) for term in spec.gmaps_deny):
+        return False
+    if spec.gmaps_allow:
+        return any(_label_has_term(label, _norm_category(term)) for term in spec.gmaps_allow)
+    return True
+
+
+def scroll_feed_results(
+    session,
+    url: str,
+    raw: str,
+    *,
+    target_cards: int = FEED_TARGET_CARDS,
+    max_stale: int = FEED_MAX_STALE_SCROLLS,
+    max_scrolls: int = FEED_MAX_SCROLLS,
+    sleep_fn=None,
+) -> tuple[str, str, int | None]:
+    """Scroll Google Maps div[role='feed'] until target cards, end-of-list, or stale limit."""
+    if not hasattr(session, "scroll_feed") or maps_url(url, "/maps/place/"):
+        return url, raw, None
+    has_feed, count, reached_end = feed_state(raw)
+    if not has_feed or count >= target_cards or reached_end:
+        return url, raw, None
+    sleeper = sleep_fn if sleep_fn is not None else time.sleep
+    stale = 0
+    status = None
+    for _ in range(max_scrolls):
+        if count >= target_cards or reached_end or stale >= max_stale:
+            break
+        if not session.scroll_feed():
+            break
+        sleeper(random.uniform(MIN_SLEEP_SECONDS, MAX_SLEEP_SECONDS))
+        url, raw, status = session.snapshot()
+        if is_blocked(url, raw, status):
+            raise Blocked
+        has_feed, next_count, reached_end = feed_state(raw)
+        if not has_feed:
+            break
+        if next_count > count:
+            count = next_count
+            stale = 0
+        else:
+            stale += 1
+    return url, raw, status
+
+
 class MapsCache:
     """Store the final URL and stripped DOM together so a redirect replays as a detail page."""
 
@@ -255,7 +1187,7 @@ class MapsCache:
         self.session = None
         self.misses = 0
 
-    def page(self, url):
+    def page(self, url, *, scroll=False):
         if not maps_url(url):
             raise ValueError("URL tra cứu không thuộc Google Maps")
         path = self.directory / (hashlib.sha256(url.encode()).hexdigest() + ".html")
@@ -284,16 +1216,26 @@ class MapsCache:
             raise Blocked
         if (status and status >= 400) or not maps_url(final):
             raise ValueError(f"Trang Maps không khả dụng (HTTP {status}, url={final})")
+        if scroll:
+            final, raw, scroll_status = scroll_feed_results(self.session, final, raw)
+            if is_blocked(final, raw, scroll_status):
+                raise Blocked
+            if (scroll_status and scroll_status >= 400) or not maps_url(final):
+                raise ValueError(f"Trang Maps không khả dụng (HTTP {scroll_status}, url={final})")
         body = strip_html(raw)
         with atomic_text(path) as f:
             f.write(f'<base href="{html.escape(final, quote=True)}">\n{body}')
         return final, body
 
-    def results(self, url):
-        final, body = self.page(url)
+    def results(self, url, *, scroll=False):
+        final, body = self.page(url, scroll=True) if scroll else self.page(url)
         if maps_url(final, "/maps/place/"):
             details = parse_place_page(body)
-            cards = [dict(details, url=final)] if details["name"] else []
+            cards = (
+                [dict(details, url=final, gmaps_category=details.get("category", ""))]
+                if details["name"]
+                else []
+            )
         else:
             cards = parse_discovery_cards(body)
         for card in cards:
@@ -306,7 +1248,7 @@ def search_rows(plan, maps):
     total = len(items)
     for idx, (group, district, query) in enumerate(items, 1):
         spec = GROUPS[group]
-        hits = list(maps.results(build_search_url(query)))
+        hits = list(maps.results(build_search_url(query), scroll=True))
         print(f"[{idx}/{total}] {group} | {district} | {query} → {len(hits)}", flush=True)
         for hit in hits:
             yield dict(
@@ -320,6 +1262,7 @@ def search_rows(plan, maps):
                 source="gmaps_search",
                 source_url=hit["url"],
                 evidence=" · ".join(filter(None, (query, hit["closed_status"]))),
+                gmaps_category=hit.get("gmaps_category", ""),
                 **{k: hit.get(k) for k in MEASURES},
             )
 
@@ -404,7 +1347,12 @@ def enrich(row, maps):
         return None
     # Retain observed card measurements if a matched detail page omits them.
     measures = {k: hit[k] for k in MEASURES if hit[k] not in (None, "")}
-    return dict(row, address=hit["address"] or row["address"], **measures)
+    return dict(
+        row,
+        address=hit["address"] or row["address"],
+        gmaps_category=hit.get("gmaps_category") or row.get("gmaps_category", ""),
+        **measures,
+    )
 
 
 def filter_rows(rows, catalog, maps, cap=12, districts=None):
@@ -423,6 +1371,7 @@ def filter_rows(rows, catalog, maps, cap=12, districts=None):
             or not all(slugify(row[k]) and len(row[k]) <= 200 for k in ("name", "name_vi"))
             or any(chain_name(row[k]) for k in ("name", "name_vi"))
             or PERMANENT_CLOSURE.search(row["evidence"])
+            or not matches_gmaps_category(row["group"], row.get("gmaps_category", ""))
         ):
             continue
         if any(row[k] in (None, "") for k in MEASURES):
@@ -433,7 +1382,13 @@ def filter_rows(rows, catalog, maps, cap=12, districts=None):
             ):
                 continue
             row = enrich(row, maps) if maps is not None else None
-        if row is None or not eligible(row) or duplicate(row, catalog) or duplicate(row, selected):
+        if (
+            row is None
+            or not matches_gmaps_category(row["group"], row.get("gmaps_category", ""))
+            or not eligible(row)
+            or duplicate(row, catalog)
+            or duplicate(row, selected)
+        ):
             continue
         tags = dict.fromkeys((*spec.tags, *filter(None, row["tags"].split("|"))))
         selected.append(dict(row, tags="|".join(tags)))
