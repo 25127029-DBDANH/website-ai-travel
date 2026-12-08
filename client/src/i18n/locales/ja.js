@@ -446,6 +446,7 @@ const ja = {
   "form.sentence.missingDays": "日数",
   "form.sentence.missingBudget": "予算",
   "form.sentence.missingPreferences": "興味",
+  "form.sentence.unsupportedDistricts": "{districts}（データ未対応）",
   "form.sentence.tooShort": "適用する前にもう少し詳しく入力してください。",
   "form.sentence.defaults": "指定がない場合は{days}日間、予算{budget}で設定します。あとから変更できます。",
   "form.submit": "今すぐ旅程を作成",

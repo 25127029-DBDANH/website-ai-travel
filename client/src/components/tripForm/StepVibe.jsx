@@ -124,6 +124,7 @@ export default function StepVibe({
   currency = 'VND',
   onCurrencyChange,
   fxData,
+  districtRows,
   onSearchPlaces
 }) {
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
@@ -338,6 +339,7 @@ export default function StepVibe({
         t={t}
         lang={lang}
         highlighted={highlighted}
+        districtRows={districtRows}
         onSearchPlaces={onSearchPlaces}
       />
     </div>

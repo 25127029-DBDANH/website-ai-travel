@@ -461,6 +461,7 @@ export const zh = {
   'form.sentence.missingDays': '天数',
   'form.sentence.missingBudget': '预算',
   'form.sentence.missingPreferences': '兴趣',
+  'form.sentence.unsupportedDistricts': '{districts}（暂无数据）',
   'form.sentence.tooShort': '请多输入一点细节后再应用。',
   'form.sentence.defaults': '未说明的项将默认按 {days} 天、预算 {budget} 处理，随时可修改。',
   'form.submit': '立即生成行程',

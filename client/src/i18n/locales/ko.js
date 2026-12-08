@@ -446,6 +446,7 @@ const ko = {
   "form.sentence.missingDays": "기간",
   "form.sentence.missingBudget": "예산",
   "form.sentence.missingPreferences": "관심사",
+  "form.sentence.unsupportedDistricts": "{districts} (데이터 미지원)",
   "form.sentence.tooShort": "적용하기 전에 내용을 조금 더 입력하세요.",
   "form.sentence.defaults": "따로 입력하지 않으면 {days}일, 예산 {budget}으로 설정됩니다. 언제든 바꿀 수 있습니다.",
   "form.submit": "내 여행 일정 만들기",

@@ -1,5 +1,12 @@
 import { preferenceOptions } from '../i18n/translations.js';
-import { addDateDays, AI_TRANSPORT_MODE, COMPANION_ALIAS, hcmcDate } from './tripOptions.js';
+import {
+  addDateDays,
+  AI_TRANSPORT_MODE,
+  clampGroupSize,
+  COMPANION_ALIAS,
+  DISTRICTS,
+  hcmcDate
+} from './tripOptions.js';
 
 function normalize(value) {
   return String(value || '')
@@ -8,6 +15,29 @@ function normalize(value) {
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'D')
     .toLowerCase();
+}
+
+function normalizeWithMap(raw) {
+  const chars = Array.from(String(raw || '').normalize('NFC'));
+  let norm = '';
+  const normToRaw = [];
+  for (let i = 0; i < chars.length; i += 1) {
+    const piece = chars[i]
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .toLowerCase();
+    for (let j = 0; j < piece.length; j += 1) {
+      norm += piece[j];
+      normToRaw.push(i);
+    }
+  }
+  return { chars, norm, normToRaw };
+}
+
+function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 const PREFERENCE_KEYWORDS = {
@@ -88,18 +118,17 @@ const PREFERENCE_KEYWORDS = {
     've dem',
     'quan bar',
     'hop dem',
-    'bia',
-    'bui vien'
+    'bia'
   ]
 };
 
 // Diacritic-sensitive Vietnamese words that collide with common words once stripped
 // (chợ/cho, chùa/chưa, phở/phố, sông/sống).
 const DIACRITIC_PREFERENCE_PATTERNS = {
-  food: /(^|[^\p{L}])phở([^\p{L}]|$)/iu,
-  culture: /(^|[^\p{L}])chùa([^\p{L}]|$)/iu,
-  shopping: /(^|[^\p{L}])chợ([^\p{L}]|$)/iu,
-  nature: /(^|[^\p{L}])sông([^\p{L}]|$)/iu
+  food: /(^|[^\p{L}])phở(?=[^\p{L}]|$)/giu,
+  culture: /(^|[^\p{L}])chùa(?=[^\p{L}]|$)/giu,
+  shopping: /(^|[^\p{L}])chợ(?=[^\p{L}]|$)/giu,
+  nature: /(^|[^\p{L}])sông(?=[^\p{L}]|$)/giu
 };
 
 const NORMALIZED_KEYWORDS = Object.fromEntries(
@@ -109,9 +138,99 @@ const NORMALIZED_KEYWORDS = Object.fromEntries(
   ])
 );
 
-function hasKeyword(text, keyword) {
-  if (keyword.includes(' ')) return text.includes(keyword);
-  return new RegExp(`(^|[^a-z0-9])${keyword}s?([^a-z0-9]|$)`, 'i').test(text);
+const NORMALIZED_KEYWORD_REGEXES = Object.fromEntries(
+  Object.entries(NORMALIZED_KEYWORDS).map(([preference, keywords]) => [
+    preference,
+    keywords.map((keyword) => {
+      const body = escapeRegExp(keyword);
+      return keyword.includes(' ')
+        ? new RegExp(`(?:^|[^a-z0-9])(${body})(?=$|[^a-z0-9])`, 'gi')
+        : new RegExp(`(?:^|[^a-z0-9])(${body}s?)(?=$|[^a-z0-9])`, 'gi');
+    })
+  ])
+);
+
+const CLAUSE_SPLIT_PATTERN = /[.,;!?\n]+|\b(?:nhung|tuy\s+nhien|but|however)\b/gi;
+const VN_NEGATION_PATTERN =
+  /\b(?:(?:khong|ko)\s+(?:thich|muon|can|di|an)|tranh|bo\s+qua)\b/i;
+// Keep diacritics when matching English "no" so Vietnamese "nó/nở/nợ" never falsely negate.
+const EN_NEGATION_PATTERN =
+  /(?:^|[^\p{L}])(?:(?<!ăn\s)no|not|avoid|without)(?=[^\p{L}]|$)/iu;
+
+function isNegatedPrefix(prefixNorm, prefixRaw) {
+  return VN_NEGATION_PATTERN.test(prefixNorm) || EN_NEGATION_PATTERN.test(prefixRaw);
+}
+
+function splitClauseSpans(text) {
+  const spans = [];
+  let start = 0;
+  CLAUSE_SPLIT_PATTERN.lastIndex = 0;
+  let match;
+  while ((match = CLAUSE_SPLIT_PATTERN.exec(text)) !== null) {
+    if (match.index > start) spans.push([start, match.index]);
+    start = match.index + match[0].length;
+  }
+  if (start < text.length) spans.push([start, text.length]);
+  return spans;
+}
+
+function maskNormSpans(rawChars, norm, normToRaw, spans) {
+  if (!spans.length) {
+    return { maskedRawChars: rawChars, maskedNorm: norm };
+  }
+  const maskedRawChars = [...rawChars];
+  const normChars = norm.split('');
+  for (const [start, end] of spans) {
+    for (let i = start; i < end && i < normChars.length; i += 1) {
+      normChars[i] = ' ';
+      const rawIdx = normToRaw[i];
+      if (rawIdx !== undefined) maskedRawChars[rawIdx] = ' ';
+    }
+  }
+  return { maskedRawChars, maskedNorm: normChars.join('') };
+}
+
+function parsePreferences(rawChars, norm, normToRaw, areaSpans) {
+  const { maskedRawChars, maskedNorm } = maskNormSpans(rawChars, norm, normToRaw, areaSpans);
+  const clauseSpans = splitClauseSpans(maskedNorm);
+
+  return preferenceOptions.filter((preference) => {
+    const regexes = NORMALIZED_KEYWORD_REGEXES[preference] || [];
+    const diacriticPattern = DIACRITIC_PREFERENCE_PATTERNS[preference];
+
+    for (const [cStart, cEnd] of clauseSpans) {
+      const clauseNorm = maskedNorm.slice(cStart, cEnd);
+      const rawStart = normToRaw[cStart] ?? 0;
+      const rawEnd = (normToRaw[cEnd - 1] ?? rawStart) + 1;
+      const clauseRaw = maskedRawChars.slice(rawStart, rawEnd).join('');
+
+      for (const regex of regexes) {
+        regex.lastIndex = 0;
+        let match;
+        while ((match = regex.exec(clauseNorm)) !== null) {
+          const leadLen = match[0].length - match[1].length;
+          const kwIdx = match.index + leadLen;
+          const prefixNorm = clauseNorm.slice(0, kwIdx);
+          const prefixRawEnd = kwIdx > 0 ? (normToRaw[cStart + kwIdx - 1] ?? rawStart) + 1 : rawStart;
+          const prefixRaw = maskedRawChars.slice(rawStart, prefixRawEnd).join('');
+          if (!isNegatedPrefix(prefixNorm, prefixRaw)) return true;
+        }
+      }
+
+      if (diacriticPattern) {
+        diacriticPattern.lastIndex = 0;
+        let match;
+        while ((match = diacriticPattern.exec(clauseRaw)) !== null) {
+          const leadLen = match[1]?.length || 0;
+          const kwRawIdx = match.index + leadLen;
+          const prefixRaw = clauseRaw.slice(0, kwRawIdx);
+          const prefixNorm = normalize(prefixRaw);
+          if (!isNegatedPrefix(prefixNorm, prefixRaw)) return true;
+        }
+      }
+    }
+    return false;
+  });
 }
 
 function parseDays(text) {
@@ -135,12 +254,14 @@ function parseDays(text) {
   return null;
 }
 
-function parseBudget(text) {
+function findBudgetMatch(text) {
   // Shorthand Vietnamese millions such as "2tr5", "1 triệu 5", "2tr500".
   const splitMillions = text.match(/(\d{1,3})\s*(?:tr|trieu)\s*(\d{1,3})\b/);
   if (splitMillions) {
     const value = Math.round(Number(`${splitMillions[1]}.${splitMillions[2]}`) * 1_000_000);
-    if (value > 0 && value <= 1_000_000_000) return value;
+    if (value > 0 && value <= 1_000_000_000) {
+      return { value, start: splitMillions.index, end: splitMillions.index + splitMillions[0].length };
+    }
   }
 
   const millions = text.match(
@@ -148,28 +269,68 @@ function parseBudget(text) {
   );
   if (millions) {
     const value = Math.round(Number(millions[1].replace(',', '.')) * 1_000_000);
-    if (value > 0 && value <= 1_000_000_000) return value;
+    if (value > 0 && value <= 1_000_000_000) {
+      return { value, start: millions.index, end: millions.index + millions[0].length };
+    }
   }
 
   const thousands = text.match(/(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:k\b|nghin\b|ngan\b|thousand\b)/);
   if (thousands) {
     const value = Math.round(Number(thousands[1].replace(',', '.')) * 1_000);
-    if (value >= 100_000 && value <= 1_000_000_000) return value;
+    if (value >= 100_000 && value <= 1_000_000_000) {
+      return { value, start: thousands.index, end: thousands.index + thousands[0].length };
+    }
   }
 
   const grouped = text.match(/\b(\d{1,3}(?:[.,]\d{3})+)\b/);
   if (grouped) {
     const value = Number(grouped[1].replace(/[.,]/g, ''));
-    if (value > 0 && value <= 1_000_000_000) return value;
+    if (value > 0 && value <= 1_000_000_000) {
+      return { value, start: grouped.index, end: grouped.index + grouped[0].length };
+    }
   }
 
   const plain = text.match(/\b(\d{6,9})\b/);
   if (plain) {
     const value = Number(plain[1]);
-    if (value > 0 && value <= 1_000_000_000) return value;
+    if (value > 0 && value <= 1_000_000_000) {
+      return { value, start: plain.index, end: plain.index + plain[0].length };
+    }
   }
 
   return null;
+}
+
+const PER_PERSON_BEFORE_PATTERN =
+  /\b(?:moi\s+nguoi|1\s+nguoi|mot\s+nguoi|per\s+person|each)\s*(?:khoang|tam|la|du\s+kien|ngan\s+sach|budget|[:,-])?\s*$/;
+const PER_PERSON_AFTER_PATTERN =
+  /^\s*(?:vnd|dong|d\b)?\s*(?:\/\s*(?:1\s+)?(?:nguoi|person|pax)\b|(?:moi|1|mot)\s+nguoi\b|per\s+person\b|each\b)/;
+
+function parseBudgetWithMeta(text) {
+  const match = findBudgetMatch(text);
+  if (!match) return null;
+
+  let clauseStart = 0;
+  for (let i = match.start - 1; i >= 0; i -= 1) {
+    if (/[.,;!?\n]/.test(text[i])) {
+      clauseStart = i + 1;
+      break;
+    }
+  }
+  const beforeClause = text.slice(clauseStart, match.start);
+  const beforeMatch = beforeClause.match(PER_PERSON_BEFORE_PATTERN);
+  const afterMatch = text.slice(match.end).match(PER_PERSON_AFTER_PATTERN);
+
+  const isPerPerson = Boolean(beforeMatch || afterMatch);
+  const fullStart = beforeMatch ? clauseStart + beforeMatch.index : match.start;
+  const fullEnd = afterMatch ? match.end + afterMatch[0].length : match.end;
+
+  return {
+    value: match.value,
+    isPerPerson,
+    fullStart,
+    fullEnd
+  };
 }
 
 const COMPANION_PATTERNS = {
@@ -212,17 +373,72 @@ const DIETARY_PATTERNS = {
   nut_allergy: /\b(nut allergy|allergic to (?:nuts|peanuts)|di ung (?:dau phong|lac|hat))\b/
 };
 
-const DISTRICT_MATCHERS = [
-  { name: 'Thủ Đức', startLabel: 'Thảo Điền, TP. Thủ Đức', pattern: /\bthao dien\b/g },
-  { name: 'Thủ Đức', startLabel: 'Thủ Đức, TP. Hồ Chí Minh', pattern: /\b(?:tp\.?\s*thu duc|thu duc|quan\s*2|q\.?\s*2|district\s*2|quan\s*9|q\.?\s*9)\b/g },
-  { name: 'Bình Thạnh', startLabel: 'Bình Thạnh, TP. Hồ Chí Minh', pattern: /\b(?:binh thanh|landmark\s*81|ba chieu)\b/g },
-  { name: 'Phú Nhuận', startLabel: 'Phú Nhuận, TP. Hồ Chí Minh', pattern: /\b(?:phu nhuan|phan xich long)\b/g },
-  { name: 'Quận 7', startLabel: 'Quận 7, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*7|q\.?\s*7|district\s*7|phu my hung)\b/g },
-  { name: 'Quận 5', startLabel: 'Quận 5, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*5|q\.?\s*5|district\s*5|cho lon)\b/g },
-  { name: 'Quận 4', startLabel: 'Quận 4, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*4|q\.?\s*4|district\s*4|vinh khanh)\b/g },
-  { name: 'Quận 3', startLabel: 'Quận 3, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*3|q\.?\s*3|district\s*3|ho con rua|tan dinh)\b/g },
-  { name: 'Quận 1', startLabel: 'Quận 1, TP. Hồ Chí Minh', pattern: /\b(?:quan\s*1|q\.?\s*1|district\s*1|ben thanh|nguyen hue|bui vien)\b/g }
+const MAX_PARSED_DISTRICTS = 5;
+
+// Verified against server/app/db/places_catalog.json and catalogSnapshot.json (5 active districts).
+const ALL_CATALOG_DISTRICT_MATCHERS = [
+  {
+    name: 'Quận 10',
+    startLabel: 'Quận 10, TP. Hồ Chí Minh',
+    pattern: /\b(?:quan\s*10|q\.?\s*10|district\s*10|hoa hung|ho thi ky|bac hai)\b/g
+  },
+  {
+    name: 'Quận 11',
+    startLabel: 'Quận 11, TP. Hồ Chí Minh',
+    pattern: /\b(?:quan\s*11|q\.?\s*11|district\s*11|dam sen|phu tho|binh thoi)\b/g
+  },
+  {
+    name: 'Quận 5',
+    startLabel: 'Quận 5, TP. Hồ Chí Minh',
+    pattern: /\b(?:quan\s*5|q\.?\s*5|district\s*5|cho lon|an dong)\b/g
+  },
+  {
+    name: 'Quận 3',
+    startLabel: 'Quận 3, TP. Hồ Chí Minh',
+    pattern: /\b(?:quan\s*3|q\.?\s*3|district\s*3|ho con rua|tan dinh|ban co|nhieu loc)\b/g
+  },
+  {
+    name: 'Quận 1',
+    startLabel: 'Quận 1, TP. Hồ Chí Minh',
+    pattern: /\b(?:quan\s*1|q\.?\s*1|district\s*1|ben thanh|nguyen hue|bui vien|dong khoi)\b/g
+  }
 ];
+
+const CATALOG_DISTRICT_MATCHERS = ALL_CATALOG_DISTRICT_MATCHERS.filter((matcher) =>
+  DISTRICTS.includes(matcher.name)
+);
+
+const UNSUPPORTED_DISTRICT_MATCHERS = [
+  {
+    name: 'Thủ Đức',
+    pattern: /\b(?:thao dien|tp\.?\s*thu duc|thu duc|quan\s*2|q\.?\s*2|district\s*2|quan\s*9|q\.?\s*9|district\s*9)\b/g
+  },
+  {
+    name: 'Bình Thạnh',
+    pattern: /\b(?:binh thanh|landmark\s*81|ba chieu)\b/g
+  },
+  {
+    name: 'Phú Nhuận',
+    pattern: /\b(?:phu nhuan|phan xich long)\b/g
+  },
+  {
+    name: 'Quận 7',
+    pattern: /\b(?:quan\s*7|q\.?\s*7|district\s*7|phu my hung)\b/g
+  },
+  {
+    name: 'Quận 4',
+    pattern: /\b(?:quan\s*4|q\.?\s*4|district\s*4|vinh khanh)\b/g
+  },
+  { name: 'Quận 6', pattern: /\b(?:quan\s*6|q\.?\s*6|district\s*6)\b/g },
+  { name: 'Quận 8', pattern: /\b(?:quan\s*8|q\.?\s*8|district\s*8)\b/g },
+  { name: 'Quận 12', pattern: /\b(?:quan\s*12|q\.?\s*12|district\s*12)\b/g },
+  { name: 'Tân Bình', pattern: /\btan binh\b/g },
+  { name: 'Tân Phú', pattern: /\btan phu\b/g },
+  { name: 'Gò Vấp', pattern: /\bgo vap\b/g },
+  { name: 'Bình Tân', pattern: /\bbinh tan\b/g }
+];
+
+const ALL_DISTRICT_MATCHERS = [...CATALOG_DISTRICT_MATCHERS, ...UNSUPPORTED_DISTRICT_MATCHERS];
 
 const AVOID_CLAUSE_PATTERN =
   /\b(?:tranh|khong\s+(?:muon\s+)?(?:di|den|ghe)|bo\s+qua|avoid|skip)\s+([^.,;!?\n]+)/g;
@@ -234,49 +450,100 @@ function firstMatching(text, patterns) {
 function parseGroupSize(text) {
   const match =
     text.match(
-      /\b(\d{1,2})\s*(?:people|persons?|travelers?|travellers?|guests?|members?|nguoi|thanh vien|dong nghiep|khach)\b/
+      /\b(\d{1,2})\s*(?:people|persons?|travelers?|travellers?|guests?|members?|friends?|nguoi|thanh vien|dong nghiep|khach)\b/
     ) || text.match(/\bnhom\s*(\d{1,2})\b/);
   if (!match) return null;
   const size = Number(match[1]);
   return size >= 1 && size <= 20 ? size : null;
 }
 
+function collectMatcherHits(text, matchers) {
+  const hits = [];
+  for (const matcher of matchers) {
+    matcher.pattern.lastIndex = 0;
+    let hit;
+    while ((hit = matcher.pattern.exec(text)) !== null) {
+      hits.push({
+        index: hit.index,
+        end: hit.index + hit[0].length,
+        name: matcher.name,
+        startLabel: matcher.startLabel || null
+      });
+    }
+  }
+  return hits.sort((a, b) => a.index - b.index);
+}
+
+function startsWithDistrict(segment) {
+  const trimmed = segment.replace(/^\s*(?:va|hoac|and|or)\s+/i, '').trimStart();
+  if (!trimmed) return false;
+  return ALL_DISTRICT_MATCHERS.some((matcher) => {
+    matcher.pattern.lastIndex = 0;
+    const hit = matcher.pattern.exec(trimmed);
+    return Boolean(hit && hit.index === 0);
+  });
+}
+
 function parseDistricts(text) {
+  const areaSpans = collectMatcherHits(text, ALL_DISTRICT_MATCHERS).map((hit) => [hit.index, hit.end]);
   const avoidDistricts = [];
-  let remaining = text;
+  const remainingChars = text.split('');
 
   for (const match of text.matchAll(AVOID_CLAUSE_PATTERN)) {
-    const clause = match[1];
-    let foundInClause = false;
-    for (const matcher of DISTRICT_MATCHERS) {
-      matcher.pattern.lastIndex = 0;
-      if (matcher.pattern.test(clause)) {
-        foundInClause = true;
-        if (!avoidDistricts.includes(matcher.name)) avoidDistricts.push(matcher.name);
+    let clauseEnd = match.index + match[0].length;
+    while (text[clauseEnd] === ',') {
+      let nextEnd = text.length;
+      for (let i = clauseEnd + 1; i < text.length; i += 1) {
+        if (/[.,;!?\n]/.test(text[i])) {
+          nextEnd = i;
+          break;
+        }
+      }
+      const nextSegment = text.slice(clauseEnd + 1, nextEnd);
+      if (!startsWithDistrict(nextSegment)) break;
+      clauseEnd = nextEnd;
+    }
+
+    const fullClause = text.slice(match.index + match[0].length - match[1].length, clauseEnd);
+    const catalogHits = collectMatcherHits(fullClause, CATALOG_DISTRICT_MATCHERS);
+    const unsupportedHits = collectMatcherHits(fullClause, UNSUPPORTED_DISTRICT_MATCHERS);
+    for (const hit of catalogHits) {
+      if (!avoidDistricts.includes(hit.name)) avoidDistricts.push(hit.name);
+    }
+    if (catalogHits.length > 0 || unsupportedHits.length > 0) {
+      for (let i = match.index; i < clauseEnd; i += 1) {
+        remainingChars[i] = ' ';
       }
     }
-    if (foundInClause) {
-      remaining = remaining.replace(match[0], ' ');
+  }
+  const remaining = remainingChars.join('');
+
+  const wantedHits = collectMatcherHits(remaining, CATALOG_DISTRICT_MATCHERS);
+  const districts = [];
+  let start_location = null;
+  for (const hit of wantedHits) {
+    if (!districts.includes(hit.name)) {
+      if (districts.length === 0) start_location = hit.startLabel;
+      districts.push(hit.name);
+      if (districts.length >= MAX_PARSED_DISTRICTS) break;
     }
   }
 
-  let district = null;
-  let start_location = null;
-  let earliestIndex = Infinity;
-  for (const matcher of DISTRICT_MATCHERS) {
-    matcher.pattern.lastIndex = 0;
-    const hit = matcher.pattern.exec(remaining);
-    if (hit && hit.index < earliestIndex) {
-      earliestIndex = hit.index;
-      district = matcher.name;
-      start_location = matcher.startLabel;
+  const unsupportedHits = collectMatcherHits(remaining, UNSUPPORTED_DISTRICT_MATCHERS);
+  const unsupported_districts = [];
+  for (const hit of unsupportedHits) {
+    if (!unsupported_districts.includes(hit.name)) {
+      unsupported_districts.push(hit.name);
     }
   }
 
   return {
-    district,
+    district: districts[0] ?? null,
+    districts,
     start_location,
-    avoid_districts: avoidDistricts.slice(0, 3)
+    avoid_districts: avoidDistricts.slice(0, 3),
+    unsupported_districts,
+    areaSpans
   };
 }
 
@@ -348,24 +615,51 @@ function parseTravelDate(text, now) {
 
 export function parseTripSentence(sentence, now = new Date()) {
   const raw = String(sentence || '');
-  const normalized = normalize(raw);
-  const preferences = preferenceOptions.filter(
-    (preference) =>
-      NORMALIZED_KEYWORDS[preference].some((keyword) => hasKeyword(normalized, keyword)) ||
-      Boolean(DIACRITIC_PREFERENCE_PATTERNS[preference]?.test(raw))
-  );
+  const { chars: rawChars, norm: normalized, normToRaw } = normalizeWithMap(raw);
 
+  const {
+    district,
+    districts,
+    start_location,
+    avoid_districts,
+    unsupported_districts,
+    areaSpans
+  } = parseDistricts(normalized);
+
+  const preferences = parsePreferences(rawChars, normalized, normToRaw, areaSpans);
   const rawCompanion = firstMatching(normalized, COMPANION_PATTERNS);
   const companions = rawCompanion ? COMPANION_ALIAS[rawCompanion] || 'friends' : null;
   const rawTransport = firstMatching(normalized, TRANSPORT_PATTERNS);
   const transportation = rawTransport ? AI_TRANSPORT_MODE[rawTransport] || rawTransport : null;
-  const { district, start_location, avoid_districts } = parseDistricts(normalized);
   const has_children = HAS_CHILDREN_PATTERN.test(normalized) && !NO_CHILDREN_PATTERN.test(normalized);
   const has_elderly = HAS_ELDERLY_PATTERN.test(normalized) && !NO_ELDERLY_PATTERN.test(normalized);
 
+  const budgetInfo = parseBudgetWithMeta(normalized);
+  const textForGroupSize = budgetInfo?.isPerPerson
+    ? `${normalized.slice(0, budgetInfo.fullStart)}${' '.repeat(budgetInfo.fullEnd - budgetInfo.fullStart)}${normalized.slice(budgetInfo.fullEnd)}`
+    : normalized;
+  const group_size = parseGroupSize(textForGroupSize);
+
+  let budget = null;
+  if (budgetInfo) {
+    if (budgetInfo.isPerPerson) {
+      const headcount = group_size
+        ? companions === 'couple'
+          ? clampGroupSize('couple')
+          : group_size
+        : companions
+          ? clampGroupSize(companions)
+          : 1;
+      const total = budgetInfo.value * headcount;
+      budget = total <= 1_000_000_000 ? total : budgetInfo.value;
+    } else {
+      budget = budgetInfo.value;
+    }
+  }
+
   return {
     days: parseDays(normalized),
-    budget: parseBudget(normalized),
+    budget,
     preferences,
     companions,
     transportation,
@@ -373,12 +667,14 @@ export function parseTripSentence(sentence, now = new Date()) {
     travel_date: parseTravelDate(normalized, now),
     has_children,
     has_elderly,
-    group_size: parseGroupSize(normalized),
+    group_size,
     dietary: Object.entries(DIETARY_PATTERNS)
       .filter(([, pattern]) => pattern.test(normalized))
       .map(([key]) => key),
     district,
+    districts,
     start_location,
-    avoid_districts
+    avoid_districts,
+    unsupported_districts
   };
 }

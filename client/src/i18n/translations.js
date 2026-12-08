@@ -423,6 +423,7 @@ export const translations = {
     'form.sentence.missingDays': 'days',
     'form.sentence.missingBudget': 'budget',
     'form.sentence.missingPreferences': 'interests',
+    'form.sentence.unsupportedDistricts': '{districts} (no data yet)',
     'form.sentence.tooShort': 'Share a bit more detail before applying.',
     'form.sentence.defaults':
       'Unspecified details will default to {days} days and a {budget} budget — you can adjust them anytime.',
@@ -1880,6 +1881,7 @@ export const translations = {
     'form.sentence.missingDays': 'số ngày',
     'form.sentence.missingBudget': 'ngân sách',
     'form.sentence.missingPreferences': 'sở thích',
+    'form.sentence.unsupportedDistricts': '{districts} (chưa có dữ liệu)',
     'form.sentence.tooShort': 'Nhập thêm vài chi tiết trước khi áp dụng nhé.',
     'form.sentence.defaults':
       'Những phần chưa nhắc tới sẽ tạm tính {days} ngày và ngân sách {budget} — bạn có thể đổi lại bất cứ lúc nào.',
