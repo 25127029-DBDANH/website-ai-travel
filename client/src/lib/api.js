@@ -163,7 +163,12 @@ async function postAiRequest(path, payload, { signal } = {}) {
       if (planErr) throw planErr;
     }
     const parsed = parseErrorDetail(result.detail, 'Yêu cầu AI không thành công.', 'AI_REQUEST_FAILED');
-    throw new ApiError(parsed.message, parsed.code === 'VALIDATION_ERROR' ? 'VALIDATION_ERROR' : 'AI_REQUEST_FAILED', response.status);
+    let code = 'AI_REQUEST_FAILED';
+    if (parsed.code === 'VALIDATION_ERROR') code = 'VALIDATION_ERROR';
+    else if (response.status === 429) code = 'AI_RATE_LIMITED';
+    else if (response.status === 408 || response.status === 504) code = 'AI_SERVICE_TIMEOUT';
+    else if (response.status === 502 || response.status === 503) code = 'AI_UNAVAILABLE';
+    throw new ApiError(parsed.message, code, response.status);
   }
   return result;
 }
