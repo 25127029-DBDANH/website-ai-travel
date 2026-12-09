@@ -322,7 +322,8 @@ export function priceSampleDayRoute(stops, group = 'bike') {
 function normalizeDistrictName(raw) {
   const clean = String(raw || '').trim();
   if (!clean) return '';
-  if (/thủ\s*đức/i.test(clean)) return 'Thủ Đức';
+  if (/^(?:tp\.?\s*)?thủ\s*đức$/i.test(clean)) return 'Thủ Đức';
+  if (/^(?:quận\s*)?bình\s*thạnh$/i.test(clean)) return 'Bình Thạnh';
   return clean;
 }
 
@@ -435,16 +436,29 @@ export function projectCatalogMap(catalogPlaces = [], stops = []) {
   };
 }
 
+const NAMED_DISTRICT_KEYS = [
+  [/^(?:quận\s*)?bình\s*thạnh$/i, 'landing.district.binhThanh', 'Binh Thanh'],
+  [/^(?:tp\.?\s*)?thủ\s*đức$/i, 'landing.district.thuDuc', 'Thu Duc']
+];
+
 export function formatDistrictLabel(district, lang = 'vi') {
-  if (lang === 'vi') return district;
-  const m = String(district || '').match(/^Quận\s*(\d+)$/i);
+  const clean = String(district || '').trim();
+  if (!clean) return '';
+  if (lang === 'vi') return clean;
+  const m = clean.match(/^Quận\s*(\d+)$/i);
   if (m) {
     if (lang === 'en') return `District ${m[1]}`;
     const key = 'landing.districtNumber';
     const localized = translateKey(lang, key, { n: m[1] });
     return localized && localized !== key ? localized : `District ${m[1]}`;
   }
-  return String(district || '')
+  const named = NAMED_DISTRICT_KEYS.find(([pattern]) => pattern.test(clean));
+  if (named) {
+    const [, key, enFallback] = named;
+    const localized = translateKey(lang, key);
+    return localized && localized !== key ? localized : enFallback;
+  }
+  return clean
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
@@ -458,13 +472,10 @@ function districtEnLabel(district) {
 const DISTRICT_ORDER = [
   'Quận 1',
   'Quận 3',
-  'Quận 4',
   'Quận 5',
-  'Quận 7',
   'Quận 10',
   'Quận 11',
   'Bình Thạnh',
-  'Phú Nhuận',
   'Thủ Đức'
 ];
 
@@ -500,11 +511,11 @@ export function summarizeCatalogStats(catalogPlaces = [], reportedTotal = null) 
 
   const footerDistrictsVi = districts.length
     ? districts.map((d, idx) => (idx > 0 && /^Quận\s*\d+$/i.test(d) ? d.replace(/^Quận\s*/i, '') : d)).join(', ')
-    : 'Quận 1, 3, 4, 5, 7, Bình Thạnh, Phú Nhuận, Thủ Đức';
+    : 'Quận 1, 3, 5, 10, 11, Bình Thạnh, Thủ Đức';
 
   const footerDistrictsEn = districts.length
     ? districts.map((d) => formatDistrictLabel(d, 'en')).join(', ')
-    : 'Districts 1, 3, 4, 5, 7, Binh Thanh, Phu Nhuan and Thu Duc';
+    : 'Districts 1, 3, 5, 10, 11, Binh Thanh and Thu Duc';
 
 
 

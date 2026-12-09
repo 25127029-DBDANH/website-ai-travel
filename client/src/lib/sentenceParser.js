@@ -375,7 +375,7 @@ const DIETARY_PATTERNS = {
 
 const MAX_PARSED_DISTRICTS = 5;
 
-// Verified against server/app/db/places_catalog.json and catalogSnapshot.json (5 active districts).
+// Verified against server/app/db/places_catalog.json and catalogSnapshot.json (7 active districts).
 const ALL_CATALOG_DISTRICT_MATCHERS = [
   {
     name: 'Quận 10',
@@ -401,6 +401,16 @@ const ALL_CATALOG_DISTRICT_MATCHERS = [
     name: 'Quận 1',
     startLabel: 'Quận 1, TP. Hồ Chí Minh',
     pattern: /\b(?:quan\s*1|q\.?\s*1|district\s*1|ben thanh|nguyen hue|bui vien|dong khoi)\b/g
+  },
+  {
+    name: 'Bình Thạnh',
+    startLabel: 'Bình Thạnh, TP. Hồ Chí Minh',
+    pattern: /\b(?:(?:quan|q\.?)\s*binh thanh|binh thanh|landmark\s*81|ba chieu|thanh da)\b/g
+  },
+  {
+    name: 'Thủ Đức',
+    startLabel: 'Thủ Đức, TP. Hồ Chí Minh',
+    pattern: /\b(?:(?:tp\.?|thanh pho)\s*thu duc|thu duc(?:\s+city)?|thao dien|thu thiem|quan\s*2|q\.?\s*2|district\s*2|quan\s*9|q\.?\s*9|district\s*9)\b/g
   }
 ];
 
@@ -409,14 +419,6 @@ const CATALOG_DISTRICT_MATCHERS = ALL_CATALOG_DISTRICT_MATCHERS.filter((matcher)
 );
 
 const UNSUPPORTED_DISTRICT_MATCHERS = [
-  {
-    name: 'Thủ Đức',
-    pattern: /\b(?:thao dien|tp\.?\s*thu duc|thu duc|quan\s*2|q\.?\s*2|district\s*2|quan\s*9|q\.?\s*9|district\s*9)\b/g
-  },
-  {
-    name: 'Bình Thạnh',
-    pattern: /\b(?:binh thanh|landmark\s*81|ba chieu)\b/g
-  },
   {
     name: 'Phú Nhuận',
     pattern: /\b(?:phu nhuan|phan xich long)\b/g

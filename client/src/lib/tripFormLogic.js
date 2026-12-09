@@ -1,4 +1,5 @@
 import { isDayLocked } from './billing.js';
+import { formatDistrictLabel } from './landingData.js';
 import { applicableMealDays, mealPreference } from './mealPlanning.js';
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { preferenceOptions } from '../i18n/translations.js';
@@ -166,7 +167,7 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta
           return t('form.field.start_location', { value: form.start_location.split(',')[0] });
         case 'districts':
           return Array.isArray(form.districts) && form.districts.length
-            ? `${t('form.districts.title')}: ${form.districts.join(', ')}`
+            ? `${t('form.districts.title')}: ${form.districts.map((d) => formatDistrictLabel(d, lang)).join(', ')}`
             : null;
         case 'days':
           return t('form.field.days', { value: form.days });
@@ -205,7 +206,9 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta
         case 'has_elderly':
           return form.has_elderly ? t('form.field.has_elderly') : null;
         case 'avoid_districts':
-          return t('form.field.avoid_districts', { value: form.avoid_districts.join(', ') });
+          return t('form.field.avoid_districts', {
+            value: form.avoid_districts.map((d) => formatDistrictLabel(d, lang)).join(', ')
+          });
         default:
           return null;
       }
@@ -332,10 +335,10 @@ export function districtFromStartLocation(startLocation) {
   const numbered = value.match(/\b(?:quận|quan|district|q\.?)\s*(1[0-2]|[1-9])\b/);
   if (numbered) return ['2', '9'].includes(numbered[1]) ? 'Thủ Đức' : `Quận ${numbered[1]}`;
   const matches = [
-    [/thủ\s*đức|thảo\s*điền/, 'Thủ Đức'],
-    [/bình\s*thạnh/, 'Bình Thạnh'],
-    [/phú\s*nhuận/, 'Phú Nhuận'],
-    [/chợ\s*lớn/, 'Quận 5']
+    [/thủ\s*đức|thu\s*duc|thảo\s*điền|thao\s*dien/, 'Thủ Đức'],
+    [/bình\s*thạnh|binh\s*thanh/, 'Bình Thạnh'],
+    [/phú\s*nhuận|phu\s*nhuan/, 'Phú Nhuận'],
+    [/chợ\s*lớn|cho\s*lon/, 'Quận 5']
   ];
   return matches.find(([pattern]) => pattern.test(value))?.[1] || 'Quận 1';
 }

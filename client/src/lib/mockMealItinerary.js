@@ -8,16 +8,28 @@ const extraPlaces = [
   { name_vi: 'Công viên Văn hóa Lê Thị Riêng', district: 'Quận 10', category: 'park', latitude: 10.7851478, longitude: 106.6647487, entry_fee_vnd: 0 },
   { name_vi: "Pizza 4P's", district: 'Quận 11', category: 'food', latitude: 10.7650708, longitude: 106.6553741, entry_fee_vnd: 450000 },
   { name_vi: 'Chợ Thiếc', district: 'Quận 11', category: 'shopping', latitude: 10.7595223, longitude: 106.6569758, entry_fee_vnd: 50000 },
-  { name_vi: 'Khánh Vân Nam Viện', district: 'Quận 11', category: 'culture', latitude: 10.7573988, longitude: 106.6507351, entry_fee_vnd: 0 }
+  { name_vi: 'Khánh Vân Nam Viện', district: 'Quận 11', category: 'culture', latitude: 10.7573988, longitude: 106.6507351, entry_fee_vnd: 0 },
+  { name_vi: 'Bún Chả Hà Nội Thảo Điền', district: 'Thủ Đức', category: 'food', latitude: 10.8045, longitude: 106.7335, entry_fee_vnd: 75000 },
+  { name_vi: 'Cơm Niêu Thảo Điền', district: 'Thủ Đức', category: 'food', latitude: 10.8062, longitude: 106.7318, entry_fee_vnd: 120000 }
 ];
 
+function canonicalDistrict(name) {
+  return String(name || '').trim().replace(/^TP\.\s*/i, '');
+}
+
 export function mockDistrictPlaces(places, districts) {
+  const wanted = new Set(districts.map(canonicalDistrict));
   const extra = [...snapshot.sampleDayPlaces, ...extraPlaces].map(row => ({
     place_name: row.name_vi, place_id: `offline-${row.district}-${row.name_vi}`,
     district: row.district, category: row.category, estimated_cost: row.entry_fee_vnd,
     latitude: row.latitude, longitude: row.longitude
   }));
-  return [...places, ...extra].filter(place => districts.includes(place.district.replace(/^TP\. /, '')) || districts.includes(place.district));
+  return [...places, ...extra]
+    .filter(place => wanted.has(canonicalDistrict(place.district)))
+    .map(place => {
+      const normalized = canonicalDistrict(place.district);
+      return normalized === place.district ? place : { ...place, district: normalized };
+    });
 }
 
 const cuisines = {
@@ -69,7 +81,7 @@ export function mockMealItinerary(form, places, count, seed = 0) {
     for (const slot of slots) {
       const { pref } = slot;
       const candidates = pool.filter(p => pref ? p.category === 'food' &&
-        (pref.area !== 'district' || p.district === pref.district) : p.category !== 'food');
+        (pref.area !== 'district' || canonicalDistrict(p.district) === canonicalDistrict(pref.district)) : p.category !== 'food');
       if (!candidates.length) continue;
       const matches = pref && cuisines[pref.cuisine] ? candidates.filter(p => cuisines[pref.cuisine].test(p.place_name)) : [];
       const choices = matches.length ? matches : candidates;

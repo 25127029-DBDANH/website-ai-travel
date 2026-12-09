@@ -41,7 +41,7 @@ export default function ZonesSection({ catalogSummary }) {
               })}
             </span>
           </h2>
-          <dl className="mt-8 grid gap-x-5 sm:grid-cols-3 lg:grid-cols-5">
+          <dl className={`mt-8 grid gap-x-5 sm:grid-cols-3 ${catalogSummary.districts.length > 5 ? 'lg:grid-cols-4' : 'lg:grid-cols-5'}`}>
             {catalogSummary.districts.map(district => (
               <div key={district} className="flex items-baseline justify-between gap-2 border-t border-vn-rule py-4 sm:block">
                 <dt className="font-serif text-2xl">{formatDistrictLabel(district, lang)}</dt>

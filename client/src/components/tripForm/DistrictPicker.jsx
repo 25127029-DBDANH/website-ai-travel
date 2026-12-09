@@ -17,8 +17,9 @@ export default function DistrictPicker({ form, onPatch, errors, rows, highlighte
       {!rows.length && <p role="status">{t('form.districts.empty')}</p>}
       <div className="flex flex-wrap gap-2">
         {options.map(({ district, count }) => (
-          <label key={district} className="flex min-h-11 max-w-full items-center gap-2 rounded-xl border border-vn-rule px-3 text-sm has-[:checked]:border-vn-lacquer">
-            <input type="checkbox" checked={selected.includes(district)} data-skip-enter="true"
+          <label key={district} className="flex min-h-11 max-w-full cursor-pointer items-center gap-2 rounded-xl border border-vn-rule px-3 text-sm has-[:checked]:border-vn-lacquer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+            <input type="checkbox" name="districts" checked={selected.includes(district)} data-skip-enter="true"
+              className="accent-vn-lacquer"
               disabled={!selected.includes(district) && selected.length >= 5}
               onChange={() => onPatch({ districts: toggleListValue(selected, district) })} />
             <span className="break-words">{formatDistrictLabel(district, lang)} ({count})</span>

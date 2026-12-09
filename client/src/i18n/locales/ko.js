@@ -1163,6 +1163,8 @@ const ko = {
   "billing.settings.historyEmpty": "아직 결제 내역이 없습니다.",
   "landing.hours247": "24시간 영업",
   "landing.districtNumber": "{n}군",
+  "landing.district.binhThanh": "빈탄군",
+  "landing.district.thuDuc": "투득시",
   "place.photoCreditPrefix": "사진",
   "billing.plan.free.name": "일반",
   "billing.plan.free.tagline": "최대 7일의 개인 여행, PDF 내보내기 및 오프라인 이용",

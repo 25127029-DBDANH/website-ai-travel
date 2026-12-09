@@ -178,11 +178,10 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
 
   const [districtRows, setDistrictRows] = useState(snapshotDistricts);
   useEffect(() => {
-    if (isIntro) return;
     let active = true;
     api.listDistricts().then(rows => { if (active) setDistrictRows(rows); });
     return () => { active = false; };
-  }, [isIntro]);
+  }, []);
 
   // Bộ đếm "Có N địa điểm hợp gu" (T-045). Debounce 400 ms; null/404/lỗi → ẩn.
   const interestsKey = sanitizeInterests(form.interests).join(',');

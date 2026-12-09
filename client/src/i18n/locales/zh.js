@@ -319,6 +319,8 @@ export const zh = {
   'landing.zones.count': '{count} 个地点',
   'landing.hours247': '24 小时营业',
   'landing.districtNumber': '第 {n} 郡',
+  'landing.district.binhThanh': '平盛郡',
+  'landing.district.thuDuc': '守德市',
   'landing.footer.soon': '即将上线，敬请期待下次更新。',
   'landing.faq.title': '初次来访最常关心的问题',
   'landing.faq.q1.q': '能吃能喝的地方有多少？',

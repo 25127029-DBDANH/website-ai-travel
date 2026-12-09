@@ -205,7 +205,7 @@ test('serializeDraft and parseDraft round-trip valid drafts and return null on c
     interests: ['history', 'markets'],
     pace_override: 'packed',
     template_pace: 'moderate',
-    avoid_districts: ['Quận 10', 'Quận 11', 'Bình Thạnh'],
+    avoid_districts: ['Quận 10', 'Quận 11', 'Bình Thạnh', 'Quận 7'],
     must_visit: [{ id: 'p-1', name: 'Dinh Độc Lập', district: 'Quận 1' }]
   };
   const serialized = serializeDraft({ form, step: 'vibe', sentence: '4 ngày 25/12 có con nhỏ' });
@@ -222,7 +222,7 @@ test('serializeDraft and parseDraft round-trip valid drafts and return null on c
   assert.deepEqual(parsed.form.interests, ['history', 'markets']);
   assert.equal(parsed.form.pace_override, 'packed');
   assert.equal(parsed.form.template_pace, 'moderate');
-  assert.deepEqual(parsed.form.avoid_districts, ['Quận 10', 'Quận 11']);
+  assert.deepEqual(parsed.form.avoid_districts, ['Quận 10', 'Quận 11', 'Bình Thạnh']);
   assert.equal('vibe_energy' in parsed.form, false);
   assert.equal('vibe_spend' in parsed.form, false);
   assert.deepEqual(parsed.form.must_visit, [{ id: 'p-1', name: 'Dinh Độc Lập', district: 'Quận 1' }]);
