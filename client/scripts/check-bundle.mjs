@@ -5,7 +5,8 @@ import vm from 'node:vm';
 import { gzipSync } from 'node:zlib';
 
 // Entry measured 143.58 kB gzip on 03/12. Vite reports decimal kB.
-const budget = 155_000;
+// CI limit 155 kB. preflight passes 152 kB: macOS gzip measured 520 B smaller than CI Linux (T-181).
+const budget = Number(process.env.BUNDLE_BUDGET_BYTES) || 155_000;
 if (!vm.SourceTextModule) {
   // Node's built-in ESM parser exposes static dependencies without executing JS.
   const child = spawnSync(process.execPath, ['--experimental-vm-modules', ...process.argv.slice(1)], { stdio: 'inherit' });
@@ -47,7 +48,7 @@ function inspect(url) {
   if (source.includes('My Banh Mi')) errors.push(url.pathname + ' contains the hero photo pool');
   const gzip = gzipSync(source).length;
   sizes.push({ chunk: url.pathname, 'raw kB': source.length / 1000, 'gzip kB': gzip / 1000 });
-  if (entries.has(url.href) && gzip > budget) errors.push(url.pathname + ' exceeds 155 kB gzip');
+  if (entries.has(url.href) && gzip > budget) errors.push(url.pathname + ` exceeds ${budget / 1000} kB gzip`);
   const parsed = new vm.SourceTextModule(source.toString());
   const imports = parsed.moduleRequests?.map(request => request.specifier) ?? parsed.dependencySpecifiers;
   for (const specifier of imports) {

@@ -1,15 +1,17 @@
+import { cn } from '../../lib/cn.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 import { selectedDistricts, toggleListValue } from '../../lib/tripFormLogic.js';
-import { FieldError } from './controls.jsx';
+import { FieldError, HIGHLIGHT_RING } from './controls.jsx';
 
-export default function DistrictPicker({ form, onPatch, errors, rows, t, lang }) {
+export default function DistrictPicker({ form, onPatch, errors, rows, highlighted = false, t, lang }) {
   const selected = selectedDistricts(form);
   const options = [...rows, ...selected.filter(d => !rows.some(row => row.district === d))
     .map(district => ({ district, count: 0 }))];
   const invalid = Boolean(errors.districts) || selected.length === 0;
   return (
     <fieldset id="trip-districts" tabIndex={-1} aria-invalid={invalid}
-      aria-describedby={invalid ? 'trip-districts-error' : 'trip-districts-hint'}>
+      aria-describedby={invalid ? 'trip-districts-error' : 'trip-districts-hint'}
+      className={cn(highlighted && HIGHLIGHT_RING)}>
       <legend className="label">{t('form.districts.title')}</legend>
       {!invalid && <p id="trip-districts-hint" className="mb-2 text-xs text-vn-ink-2">{t('form.districts.range')}</p>}
       {!rows.length && <p role="status">{t('form.districts.empty')}</p>}

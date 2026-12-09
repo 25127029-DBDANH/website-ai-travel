@@ -150,7 +150,9 @@ class _FakeGeminiService:
         self.generate_delay = generate_delay
         self.generate_calls = 0
 
-    async def suggest_concept(self, payload: Any, places: list[PlaceResponse]) -> ConceptResponse:
+    async def suggest_concept(
+        self, payload: Any, places: list[PlaceResponse], **_: Any
+    ) -> ConceptResponse:
         return ConceptResponse.model_validate(
             {
                 "source": "gemini",
@@ -163,7 +165,7 @@ class _FakeGeminiService:
         )
 
     async def generate_itinerary(
-        self, payload: Any, places: list[PlaceResponse]
+        self, payload: Any, places: list[PlaceResponse], **_: Any
     ) -> TripGenerationResponse:
         self.generate_calls += 1
         if self.generate_delay > 0:
