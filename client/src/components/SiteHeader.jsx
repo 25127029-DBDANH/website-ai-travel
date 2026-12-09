@@ -187,11 +187,11 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
       <div className="quick-header mx-auto flex min-h-[60px] max-w-[1240px] items-center justify-between gap-2 px-3 min-[641px]:min-h-[68px] min-[641px]:gap-2.5 min-[641px]:px-3 md:gap-4 md:px-6 lg:px-10">
         <div className="flex min-w-0 items-center gap-2 md:gap-4 lg:gap-7">
           {isLanding ? (
-            <a href="#top" className={logoLinkClass}>
+            <a href="#top" aria-label={t('brand.name')} className={logoLinkClass}>
               {logoImg}
             </a>
           ) : (
-            <Link to="/" className={logoLinkClass}>
+            <Link to="/" aria-label={t('brand.name')} className={logoLinkClass}>
               {logoImg}
             </Link>
           )}

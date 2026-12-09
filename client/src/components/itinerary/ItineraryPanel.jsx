@@ -383,9 +383,25 @@ export default function ItineraryPanel({
         (it) => it.day_number === stop?.day_number && it.order_index === stop?.order_index
       );
       const originStop = stopIdx > 0 ? dayList[stopIdx - 1] : null;
+      let routeLeg = null;
+      if (Number(stop?.day_number) === Number(activeDay) && stopIdx > 0 && route?.legs?.length) {
+        const dayEntries = dayList
+          .map((it, idx) => ({ index: idx, point: resolveCoords(it.latitude, it.longitude) }))
+          .filter((entry) => entry.point);
+        if (start) dayEntries.unshift({ index: -1, point: start });
+        const pos = dayEntries.findIndex((entry) => entry.index === stopIdx);
+        const rawLeg = pos > 0 ? route.legs[pos - 1] : null;
+        if (rawLeg && Number.isFinite(Number(rawLeg.distance_km)) && Number(rawLeg.distance_km) > 0) {
+          routeLeg = {
+            distance_km: Number(rawLeg.distance_km),
+            duration_min: Math.max(1, Math.round(Number(rawLeg.duration_min) || 0))
+          };
+        }
+      }
       return {
         stop,
         originStop,
+        routeLeg,
         memberCount,
         transportMode: trip?.transport_mode,
         swapping: Boolean(swappingKey),
@@ -402,7 +418,10 @@ export default function ItineraryPanel({
       };
     },
     [
+      activeDay,
       itemsByDay,
+      start,
+      route,
       memberCount,
       trip?.transport_mode,
       swappingKey,
@@ -778,6 +797,7 @@ export default function ItineraryPanel({
                   onOpenDetail={handleOpenDetail}
                   highlightedLeg={highlight?.day === activeDay ? highlight.index : null}
                   trafficMode={trafficMode}
+                  transportMode={trip?.transport_mode}
                   isPanelMode={true}
                   className="h-full w-full"
                 />

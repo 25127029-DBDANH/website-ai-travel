@@ -225,7 +225,7 @@ export default function PlaceGallery({
                 aria-label={meta.slideLabel}
                 className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-vn-paper-2"
               >
-                {hasFailed ? (
+                {hasFailed || !String(photo?.url || '').trim() ? (
                   <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-vn-paper-2 px-4 text-center">
                     <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
                     <span className="text-xs font-medium text-vn-ink-2">{t('place.noPhoto')}</span>

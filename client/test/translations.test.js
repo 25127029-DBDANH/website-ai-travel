@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { interpolateTranslation, loadLocaleDictionary, translateKey } from '../src/i18n/localeTag.js';
 import { translations } from '../src/i18n/translations.js';
+import { makeFallbackConcept } from '../src/lib/tripFormLogic.js';
 
 test('i18n: translations has matching keys between vi and en', () => {
   const viKeys = Object.keys(translations.vi).sort();
@@ -61,5 +63,57 @@ test('i18n: eliminates robotic/AI clichés and adheres to natural human tone', (
   assert.match(vi['brand.tagline'], /bạn đồng hành/i);
   assert.match(vi['form.sentence.parsed'], /tụi mình|nắm được/i);
   assert.match(vi['itinerary.card.editorScore'], /chọn lọc|yêu thích/i);
+});
+
+test('CI guard (T-161): no hardcoded Gemini in UI translations and dynamic {model} keys work across all 5 locales', async () => {
+  const dynamicKeys = [
+    'notifications.ai.label',
+    'notifications.ai.ok',
+    'notifications.ai.degraded',
+    'notifications.ai.quota',
+    'settings.subtitle',
+    'form.concept.fallbackConfirm',
+    'form.concept.badgeAi',
+    'form.concept.fallbackUnreachable',
+    'form.concept.fallbackNoReply',
+    'trip.toast.createdFallback'
+  ];
+
+  const dicts = {
+    vi: translations.vi,
+    en: translations.en,
+    zh: await loadLocaleDictionary('zh'),
+    ko: await loadLocaleDictionary('ko'),
+    ja: await loadLocaleDictionary('ja')
+  };
+
+  for (const [lang, dict] of Object.entries(dicts)) {
+    assert.equal(typeof dict['ai.defaultName'], 'string', `${lang} missing ai.defaultName`);
+    assert.ok(dict['ai.defaultName'].trim().length > 0, `${lang} empty ai.defaultName`);
+    assert.equal('form.concept.badgeGemini' in dict, false, `${lang} must not keep form.concept.badgeGemini`);
+
+    const hardcoded = Object.entries(dict)
+      .filter(([, value]) => typeof value === 'string' && /gemini/i.test(value))
+      .map(([key]) => key);
+    assert.deepEqual(hardcoded, [], `${lang} has hardcoded Gemini copy in: ${hardcoded.join(', ')}`);
+
+    for (const key of dynamicKeys) {
+      assert.ok(dict[key]?.includes('{model}'), `${lang}["${key}"] must interpolate {model}`);
+      for (const model of ['GPT', dict['ai.defaultName']]) {
+        const rendered = interpolateTranslation(dict[key], { model });
+        assert.ok(rendered.includes(model), `${lang}["${key}"] failed to render ${model}`);
+        assert.equal(rendered.includes('{model}'), false, `${lang}["${key}"] left raw placeholder`);
+      }
+    }
+  }
+
+  // makeFallbackConcept uses supplied model name and falls back to ai.defaultName when omitted.
+  const req = { days: 2, preferences: ['food'], districts: ['District 1'], budget: 2_000_000 };
+  const fmt = (amount) => `${amount} VND`;
+  const withGpt = makeFallbackConcept(req, new Error('timeout'), fmt, 'en', 'GPT');
+  assert.ok(withGpt.confirmation_question.includes('GPT'));
+  const withDefault = makeFallbackConcept(req, new Error('timeout'), fmt, 'vi');
+  assert.ok(withDefault.confirmation_question.includes(translateKey('vi', 'ai.defaultName')));
+  assert.equal(withDefault.confirmation_question.includes('{model}'), false);
 });
 

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
+import { useAiModelName } from '../context/NotificationContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, assetUrl, snapshotDistricts } from '../lib/api.js';
@@ -39,6 +40,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
   const { lang, t } = useI18n();
   const { loading } = useAuth();
   const { refreshEntitlements } = useEntitlements();
+  const aiModel = useAiModelName();
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
 
@@ -254,11 +256,15 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     }
     const parsed = parseTripSentence(text);
     if (!hasParsedTripContent(parsed)) {
-      setQuickFillError(t('form.sentence.parsedNone'));
+      setQuickFillError(
+        parsed.unsupported_districts?.length
+          ? `${t('form.sentence.unsupportedDistricts', { districts: parsed.unsupported_districts.join(', ') })}. ${t('form.sentence.parsedNone')}`
+          : t('form.sentence.parsedNone')
+      );
       requestAnimationFrame(() => sentenceRef.current?.focus());
       return;
     }
-    const applied = applyParsedToForm(form, parsed, lastParse);
+    const applied = applyParsedToForm(form, parsed, lastParse, districtRows);
     const adjusted = autoAdjustments(form, applied.form);
     setForm(adjusted.form);
     setLastParse(applied.parse);
@@ -267,7 +273,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setNotices(adjusted.notices);
     setParseSummary({
       count: applied.parse.keys.length,
-      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang),
+      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
     goToStep(firstIncompleteStep(adjusted.form, parsed));
@@ -378,14 +384,14 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setSubmitting(true);
     if (DEMO) { clearSessionDraft(); navigate('/trip/demo'); return; }
 
-    const tripRequest = buildAiRequest(form);
+    const tripRequest = buildAiRequest(form, districtRows);
     setPendingTrip(tripRequest);
     setSubmissionStage('concept');
     await executeConceptRequest({
       session: generationSession,
       tripRequest,
       suggestTripConcept: api.suggestTripConcept,
-      onFallbackConcept: (requestError) => makeFallbackConcept(tripRequest, requestError, formatVnd, lang),
+      onFallbackConcept: (requestError) => makeFallbackConcept(tripRequest, requestError, formatVnd, lang, aiModel),
       onSuccess: (nextConcept) => {
         setPendingTrip(tripRequest);
         setConcept(nextConcept);
@@ -486,6 +492,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                   currency={currency}
                   onCurrencyChange={handleCurrencyChange}
                   fxData={fxData}
+                  districtRows={districtRows}
                   onSearchPlaces={searchPlaces}
                 />
               )}

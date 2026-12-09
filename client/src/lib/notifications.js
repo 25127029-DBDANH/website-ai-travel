@@ -2,6 +2,7 @@
 // Server items come from GET /api/v1/notifications (T-069a). Local items come from
 // on-device hooks (T-069c) via pushLocal and live only in sessionStorage.
 import { localeTag } from '../i18n/localeTag.js';
+import { parseTimestamp } from './format.js';
 
 export const POLL_INTERVAL_MS = 60_000;
 export const PAGE_SIZE = 30;
@@ -25,17 +26,7 @@ export function groupForType(type) {
   return 'system';
 }
 
-// Backend stores naive UTC datetimes (utc_now(), no tzinfo), so ISO strings may
-// arrive without "Z". Treat a missing offset as UTC instead of local time.
-export function parseTimestamp(value) {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
-  if (typeof value !== 'string' || !value.trim()) return NaN;
-  const text = value.trim();
-  const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(text);
-  const isoLike = /^\d{4}-\d{2}-\d{2}T/.test(text);
-  return Date.parse(isoLike && !hasZone ? `${text}Z` : text);
-}
+export { parseTimestamp };
 
 // Only same-origin router paths are followed; "//host" and "javascript:" are dropped.
 export function safeInternalLink(link) {
@@ -95,15 +86,34 @@ export function sameNotificationList(left = [], right = []) {
   return left.every((item, index) => item.id === right[index].id && item.read === right[index].read);
 }
 
+export const AI_MODEL_LABEL_MAX_LENGTH = 24;
+
 function sameAiStatus(left, right) {
-  return left === right || (left?.state === right?.state && left?.since === right?.since);
+  return (
+    left === right ||
+    (left?.state === right?.state &&
+      left?.since === right?.since &&
+      left?.modelLabel === right?.modelLabel)
+  );
+}
+
+export function normalizeAiModelLabel(payload) {
+  const raw = payload?.ai?.model_label;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > AI_MODEL_LABEL_MAX_LENGTH || /[\r\n]/.test(trimmed)) return null;
+  return trimmed;
 }
 
 export function normalizeAiStatus(payload) {
   const state = payload?.ai?.state;
   if (!AI_STATES.includes(state)) return null;
   const since = parseTimestamp(payload.ai.since);
-  return { state, since: Number.isFinite(since) ? new Date(since).toISOString() : null };
+  return {
+    state,
+    since: Number.isFinite(since) ? new Date(since).toISOString() : null,
+    modelLabel: normalizeAiModelLabel(payload)
+  };
 }
 
 // Not `toSorted`: Vite 6 builds for its default target (Safari 14 / Chrome 87) and does not
@@ -206,6 +216,7 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
     unread: 0,
     hasMore: false,
     aiStatus: null,
+    aiModelLabel: null,
     status: enabled ? 'loading' : 'ready',
     error: null
   };
@@ -245,6 +256,8 @@ export function createServerInbox(client, { enabled = true, pageSize = PAGE_SIZE
       if (system.status === 'fulfilled') {
         const aiStatus = normalizeAiStatus(system.value);
         if (!sameAiStatus(state.aiStatus, aiStatus)) patch.aiStatus = aiStatus;
+        const aiModelLabel = normalizeAiModelLabel(system.value);
+        if (state.aiModelLabel !== aiModelLabel) patch.aiModelLabel = aiModelLabel;
       }
       if (!startedClean || startedAt !== mutationSeq) {
         resyncNeeded = true;

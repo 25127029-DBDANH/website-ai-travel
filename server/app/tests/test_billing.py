@@ -150,7 +150,9 @@ class _FakeGeminiService:
         self.generate_delay = generate_delay
         self.generate_calls = 0
 
-    async def suggest_concept(self, payload: Any, places: list[PlaceResponse]) -> ConceptResponse:
+    async def suggest_concept(
+        self, payload: Any, places: list[PlaceResponse], **_: Any
+    ) -> ConceptResponse:
         return ConceptResponse.model_validate(
             {
                 "source": "gemini",
@@ -163,7 +165,7 @@ class _FakeGeminiService:
         )
 
     async def generate_itinerary(
-        self, payload: Any, places: list[PlaceResponse]
+        self, payload: Any, places: list[PlaceResponse], **_: Any
     ) -> TripGenerationResponse:
         self.generate_calls += 1
         if self.generate_delay > 0:
@@ -964,6 +966,44 @@ async def test_session_and_plus_quota_scopes(billing_ai_setup, monkeypatch, endp
     assert paid.status_code == 402
     assert paid.json()["scope"] == "user"
     assert paid.json()["upgrade_to"] is None
+
+
+@pytest.mark.integration
+async def test_ai_concept_and_swap_enforce_user_and_ip_rate_limits(
+    billing_ai_setup: tuple[AsyncClient, _FakeGeminiService],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core import rate_limit
+
+    client, _ = billing_ai_setup
+    monkeypatch.setattr(rate_limit, "AI_CONCEPT_MAX_REQUESTS", 2)
+    monkeypatch.setattr(rate_limit, "AI_SWAP_MAX_REQUESTS", 2)
+
+    headers_a = {"x-session-id": str(uuid4())}
+    for _ in range(2):
+        resp = await client.post("/api/v1/ai/concept", json=_concept_payload(), headers=headers_a)
+        assert resp.status_code == 200
+
+    # Same IP with a different session_id is still rate-limited
+    blocked_concept = await client.post(
+        "/api/v1/ai/concept", json=_concept_payload(), headers={"x-session-id": str(uuid4())}
+    )
+    assert blocked_concept.status_code == 429
+    assert "Retry-After" in blocked_concept.headers
+
+    # Swap is rate-limited across different trip_ids for the same user/IP
+    _, user_headers = await _register_user(client)
+    for idx in range(2):
+        resp = await client.post(
+            "/api/v1/ai/swap", json=_swap_payload(f"trip-{idx}"), headers=user_headers
+        )
+        assert resp.status_code == 200
+
+    blocked_swap = await client.post(
+        "/api/v1/ai/swap", json=_swap_payload("trip-other"), headers=user_headers
+    )
+    assert blocked_swap.status_code == 429
+    assert "Retry-After" in blocked_swap.headers
 
 
 async def test_production_blocks_mock_payments(authenticated_client, test_database, monkeypatch):

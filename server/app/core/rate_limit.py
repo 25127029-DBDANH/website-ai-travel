@@ -12,10 +12,14 @@ MAX_FAILED_ATTEMPTS = 5
 WINDOW_SECONDS = 15 * 60
 TRANSIT_MAX_REQUESTS = 60
 TRANSIT_WINDOW_SECONDS = 60
+AI_CONCEPT_MAX_REQUESTS = 10
+AI_SWAP_MAX_REQUESTS = 15
+AI_RATE_WINDOW_SECONDS = 60
 
 Key = tuple[str, ...]
 _attempts: OrderedDict[Key, deque[float]] = OrderedDict()
 _transit_attempts: OrderedDict[Key, deque[float]] = OrderedDict()
+_ai_attempts: OrderedDict[Key, deque[float]] = OrderedDict()
 
 
 def _count(
@@ -129,6 +133,26 @@ def check_transit_rate_limit(client_ip: str) -> None:
     _record(_transit_attempts, key, now)
 
 
+def check_ai_rate_limit(action: str, owner_key: str | None, client_ip: str) -> None:
+    """Apply per-user/session and per-IP sliding-window rate limits on AI concept and swap."""
+    limit = AI_CONCEPT_MAX_REQUESTS if action == "concept" else AI_SWAP_MAX_REQUESTS
+    keys: list[Key] = [("ai", action, "ip", client_ip)]
+    if owner_key:
+        keys.append(("ai", action, "owner", owner_key))
+    now = time.monotonic()
+    for key in keys:
+        if _count(_ai_attempts, key, now, AI_RATE_WINDOW_SECONDS) >= limit:
+            retry_after = _retry_after_seconds(_ai_attempts, key, now, AI_RATE_WINDOW_SECONDS)
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                f"AI_{action.upper()}_RATE_LIMITED",
+                headers={"Retry-After": str(retry_after)},
+            )
+    for key in keys:
+        _record(_ai_attempts, key, now)
+
+
 def reset() -> None:
     _attempts.clear()
     _transit_attempts.clear()
+    _ai_attempts.clear()

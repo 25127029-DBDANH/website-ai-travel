@@ -9,6 +9,20 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import NAMESPACE_URL, uuid5
 
+try:
+    from app.db.taxonomy import load_taxonomy, make_group_key, validate_catalog_row
+except ModuleNotFoundError:  # scripts/place_crawl load this file by path, server/ not on path
+    import importlib.util
+
+    _spec = importlib.util.spec_from_file_location(
+        "hcmc_taxonomy", Path(__file__).with_name("taxonomy.py")
+    )
+    _taxonomy = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_taxonomy)
+    load_taxonomy = _taxonomy.load_taxonomy
+    make_group_key = _taxonomy.make_group_key
+    validate_catalog_row = _taxonomy.validate_catalog_row
+
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,11 +39,35 @@ _PREVIOUS_NAMES = {
 }
 
 
-def _load_catalog() -> list[dict[str, Any]]:
-    rows = json.loads(Path(__file__).with_name("places_catalog.json").read_text(encoding="utf-8"))
+CATALOG_PATH = Path(__file__).with_name("places_catalog.json")
+
+
+def _json_list(value: list[str] | None) -> str | None:
+    return None if value is None else json.dumps(value, ensure_ascii=False)
+
+
+def _load_catalog(path: Path = CATALOG_PATH) -> list[dict[str, Any]]:
+    rows = json.loads(path.read_text(encoding="utf-8"))
     if not rows:
         raise ValueError("Cannot synchronize an empty place catalog")
     for row in rows:
+        validate_catalog_row(row)
+        # Taxonomy keys are optional in the catalog; a missing key clears the column.
+        # `dishes` stays a list (or None) and is written to place_dishes, not to places.
+        type_code = row.get("type_code")
+        cuisine_code = row.get("cuisine_code")
+        row.update(
+            type_code=type_code,
+            cuisine_code=cuisine_code,
+            brand=row.get("brand"),
+            duration_min=row.get("duration_min"),
+            meal_roles=_json_list(row.get("meal_roles")),
+            best_times=_json_list(row.get("best_times")),
+            dishes=row.get("dishes"),
+            group_key=make_group_key(
+                row.get("district"), type_code, cuisine_code, row.get("price_tier")
+            ),
+        )
         urls = row.pop("photo_urls")
         source = row["source_url"]
         photos = [{"url": url, "source": "Google Maps", "source_url": source} for url in urls]
@@ -48,6 +86,78 @@ def _load_catalog() -> list[dict[str, Any]]:
 
 
 PLACES = _load_catalog()
+
+
+async def seed_taxonomy(session: AsyncSession) -> None:
+    """Upsert place types, cuisines and dishes from taxonomy.json (idempotent, no commit).
+
+    Codes removed from the file stay in the database so old references keep working.
+    """
+    from sqlalchemy import select
+
+    from app.db.models import Base, Cuisine, Dish, PlaceDish, PlaceType
+
+    # Startup runs create_all first; this covers databases upgraded by ensure_schema() alone.
+    tables = [model.__table__ for model in (PlaceType, Cuisine, Dish, PlaceDish)]
+    await session.run_sync(
+        lambda sync: Base.metadata.create_all(sync.connection(), tables=tables, checkfirst=True)
+    )
+    taxonomy = load_taxonomy()
+    specs = (
+        (PlaceType, "place_types", ("parent_code", "name_vi", "name_en", "legacy_category")),
+        (Cuisine, "cuisines", ("parent_code", "name_vi", "name_en")),
+        (Dish, "dishes", ("cuisine_code", "name_vi", "name_en", "meal_roles")),
+    )
+    inserted = updated = 0
+    for model, section, fields in specs:
+        existing = {row.code: row for row in (await session.scalars(select(model))).all()}
+        # Parents first so the self-referencing parent_code is satisfied on insert.
+        entries = sorted(
+            enumerate(taxonomy[section]), key=lambda item: item[1].get("parent_code") is not None
+        )
+        for order, entry in entries:
+            values = {field: entry.get(field) for field in fields}
+            if "meal_roles" in values:
+                values["meal_roles"] = json.dumps(values["meal_roles"], ensure_ascii=False)
+            values["sort_order"] = order
+            current = existing.get(entry["code"])
+            if current is None:
+                session.add(model(code=entry["code"], **values))
+                inserted += 1
+                continue
+            changed = False
+            for field, value in values.items():
+                if getattr(current, field) != value:
+                    setattr(current, field, value)
+                    changed = True
+            updated += int(changed)
+        await session.flush()
+    logger.info("Taxonomy synchronized: %d inserted, %d updated", inserted, updated)
+
+
+async def _sync_place_dishes(session: AsyncSession, wanted: dict[str, list[str]]) -> None:
+    """Make place_dishes match the catalog for places whose row lists `dishes`."""
+    from sqlalchemy import delete, select
+
+    from app.db.models import PlaceDish
+
+    if not wanted:
+        return
+    current: dict[str, set[str]] = {}
+    rows = await session.execute(
+        select(PlaceDish.place_id, PlaceDish.dish_code).where(PlaceDish.place_id.in_(wanted))
+    )
+    for place_id, dish_code in rows:
+        current.setdefault(place_id, set()).add(dish_code)
+    for place_id, dishes in wanted.items():
+        have, want = current.get(place_id, set()), set(dishes)
+        if stale := have - want:
+            await session.execute(
+                delete(PlaceDish).where(
+                    PlaceDish.place_id == place_id, PlaceDish.dish_code.in_(stale)
+                )
+            )
+        session.add_all(PlaceDish(place_id=place_id, dish_code=code) for code in want - have)
 
 
 async def seed_places(session: AsyncSession | None = None) -> None:
@@ -70,6 +180,8 @@ async def seed_places(session: AsyncSession | None = None) -> None:
     elif dialect == "sqlite" and not session.in_transaction():
         await session.execute(text("BEGIN IMMEDIATE"))
 
+    await seed_taxonomy(session)
+
     existing = (
         await session.scalars(select(Place).order_by(Place.is_active.desc(), Place.id))
     ).all()
@@ -78,16 +190,22 @@ async def seed_places(session: AsyncSession | None = None) -> None:
         by_name.setdefault(place.name, place)
 
     retained_ids = set()
+    place_dishes: dict[str, list[str]] = {}
     inserted = updated = retired = 0
-    for row in PLACES:
+    for catalog_row in PLACES:
+        row = {key: value for key, value in catalog_row.items() if key != "dishes"}
         name = row["name"]
         current = by_name.get(name) or by_name.get(_PREVIOUS_NAMES.get(name, ""))
         if current is None:
             session.add(Place(**row))
             inserted += 1
+            if catalog_row.get("dishes") is not None:
+                place_dishes[row["id"]] = catalog_row["dishes"]
             continue
 
         retained_ids.add(current.id)
+        if catalog_row.get("dishes") is not None:
+            place_dishes[current.id] = catalog_row["dishes"]
         changed = False
         for key, value in row.items():
             if key != "id" and getattr(current, key) != value:
@@ -100,6 +218,8 @@ async def seed_places(session: AsyncSession | None = None) -> None:
             place.is_active = False
             retired += 1
 
+    await session.flush()
+    await _sync_place_dishes(session, place_dishes)
     await session.commit()
     logger.info(
         "Catalog synchronized: %d inserted, %d updated, %d retired", inserted, updated, retired

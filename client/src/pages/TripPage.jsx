@@ -24,6 +24,7 @@ import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
+import { useAiModelName } from '../context/NotificationContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, ApiError } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
@@ -61,6 +62,7 @@ export default function TripPage() {
   const { id } = useParams();
   const { lang, t } = useI18n();
   const { refreshEntitlements } = useEntitlements();
+  const aiModel = useAiModelName();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -133,12 +135,12 @@ export default function TripPage() {
     const usedFallback = aiConceptSource === 'fallback' || aiGenerationSource === 'fallback';
     setToast({
       message: usedFallback
-        ? t('trip.toast.createdFallback')
+        ? t('trip.toast.createdFallback', { model: aiModel })
         : t('trip.toast.createdSuccess'),
       tone: usedFallback ? 'error' : 'success'
     });
     navigate(location.pathname, { replace: true, state: null });
-  }, [t, location.key, location.pathname, location.state, navigate]);
+  }, [t, aiModel, location.key, location.pathname, location.state, navigate]);
 
   const displayTitle = useMemo(() => {
     if (!trip) return '';
@@ -384,7 +386,7 @@ export default function TripPage() {
             <div
               role="tablist"
               aria-label={t('trip.viewsLabel')}
-              className="scrollbar-thin flex items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1"
+              className="scrollbar-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1 sm:flex-none"
             >
               <button
                 type="button"
@@ -392,13 +394,13 @@ export default function TripPage() {
                 aria-selected={viewMode === 'itinerary'}
                 onClick={() => setViewMode('itinerary')}
                 className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
+                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
                   viewMode === 'itinerary'
                     ? 'bg-vn-lacquer text-white'
                     : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
-                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                <CalendarDays className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 <span>{t('trip.tabs.itinerary')}</span>
               </button>
 
@@ -408,13 +410,13 @@ export default function TripPage() {
                 aria-selected={viewMode === 'live'}
                 onClick={() => setViewMode('live')}
                 className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
+                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
                   viewMode === 'live'
                     ? 'bg-vn-lacquer text-white'
                     : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
-                <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                <Compass className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 <span>{t('trip.tabs.live')}</span>
               </button>
 
@@ -424,13 +426,13 @@ export default function TripPage() {
                 aria-selected={viewMode === 'expense'}
                 onClick={() => setViewMode('expense')}
                 className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
+                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
                   viewMode === 'expense'
                     ? 'bg-vn-lacquer text-white'
                     : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                <Wallet className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 <span>{t('trip.tabs.expense')}</span>
               </button>
 
@@ -440,13 +442,13 @@ export default function TripPage() {
                 aria-selected={viewMode === 'summary'}
                 onClick={() => setViewMode('summary')}
                 className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
+                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
                   viewMode === 'summary'
                     ? 'bg-vn-lacquer text-white'
                     : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
                 )}
               >
-                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                <Award className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 <span>{t('trip.tabs.summary')}</span>
               </button>
             </div>

@@ -143,6 +143,17 @@ export const VEHICLE_MODELS = {
   bike: ['underbone', 'scooter', 'manual', 'ebike'],
   car: ['sedan', 'hatchback', 'suv', 'ev']
 };
+const BIKE_MODES = new Set(['grab_bike', 'motorbike', 'scooter', 'bike']);
+const CAR_MODES = new Set(['grab_car', 'car', 'taxi']);
+
+export function resolveTripVehicle(transportMode, savedVehicle) {
+  const mode = String(transportMode || '').toLowerCase();
+  if (BIKE_MODES.has(mode)) return VEHICLE_MODELS.bike.includes(savedVehicle) ? savedVehicle : 'scooter';
+  if (CAR_MODES.has(mode)) return VEHICLE_MODELS.car.includes(savedVehicle) ? savedVehicle : 'sedan';
+  return VEHICLE_MODELS.bike.includes(savedVehicle) || VEHICLE_MODELS.car.includes(savedVehicle)
+    ? savedVehicle
+    : 'scooter';
+}
 export const VEHICLE_CHANGE = 'hcmc-vehicle-change';
 export const VEHICLE_KEY = 'hcmc_day_vehicle';
 

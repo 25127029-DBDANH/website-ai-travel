@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import {
   carsNeededForGroup,
   computeLegTransit,
   estimateBrandFares,
   estimateRoadDistanceKm,
   haversineKm,
-  recalculateDayTransits
+  recalculateDayTransits,
+  resolveRideLegMetrics
 } from '../src/lib/transitPricing.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 test('estimateRoadDistanceKm applies 1.3x urban road factor over haversine', () => {
   const straight = haversineKm(10.7769, 106.6953, 10.7798, 106.699);
@@ -139,4 +145,99 @@ test('rain and rush-hour recalculation preserve self-drive from the starting add
     assert.ok(stop.transit_info.distance_km > 0);
     assert.ok(stop.transit_info.duration_min > 20);
   }
+});
+
+test('estimateBrandFares computes per-group totalBikeFareVnd accurately for 1 vs 2 travelers (#113)', () => {
+  const solo231 = estimateBrandFares(2.31, { memberCount: 1 });
+  const couple231 = estimateBrandFares(2.31, { memberCount: 2 });
+
+  const grabSolo = solo231.find((f) => f.id === 'grab');
+  assert.equal(grabSolo.bikeFareVnd, 15288);
+  assert.equal(grabSolo.totalBikeFareVnd, 15288);
+
+  const grabCouple = couple231.find((f) => f.id === 'grab');
+  const xanhCouple = couple231.find((f) => f.id === 'xanhsm');
+  const beCouple = couple231.find((f) => f.id === 'be');
+  assert.equal(grabCouple.bikeFareVnd, 15288);
+  assert.equal(grabCouple.totalBikeFareVnd, 30576);
+  assert.equal(xanhCouple.bikeFareVnd, 15988);
+  assert.equal(xanhCouple.totalBikeFareVnd, 31976);
+  assert.equal(beCouple.bikeFareVnd, 13895);
+  assert.equal(beCouple.totalBikeFareVnd, 27790);
+
+  const couple31 = estimateBrandFares(3.1, { memberCount: 2 });
+  assert.equal(couple31.find((f) => f.id === 'grab').totalBikeFareVnd, 38160);
+  assert.equal(couple31.find((f) => f.id === 'xanhsm').totalBikeFareVnd, 39560);
+  assert.equal(couple31.find((f) => f.id === 'be').totalBikeFareVnd, 34900);
+});
+
+test('resolveRideLegMetrics prefers displayed routeLeg distance and drops mismatched provider quotes (#113)', () => {
+  const originStop = { latitude: 10.7757, longitude: 106.7 };
+  const stop = {
+    latitude: 10.7916,
+    longitude: 106.6974,
+    transit_info: { distance_km: 2.31, duration_min: 7 }
+  };
+  const live = {
+    distance_km: 2.31,
+    duration_min: 7,
+    providers: [{ id: 'grab', bike_fare_vnd: 15288, car_fare_vnd: 35720 }]
+  };
+
+  // When road route leg differs (3.1 km vs Haversine*1.3 2.31 km), prefer routeLeg and ignore mismatched quotes.
+  const routed = resolveRideLegMetrics({
+    stop,
+    originStop,
+    routeLeg: { distance_km: 3.1, duration_min: 8.2 },
+    live
+  });
+  assert.equal(routed.hasReliableDistance, true);
+  assert.equal(routed.distanceKm, 3.1);
+  assert.equal(routed.estimatedMin, 8);
+  assert.equal(routed.providers, undefined);
+
+  // Without a differing routeLeg, keep live /transit/estimate distance & provider quotes.
+  const fromLive = resolveRideLegMetrics({ stop, originStop, live });
+  assert.equal(fromLive.hasReliableDistance, true);
+  assert.equal(fromLive.distanceKm, 2.31);
+  assert.equal(fromLive.estimatedMin, 7);
+  assert.deepEqual(fromLive.providers, live.providers);
+
+  // When routeLeg happens to match live distance within 0.05 km, preserve live providers.
+  const matched = resolveRideLegMetrics({
+    stop,
+    originStop,
+    routeLeg: { distance_km: 2.33, duration_min: 7 },
+    live
+  });
+  assert.equal(matched.distanceKm, 2.33);
+  assert.deepEqual(matched.providers, live.providers);
+
+  // Stop 1 with no origin coords or stored distance stays unavailable.
+  const unavailable = resolveRideLegMetrics({ stop: { latitude: 10.77, longitude: 106.7 } });
+  assert.equal(unavailable.hasReliableDistance, false);
+  assert.equal(unavailable.distanceKm, null);
+  assert.equal(unavailable.estimatedMin, null);
+});
+
+test('source regression: RidePickerModal uses totalBikeFareVnd and receives routeLeg from ItineraryPanel/PlaceDrawer (#113)', () => {
+  const rideSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/common/RidePickerModal.jsx'),
+    'utf8'
+  );
+  const drawerSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/place/PlaceDrawer.jsx'),
+    'utf8'
+  );
+  const panelSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/itinerary/ItineraryPanel.jsx'),
+    'utf8'
+  );
+
+  assert.match(rideSrc, /resolveRideLegMetrics\(/);
+  assert.match(rideSrc, /totalBikeFareVnd/);
+  assert.doesNotMatch(rideSrc, /\.bikeFareVnd\b/);
+  assert.match(rideSrc, /itinerary\.transit\.bikesCount/);
+  assert.match(drawerSrc, /routeLeg=\{actions\?\.routeLeg \|\| null\}/);
+  assert.match(panelSrc, /routeLeg/);
 });

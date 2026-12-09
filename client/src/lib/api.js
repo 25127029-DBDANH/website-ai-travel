@@ -163,7 +163,12 @@ async function postAiRequest(path, payload, { signal } = {}) {
       if (planErr) throw planErr;
     }
     const parsed = parseErrorDetail(result.detail, 'Yêu cầu AI không thành công.', 'AI_REQUEST_FAILED');
-    throw new ApiError(parsed.message, parsed.code === 'VALIDATION_ERROR' ? 'VALIDATION_ERROR' : 'AI_REQUEST_FAILED', response.status);
+    let code = 'AI_REQUEST_FAILED';
+    if (parsed.code === 'VALIDATION_ERROR') code = 'VALIDATION_ERROR';
+    else if (response.status === 429) code = 'AI_RATE_LIMITED';
+    else if (response.status === 408 || response.status === 504) code = 'AI_SERVICE_TIMEOUT';
+    else if (response.status === 502 || response.status === 503) code = 'AI_UNAVAILABLE';
+    throw new ApiError(parsed.message, code, response.status);
   }
   return result;
 }
@@ -227,15 +232,15 @@ async function request(method, path, body, optionsOrHeaders = null) {
   if (signal?.aborted) throw createAbortError();
 
   if (res.status === 401) {
-    if (token) {
+    const data = await res.json().catch(() => ({}));
+    const fallbackAuthCode = token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
+    const parsed = parseErrorDetail(data.detail, 'Unauthorized', fallbackAuthCode);
+    if (token && parsed.code !== 'AUTH_REAUTH_REQUIRED') {
       clearAuthToken();
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
         window.dispatchEvent(new Event('hcmc-auth-expired'));
       }
     }
-    const data = await res.json().catch(() => ({}));
-    const fallbackAuthCode = token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
-    const parsed = parseErrorDetail(data.detail, 'Unauthorized', fallbackAuthCode);
     throw new ApiError(parsed.message, parsed.code, 401);
   }
 
@@ -2175,14 +2180,20 @@ export function normalizeMatchCount(data) {
 }
 
 export async function downloadIcsFile(trip, items) {
-  const tripId = trip?.id ? String(trip.id) : 'chuyen-di';
+  const rawTripId = trip?.id ? String(trip.id) : 'chuyen-di';
+  const safeTripId =
+    rawTripId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 64) || 'chuyen-di';
   const safeItems = Array.isArray(items) ? items : [];
 
   if (isBackendEnabled() && typeof fetch === 'function') {
     try {
       const headers = {};
       const token = getAuthToken();
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      } else {
+        headers['x-session-id'] = getSessionId();
+      }
 
       let res;
       if (safeItems.length > 0) {
@@ -2191,7 +2202,7 @@ export async function downloadIcsFile(trip, items) {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            id: tripId,
+            id: safeTripId,
             title: trip?.title || 'Chuyến đi Sài Gòn',
             items: safeItems.map((it) => ({
               place_name: String(it.place_name || 'Điểm tham quan'),
@@ -2206,15 +2217,18 @@ export async function downloadIcsFile(trip, items) {
           })
         });
       } else if (trip?.id) {
-        res = await fetch(`${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(tripId)}`, {
-          method: 'GET',
-          headers
-        });
+        res = await fetch(
+          `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}`,
+          {
+            method: 'GET',
+            headers
+          }
+        );
       }
 
       if (res && res.ok) {
         const icsText = await res.text();
-        triggerBrowserIcsDownload(icsText, trip?.id);
+        triggerBrowserIcsDownload(icsText, safeTripId);
         return { source: 'backend', icsText };
       }
     } catch {
@@ -2223,7 +2237,7 @@ export async function downloadIcsFile(trip, items) {
   }
 
   const icsText = generateIcsContent(trip, safeItems);
-  triggerBrowserIcsDownload(icsText, trip?.id);
+  triggerBrowserIcsDownload(icsText, safeTripId);
   return { source: 'local', icsText };
 }
 
@@ -2344,23 +2358,48 @@ export const api = {
     }
     return requestRecovery('POST', '/api/v1/auth/recovery-code', { current_password });
   },
-  addEmail: async ({ email } = {}) => {
+  addEmail: async ({ email, current_password, id_token } = {}) => {
+    const hasPassword = typeof current_password === 'string' && current_password.length > 0;
+    const cleanIdToken = typeof id_token === 'string' ? id_token.trim() : '';
+    const hasGoogleToken = cleanIdToken.length > 0;
+    if (hasPassword && hasGoogleToken) {
+      throw new ApiError(
+        'Provide either current_password or id_token, not both',
+        'AUTH_REAUTH_REQUIRED',
+        401
+      );
+    }
     if (!isBackendEnabled()) {
+      if (!hasPassword && !hasGoogleToken) {
+        throw new ApiError('Reauthentication required', 'AUTH_REAUTH_REQUIRED', 401);
+      }
       const cleanEmail = String(email || '').trim();
       const state = readState();
       if (state.user) {
-        state.user = { ...state.user, email: cleanEmail, email_verified: false };
+        state.user = { ...state.user, pending_email: cleanEmail };
         save(state);
       }
-      return { email: cleanEmail, email_verified: false };
+      return { success: true, pending_email: cleanEmail };
     }
-    return requestRecovery('POST', '/api/v1/auth/email', { email });
+    const payload = { email };
+    if (hasPassword) {
+      payload.current_password = current_password;
+    } else if (hasGoogleToken) {
+      payload.id_token = cleanIdToken;
+    }
+    return requestRecovery('POST', '/api/v1/auth/email', payload);
   },
   verifyEmail: async ({ code } = {}) => {
     if (!isBackendEnabled()) {
       const state = readState();
       if (state.user) {
-        state.user = { ...state.user, email_verified: true };
+        const nextEmail = state.user.pending_email || state.user.email;
+        state.user = {
+          ...state.user,
+          ...(nextEmail ? { email: nextEmail } : {}),
+          pending_email: null,
+          email_verified: true
+        };
         save(state);
       }
       return { email_verified: true };

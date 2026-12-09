@@ -84,6 +84,7 @@ function useMinuteClock(active) {
 
 function AiStatusRow({ aiStatus, now, lang, t }) {
   const tone = AI_TONES[aiStatus.state];
+  const model = aiStatus.modelLabel ?? t('ai.defaultName');
   const since =
     aiStatus.state !== 'ok' && aiStatus.since
       ? formatRelativeTime(aiStatus.since, now, lang, t('notifications.justNow'))
@@ -91,11 +92,11 @@ function AiStatusRow({ aiStatus, now, lang, t }) {
   return (
     <div className={cn('mx-3 mt-3 flex items-start gap-3 rounded-2xl border p-3', tone.box)}>
       <tone.Icon aria-hidden="true" className={cn('mt-0.5 h-4 w-4 shrink-0', tone.icon)} />
-      <div className="min-w-0 text-sm">
+      <div className="min-w-0 break-words text-sm">
         <p className="text-xs font-bold uppercase tracking-[0.12em] text-vn-muted">
-          {t('notifications.ai.label')}
+          {t('notifications.ai.label', { model })}
         </p>
-        <p className="mt-0.5 font-semibold text-vn-ink">{t(`notifications.ai.${aiStatus.state}`)}</p>
+        <p className="mt-0.5 font-semibold text-vn-ink">{t(`notifications.ai.${aiStatus.state}`, { model })}</p>
         {since ? (
           <p className="mt-0.5 text-xs text-vn-ink-2">{t('notifications.ai.since', { time: since })}</p>
         ) : null}

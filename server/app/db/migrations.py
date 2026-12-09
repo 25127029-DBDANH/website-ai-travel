@@ -8,6 +8,8 @@ runs `ALTER TABLE ... ADD COLUMN` for any missing nullable column declared in
 
 How to add a new column later:
   Append a single `(table_name, column_name, ddl_type)` tuple to `COLUMN_MIGRATIONS`.
+How to add a new table later:
+  Declare the model in `models.py` and append its table name to `TABLE_MIGRATIONS`.
 """
 
 from __future__ import annotations
@@ -19,6 +21,9 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 logger = logging.getLogger(__name__)
+
+# New tables created on databases that only run ensure_schema() (CREATE TABLE IF NOT EXISTS).
+TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures",)
 
 # Declarative list of additive columns: (table, column, sql_ddl_type)
 COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
@@ -37,6 +42,13 @@ COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("places", "price_text", "TEXT"),
     ("places", "name_en", "VARCHAR(200)"),
     ("places", "hours_text", "TEXT"),
+    ("places", "type_code", "VARCHAR(40)"),
+    ("places", "cuisine_code", "VARCHAR(40)"),
+    ("places", "brand", "VARCHAR(120)"),
+    ("places", "duration_min", "INTEGER"),
+    ("places", "group_key", "VARCHAR(200)"),
+    ("places", "meal_roles", "TEXT"),
+    ("places", "best_times", "TEXT"),
     ("trips", "travel_date", "VARCHAR(10)"),
     ("trips", "ai_source", "TEXT"),
     ("trips", "start_lat", "FLOAT"),
@@ -48,6 +60,8 @@ INDEX_MIGRATIONS: tuple[tuple[str, str, str, bool], ...] = (
     ("ix_users_email", "users", "email", False),
     ("ix_users_google_sub", "users", "google_sub", True),
     ("ix_trips_travel_date", "trips", "travel_date", False),
+    ("ix_places_group_key", "places", "group_key", False),
+    ("ix_places_type_code", "places", "type_code", False),
     ("ix_notifications_recipient_created", "notifications", "recipient_key, created_at", False),
     ("ix_notifications_audience_created", "notifications", "audience, created_at", False),
     ("ix_subscriptions_user_status_expires", "subscriptions", "user_id, status, expires_at", False),
@@ -69,7 +83,11 @@ def _inspect_existing_columns(sync_conn: Connection) -> dict[str, set[str]]:
 
 
 async def ensure_schema(conn: AsyncConnection) -> None:
-    """Add any missing declared columns and indexes safely on SQLite and PostgreSQL."""
+    """Add any missing declared tables, columns and indexes on SQLite and PostgreSQL."""
+    from app.db.models import Base
+
+    tables = [Base.metadata.tables[name] for name in TABLE_MIGRATIONS]
+    await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables, checkfirst=True))
     existing_columns = await conn.run_sync(_inspect_existing_columns)
 
     for table, column, ddl_type in COLUMN_MIGRATIONS:

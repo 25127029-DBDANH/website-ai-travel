@@ -1,6 +1,7 @@
 import { ArrowRight, Loader2, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useAiModelLabel } from '../../context/NotificationContext.jsx';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import AiWaitingPanel from './AiWaitingPanel.jsx';
 
@@ -16,6 +17,7 @@ export default function ConceptDialog({
   onCancel,
   onApprove
 }) {
+  const model = useAiModelLabel() ?? t('ai.defaultName');
   const panelRef = useRef(null);
   const closeBtnRef = useRef(null);
   const waitingHeadingRef = useRef(null);
@@ -49,11 +51,13 @@ export default function ConceptDialog({
       >
         <header className="flex items-start justify-between gap-4 border-b border-vn-rule/80 bg-vn-paper p-5 sm:p-6">
           <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-paper-hi px-2.5 py-1 text-[11px] font-bold text-vn-lacquer-deep">
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              {concept.source === 'fallback'
-                ? t('form.concept.badgeFallback')
-                : t('form.concept.badgeGemini')}
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-paper-hi px-2.5 py-1 text-[11px] font-bold text-vn-lacquer-deep">
+              <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">
+                {concept.source === 'fallback'
+                  ? t('form.concept.badgeFallback')
+                  : t('form.concept.badgeAi', { model })}
+              </span>
             </span>
             <h2 id="trip-concept-title" className="mt-2 font-serif text-xl font-bold text-vn-ink">
               {t('form.concept.title')}
@@ -87,8 +91,8 @@ export default function ConceptDialog({
                 className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900"
               >
                 {concept.fallback_reason
-                  ? t('form.concept.fallbackUnreachable')
-                  : t('form.concept.fallbackNoReply')}
+                  ? t('form.concept.fallbackUnreachable', { model })
+                  : t('form.concept.fallbackNoReply', { model })}
               </p>
             )}
             <p className="text-sm leading-relaxed text-vn-ink-2">{concept.summary}</p>

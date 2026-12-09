@@ -22,9 +22,13 @@ import {
   totalUnread,
   writeLocalNotifications
 } from '../lib/notifications.js';
+import { useI18n } from '../i18n/I18nContext.jsx';
 import { useAuth } from './AuthContext.jsx';
 
 const NotificationContext = createContext(null);
+// Separate primitive context so consumers that only display the active AI model
+// name do not re-render when notifications or unread counts change.
+const AiModelContext = createContext(null);
 // visibilitychange and focus usually fire together; skip the second refresh.
 const REFRESH_DEBOUNCE_MS = 5_000;
 
@@ -122,7 +126,7 @@ export function NotificationProvider({ children }) {
 
   const items = useMemo(() => mergeNotifications(server.items, local.items), [server.items, local.items]);
   const unreadCount = totalUnread(server.unread, local.items);
-  const { status, error, aiStatus, hasMore } = server;
+  const { status, error, aiStatus, aiModelLabel, hasMore } = server;
 
   // Announce only items that are new since the last render, never on every poll.
   useEffect(() => {
@@ -168,6 +172,7 @@ export function NotificationProvider({ children }) {
       items,
       unreadCount,
       aiStatus,
+      aiModelLabel,
       status,
       error,
       hasMore,
@@ -178,14 +183,42 @@ export function NotificationProvider({ children }) {
       markAllRead,
       pushLocal
     }),
-    [items, unreadCount, aiStatus, status, error, hasMore, announcement, backend, refresh, markRead, markAllRead, pushLocal]
+    [
+      items,
+      unreadCount,
+      aiStatus,
+      aiModelLabel,
+      status,
+      error,
+      hasMore,
+      announcement,
+      backend,
+      refresh,
+      markRead,
+      markAllRead,
+      pushLocal
+    ]
   );
 
-  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
+  return (
+    <AiModelContext.Provider value={aiModelLabel}>
+      <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>
+    </AiModelContext.Provider>
+  );
 }
 
 export function useNotifications() {
   const context = useContext(NotificationContext);
   if (!context) throw new Error('useNotifications must be used inside NotificationProvider');
   return context;
+}
+
+export function useAiModelLabel() {
+  return useContext(AiModelContext);
+}
+
+export function useAiModelName() {
+  const modelLabel = useContext(AiModelContext);
+  const { t } = useI18n();
+  return modelLabel ?? t('ai.defaultName');
 }

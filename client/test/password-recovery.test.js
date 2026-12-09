@@ -160,7 +160,7 @@ test('api password recovery endpoints call exact contract URLs and bodies', asyn
         return { ok: true, status: 200, json: async () => ({ recovery_code: 'WXYZ-6789-ABCD' }) };
       }
       if (url.endsWith('/api/v1/auth/email')) {
-        return { ok: true, status: 200, json: async () => ({ email: 'u@example.com', email_verified: false }) };
+        return { ok: true, status: 200, json: async () => ({ success: true }) };
       }
       if (url.endsWith('/api/v1/auth/email/verify')) {
         return { ok: true, status: 200, json: async () => ({ email_verified: true }) };
@@ -188,8 +188,8 @@ test('api password recovery endpoints call exact contract URLs and bodies', asyn
     const regenRes = await api.regenerateRecoveryCode({ current_password: 'oldPassword1' });
     assert.equal(regenRes.recovery_code, 'WXYZ-6789-ABCD');
 
-    const addEmailRes = await api.addEmail({ email: 'u@example.com' });
-    assert.equal(addEmailRes.email_verified, false);
+    const addEmailRes = await api.addEmail({ email: 'u@example.com', current_password: 'oldPassword1' });
+    assert.equal(addEmailRes.success, true);
 
     const verifyRes = await api.verifyEmail({ code: '123456' });
     assert.equal(verifyRes.email_verified, true);
@@ -221,7 +221,10 @@ test('api password recovery endpoints call exact contract URLs and bodies', asyn
     assert.ok(calls[3].url.endsWith('/api/v1/auth/email'));
     assert.equal(calls[3].options.method, 'POST');
     assert.equal(calls[3].options.headers['Authorization'], 'Bearer jwt-auth-1');
-    assert.deepEqual(JSON.parse(calls[3].options.body), { email: 'u@example.com' });
+    assert.deepEqual(JSON.parse(calls[3].options.body), {
+      email: 'u@example.com',
+      current_password: 'oldPassword1',
+    });
 
     assert.ok(calls[4].url.endsWith('/api/v1/auth/email/verify'));
     assert.equal(calls[4].options.method, 'POST');
@@ -297,6 +300,125 @@ test('api mock mode returns sensible recovery defaults when backend is disabled'
 
     const regen = await api.regenerateRecoveryCode({ current_password: 'Password123' });
     assert.equal(isValidRecoveryCode(regen.recovery_code), true);
+  });
+});
+
+test('api.addEmail forwards current_password or id_token cleanly and omits empty proof fields', async () => {
+  await withMockEnv(async ({ storage }) => {
+    setUseBackend(true);
+    storage.setItem('hcmc_auth_token', 'jwt-auth-1');
+
+    const sentBodies = [];
+    globalThis.fetch = async (url, options = {}) => {
+      assert.ok(url.endsWith('/api/v1/auth/email'));
+      sentBodies.push(JSON.parse(options.body));
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    };
+
+    // Preserves leading/trailing spaces in passwords per NIST 800-63B
+    await api.addEmail({ email: 'u@example.com', current_password: ' pass word ' });
+    assert.deepEqual(sentBodies[0], { email: 'u@example.com', current_password: ' pass word ' });
+    assert.equal('id_token' in sentBodies[0], false);
+
+    // Trims Google ID token and omits current_password
+    await api.addEmail({ email: 'u@example.com', id_token: '  google-jwt-123  ' });
+    assert.deepEqual(sentBodies[1], { email: 'u@example.com', id_token: 'google-jwt-123' });
+    assert.equal('current_password' in sentBodies[1], false);
+
+    // Empty/whitespace proof fields are omitted rather than sent
+    await api.addEmail({ email: 'u@example.com' });
+    await api.addEmail({ email: 'u@example.com', current_password: '' });
+    await api.addEmail({ email: 'u@example.com', id_token: '   ' });
+    assert.deepEqual(sentBodies[2], { email: 'u@example.com' });
+    assert.deepEqual(sentBodies[3], { email: 'u@example.com' });
+    assert.deepEqual(sentBodies[4], { email: 'u@example.com' });
+
+    // Providing both proofs rejects locally before calling fetch
+    let fetchCountBefore = sentBodies.length;
+    await assert.rejects(
+      () => api.addEmail({ email: 'u@example.com', current_password: 'pw', id_token: 'tok' }),
+      (err) => err instanceof ApiError && err.code === 'AUTH_REAUTH_REQUIRED' && err.status === 401
+    );
+    assert.equal(sentBodies.length, fetchCountBefore);
+  });
+});
+
+test('request preserves JWT on 401 AUTH_REAUTH_REQUIRED but still clears on 401 AUTH_TOKEN_EXPIRED', async () => {
+  await withMockEnv(async ({ storage, events }) => {
+    setUseBackend(true);
+    storage.setItem('hcmc_auth_token', 'active-jwt-token');
+
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ detail: 'AUTH_REAUTH_REQUIRED' }),
+    });
+
+    await assert.rejects(
+      () => api.addEmail({ email: 'u@example.com' }),
+      (err) => err instanceof ApiError && err.code === 'AUTH_REAUTH_REQUIRED' && err.status === 401
+    );
+    assert.equal(storage.getItem('hcmc_auth_token'), 'active-jwt-token');
+    assert.deepEqual(events, []);
+
+    globalThis.fetch = async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ detail: 'AUTH_TOKEN_EXPIRED' }),
+    });
+
+    await assert.rejects(
+      () => api.getMe(),
+      (err) => err instanceof ApiError && err.code === 'AUTH_TOKEN_EXPIRED' && err.status === 401
+    );
+    assert.equal(storage.getItem('hcmc_auth_token'), null);
+    assert.deepEqual(events, ['hcmc-auth-expired']);
+  });
+});
+
+test('api.addEmail and api.verifyEmail keep old email active until verification in mock mode', async () => {
+  await withMockEnv(async () => {
+    setUseBackend(false);
+    await api.register({ username: 'mock_email_user', password: 'Password123' });
+
+    await assert.rejects(
+      () => api.addEmail({ email: 'first@example.com' }),
+      (err) => err instanceof ApiError && err.code === 'AUTH_REAUTH_REQUIRED' && err.status === 401
+    );
+
+    const pendingRes = await api.addEmail({
+      email: 'first@example.com',
+      current_password: 'Password123',
+    });
+    assert.deepEqual(pendingRes, { success: true, pending_email: 'first@example.com' });
+
+    let me = await api.getMe();
+    assert.equal(me.user.pending_email, 'first@example.com');
+    assert.equal(me.user.email ?? null, null);
+    assert.equal(me.user.email_verified, false);
+
+    const verifiedFirst = await api.verifyEmail({ code: '123456' });
+    assert.equal(verifiedFirst.email_verified, true);
+
+    me = await api.getMe();
+    assert.equal(me.user.email, 'first@example.com');
+    assert.equal(me.user.pending_email, null);
+    assert.equal(me.user.email_verified, true);
+
+    // Changing to a second email keeps first@example.com active until verifyEmail succeeds
+    await api.addEmail({
+      email: 'second@example.com',
+      id_token: 'google-id-token-demo',
+    });
+    me = await api.getMe();
+    assert.equal(me.user.email, 'first@example.com');
+    assert.equal(me.user.pending_email, 'second@example.com');
+
+    await api.verifyEmail({ code: '654321' });
+    me = await api.getMe();
+    assert.equal(me.user.email, 'second@example.com');
+    assert.equal(me.user.pending_email, null);
+    assert.equal(me.user.email_verified, true);
   });
 });
 
