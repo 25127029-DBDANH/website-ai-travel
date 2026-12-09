@@ -3,6 +3,7 @@
  * and tested directly in node:test suites.
  */
 
+import { itineraryMeal } from './mealPlanning.js';
 import {
   AUTO_WALK_MAX_KM, computeLegTransit, estimateRoadDistanceKm, resolvePointCoords
 } from './transitPricing.js';
@@ -63,18 +64,71 @@ export function selectRainTargetStop(dayItems) {
   return sorted.find((it) => !it.is_indoor && !it.visited) || null;
 }
 
+const MEAL_CATEGORIES = new Set(['food', 'restaurant', 'street_food']);
+const CAFE_CATEGORIES = new Set(['cafe', 'coffee']);
+const RUSH_START_MIN = 17 * 60;
+const RUSH_END_MIN = 19 * 60;
+
+export function stopSlotGroup(stop) {
+  if (!stop || typeof stop !== 'object') return 'general';
+  const cat = String(stop.category || '').trim().toLowerCase();
+  if (itineraryMeal(stop) || MEAL_CATEGORIES.has(cat)) return 'meal';
+  if (CAFE_CATEGORIES.has(cat)) return 'cafe';
+  return 'general';
+}
+
+export function resolveRainBudgetCap(
+  targetStop,
+  { maxCostPerPerson, tripBudget, dayCount = 1, memberCount = 1 } = {}
+) {
+  if (Number.isFinite(Number(maxCostPerPerson)) && Number(maxCostPerPerson) > 0) {
+    return Number(maxCostPerPerson);
+  }
+  const stopCost = Math.max(0, Number(targetStop?.estimated_cost ?? targetStop?.entry_fee_vnd ?? 0) || 0);
+  if (Number(tripBudget) > 0) {
+    const safeDays = Math.max(1, Number(dayCount) || 1);
+    const safeMembers = Math.max(1, Number(memberCount) || 1);
+    const perPersonPerDay = Number(tripBudget) / (safeDays * safeMembers);
+    return Math.max(Math.round(stopCost * 2.5), Math.round(perPersonPerDay * 0.45), 150_000);
+  }
+  if (stopCost > 0) {
+    return Math.max(Math.round(stopCost * 3), 250_000);
+  }
+  return Infinity;
+}
+
 export function buildRainAlternatives({
   targetStop,
   allItems = [],
   searchResults = null,
   fallbackAlternatives = [],
-  lang = 'vi'
+  lang = 'vi',
+  maxCostPerPerson = null,
+  tripBudget = null,
+  dayCount = 1,
+  memberCount = 1
 }) {
   if (!targetStop) return [];
 
   const usedIds = new Set(allItems.map((it) => String(it.place_id || '')).filter(Boolean));
   const usedNames = new Set(allItems.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
   const targetDistrict = normalizeDistrict(targetStop.district);
+  const slotGroup = stopSlotGroup(targetStop);
+  const stopCost = Math.max(0, Number(targetStop?.estimated_cost ?? targetStop?.entry_fee_vnd ?? 0) || 0);
+  const budgetCap = resolveRainBudgetCap(targetStop, {
+    maxCostPerPerson,
+    tripBudget,
+    dayCount,
+    memberCount
+  });
+
+  const matchesSlotAndBudget = (candidate) => {
+    const cost = Number(candidate?.entry_fee_vnd ?? candidate?.estimated_cost ?? 0);
+    if (Number.isFinite(cost) && cost > budgetCap) return false;
+    if (slotGroup === 'meal') return stopSlotGroup(candidate) === 'meal';
+    if (slotGroup === 'cafe') return stopSlotGroup(candidate) === 'cafe';
+    return true;
+  };
 
   const sameDistrictFallback = (fallbackAlternatives || []).filter((alt) => {
     if (!alt) return false;
@@ -83,7 +137,7 @@ export function buildRainAlternatives({
     if (altId && usedIds.has(altId)) return false;
     if (altName && usedNames.has(altName)) return false;
     if (targetDistrict && normalizeDistrict(alt.district) !== targetDistrict) return false;
-    return true;
+    return matchesSlotAndBudget(alt);
   });
 
   if (!Array.isArray(searchResults)) {
@@ -100,52 +154,136 @@ export function buildRainAlternatives({
       if (targetDistrict && p.district && normalizeDistrict(p.district) !== targetDistrict) {
         return false;
       }
-      return true;
+      return matchesSlotAndBudget(p);
     })
-    .slice(0, 3)
     .map((p) => {
       const meters = approxRoadMeters(targetStop, p);
+      const cost = Number(p.entry_fee_vnd ?? p.estimated_cost ?? 0);
       return {
-        place_id: String(p.id || p.place_id),
-        place_name: p.name_vi || p.name || p.place_name,
-        category: p.category || 'sightseeing',
-        description: p.description || '',
-        address: p.address || '',
-        district: p.district || targetStop.district || '',
-        latitude: p.latitude,
-        longitude: p.longitude,
-        estimated_cost: Number(p.entry_fee_vnd ?? p.estimated_cost ?? 0),
-        editorial_score: p.average_rating ?? p.editorial_score ?? 4.5,
-        photo_url: p.photo_url || null,
-        is_indoor: true,
-        distance_note:
-          meters != null
-            ? lang === 'vi'
-              ? `Cách ${meters}m · Trong nhà`
-              : `${meters}m away · Indoor`
-            : lang === 'vi'
-            ? 'Cùng quận · Trong nhà'
-            : 'Same district · Indoor'
+        item: {
+          place_id: String(p.id || p.place_id),
+          place_name: p.name_vi || p.name || p.place_name,
+          category: p.category || 'sightseeing',
+          description: p.description || '',
+          address: p.address || '',
+          district: p.district || targetStop.district || '',
+          latitude: p.latitude,
+          longitude: p.longitude,
+          estimated_cost: Number.isFinite(cost) ? cost : 0,
+          editorial_score: p.average_rating ?? p.editorial_score ?? 4.5,
+          photo_url: p.photo_url || null,
+          is_indoor: true,
+          distance_note:
+            meters != null
+              ? lang === 'vi'
+                ? `Cách ${meters}m · Trong nhà`
+                : `${meters}m away · Indoor`
+              : lang === 'vi'
+              ? 'Cùng quận · Trong nhà'
+              : 'Same district · Indoor'
+        },
+        costDiff: Math.abs((Number.isFinite(cost) ? cost : 0) - stopCost),
+        meters: meters ?? Infinity
       };
-    });
+    })
+    .sort((a, b) => a.costDiff - b.costDiff || a.meters - b.meters)
+    .slice(0, 3)
+    .map((entry) => entry.item);
 
   return dynamic.length > 0 ? dynamic : sameDistrictFallback;
 }
 
-export function selectRushTargetStop(dayItems) {
-  const unvisited = sortDayStops(dayItems).filter((it) => !it.visited);
-  return unvisited.find((it) => Number(it.order_index ?? 0) >= 3) || unvisited[unvisited.length - 1] || null;
+function parseClockMinutes(clockText) {
+  const match = String(clockText || '').match(/(\d{1,2}):(\d{2})/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 23 || minutes < 0 || minutes > 59) {
+    return null;
+  }
+  return hours * 60 + minutes;
 }
 
-export function filterRushAlternatives(allItems = [], candidates = []) {
+export function parseStopStartMinutes(stop) {
+  if (!stop || typeof stop !== 'object') return null;
+  const explicit = parseClockMinutes(stop.start_time);
+  if (explicit !== null) return explicit;
+  return parseClockMinutes(stop.time_slot);
+}
+
+function parseStopEndMinutes(stop) {
+  if (!stop || typeof stop !== 'object') return null;
+  const explicit = parseClockMinutes(stop.end_time);
+  if (explicit !== null) return explicit;
+  const matches = [...String(stop.time_slot || '').matchAll(/(\d{1,2}):(\d{2})/g)];
+  if (matches.length >= 2) {
+    return parseClockMinutes(`${matches[1][1]}:${matches[1][2]}`);
+  }
+  return null;
+}
+
+export function isRushHourStop(stop) {
+  const start = parseStopStartMinutes(stop);
+  if (start === null) return false;
+  return start >= RUSH_START_MIN && start < RUSH_END_MIN;
+}
+
+export function selectRushTargetLeg(dayItems) {
+  const sorted = sortDayStops(dayItems);
+  const candidates = [];
+  for (let i = 1; i < sorted.length; i += 1) {
+    const targetStop = sorted[i];
+    if (!targetStop || targetStop.visited || !isRushHourStop(targetStop)) continue;
+    const fromStop = sorted[i - 1];
+    const fromDistrict = normalizeDistrict(fromStop?.district);
+    const toDistrict = normalizeDistrict(targetStop?.district);
+    const isCrossDistrict = Boolean(fromDistrict && toDistrict && fromDistrict !== toDistrict);
+    candidates.push({ fromStop, targetStop, isCrossDistrict });
+  }
+  if (candidates.length === 0) return null;
+  return candidates.find((cand) => cand.isCrossDistrict) || candidates[0];
+}
+
+export function selectRushTargetStop(dayItems) {
+  return selectRushTargetLeg(dayItems)?.targetStop || null;
+}
+
+export function filterRushAlternatives(allItems = [], candidates = [], targetStop = null, anchorStop = null) {
   const usedIds = new Set(allItems.map((it) => String(it.place_id || '')).filter(Boolean));
   const usedNames = new Set(allItems.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
-  return (candidates || []).filter(
-    (alt) =>
-      alt &&
-      !usedIds.has(String(alt.place_id || '')) &&
-      !usedNames.has(normalizeCandidateName(alt.place_name))
-  );
+  const slotGroup = targetStop ? stopSlotGroup(targetStop) : 'general';
+  const anchorDistrict = normalizeDistrict((anchorStop || targetStop)?.district);
+
+  return (candidates || []).filter((alt) => {
+    if (!alt) return false;
+    if (usedIds.has(String(alt.place_id || ''))) return false;
+    if (usedNames.has(normalizeCandidateName(alt.place_name))) return false;
+    if (targetStop) {
+      if (slotGroup === 'meal' && stopSlotGroup(alt) !== 'meal') return false;
+      if (slotGroup === 'cafe' && stopSlotGroup(alt) !== 'cafe') return false;
+      if (anchorDistrict && alt.district && normalizeDistrict(alt.district) !== anchorDistrict) {
+        return false;
+      }
+    }
+    return true;
+  });
+}
+
+export function resolveEffectiveGoogleMapsMode({
+  tripMode,
+  legMode,
+  rainMode = false,
+  visited = false
+} = {}) {
+  if (legMode) {
+    if (rainMode && !visited && (legMode === 'grab_bike' || legMode === 'walk')) return 'grab_car';
+    return legMode;
+  }
+  const base = tripMode || 'grab_bike';
+  if (rainMode && !visited && base !== 'self_drive' && base !== 'public') {
+    return 'grab_car';
+  }
+  return base;
 }
 
 export function effectiveLegFare(transitInfo, memberCount = 1) {

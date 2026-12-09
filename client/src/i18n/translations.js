@@ -663,6 +663,7 @@ export const translations = {
     'itinerary.card.photoCredit': 'Photo:',
     'itinerary.rain.allVisitedError': 'All outdoor stops on this day are already checked in, so they stay as they are (locked).',
     'itinerary.rain.loadingAlternatives': 'Finding indoor places nearby...',
+    'itinerary.rain.noAlternatives': 'No nearby indoor alternatives available right now — you can keep this stop and switch to GrabCar below.',
     'itinerary.budget.allVisitedDay': 'All stops on this day are already checked in and locked.',
     'itinerary.visitedConfirm.title': 'Mark this stop as visited?',
     'itinerary.visitedConfirm.body': 'Once you mark "{name}" as visited, it’s locked: you won’t be able to swap it, edit it, or add photos or notes later.',
@@ -1324,6 +1325,10 @@ export const translations = {
     'itinerary.panel.keepSelfDrive': 'Keep stops and use my own vehicle',
     'itinerary.panel.rainKeepBtn': 'Keep stops and switch to GrabCar',
     'itinerary.panel.trafficDelayHint': 'Cross-district travel during 17:00–19:00 adds 20–30 minutes.',
+    'itinerary.panel.trafficDelayHintSameDistrict':
+      'Evening rush hour (17:00–19:00) can slow nearby rides by 10–20 minutes.',
+    'itinerary.panel.trafficNoRushLeg':
+      'No unvisited leg falls inside the 17:00–19:00 rush-hour window today.',
     'itinerary.panel.trafficSwapHeading': 'Swap to a closer spot (under 800 m)',
     'itinerary.panel.trafficKeepBtn': 'Keep the route and add a 20-minute buffer',
     'itinerary.panel.keepOriginal': 'Keep original',
@@ -2131,6 +2136,7 @@ export const translations = {
     'itinerary.card.photoCredit': 'Ảnh:',
     'itinerary.rain.allVisitedError': 'Các điểm ngoài trời trong ngày đều đã check-in nên được giữ nguyên (đã khóa).',
     'itinerary.rain.loadingAlternatives': 'Đang tìm điểm trong nhà cùng khu vực...',
+    'itinerary.rain.noAlternatives': 'Chưa tìm thấy điểm trong nhà thay thế gần đây — bạn có thể giữ nguyên điểm dừng và chuyển sang GrabCar bên dưới.',
     'itinerary.budget.allVisitedDay': 'Tất cả điểm dừng trong ngày này đều đã check-in và được khóa.',
     'itinerary.visitedConfirm.title': 'Xác nhận đã đến điểm này?',
     'itinerary.visitedConfirm.body': 'Sau khi đánh dấu đã đến "{name}", điểm này sẽ bị khóa và không thể đổi điểm, chỉnh sửa hay thêm ảnh/ghi chú sau đó.',
@@ -2798,6 +2804,10 @@ export const translations = {
     'itinerary.panel.keepSelfDrive': 'Giữ các điểm và tiếp tục đi xe riêng',
     'itinerary.panel.rainKeepBtn': 'Giữ nguyên điểm cũ và chuyển sang GrabCar',
     'itinerary.panel.trafficDelayHint': 'Di chuyển liên quận khung 17h–19h thường chậm thêm 20–30 phút.',
+    'itinerary.panel.trafficDelayHintSameDistrict':
+      'Khung giờ cao điểm 17h–19h có thể khiến quãng đường trong quận chậm thêm 10–20 phút.',
+    'itinerary.panel.trafficNoRushLeg':
+      'Hôm nay chưa có chặng nào chưa ghé rơi vào khung giờ cao điểm 17h–19h.',
     'itinerary.panel.trafficSwapHeading': 'Đổi sang điểm gần hơn (< 800m)',
     'itinerary.panel.trafficKeepBtn': 'Giữ nguyên lộ trình và cộng 20 phút dự phòng',
     'itinerary.panel.keepOriginal': 'Giữ nguyên',
