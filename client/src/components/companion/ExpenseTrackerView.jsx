@@ -23,6 +23,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import {
+  buildExpenseAriaLabels,
+  getExpenseDiffTone,
+  shouldAutoFocusExpenseInput
+} from '../../lib/expenseTrackerLogic.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 
 const EXPENSE_CATEGORY_BADGES = {
@@ -109,6 +114,20 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState('');
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 768px)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(min-width: 768px)');
+    setIsDesktop(mq.matches);
+    const onChange = (event) => setIsDesktop(event.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
 
   const totalPlanned = expenses.reduce((sum, e) => sum + e.planned, 0);
   const totalActual = expenses.reduce((sum, e) => sum + e.actual, 0);
@@ -175,31 +194,36 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
   };
 
   const renderDiffValue = (diff) => {
+    const tone = getExpenseDiffTone(diff);
     if (diff === 0) {
-      return <span className="whitespace-nowrap font-mono tabular-nums font-bold text-vn-muted">{formatVnd(0, lang)}</span>;
+      return <span className={cn('whitespace-nowrap font-mono tabular-nums font-bold', tone)}>{formatVnd(0, lang)}</span>;
     }
     if (diff > 0) {
       return (
-        <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold text-rose-600">
-          <TrendingUp className="h-3 w-3 shrink-0" />
+        <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold', tone)}>
+          <TrendingUp className="h-3 w-3 shrink-0" aria-hidden="true" />
           +{formatVnd(diff, lang)}
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold text-emerald-600">
-        <TrendingDown className="h-3 w-3 shrink-0" />
+      <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold', tone)}>
+        <TrendingDown className="h-3 w-3 shrink-0" aria-hidden="true" />
         {formatVnd(diff, lang)}
       </span>
     );
   };
 
   const renderActualEditor = (exp, { mobile = false } = {}) => {
+    const { editInputLabel } = buildExpenseAriaLabels(exp, t);
     if (editingId === exp.id) {
       return (
         <div className={cn(mobile ? 'mt-1 flex items-center gap-1.5' : 'inline-flex items-center justify-end gap-1')}>
           <input
             type="number"
+            min="0"
+            inputMode="numeric"
+            aria-label={editInputLabel}
             value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             onKeyDown={(e) => {
@@ -211,10 +235,10 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
             }}
             className={cn(
               'rounded-xl border border-vn-lacquer bg-vn-paper-hi text-right font-mono font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-vn-lacquer-soft/60',
-              mobile ? 'min-h-11 min-w-0 flex-1 px-3 py-2 text-sm' : 'w-28 rounded-lg px-2 py-1 text-xs'
+              mobile ? 'min-h-11 min-w-0 flex-1 px-3 py-2 text-base' : 'w-28 rounded-lg px-2 py-1 text-xs'
             )}
             placeholder="0"
-            autoFocus
+            autoFocus={shouldAutoFocusExpenseInput({ mobile, isDesktop })}
           />
           <button
             type="button"
@@ -235,7 +259,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
               mobile ? 'h-11 w-11 rounded-xl' : 'h-8 w-8 rounded-lg'
             )}
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
       );
@@ -255,10 +279,11 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
             ? 'border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
             : 'text-vn-ink hover:bg-vn-paper-2 hover:text-vn-lacquer-deep'
         )}
-        title={t('companion.expense.editActualAria')}
+        aria-label={editInputLabel}
+        title={editInputLabel}
       >
         <span>{formatVnd(exp.actual, lang)}</span>
-        <Edit2 className="h-3 w-3 shrink-0 text-vn-muted group-hover:text-vn-lacquer-deep" />
+        <Edit2 className="h-3 w-3 shrink-0 text-vn-muted group-hover:text-vn-lacquer-deep" aria-hidden="true" />
       </button>
     );
   };
@@ -407,9 +432,10 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
             <button
               key={cat.id}
               type="button"
+              aria-pressed={activeCategoryFilter === cat.id}
               onClick={() => setActiveCategoryFilter(cat.id)}
               className={cn(
-                'min-h-10 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
+                'min-h-11 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
                 activeCategoryFilter === cat.id
                   ? 'bg-vn-ink text-white'
                   : 'bg-vn-paper-2 text-vn-ink-2 hover:bg-vn-paper-2'
@@ -431,6 +457,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
               {filteredExpenses.map((exp) => {
                 const diff = exp.actual - exp.planned;
                 const isEditing = editingId === exp.id;
+                const { deleteButtonLabel } = buildExpenseAriaLabels(exp, t);
 
                 return (
                   <li key={exp.id} className="min-w-0 rounded-2xl border border-vn-rule bg-vn-paper p-3">
@@ -444,11 +471,11 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                       <button
                         type="button"
                         onClick={() => handleDeleteExpense(exp.id)}
-                        className="inline-grid h-11 w-11 shrink-0 place-items-center rounded-xl text-vn-muted transition-colors hover:bg-rose-50 hover:text-rose-600"
-                        aria-label={t('companion.expense.deleteAria')}
-                        title={t('companion.expense.deleteAria')}
+                        className="inline-grid h-11 w-11 shrink-0 place-items-center rounded-xl text-vn-muted transition-colors hover:bg-rose-50 hover:text-rose-700"
+                        aria-label={deleteButtonLabel}
+                        title={deleteButtonLabel}
                       >
-                        <X className="h-4 w-4" />
+                        <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
 
@@ -476,7 +503,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                             {renderActualEditor(exp, { mobile: true })}
                           </div>
                         ) : (
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-[11px] font-semibold text-vn-muted">
                               {t('companion.expense.actualSpent')}
                             </span>
@@ -515,6 +542,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
               ) : (
                 filteredExpenses.map((exp) => {
                   const diff = exp.actual - exp.planned;
+                  const { deleteButtonLabel } = buildExpenseAriaLabels(exp, t);
 
                   return (
                     <tr key={exp.id} className="hover:bg-vn-paper transition-colors">
@@ -542,11 +570,11 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                         <button
                           type="button"
                           onClick={() => handleDeleteExpense(exp.id)}
-                          className="inline-grid h-9 w-9 place-items-center rounded-lg text-vn-muted hover:bg-rose-50 hover:text-rose-600 transition-colors"
-                          aria-label={t('companion.expense.deleteAria')}
-                          title={t('companion.expense.deleteAria')}
+                          className="inline-grid h-9 w-9 place-items-center rounded-lg text-vn-muted hover:bg-rose-50 hover:text-rose-700 transition-colors"
+                          aria-label={deleteButtonLabel}
+                          title={deleteButtonLabel}
                         >
-                          <X className="h-3.5 w-3.5" />
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </td>
                     </tr>
