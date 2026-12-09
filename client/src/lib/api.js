@@ -227,15 +227,15 @@ async function request(method, path, body, optionsOrHeaders = null) {
   if (signal?.aborted) throw createAbortError();
 
   if (res.status === 401) {
-    if (token) {
+    const data = await res.json().catch(() => ({}));
+    const fallbackAuthCode = token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
+    const parsed = parseErrorDetail(data.detail, 'Unauthorized', fallbackAuthCode);
+    if (token && parsed.code !== 'AUTH_REAUTH_REQUIRED') {
       clearAuthToken();
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
         window.dispatchEvent(new Event('hcmc-auth-expired'));
       }
     }
-    const data = await res.json().catch(() => ({}));
-    const fallbackAuthCode = token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
-    const parsed = parseErrorDetail(data.detail, 'Unauthorized', fallbackAuthCode);
     throw new ApiError(parsed.message, parsed.code, 401);
   }
 
@@ -2353,23 +2353,48 @@ export const api = {
     }
     return requestRecovery('POST', '/api/v1/auth/recovery-code', { current_password });
   },
-  addEmail: async ({ email } = {}) => {
+  addEmail: async ({ email, current_password, id_token } = {}) => {
+    const hasPassword = typeof current_password === 'string' && current_password.length > 0;
+    const cleanIdToken = typeof id_token === 'string' ? id_token.trim() : '';
+    const hasGoogleToken = cleanIdToken.length > 0;
+    if (hasPassword && hasGoogleToken) {
+      throw new ApiError(
+        'Provide either current_password or id_token, not both',
+        'AUTH_REAUTH_REQUIRED',
+        401
+      );
+    }
     if (!isBackendEnabled()) {
+      if (!hasPassword && !hasGoogleToken) {
+        throw new ApiError('Reauthentication required', 'AUTH_REAUTH_REQUIRED', 401);
+      }
       const cleanEmail = String(email || '').trim();
       const state = readState();
       if (state.user) {
-        state.user = { ...state.user, email: cleanEmail, email_verified: false };
+        state.user = { ...state.user, pending_email: cleanEmail };
         save(state);
       }
-      return { email: cleanEmail, email_verified: false };
+      return { success: true, pending_email: cleanEmail };
     }
-    return requestRecovery('POST', '/api/v1/auth/email', { email });
+    const payload = { email };
+    if (hasPassword) {
+      payload.current_password = current_password;
+    } else if (hasGoogleToken) {
+      payload.id_token = cleanIdToken;
+    }
+    return requestRecovery('POST', '/api/v1/auth/email', payload);
   },
   verifyEmail: async ({ code } = {}) => {
     if (!isBackendEnabled()) {
       const state = readState();
       if (state.user) {
-        state.user = { ...state.user, email_verified: true };
+        const nextEmail = state.user.pending_email || state.user.email;
+        state.user = {
+          ...state.user,
+          ...(nextEmail ? { email: nextEmail } : {}),
+          pending_email: null,
+          email_verified: true
+        };
         save(state);
       }
       return { email_verified: true };
