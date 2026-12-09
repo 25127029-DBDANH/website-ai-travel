@@ -44,7 +44,9 @@ async def _preflight(application: FastAPI, origin: str):
             headers={
                 "Origin": origin,
                 "Access-Control-Request-Method": "GET",
-                "Access-Control-Request-Headers": "Authorization, Content-Type",
+                "Access-Control-Request-Headers": (
+                    "Authorization, Content-Type, Idempotency-Key, X-Session-ID"
+                ),
             },
         )
 

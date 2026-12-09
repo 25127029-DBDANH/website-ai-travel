@@ -141,7 +141,12 @@ def configure_cors(
         allow_origin_regex=_resolve_cors_origin_regex(raw_regex),
         allow_credentials=True,
         allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Session-ID"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Session-ID",
+        ],
     )
 
 
