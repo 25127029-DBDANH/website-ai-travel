@@ -5,6 +5,7 @@ import {
   addDateDays,
   AI_TRANSPORT_MODE,
   CATALOG_DISTRICTS,
+  clampGroupSize,
   DEFAULT_STAY_LOCATION,
   defaultTripOptions,
   DISTRICTS,
@@ -22,7 +23,17 @@ import {
 } from './tripOptions.js';
 import { isValidSouthVnCoord } from './geoApi.js';
 
-export { AI_TRANSPORT_MODE, CATALOG_DISTRICTS, PLACES_PER_DAY_BY_PACE };
+export { AI_TRANSPORT_MODE, CATALOG_DISTRICTS, clampGroupSize, PLACES_PER_DAY_BY_PACE };
+
+function allowedDistricts(districtRows) {
+  if (Array.isArray(districtRows) && districtRows.length > 0) {
+    const names = districtRows
+      .map((row) => (typeof row === 'string' ? row : row?.district))
+      .filter(Boolean);
+    if (names.length > 0) return names;
+  }
+  return DISTRICTS;
+}
 
 export const DEFAULT_BUDGET_VND = 3_000_000;
 export const FORM_DIETARY = ['vegetarian', 'vegan', 'no_seafood', 'no_spicy', 'nut_allergy'];
@@ -146,20 +157,30 @@ export function migrateLegacyForm(form) {
   return next;
 }
 
-export function describeFilledFields(keys, form, t, formatVndFn, lang) {
+export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta = null) {
   return keys
     .map((key) => {
       switch (key) {
         case 'start_location':
           return t('form.field.start_location', { value: form.start_location.split(',')[0] });
+        case 'districts':
+          return Array.isArray(form.districts) && form.districts.length
+            ? `${t('form.districts.title')}: ${form.districts.join(', ')}`
+            : null;
         case 'days':
           return t('form.field.days', { value: form.days });
         case 'companions':
           return t('form.field.companions', { value: t(`form.option.companions.${form.companions}`) });
         case 'group_size':
           return t('form.field.group_size', { value: form.group_size });
-        case 'budget':
-          return t('form.field.budget', { value: formatVndFn(form.budget, lang) });
+        case 'budget': {
+          const formattedTotal = formatVndFn(form.budget, lang);
+          const perPerson = parseMeta?.budget_per_person;
+          if (perPerson && form.group_size > 0 && form.budget === perPerson * form.group_size) {
+            return `${t('form.field.budget', { value: formattedTotal })} (${formatVndFn(perPerson, lang)} × ${t('form.field.group_size', { value: form.group_size })})`;
+          }
+          return t('form.field.budget', { value: formattedTotal });
+        }
         case 'interests':
           return t('form.field.preferences', {
             value: (form.interests || []).map((key) => t(`form.interest.${key}`)).join(', ')
@@ -195,7 +216,10 @@ export function missingParsedLabels(parsed, t) {
   return [
     !parsed.days ? t('form.sentence.missingDays') : null,
     !parsed.budget ? t('form.sentence.missingBudget') : null,
-    parsed.preferences.length === 0 ? t('form.sentence.missingPreferences') : null
+    parsed.preferences.length === 0 ? t('form.sentence.missingPreferences') : null,
+    parsed.unsupported_districts?.length
+      ? t('form.sentence.unsupportedDistricts', { districts: parsed.unsupported_districts.join(', ') })
+      : null
   ].filter(Boolean);
 }
 
@@ -234,14 +258,6 @@ export function nextBudget(raw, previous) {
   const value = Number(text);
   if (!Number.isFinite(value) || value <= 0) return previous;
   return Math.round(value);
-}
-
-export function clampGroupSize(companions, size) {
-  const normalized = normalizeCompanion(companions);
-  if (normalized === 'solo') return 1;
-  if (normalized === 'couple') return 2;
-  const value = Number.isFinite(size) ? Math.round(size) : 4;
-  return Math.min(20, Math.max(2, value));
 }
 
 export function companionsPatch(current, nextCompanions) {
@@ -366,9 +382,28 @@ export function buildSpecialNotes(customNotes = '') {
   return rawSpecialNotes(customNotes).slice(0, 500);
 }
 
-function parsedPatch(parsed) {
+function parsedPatch(parsed, districtRows, baseForm = null) {
   const patch = {};
-  if (parsed.start_location) {
+  const allowed = allowedDistricts(districtRows);
+  const parsedDistricts = (
+    Array.isArray(parsed.districts) && parsed.districts.length
+      ? parsed.districts
+      : parsed.district
+        ? [parsed.district]
+        : []
+  )
+    .filter((district, index, list) => allowed.includes(district) && list.indexOf(district) === index)
+    .slice(0, 5);
+
+  if (parsedDistricts.length) {
+    patch.districts = parsedDistricts;
+    patch.start_location =
+      parsed.start_location && parsedDistricts[0] === parsed.district
+        ? parsed.start_location
+        : `${parsedDistricts[0]}, TP. Hồ Chí Minh`;
+    patch.start_lat = null;
+    patch.start_lng = null;
+  } else if (parsed.start_location && !parsed.district && !(parsed.districts?.length > 0)) {
     patch.start_location = parsed.start_location;
     patch.start_lat = null;
     patch.start_lng = null;
@@ -395,7 +430,7 @@ function parsedPatch(parsed) {
   if (dietary.length) patch.dietary = dietary;
 
   const avoid = (parsed.avoid_districts || [])
-    .filter((district) => DISTRICTS.includes(district))
+    .filter((district) => allowed.includes(district))
     .slice(0, MAX_AVOID_DISTRICTS);
   if (avoid.length) patch.avoid_districts = avoid;
 
@@ -413,13 +448,18 @@ function parsedPatch(parsed) {
       patch.group_size = clampGroupSize('friends', size);
     }
   }
+  if (parsed.budget_is_per_person && parsed.budget_per_person > 0) {
+    const headcount = patch.group_size ?? Math.max(1, Math.round(Number(baseForm?.group_size) || 1));
+    const total = parsed.budget_per_person * headcount;
+    patch.budget = total <= 1_000_000_000 ? total : parsed.budget_per_person;
+  }
   return patch;
 }
 
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // Undo the previous parse for fields the user has not touched since, then apply the new one.
-export function applyParsedToForm(form, parsed, lastParse = null) {
+export function applyParsedToForm(form, parsed, lastParse = null, districtRows) {
   const base = { ...form };
   if (lastParse) {
     const revertKeys = lastParse.revertKeys || lastParse.keys;
@@ -430,7 +470,7 @@ export function applyParsedToForm(form, parsed, lastParse = null) {
     }
   }
 
-  const patch = parsedPatch(parsed);
+  const patch = parsedPatch(parsed, districtRows, base);
   const displayKeys = Object.keys(patch).filter(
     (key) => key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng'
   );
@@ -443,7 +483,8 @@ export function applyParsedToForm(form, parsed, lastParse = null) {
       keys: displayKeys,
       revertKeys,
       before: Object.fromEntries(revertKeys.map((key) => [key, base[key]])),
-      after: Object.fromEntries(revertKeys.map((key) => [key, next[key]]))
+      after: Object.fromEntries(revertKeys.map((key) => [key, next[key]])),
+      budget_per_person: parsed.budget_is_per_person ? parsed.budget_per_person : null
     }
   };
 }
@@ -615,7 +656,7 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
   };
 }
 
-export function buildAiRequest(rawForm) {
+export function buildAiRequest(rawForm, districtRows) {
   const legacyPreferences = Array.isArray(rawForm?.preferences) ? rawForm.preferences : [];
   const form = migrateLegacyForm(rawForm);
   const start_location = String(form.start_location || '').trim();
@@ -633,8 +674,9 @@ export function buildAiRequest(rawForm) {
     preferences = legacyPreferences.filter((pref) => preferenceOptions.includes(pref));
   }
   const dietary = (form.dietary || []).filter((item) => TRIP_OPTION_VALUES.dietary.includes(item));
+  const allowed = allowedDistricts(districtRows);
   const avoid_districts = (form.avoid_districts || [])
-    .filter((district) => DISTRICTS.includes(district))
+    .filter((district) => allowed.includes(district))
     .slice(0, MAX_AVOID_DISTRICTS);
 
   const req = {

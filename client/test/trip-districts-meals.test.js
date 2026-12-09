@@ -17,16 +17,18 @@ test('45-minute boundary, day overrides, flexible days and no applicable meal', 
   assert.deepEqual(buildAiRequest({ ...defaultTripForm(), ...form, days: 1 }).meals, []);
 });
 
-test('district follows address until edited and survives quick fill, draft and request', () => {
+test('district follows address until edited and survives quick fill without districts, draft and request', () => {
   const base = defaultTripForm('Đường 3 Tháng 2, Q.10');
   assert.deepEqual(selectedDistricts(base), ['Quận 10']);
   const parsed = parseTripSentence('2 ngày ở Quận 3 với gia đình 4 người');
   assert.deepEqual(selectedDistricts(applyParsedToForm(base, parsed).form), ['Quận 3']);
+  assert.deepEqual(applyParsedToForm(base, parsed).form.districts, ['Quận 3']);
   const chosen = ['Quận 5', 'Quận 10'];
   const manual = { ...base, districts: chosen, day_start: '10:00', day_end: '21:00', meals: [
     { meal: 'lunch', want: false }, { meal: 'dinner', cuisine: 'chinese', area: 'district', district: 'Quận 5' }
   ] };
-  const restored = parseDraft(serializeDraft({ form: applyParsedToForm(manual, parsed).form, step: 'meals' }));
+  const parsedNoDistrict = parseTripSentence('2 ngày với gia đình 4 người');
+  const restored = parseDraft(serializeDraft({ form: applyParsedToForm(manual, parsedNoDistrict).form, step: 'meals' }));
   assert.equal(restored.step, 'meals');
   const request = buildAiRequest(restored.form);
   assert.deepEqual(request.districts, chosen);
