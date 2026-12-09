@@ -177,7 +177,7 @@ def test_group_key_full_and_missing_parts():
 def test_real_catalog_rows_have_valid_type_code_and_group_key():
     # T-171b: since T-171 every catalog row is labelled, so group_key names its type.
     leaves = {t["code"] for t in load_taxonomy()["place_types"] if t["parent_code"]}
-    assert len(hcmc_data.PLACES) == 547
+    assert len(hcmc_data.PLACES) == 1212
     for row in hcmc_data.PLACES:
         assert row["type_code"] in leaves, row["name"]
         assert row["group_key"] == make_group_key(

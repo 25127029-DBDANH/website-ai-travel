@@ -1,28 +1,30 @@
 {
-  "total": 547,
+  "total": 1212,
   "districts": {
-    "Quận 1": 139,
-    "Quận 3": 94,
-    "Quận 5": 101,
-    "Quận 10": 125,
-    "Quận 11": 88
+    "Quận 1": 245,
+    "Quận 3": 167,
+    "Quận 5": 168,
+    "Quận 10": 209,
+    "Quận 11": 96,
+    "Bình Thạnh": 171,
+    "Thủ Đức": 156
   },
   "categories": {
     "cafe": 169,
     "attraction": 5,
-    "culture": 75,
-    "shopping": 43,
-    "park": 12,
-    "entertainment": 37,
-    "food": 206
+    "culture": 107,
+    "shopping": 61,
+    "park": 16,
+    "entertainment": 102,
+    "food": 752
   },
   "priceTiers": {
-    "vua": 149,
-    "re": 346,
-    "cao": 52
+    "vua": 437,
+    "re": 637,
+    "cao": 138
   },
-  "openAfter22": 147,
-  "cheapFoodCount": 226,
+  "openAfter22": 373,
+  "cheapFoodCount": 459,
   "sampleDayPlaces": [
     {
       "name_vi": "Bánh Mì Hòa Mã",
