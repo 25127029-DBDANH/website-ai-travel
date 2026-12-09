@@ -535,3 +535,66 @@ test('T-168b: per-person budget without headcount multiplies by existing form gr
   assert.ok(budgetBadge);
   assert.ok(budgetBadge.includes('500.000') && budgetBadge.includes('2 người'));
 });
+
+test('T-184: re-parse reverts dependent field groups together, never splits companions/group_size', () => {
+  const first = applyParsedToForm(defaultTripForm(), parseTripSentence('đi 2 người, mỗi người 500k', NOW));
+  assert.equal(first.form.companions, 'friends');
+  assert.equal(first.form.group_size, 2);
+  assert.equal(first.form.budget, 1_000_000);
+
+  // Repro: user edits group_size by hand, then types a new sentence without people/budget.
+  const edited = { ...first.form, group_size: 4 };
+  const second = applyParsedToForm(edited, parseTripSentence('3 ngày, thích cà phê', NOW), first.parse);
+  assert.equal(second.form.companions, 'friends');
+  assert.equal(second.form.group_size, 4);
+  // Per-person budget follows the kept people group and stays as the user last saw it.
+  assert.equal(second.form.budget, 1_000_000);
+  assert.equal(second.form.days, 3);
+  assert.equal(buildAiRequest(second.form).member_count, 4);
+
+  // No hand edit: the whole previous parse is undone as before.
+  const start = defaultTripForm();
+  const clean = applyParsedToForm(first.form, parseTripSentence('3 ngày, thích cà phê', NOW), first.parse);
+  assert.equal(clean.form.companions, start.companions);
+  assert.equal(clean.form.group_size, start.group_size);
+  assert.equal(clean.form.budget, start.budget);
+
+  // Hand edit on companions keeps group_size with it.
+  const family = applyParsedToForm(
+    { ...first.form, companions: 'family' },
+    parseTripSentence('3 ngày, thích cà phê', NOW),
+    first.parse
+  );
+  assert.equal(family.form.companions, 'family');
+  assert.equal(family.form.group_size, 2);
+});
+
+test('T-184: hand-typed start_location never gets the old coordinates back on re-parse', () => {
+  const start = { ...defaultTripForm(), start_location: 'Nhà riêng', start_lat: 10.8, start_lng: 106.7 };
+  const first = applyParsedToForm(start, parseTripSentence('2 ngày ở Quận 5, thích ăn uống', NOW));
+  assert.equal(first.form.start_location, 'Quận 5, TP. Hồ Chí Minh');
+  assert.equal(first.form.start_lat, null);
+
+  // User types a new address (no geocode yet): coordinates must not jump back to "Nhà riêng".
+  const typed = { ...first.form, start_location: 'Chợ Bến Thành' };
+  const second = applyParsedToForm(typed, parseTripSentence('3 ngày thích cà phê', NOW), first.parse);
+  assert.equal(second.form.start_location, 'Chợ Bến Thành');
+  assert.equal(second.form.start_lat, null);
+  assert.equal(second.form.start_lng, null);
+
+  // Untouched start group reverts as a whole.
+  const reverted = applyParsedToForm(first.form, parseTripSentence('3 ngày thích cà phê', NOW), first.parse);
+  assert.equal(reverted.form.start_location, 'Nhà riêng');
+  assert.equal(reverted.form.start_lat, 10.8);
+  assert.equal(reverted.form.start_lng, 106.7);
+});
+
+test('T-184: hand-picked transport_mode stays manual after re-parse', () => {
+  const first = applyParsedToForm(defaultTripForm(), parseTripSentence('2 ngày đi xe máy, thích cà phê', NOW));
+  assert.equal(first.form.transport_manual, true);
+  const other = first.form.transport_mode === 'grab_car' ? 'public' : 'grab_car';
+  const picked = { ...first.form, transport_mode: other, transport_manual: true };
+  const second = applyParsedToForm(picked, parseTripSentence('3 ngày thích ăn uống', NOW), first.parse);
+  assert.equal(second.form.transport_mode, other);
+  assert.equal(second.form.transport_manual, true);
+});
