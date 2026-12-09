@@ -509,8 +509,11 @@ export default function ItineraryPanel({
   const rushTargetStop = rushTargetLeg?.targetStop || null;
 
   const rushAlternatives = useMemo(
-    () => (rushTargetStop ? filterRushAlternatives(items, NEARBY_RUSH_ALTERNATIVES, rushTargetStop) : []),
-    [items, rushTargetStop]
+    () =>
+      rushTargetStop
+        ? filterRushAlternatives(items, NEARBY_RUSH_ALTERNATIVES, rushTargetStop, rushTargetLeg?.fromStop)
+        : [],
+    [items, rushTargetStop, rushTargetLeg]
   );
 
   const budgetOptions = useMemo(
@@ -619,7 +622,10 @@ export default function ItineraryPanel({
     }
   };
   const handleToggleTrafficMode = () => trafficMode ? setDayTraffic(false) : setShowTrafficModal(true);
-  const handleKeepOriginalTraffic = () => setDayTraffic(true);
+  const handleKeepOriginalTraffic = () => {
+    if (!rushTargetLeg) return;
+    setDayTraffic(true);
+  };
   const handleSelectRushAlternative = (replacement) =>
     setDayTraffic(true, { target: rushTargetStop, replacement });
 
@@ -1058,6 +1064,10 @@ export default function ItineraryPanel({
                 <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
                   {t('itinerary.rain.loadingAlternatives')}
                 </p>
+              ) : rainAlternatives.length === 0 ? (
+                <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
+                  {t('itinerary.rain.noAlternatives')}
+                </p>
               ) : (
                 rainAlternatives.map((alt) => (
                   <button
@@ -1071,7 +1081,7 @@ export default function ItineraryPanel({
                         {alt.place_name}{' '}
                         <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                      <p className="mt-0.5 truncate text-[11px] text-vn-muted">
                         {alt.address} · {formatAltDistanceNote(alt, lang)}
                       </p>
                     </div>
@@ -1153,7 +1163,7 @@ export default function ItineraryPanel({
                       {alt.place_name}{' '}
                       <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                     </p>
-                    <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                    <p className="mt-0.5 truncate text-[11px] text-vn-muted">
                       {alt.address} · {formatAltDistanceNote(alt, lang)}
                     </p>
                   </div>
@@ -1168,7 +1178,7 @@ export default function ItineraryPanel({
           <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
-              disabled={allDayVisited || !hasUnvisitedTransitLeg}
+              disabled={allDayVisited || !hasUnvisitedTransitLeg || !rushTargetLeg}
               onClick={handleKeepOriginalTraffic}
               className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >

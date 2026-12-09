@@ -225,9 +225,7 @@ function parseStopEndMinutes(stop) {
 export function isRushHourStop(stop) {
   const start = parseStopStartMinutes(stop);
   if (start === null) return false;
-  if (start >= RUSH_START_MIN && start < RUSH_END_MIN) return true;
-  const end = parseStopEndMinutes(stop);
-  return end !== null && start < RUSH_END_MIN && end > RUSH_START_MIN;
+  return start >= RUSH_START_MIN && start < RUSH_END_MIN;
 }
 
 export function selectRushTargetLeg(dayItems) {
@@ -250,11 +248,11 @@ export function selectRushTargetStop(dayItems) {
   return selectRushTargetLeg(dayItems)?.targetStop || null;
 }
 
-export function filterRushAlternatives(allItems = [], candidates = [], targetStop = null) {
+export function filterRushAlternatives(allItems = [], candidates = [], targetStop = null, anchorStop = null) {
   const usedIds = new Set(allItems.map((it) => String(it.place_id || '')).filter(Boolean));
   const usedNames = new Set(allItems.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
   const slotGroup = targetStop ? stopSlotGroup(targetStop) : 'general';
-  const targetDistrict = targetStop ? normalizeDistrict(targetStop.district) : '';
+  const anchorDistrict = normalizeDistrict((anchorStop || targetStop)?.district);
 
   return (candidates || []).filter((alt) => {
     if (!alt) return false;
@@ -263,7 +261,7 @@ export function filterRushAlternatives(allItems = [], candidates = [], targetSto
     if (targetStop) {
       if (slotGroup === 'meal' && stopSlotGroup(alt) !== 'meal') return false;
       if (slotGroup === 'cafe' && stopSlotGroup(alt) !== 'cafe') return false;
-      if (targetDistrict && alt.district && normalizeDistrict(alt.district) !== targetDistrict) {
+      if (anchorDistrict && alt.district && normalizeDistrict(alt.district) !== anchorDistrict) {
         return false;
       }
     }
@@ -278,7 +276,7 @@ export function resolveEffectiveGoogleMapsMode({
   visited = false
 } = {}) {
   if (legMode) {
-    if (rainMode && !visited && legMode === 'grab_bike') return 'grab_car';
+    if (rainMode && !visited && (legMode === 'grab_bike' || legMode === 'walk')) return 'grab_car';
     return legMode;
   }
   const base = tripMode || 'grab_bike';

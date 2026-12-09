@@ -58,6 +58,7 @@ export const zh = {
   'itinerary.card.visitedLocked': '已到访（已锁定）',
   'itinerary.rain.allVisitedError': '当天所有户外地点均已打卡，保持不变（已锁定）。',
   'itinerary.rain.loadingAlternatives': '正在此区查找室内地点…',
+  'itinerary.rain.noAlternatives': '附近暂无可替换的室内地点——您可以点击下方按钮保留原站点并改乘 GrabCar。',
   'itinerary.rain.noTransitLegs': '当天只剩第一站尚未到访，没有可更换交通方式的路段。',
   'itinerary.visitedConfirm.addPhotoFirst': '先添加打卡照片',
   'itinerary.visitedConfirm.body': '将“{name}”标记为已到访后，地点将锁定，无法更换、编辑或补充照片和笔记。',

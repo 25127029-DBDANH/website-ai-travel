@@ -1,12 +1,18 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { googleMapsDirectionsUrl } from '../src/lib/externalApps.js';
 import {
   buildRainAlternatives,
   filterRushAlternatives,
+  isRushHourStop,
   resolveEffectiveGoogleMapsMode,
   selectRushTargetLeg
 } from '../src/lib/itineraryAdaptive.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 test('buildRainAlternatives filters out museums and high-cost venues for affordable lunch stops', () => {
   const targetLunch = {
@@ -123,6 +129,15 @@ test('resolveEffectiveGoogleMapsMode switches grab_bike to driving when rain mod
     resolveEffectiveGoogleMapsMode({ tripMode: 'grab_bike', legMode: 'grab_bike', rainMode: true, visited: true }),
     'grab_bike'
   );
+  assert.equal(
+    resolveEffectiveGoogleMapsMode({ tripMode: 'walk', legMode: 'walk', rainMode: true }),
+    'grab_car'
+  );
+  // LiveCompanionView uses legMode + rainMode rather than letting stale trip.transport_mode override
+  assert.equal(
+    resolveEffectiveGoogleMapsMode({ tripMode: 'grab_bike', legMode: 'grab_car', rainMode: true }),
+    'grab_car'
+  );
 });
 
 test('selectRushTargetLeg avoids false warnings outside 17:00-19:00 and distinguishes same vs cross district', () => {
@@ -160,4 +175,29 @@ test('selectRushTargetLeg avoids false warnings outside 17:00-19:00 and distingu
     same.targetStop
   );
   assert.deepEqual(filteredForCafe.map((a) => a.place_id), ['coffee']);
+
+  // Cross-district leg (Q1 -> Q3) filters alternatives using anchorStop (Q1), not targetStop (Q3)
+  const crossAlts = filterRushAlternatives(
+    [],
+    [
+      { place_id: 'alt-q1', place_name: 'Bún Q1', category: 'food', district: 'Quận 1' },
+      { place_id: 'alt-q3', place_name: 'Bún Q3', category: 'food', district: 'Quận 3' }
+    ],
+    cross.targetStop,
+    cross.fromStop
+  );
+  assert.deepEqual(crossAlts.map((a) => a.place_id), ['alt-q1']);
+
+  // Stop starting before 17:00 (e.g. 16:00-17:30) does not trigger a false rush-hour warning
+  assert.equal(isRushHourStop({ time_slot: '16:00 - 17:30' }), false);
+  assert.equal(isRushHourStop({ time_slot: '17:15 - 18:30' }), true);
+});
+
+test('LiveCompanionView & ItineraryPanel wire adaptive rush-hour guards and empty rain state', () => {
+  const liveSrc = fs.readFileSync(path.join(ROOT, 'src/components/companion/LiveCompanionView.jsx'), 'utf8');
+  assert.match(liveSrc, /resolveEffectiveGoogleMapsMode/);
+
+  const panelSrc = fs.readFileSync(path.join(ROOT, 'src/components/itinerary/ItineraryPanel.jsx'), 'utf8');
+  assert.match(panelSrc, /disabled=\{allDayVisited \|\| !hasUnvisitedTransitLeg \|\| !rushTargetLeg\}/);
+  assert.match(panelSrc, /itinerary\.rain\.noAlternatives/);
 });

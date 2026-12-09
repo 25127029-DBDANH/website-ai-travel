@@ -59,6 +59,7 @@ const ja = {
   'itinerary.card.visitedLocked': '訪問済み（ロック中）',
   'itinerary.rain.allVisitedError': 'この日の屋外スポットはすべてチェックイン済みです。',
   'itinerary.rain.loadingAlternatives': 'このエリアの屋内スポットを検索中…',
+  'itinerary.rain.noAlternatives': '近くに代替の屋内スポットが見つかりませんでした。下のボタンから予定を維持してGrabCarに切り替えられます。',
   'itinerary.rain.noTransitLegs': 'この日は最初の立ち寄り先だけが未訪問のため、変更できる移動区間はありません。',
   'itinerary.visitedConfirm.addPhotoFirst': '先にチェックイン写真を追加',
   'itinerary.visitedConfirm.body': '「{name}」を訪問済みにするとロックされ、場所の変更や編集、写真やメモの追加ができなくなります。',

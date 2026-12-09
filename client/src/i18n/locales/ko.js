@@ -59,6 +59,7 @@ const ko = {
   'itinerary.card.visitedLocked': '방문 완료(잠김)',
   'itinerary.rain.allVisitedError': '이날의 야외 장소는 모두 체크인되어 잠겨 있습니다.',
   'itinerary.rain.loadingAlternatives': '이 지역의 실내 장소를 찾는 중…',
+  'itinerary.rain.noAlternatives': '근처에 대체할 실내 장소를 찾지 못했습니다. 아래 버튼으로 기존 일정을 유지하고 GrabCar로 전환할 수 있습니다.',
   'itinerary.rain.noTransitLegs': '이날 첫 장소만 미방문 상태라 변경할 이동 구간이 없습니다.',
   'itinerary.visitedConfirm.addPhotoFirst': '먼저 체크인 사진 추가',
   'itinerary.visitedConfirm.body': '‘{name}’ 방문을 완료로 표시하면 이 장소가 잠겨 변경하거나 수정할 수 없고, 사진이나 메모도 추가할 수 없습니다.',
