@@ -378,7 +378,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
           t={t}
         />
       </div>
-      <DistrictPicker rows={districtRows} {...{ form, onPatch, errors, t, lang }} />
+      <DistrictPicker rows={districtRows} highlighted={Boolean(highlighted?.has('districts'))} {...{ form, onPatch, errors, t, lang }} />
     </div>
   );
 }

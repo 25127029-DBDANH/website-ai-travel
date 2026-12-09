@@ -257,11 +257,15 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     }
     const parsed = parseTripSentence(text);
     if (!hasParsedTripContent(parsed)) {
-      setQuickFillError(t('form.sentence.parsedNone'));
+      setQuickFillError(
+        parsed.unsupported_districts?.length
+          ? `${t('form.sentence.unsupportedDistricts', { districts: parsed.unsupported_districts.join(', ') })}. ${t('form.sentence.parsedNone')}`
+          : t('form.sentence.parsedNone')
+      );
       requestAnimationFrame(() => sentenceRef.current?.focus());
       return;
     }
-    const applied = applyParsedToForm(form, parsed, lastParse);
+    const applied = applyParsedToForm(form, parsed, lastParse, districtRows);
     const adjusted = autoAdjustments(form, applied.form);
     setForm(adjusted.form);
     setLastParse(applied.parse);
@@ -270,7 +274,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setNotices(adjusted.notices);
     setParseSummary({
       count: applied.parse.keys.length,
-      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang),
+      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
     goToStep(firstIncompleteStep(adjusted.form, parsed));
@@ -381,7 +385,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setSubmitting(true);
     if (DEMO) { clearSessionDraft(); navigate('/trip/demo'); return; }
 
-    const tripRequest = buildAiRequest(form);
+    const tripRequest = buildAiRequest(form, districtRows);
     setPendingTrip(tripRequest);
     setSubmissionStage('concept');
     await executeConceptRequest({
@@ -489,6 +493,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                   currency={currency}
                   onCurrencyChange={handleCurrencyChange}
                   fxData={fxData}
+                  districtRows={districtRows}
                   onSearchPlaces={searchPlaces}
                 />
               )}

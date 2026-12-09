@@ -6,3 +6,19 @@ export function translateApiError(t, error) {
   if (code === 'NETWORK_ERROR') return t('error.network');
   return t('error.default');
 }
+
+export function formatSwapError(t, error, fallbackKey = 'itinerary.swap.loadError') {
+  const status = Number(error?.status);
+  const code = error?.code || '';
+  if (status === 503) return t('itinerary.swap.unavailable');
+  if (status === 429 || code === 'AI_RATE_LIMITED') return t('error.AI_RATE_LIMITED');
+  if (status === 408 || status === 504 || code === 'AI_SERVICE_TIMEOUT') return t('error.AI_SERVICE_TIMEOUT');
+  if (status === 502 || code === 'AI_UNAVAILABLE') return t('error.AI_UNAVAILABLE');
+  if (code) {
+    const key = `error.${code}`;
+    const translated = t(key);
+    if (translated !== key) return translated;
+    if (code === 'NETWORK_ERROR') return t('error.network');
+  }
+  return t(fallbackKey);
+}

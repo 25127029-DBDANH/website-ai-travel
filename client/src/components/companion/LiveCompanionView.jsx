@@ -14,6 +14,8 @@ import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl } from '../../lib/externalApps.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import { resolveEffectiveGoogleMapsMode } from '../../lib/itineraryAdaptive.js';
+import { formatStopUnitCost } from '../../lib/tripSummary.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import CheckinModal from './CheckinModal.jsx';
 import CompanionAlerts from './CompanionAlerts.jsx';
@@ -71,7 +73,12 @@ export default function LiveCompanionView({
       lng: stop.longitude ?? stop.lng,
       name: stop.place_name,
       address: stop.address || 'TP. Hồ Chí Minh',
-      transportMode: trip?.transport_mode || stop.transit_info?.mode
+      transportMode: resolveEffectiveGoogleMapsMode({
+        tripMode: trip?.transport_mode,
+        legMode: stop.transit_info?.mode,
+        rainMode: Boolean(stop.transit_info?.is_rain_mode),
+        visited: Boolean(stop.visited)
+      })
     });
   };
 
@@ -238,9 +245,7 @@ export default function LiveCompanionView({
                   <span>
                     {t('companion.live.estimatedCostPrefix')}{' '}
                     <strong className="text-vn-lacquer-deep">
-                      {nextStop.estimated_cost > 0
-                        ? formatVnd(nextStop.estimated_cost, lang)
-                        : t('itinerary.free')}
+                      {formatStopUnitCost(nextStop.estimated_cost, memberCount, formatVnd, lang, t)}
                     </strong>
                   </span>
                   <span>·</span>

@@ -1,7 +1,7 @@
 import { PreferencesProvider } from './context/PreferencesContext.jsx';
 import Lenis from 'lenis';
 import { MotionConfig, useReducedMotion } from 'motion/react';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import LocationPermissionToast from './components/LocationPermissionToast.jsx';
 import AuthModal from './components/AuthModal.jsx';
@@ -11,17 +11,38 @@ import { EntitlementsProvider } from './context/EntitlementsContext.jsx';
 import { excludesWelcome, shouldWelcome } from './lib/welcomeAuth.js';
 import { NotificationProvider } from './context/NotificationContext.jsx';
 import { PlaceDrawerProvider } from './context/PlaceDrawerContext.jsx';
-import { I18nProvider } from './i18n/I18nContext.jsx';
-import BillingCheckoutPage from './pages/BillingCheckoutPage.jsx';
-import ForgotPasswordPage from './pages/ForgotPasswordPage.jsx';
+import { I18nProvider, useI18n } from './i18n/I18nContext.jsx';
 import LandingPage from './pages/LandingPage.jsx';
-import MyTripsPage from './pages/MyTripsPage.jsx';
-import NotFoundPage from './pages/NotFoundPage.jsx';
-import PricingPage from './pages/PricingPage.jsx';
-import ResetPasswordPage from './pages/ResetPasswordPage.jsx';
-import SettingsPage from './pages/SettingsPage.jsx';
-import SharedTripPage from './pages/SharedTripPage.jsx';
-import TripPage from './pages/TripPage.jsx';
+
+const BillingCheckoutPage = lazy(() => import('./pages/BillingCheckoutPage.jsx'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage.jsx'));
+const MyTripsPage = lazy(() => import('./pages/MyTripsPage.jsx'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
+const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
+const SharedTripPage = lazy(() => import('./pages/SharedTripPage.jsx'));
+const TripPage = lazy(() => import('./pages/TripPage.jsx'));
+
+function RouteFallback() {
+  const { t } = useI18n();
+  return (
+    <div
+      className="grid min-h-screen place-items-center bg-vn-paper px-4"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div className="flex flex-col items-center gap-3 text-sm font-medium text-vn-ink-2">
+        <span
+          className="h-6 w-6 rounded-full border-2 border-vn-rule border-t-vn-lacquer motion-safe:animate-spin"
+          aria-hidden="true"
+        />
+        <span>{t('common.loading')}</span>
+      </div>
+    </div>
+  );
+}
 
 function RouteEffects() {
   const location = useLocation();
@@ -100,18 +121,20 @@ function Application() {
               <PlaceDrawerProvider>
                 <RouteEffects />
                 <SmoothScroll />
-                <Routes>
-                  <Route path="/" element={<LandingPage />} />
-                  <Route path="/trips" element={<MyTripsPage />} />
-                  <Route path="/trip/:id" element={<TripPage />} />
-                  <Route path="/s/:token" element={<SharedTripPage />} />
-                  <Route path="/pricing" element={<PricingPage />} />
-                  <Route path="/billing/checkout/:paymentId" element={<BillingCheckoutPage />} />
-                  <Route path="/settings" element={<SettingsPage />} />
-                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                  <Route path="/reset-password" element={<ResetPasswordPage />} />
-                  <Route path="*" element={<NotFoundPage />} />
-                </Routes>
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
+                    <Route path="/" element={<LandingPage />} />
+                    <Route path="/trips" element={<MyTripsPage />} />
+                    <Route path="/trip/:id" element={<TripPage />} />
+                    <Route path="/s/:token" element={<SharedTripPage />} />
+                    <Route path="/pricing" element={<PricingPage />} />
+                    <Route path="/billing/checkout/:paymentId" element={<BillingCheckoutPage />} />
+                    <Route path="/settings" element={<SettingsPage />} />
+                    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                    <Route path="/reset-password" element={<ResetPasswordPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Routes>
+                </Suspense>
                 <LocationPermissionToast />
                 <WelcomeAuthPrompt />
                 <AuthModal />
