@@ -37,7 +37,7 @@ def candidate(**fields):
 def test_query_matrix_and_tags():
     from app.services.interests import INTEREST_DEFINITIONS
 
-    districts = {f"Quận {n}" for n in (1, 3, 5, 10, 11)}
+    districts = {f"Quận {n}" for n in (1, 3, 5, 10, 11)} | {"Bình Thạnh", "Thủ Đức"}
     expected_groups = {
         "an_vat",
         "khu_vui_choi",
@@ -138,7 +138,8 @@ def test_filters_reject_bad_candidate(changes):
 def test_dedup_and_cap():
     first = candidate()
     similar = candidate(name="Chè Mây Tím!", name_vi="Chè Mây Tím!", lat="10.774")
-    close = candidate(name="Ốc Chanh", name_vi="Ốc Chanh", lat="10.7726")
+    close_similar = candidate(name="Chè Mây Tím Quán", name_vi="Chè Mây Tím Quán", lat="10.7726")
+    close_different = candidate(name="Ốc Chanh", name_vi="Ốc Chanh", lat="10.7726")
     other = candidate(name="Bánh Vàng", name_vi="Bánh Vàng", lat="10.774")
     catalog = [
         dict(
@@ -149,22 +150,32 @@ def test_dedup_and_cap():
             longitude=106.698,
         )
     ]
-    assert d.filter_rows([similar, close], catalog, None) == []
-    assert [r["name"] for r in d.filter_rows([first, similar, close, other], [], None)] == [
+    assert d.filter_rows([similar, close_similar], catalog, None) == []
+    assert [r["name"] for r in d.filter_rows([close_different], catalog, None)] == [
+        close_different["name"]
+    ]
+    assert [r["name"] for r in d.filter_rows([first, similar, close_similar, other], [], None)] == [
         first["name"],
         other["name"],
     ]
     assert len(d.filter_rows([first, other], [], None, cap=1)) == 1
-    assert (
-        len(
-            d.filter_rows(
-                [first, close | {"group": "tttm", "category": "shopping", "review_count": "300"}],
-                [],
-                None,
-            )
-        )
-        == 1
+    # Hai địa danh không phải ẩm thực/đồ uống cách < 80m vẫn được coi là trùng.
+    mall_a = candidate(
+        name="Trung tâm Thương mại A",
+        name_vi="Trung tâm Thương mại A",
+        group="tttm",
+        category="shopping",
+        review_count="300",
     )
+    temple_b = candidate(
+        name="Landmark B",
+        name_vi="Landmark B",
+        group="chua_nha_tho",
+        category="culture",
+        lat="10.7726",
+        review_count="300",
+    )
+    assert len(d.filter_rows([mall_a, temple_b], [], None)) == 1
 
 
 def test_cached_run_then_two_source_filter(tmp_path, monkeypatch):
@@ -271,6 +282,120 @@ def test_opera_house_nearby_alias_across_categories():
     old = candidate(name="Nhà hát Thành phố", name_vi="Nhà hát Thành phố", category="attraction")
     assert d.duplicate(row, [old | {"lat": 10.7729}])
     assert not d.duplicate(row, [old | {"lat": 10.7745}])
+
+
+def test_duplicate_allows_nearby_distinct_eateries_and_distant_branches():
+    # Tọa độ thật từ T-179/Q1 (6 quán bị chặn nhầm bởi luật <80m cũ) và lân cận T-178/Q1.
+    q1_pairs = [
+        (
+            candidate(
+                name="Cơm Tấm Dì Út", name_vi="Cơm Tấm Dì Út", lat=10.7605045, lng=106.6904542
+            ),
+            candidate(
+                name="Tiệm lẩu Hongkong - Binloship 打邊爐",
+                name_vi="Tiệm lẩu Hongkong - Binloship 打邊爐",
+                lat=10.7602242,
+                lng=106.6907688,
+            ),
+        ),
+        (
+            candidate(
+                name="Ma Oi - Bun Bo Hue - Hue-style Beef Noodle Soup",
+                name_vi="Ma Oi - Bun Bo Hue - Hue-style Beef Noodle Soup",
+                lat=10.7905343,
+                lng=106.6920808,
+            ),
+            candidate(
+                name="Sushi Masa - Thach Thi Thanh",
+                name_vi="Sushi Masa - Thach Thi Thanh",
+                lat=10.7905328,
+                lng=106.6924793,
+            ),
+        ),
+        (
+            candidate(name="Bún Bò Gánh", name_vi="Bún Bò Gánh", lat=10.7738675, lng=106.6947143),
+            candidate(
+                name="Miếu Năm Bà Ngũ Hành Tao Đàn",
+                name_vi="Miếu Năm Bà Ngũ Hành Tao Đàn",
+                category="culture",
+                lat=10.7736454,
+                lng=106.6941956,
+            ),
+        ),
+        (
+            candidate(
+                name="Quán Bún Bò Tây Lộc",
+                name_vi="Quán Bún Bò Tây Lộc",
+                lat=10.791804,
+                lng=106.7003164,
+            ),
+            candidate(
+                name="Lẩu HongKong Tiêm Sa Chuỷ 80s - Dakao Q1",
+                name_vi="Lẩu HongKong Tiêm Sa Chuỷ 80s - Dakao Q1",
+                lat=10.7916895,
+                lng=106.7003435,
+            ),
+        ),
+        (
+            candidate(
+                name="Bánh Mì Bảy Hổ", name_vi="Bánh Mì Bảy Hổ", lat=10.790203, lng=106.696559
+            ),
+            candidate(
+                name="Du Concept",
+                name_vi="Du Concept",
+                category="entertainment",
+                lat=10.7900833,
+                lng=106.6960439,
+            ),
+        ),
+        (
+            candidate(
+                name="Chill Thái - Thai Food",
+                name_vi="Chill Thái - Thai Food",
+                lat=10.762092,
+                lng=106.6939671,
+            ),
+            candidate(
+                name="Linh Son Buddhist Temple",
+                name_vi="Linh Son Buddhist Temple",
+                category="culture",
+                lat=10.7625151,
+                lng=106.6942985,
+            ),
+        ),
+    ]
+    for new_row, existing_row in q1_pairs:
+        assert not d.duplicate(new_row, [existing_row])
+
+    # Hai chi nhánh cùng tên ở 2 quận khác nhau (cách 3,48 km >= 300 m) -> không trùng.
+    branch_q10 = candidate(
+        name="Ẩm Thực Quê Nhà Quận 10",
+        name_vi="Ẩm Thực Quê Nhà Quận 10",
+        district="Quận 10",
+        lat=10.7691775,
+        lng=106.6662679,
+    )
+    branch_q3 = candidate(
+        name="Ẩm Thực Quê Nhà Quận 3",
+        name_vi="Ẩm Thực Quê Nhà Quận 3",
+        district="Quận 3",
+        lat=10.7845444,
+        lng=106.694033,
+    )
+    assert not d.duplicate(branch_q10, [branch_q3])
+
+    # Thiếu tọa độ một bên -> quay về chỉ xét tên >= 0,85.
+    assert d.duplicate(branch_q10 | {"lat": "", "lng": ""}, [branch_q3])
+
+
+def test_new_districts_binh_thanh_and_thu_duc_boundaries():
+    assert d.in_district(10.7950, 106.7219, "Bình Thạnh")  # Landmark 81
+    assert d.in_district(10.8030, 106.6990, "Bình Thạnh")  # Lăng Ông Bà Chiểu
+    assert d.in_district(10.8022, 106.7404, "Thủ Đức")  # Vincom Mega Mall Thảo Điền
+    assert d.in_district(10.8665, 106.8030, "Thủ Đức")  # Suối Tiên
+    assert d.in_district(10.7725, 106.6980, "Quận 1")  # Chợ Bến Thành
+    assert not d.in_district(10.7725, 106.6980, "Bình Thạnh")
+    assert not d.in_district(10.7725, 106.6980, "Thủ Đức")
 
 
 def _feed_html(count: int, *, end_marker: str = "") -> str:

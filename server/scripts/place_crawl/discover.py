@@ -47,7 +47,12 @@ CACHE = SERVER / "scripts/.cache/discover"
 CATALOG = SERVER / "app/db/places_catalog.json"
 # Simplified Nominatim geometries (OSM relation IDs and ODbL attribution in each file).
 BOUNDARIES = SERVER / "app/tests/fixtures/boundaries"
-DISTRICTS = tuple(f"Quận {n}" for n in (1, 3, 5, 10, 11))
+DISTRICTS = (*tuple(f"Quận {n}" for n in (1, 3, 5, 10, 11)), "Bình Thạnh", "Thủ Đức")
+FOOD_DRINK_CATEGORIES = frozenset({"food", "cafe"})
+DUP_NAME_SIMILARITY = 0.85
+DUP_NAME_MAX_METERS = 300.0
+DUP_CLOSE_METERS = 80.0
+DUP_CLOSE_SIMILARITY = 0.5
 FIELDS = tuple(
     "name name_vi address district category lat lng group tags source source_url "
     "evidence rating review_count gmaps_category".split()
@@ -1302,18 +1307,31 @@ def similarity(left, right):
     return SequenceMatcher(None, slugify(left), slugify(right), autojunk=False).ratio()
 
 
+def _is_food_or_drink(item):
+    return (item.get("category") or "").strip().casefold() in FOOD_DRINK_CATEGORIES
+
+
 def duplicate(row, existing):
-    names = {row["name"], row["name_vi"]}
+    names = {row.get("name"), row.get("name_vi")} - {None, ""}
     lat = number(row.get("latitude", row.get("lat")))
     lng = number(row.get("longitude", row.get("lng")))
+    row_food = _is_food_or_drink(row)
     for old in existing:
-        aliases = {old.get("name_vi"), old["name"]} - {None, ""}
-        if any(similarity(a, b) >= 0.85 for a in names for b in aliases):
+        aliases = {old.get("name_vi"), old.get("name")} - {None, ""}
+        max_sim = max((similarity(a, b) for a in names for b in aliases), default=0.0)
+        y = number(old.get("latitude", old.get("lat")))
+        x = number(old.get("longitude", old.get("lng")))
+        if lat is None or lng is None or y is None or x is None:
+            if max_sim >= DUP_NAME_SIMILARITY:
+                return True
+            continue
+        dist = haversine_m(lat, lng, y, x)
+        if max_sim >= DUP_NAME_SIMILARITY and dist < DUP_NAME_MAX_METERS:
             return True
-        if lat is not None and lng is not None:
-            y = number(old.get("latitude", old.get("lat")))
-            x = number(old.get("longitude", old.get("lng")))
-            if y is not None and x is not None and haversine_m(lat, lng, y, x) < 80:
+        if dist < DUP_CLOSE_METERS:
+            if max_sim >= DUP_CLOSE_SIMILARITY:
+                return True
+            if not row_food and not _is_food_or_drink(old):
                 return True
     return False
 
@@ -1407,7 +1425,7 @@ def main(argv=None):
             "--districts",
             nargs="+",
             metavar="DISTRICT",
-            help="Giới hạn quận (mặc định cả 5 quận)",
+            help="Giới hạn quận (mặc định cả 7 quận)",
         )
     for command in (run, filt):
         command.add_argument("--cache-dir", type=Path, default=CACHE)
