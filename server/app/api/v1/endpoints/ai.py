@@ -35,6 +35,7 @@ from app.services.billing_service import (
     ip_owner_key,
     update_quota,
 )
+from app.services.exposure_service import exposure_owner_key, safe_load_exposure
 from app.services.gemini_service import GeminiService, GeminiServiceError
 from app.services.places_service import active_districts, search_places
 
@@ -76,6 +77,13 @@ def _to_place_response(place: dict[str, Any]) -> PlaceResponse:
         category=category,
         catalog_category=raw_category,
         tags=place.get("tags") or [],
+        type_code=place.get("type_code"),
+        cuisine_code=place.get("cuisine_code"),
+        brand=place.get("brand"),
+        duration_min=place.get("duration_min"),
+        group_key=place.get("group_key"),
+        meal_roles=place.get("meal_roles"),
+        best_times=place.get("best_times"),
         description=str(place.get("description") or ""),
         address=str(place.get("address") or ""),
         district=str(place.get("district") or ""),
@@ -123,6 +131,14 @@ async def _validate_meal_districts(payload: TripConceptRequest, db: AsyncSession
     requested = {p.district for p in payload.meals if p.area == "district"}
     if requested and requested.difference(row["district"] for row in await active_districts(db)):
         raise HTTPException(422, "Quận của bữa ăn phải có địa điểm đang hoạt động.")
+
+
+async def _load_exposure(
+    db: AsyncSession, user: User | None, session_id: str | None
+) -> dict[str, int]:
+    """T-174: this traveler's shown/visited counters; empty for an anonymous request."""
+    key = exposure_owner_key(user.id if user else None, session_id)
+    return await safe_load_exposure(db, [key])
 
 
 def _service_unavailable() -> HTTPException:
@@ -197,6 +213,7 @@ async def suggest_trip_concept(
     check_ai_rate_limit("concept", build_owner_key(user, session_id), _client_ip(request))
     service = _get_service(request)
     places = await _load_catalog(db)
+    exposure = await _load_exposure(db, user, session_id)
     return await _run_with_quota(
         db,
         user,
@@ -205,7 +222,7 @@ async def suggest_trip_concept(
         entitlements,
         "ai_trips_per_month",
         current_month_period(),
-        lambda: service.suggest_concept(payload, places),
+        lambda: service.suggest_concept(payload, places, exposure=exposure),
         consume=False,
     )
 
@@ -222,6 +239,7 @@ async def generate_trip_itinerary(
     entitlements = await enforce_max_days(db, user, session_id, payload.days)
     service = _get_service(request)
     places = await _load_catalog(db)
+    exposure = await _load_exposure(db, user, session_id)
 
     return await _run_with_quota(
         db,
@@ -231,7 +249,7 @@ async def generate_trip_itinerary(
         entitlements,
         "ai_trips_per_month",
         current_month_period(),
-        lambda: service.generate_itinerary(payload, places),
+        lambda: service.generate_itinerary(payload, places, exposure=exposure),
     )
 
 

@@ -45,7 +45,7 @@ from app.core.security import (
     normalize_recovery_code,
     verify_password,
 )
-from app.db.models import PasswordResetToken, Trip, User
+from app.db.models import PasswordResetToken, PlaceExposure, Trip, User
 from app.db.session import get_db
 from app.schemas.user import (
     AuthResponse,
@@ -62,6 +62,7 @@ from app.schemas.user import (
     VerifyEmailRequest,
 )
 from app.services import email_service
+from app.services.exposure_service import exposure_owner_key, safe_merge_owner
 from app.services.notification_service import (
     delete_user_notifications,
     safe_create_notification,
@@ -176,6 +177,8 @@ async def _claim_guest_trips(user: User, session_id: UUID | None, db: AsyncSessi
     )
     claimed_trips = len(result.scalars().all())
     await transfer_guest_notifications(db, session_id=sid, user_id=user.id)
+    # T-174: the account inherits the guest's "already shown / visited" counters.
+    await safe_merge_owner(db, exposure_owner_key(None, sid), exposure_owner_key(user.id, None))
     if claimed_trips > 0:
         await safe_create_notification(
             db,
@@ -699,6 +702,9 @@ async def delete_account(
     await delete_user_notifications(db, user.id)
     await db.execute(delete(Trip).where(Trip.user_id == user.id))
     await db.execute(delete(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
+    await db.execute(
+        delete(PlaceExposure).where(PlaceExposure.owner_key == exposure_owner_key(user.id, None))
+    )
     await db.delete(user)
     await db.commit()
     return {"success": True}

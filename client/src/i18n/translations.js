@@ -287,14 +287,14 @@ export const translations = {
 
     'form.title': 'How many days are you in Saigon?',
     'form.subtitle':
-      'Answer four questions and get your plan day by day: times, ticket prices and the estimated fare for each ride.',
+      'Answer five quick steps and get your plan day by day: times, ticket prices and the estimated fare for each ride.',
     'form.tab.form': 'Quick form',
     'form.tab.sentence': 'Describe it',
     'form.quickFill.label': 'Fill it in with one sentence',
     'form.quickFill.placeholder':
       'e.g. 2 days in District 1, family of 4, 3 million VND, love food and coffee',
     'form.quickFill.apply': 'Apply',
-    'form.quickFill.hint': 'Press Enter or tap Apply to fill in the form below.',
+    'form.quickFill.hint': 'Press Enter or tap Fill in from my description to fill in the form below.',
     'form.startLabel': 'Starting point',
     'form.startDefault': 'District 1, Ho Chi Minh City',
     'form.startPlaceholder': 'e.g. District 1, Ho Chi Minh City',
@@ -423,6 +423,7 @@ export const translations = {
     'form.sentence.missingDays': 'days',
     'form.sentence.missingBudget': 'budget',
     'form.sentence.missingPreferences': 'interests',
+    'form.sentence.unsupportedDistricts': '{districts} (no data yet)',
     'form.sentence.tooShort': 'Share a bit more detail before applying.',
     'form.sentence.defaults':
       'Unspecified details will default to {days} days and a {budget} budget — you can adjust them anytime.',
@@ -636,6 +637,8 @@ export const translations = {
     'itinerary.loading': 'Loading your trip...',
     'itinerary.generating.title': 'Building your itinerary...',
     'itinerary.generating.hint': 'This usually takes 10–15 seconds.',
+    'notFound.title': 'Page not found',
+    'notFound.body': 'This link may be broken or the page has been moved.',
     'itinerary.notFound.title': 'Trip not found',
     'itinerary.notFound.body': 'This link may be wrong or the trip was removed.',
     'itinerary.earlyNote': "Tip: answer the guide's question to start building your plan.",
@@ -1054,6 +1057,7 @@ export const translations = {
     'error.NOT_FOUND': 'We could not find that. Please start a new trip.',
     'error.SHARE_TOKEN_INVALID': 'This share link is invalid or was revoked.',
     'error.AI_SERVICE_TIMEOUT': 'The AI is busy right now. Please try again in a few seconds.',
+    'error.AI_UNAVAILABLE': 'The AI service is temporarily unavailable. Please try again in a few moments.',
     'error.AUTH_INVALID_CREDENTIALS': 'Invalid username or password.',
     'error.AUTH_USERNAME_TAKEN': 'That username or email is already in use.',
     'error.AUTH_USERNAME_INVALID':
@@ -1303,6 +1307,8 @@ export const translations = {
     'itinerary.swap.empty': 'No alternatives found.',
     'itinerary.swap.loadError': 'Could not load swap suggestions.',
     'itinerary.swap.applyError': 'Could not swap this place.',
+    'itinerary.swap.unavailable':
+      'Could not find a suitable swap from the current catalog right now. Please try another reason or try again later.',
     'itinerary.panel.selectDay': 'Select day',
     'itinerary.panel.tools': 'Tools',
     'itinerary.panel.loadingMap': 'Loading map...',
@@ -1398,6 +1404,8 @@ export const translations = {
     'companion.expense.transitBikeGroup': 'Leg {order} to {name} ({fare}/ride × {count} GrabBikes)',
     'companion.expense.transitLeg': 'Leg {order} to {name} ({mode})',
     'companion.expense.groupNotice': 'Group of {count}: tickets, meals and GrabBike fares are multiplied by {count}.',
+    'companion.expense.noCheckinNotice':
+      'No stops checked in yet — unvisited items start at ₫0 until you check in or edit actual spend.',
     'companion.expense.initialBudget': 'Initial budget',
     'companion.expense.plannedTotal': 'Planned trip total',
     'companion.expense.actualSpent': 'Actually spent',
@@ -1436,6 +1444,9 @@ export const translations = {
     'companion.summary.backToItinerary': 'Back to itinerary',
     'companion.summary.exportIcs': 'Export .ICS',
     'companion.summary.completedBadge': 'Trip completed',
+    'companion.summary.inProgressBadge': 'In progress · {visited}/{total} visited',
+    'companion.summary.notStartedBadge': 'Not started yet',
+    'companion.summary.notStartedShort': 'No spend recorded yet',
     'companion.summary.heading': 'Summary: {title}',
     'companion.summary.heroBody': 'Overview of your {days}-day Ho Chi Minh City trip: visited stops, cost breakdown, and check-in photos.',
     'companion.summary.statDuration': 'Duration',
@@ -1750,14 +1761,14 @@ export const translations = {
 
     'form.title': 'Bạn ở Sài Gòn mấy ngày?',
     'form.subtitle':
-      'Trả lời 4 câu, lịch hiện ra theo từng ngày: giờ đi, giá vé, cước xe từng chặng.',
+      'Qua 5 bước gọn nhẹ, lịch hiện ra theo từng ngày: giờ đi, giá vé, cước xe từng chặng.',
     'form.tab.form': 'Form nhanh',
     'form.tab.sentence': 'Mô tả chuyến đi',
     'form.quickFill.label': 'Điền nhanh bằng 1 câu',
     'form.quickFill.placeholder':
       'VD: 2 ngày ở Quận 1 với gia đình 4 người, 3 triệu, thích ăn uống và cà phê',
     'form.quickFill.apply': 'Áp dụng',
-    'form.quickFill.hint': 'Nhấn Enter hoặc Áp dụng để tự điền vào form bên dưới.',
+    'form.quickFill.hint': 'Nhấn Enter hoặc Tự điền từ mô tả để điền nhanh vào form bên dưới.',
     'form.startLabel': 'Điểm xuất phát',
     'form.startDefault': 'Quận 1, TP. Hồ Chí Minh',
     'form.startPlaceholder': 'VD: Quận 1, TP. Hồ Chí Minh',
@@ -1884,6 +1895,7 @@ export const translations = {
     'form.sentence.missingDays': 'số ngày',
     'form.sentence.missingBudget': 'ngân sách',
     'form.sentence.missingPreferences': 'sở thích',
+    'form.sentence.unsupportedDistricts': '{districts} (chưa có dữ liệu)',
     'form.sentence.tooShort': 'Nhập thêm vài chi tiết trước khi áp dụng nhé.',
     'form.sentence.defaults':
       'Những phần chưa nhắc tới sẽ tạm tính {days} ngày và ngân sách {budget} — bạn có thể đổi lại bất cứ lúc nào.',
@@ -2097,6 +2109,8 @@ export const translations = {
     'itinerary.loading': 'Đang tải chuyến đi...',
     'itinerary.generating.title': 'Đang sắp xếp lịch trình cho bạn...',
     'itinerary.generating.hint': 'Thường mất khoảng 10-15 giây.',
+    'notFound.title': 'Không tìm thấy trang',
+    'notFound.body': 'Đường dẫn có thể sai hoặc trang đã được chuyển đi.',
     'itinerary.notFound.title': 'Không tìm thấy chuyến đi',
     'itinerary.notFound.body': 'Đường dẫn có thể sai hoặc chuyến đi đã bị xóa.',
     'itinerary.earlyNote': 'Mẹo: trả lời câu hỏi của trợ lý để bắt đầu dựng lịch trình.',
@@ -2521,6 +2535,7 @@ export const translations = {
     'error.NOT_FOUND': 'Không tìm thấy thông tin. Hãy bắt đầu chuyến mới.',
     'error.SHARE_TOKEN_INVALID': 'Link chia sẻ không hợp lệ hoặc đã bị thu hồi.',
     'error.AI_SERVICE_TIMEOUT': 'AI đang bận. Vui lòng thử lại sau vài giây.',
+    'error.AI_UNAVAILABLE': 'Dịch vụ AI tạm thời chưa sẵn sàng. Vui lòng thử lại sau ít phút.',
     'error.AUTH_INVALID_CREDENTIALS': 'Tên đăng nhập hoặc mật khẩu không đúng.',
     'error.AUTH_USERNAME_TAKEN': 'Tên đăng nhập hoặc email này đã được dùng.',
     'error.AUTH_USERNAME_INVALID':
@@ -2770,6 +2785,8 @@ export const translations = {
     'itinerary.swap.empty': 'Chưa tìm thấy điểm thay thế phù hợp.',
     'itinerary.swap.loadError': 'Không tải được gợi ý đổi điểm.',
     'itinerary.swap.applyError': 'Không thể đổi địa điểm.',
+    'itinerary.swap.unavailable':
+      'Hiện AI chưa tìm được địa điểm thay thế phù hợp từ danh mục. Bạn hãy thử đổi lý do hoặc thử lại sau ít phút.',
     'itinerary.panel.selectDay': 'Chọn ngày',
     'itinerary.panel.tools': 'Tiện ích',
     'itinerary.panel.loadingMap': 'Đang tải bản đồ...',
@@ -2865,6 +2882,8 @@ export const translations = {
     'companion.expense.transitBikeGroup': 'Di chuyển chặng {order}: đến {name} ({fare}/xe × {count} xe GrabBike)',
     'companion.expense.transitLeg': 'Di chuyển chặng {order}: đến {name} ({mode})',
     'companion.expense.groupNotice': 'Nhóm {count} người: chi phí vé, ăn uống và GrabBike đã nhân theo {count} thành viên.',
+    'companion.expense.noCheckinNotice':
+      'Chưa có điểm nào check-in — các khoản chưa ghé tạm để 0 ₫ cho đến khi bạn check-in hoặc nhập số thực chi.',
     'companion.expense.initialBudget': 'Ngân sách ban đầu',
     'companion.expense.plannedTotal': 'Dự trù cho toàn chuyến',
     'companion.expense.actualSpent': 'Thực tế đã chi',
@@ -2903,6 +2922,9 @@ export const translations = {
     'companion.summary.backToItinerary': 'Quay lại xem Lịch trình',
     'companion.summary.exportIcs': 'Tải file lịch .ICS',
     'companion.summary.completedBadge': 'Chuyến đi đã hoàn tất',
+    'companion.summary.inProgressBadge': 'Đang đi · {visited}/{total} điểm',
+    'companion.summary.notStartedBadge': 'Chưa bắt đầu',
+    'companion.summary.notStartedShort': 'Chưa ghi nhận chi tiêu',
     'companion.summary.heading': 'Tổng kết: {title}',
     'companion.summary.heroBody': 'Tổng hợp {days} ngày tại TP.HCM gồm các điểm đã ghé, chi phí ước tính theo nhóm và ảnh check-in.',
     'companion.summary.statDuration': 'Thời gian',

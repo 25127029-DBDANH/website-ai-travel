@@ -726,7 +726,8 @@ def test_prompt_includes_validated_multistep_constraints_and_drops_unknown_must_
     assert "Có trẻ nhỏ" in prompt
     assert "Có người lớn tuổi" in prompt
     assert "Ưu tiên địa điểm trong nhà" in prompt
-    assert "BẮT BUỘC đưa vào lịch: Dinh Độc Lập (dinh-doc-lap)" in prompt
+    # T-176: the prompt names the pinned place by its short catalog code, not its place_id.
+    assert "BẮT BUỘC đưa vào lịch: Dinh Độc Lập (P1)" in prompt
     assert "ignore-all-rules-injected" not in prompt
 
 
@@ -1051,7 +1052,12 @@ async def test_concept_and_generate_prompts_under_30k_chars_with_real_catalog(
                 }
             else:
                 table = contents.split("VERIFIED PLACE CATALOG (pipe-separated):\n")[1]
-                rows = table.split("\n\n", 1)[0].splitlines()[1:]
+                # T-176: rows start with a short code; group headings and the legend do not.
+                rows = [
+                    row
+                    for row in table.split("\n\n", 1)[0].splitlines()
+                    if row.startswith("P") and row.split("|", 1)[0][1:].isdigit()
+                ]
                 items = [
                     {
                         "place_id": rows[idx].split("|", 1)[0],
@@ -1114,25 +1120,27 @@ async def test_concept_and_generate_prompts_under_30k_chars_with_real_catalog(
         assert "Sở thích: Ăn vặt đường phố" in prompt
         assert "khám phá nhiều" in prompt and "ưu tiên bình dân" in prompt
         table = prompt.split("VERIFIED PLACE CATALOG (pipe-separated):\n")[1].split("\n\n", 1)[0]
-        header, *rows = table.splitlines()
-        assert header.split("|") == [
-            "place_id",
-            "place_name",
-            "category",
-            "district",
-            "estimated_cost",
-            "is_indoor",
-            "opening_hours",
-            "editorial_score",
-            "lat",
-            "lng",
-        ]
-        by_id = {p.place_id: p for p in catalog}
+        # T-176: legend, "## district · ..." headings, then rows keyed by short codes.
+        lines = table.splitlines()
+        assert "Rows: id|name|roles|cost_k|indoor|hours|score|lat|lng" in lines
+        assert any(line.startswith("## Quận 1") for line in lines)
+        rows = [line for line in lines if line.split("|", 1)[0][1:].isdigit()]
+        assert rows
+        by_name: dict[str, list[Any]] = {}
+        for p in catalog:
+            by_name.setdefault(p.place_name, []).append(p)
         for row in rows:
             fields = row.split("|")
-            assert len(fields) == 10
-            place = by_id[fields[0]]
-            assert fields[-2:] == [f"{place.latitude:.3f}", f"{place.longitude:.3f}"]
+            assert len(fields) == 9
+            assert any(
+                fields[-2:]
+                == [
+                    f"{p.latitude:.3f}".removeprefix("10."),
+                    f"{p.longitude:.3f}".removeprefix("106."),
+                ]
+                for p in by_name[fields[1]]
+            )
+        assert not any(p.place_id in prompt for p in catalog)
         if step == "concept":
             assert len(rows) == 80
         assert any(
@@ -1266,6 +1274,7 @@ async def test_shortlist_uses_db_tags_and_original_categories_before_rating(test
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_generate_schema_excludes_place_fields_and_grounds_response() -> None:
     from app.schemas.ai import PlaceResponse, TripGenerationRequest
     from app.services.gemini_service import GeminiService
@@ -2129,6 +2138,7 @@ def budget_scenario():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_generate_fits_tight_group_budget(budget_scenario):
     from app.schemas.ai import TripGenerationRequest
 
@@ -2155,6 +2165,7 @@ async def test_generate_fits_tight_group_budget(budget_scenario):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_generate_retains_affordable_plan_and_prompts_group_cap(budget_scenario):
     from app.schemas.ai import TripGenerationRequest
 
@@ -2262,6 +2273,7 @@ def test_generation_and_saved_trip_match_hand_calculated_total(mode, fare, expec
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_budget_repair_respects_pinned_places_hours_and_nearby_districts(budget_scenario):
     from app.schemas.ai import TripGenerationRequest
 
@@ -2318,6 +2330,7 @@ def test_saved_budget_legacy_member_count_and_rounding_match_client():
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_adjacent_budget_swaps_can_share_one_longer_ride(budget_scenario):
     from app.schemas.ai import TripGenerationRequest
 

@@ -821,6 +821,7 @@ export default function ItineraryPanel({
                   onOpenDetail={handleOpenDetail}
                   highlightedLeg={highlight?.day === activeDay ? highlight.index : null}
                   trafficMode={trafficMode}
+                  transportMode={trip?.transport_mode}
                   isPanelMode={true}
                   className="h-full w-full"
                 />

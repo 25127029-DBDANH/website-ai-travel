@@ -3,14 +3,13 @@ import { useEffect, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 import {
-  CATALOG_DISTRICTS,
   derivePace,
   FORM_DIETARY,
   MAX_AVOID_DISTRICTS,
   MAX_MUST_VISIT,
   toggleListValue
 } from '../../lib/tripFormLogic.js';
-import { TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
+import { DISTRICTS, TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
 import { isImeComposing, normalizePlaceResult } from '../../lib/tripWizardLogic.js';
 import { Accordion, FieldError, HIGHLIGHT_RING, OptionChips, ToggleOption } from './controls.jsx';
 
@@ -25,7 +24,7 @@ const SECTION_FIELDS = {
 
 const ALL_ADVANCED_FIELDS = Object.values(SECTION_FIELDS).flat();
 
-export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', highlighted, onSearchPlaces }) {
+export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', highlighted, districtRows, onSearchPlaces }) {
   const [placeQuery, setPlaceQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -113,6 +112,15 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
   const empty = t('form.finetune.empty');
   const currentPace = derivePace(form);
   const currentPaceLabel = t(`form.option.pace.${currentPace}`);
+  const avoidList = form.avoid_districts || [];
+  const activeDistrictNames = Array.isArray(districtRows)
+    ? districtRows.map((row) => row?.district).filter(Boolean)
+    : DISTRICTS;
+  const avoidDistrictOptions = [
+    ...activeDistrictNames,
+    ...avoidList.filter((name) => !activeDistrictNames.includes(name))
+  ];
+
   const summaries = {
     pace: form.pace_override ? currentPaceLabel : t('form.summary.paceAuto', { pace: currentPaceLabel }),
     must_visit: mustVisit.length ? mustVisit.map((p) => p.name).join(', ') : empty,
@@ -365,33 +373,51 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
           open={isOpen('avoid')}
           onToggle={() => toggle('avoid')}
         >
-          <fieldset id="trip-avoid-districts" tabIndex={-1} className={cn('min-w-0 outline-none', hl('avoid_districts'))}>
+          <fieldset
+            id="trip-avoid-districts"
+            tabIndex={-1}
+            aria-invalid={Boolean(errors?.avoid_districts) || undefined}
+            aria-describedby={errors?.avoid_districts ? 'trip-avoid-districts-error' : 'trip-avoid-districts-hint'}
+            className={cn(
+              'min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2',
+              hl('avoid_districts')
+            )}
+          >
             <legend className="sr-only">{t('form.options.avoid_districts')}</legend>
-            <div className="flex flex-wrap gap-1.5">
-              {CATALOG_DISTRICTS.map(({ name }) => {
-                const selected = form.avoid_districts.includes(name);
-                const disabled = !selected && form.avoid_districts.length >= MAX_AVOID_DISTRICTS;
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    aria-pressed={selected}
-                    disabled={disabled}
-                    onClick={() => onPatch({ avoid_districts: toggleListValue(form.avoid_districts, name) })}
-                    className={cn(
-                      'min-h-10 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
-                      selected
-                        ? 'border-rose-300 bg-rose-50 text-rose-700'
-                        : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-rule'
-                    )}
-                  >
-                    {formatDistrictLabel(name, lang)}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-1.5 text-xs text-vn-ink-2">{t('form.options.avoidHint', { max: MAX_AVOID_DISTRICTS })}</p>
-            {form.avoid_districts.includes('Quận 1') && (
+            {avoidDistrictOptions.length === 0 ? (
+              <p role="status" className="text-xs text-vn-ink-2">
+                {t('form.districts.empty')}
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5">
+                {avoidDistrictOptions.map((name) => {
+                  const selected = avoidList.includes(name);
+                  const disabled = !selected && avoidList.length >= MAX_AVOID_DISTRICTS;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={disabled}
+                      onClick={() => onPatch({ avoid_districts: toggleListValue(avoidList, name) })}
+                      className={cn(
+                        'inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+                        selected
+                          ? 'border-rose-300 bg-rose-50 text-rose-700'
+                          : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:text-vn-ink'
+                      )}
+                    >
+                      {selected && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />}
+                      <span>{formatDistrictLabel(name, lang)}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <p id="trip-avoid-districts-hint" className="mt-1.5 text-xs text-vn-ink-2">
+              {t('form.options.avoidHint', { max: MAX_AVOID_DISTRICTS })}
+            </p>
+            {avoidList.includes('Quận 1') && (
               <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs font-semibold text-amber-700">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t('form.options.avoidDistrict1')}</span>

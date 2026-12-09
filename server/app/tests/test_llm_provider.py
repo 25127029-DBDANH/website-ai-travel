@@ -316,6 +316,7 @@ async def test_unrelated_400_is_not_a_format_downgrade() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_provider_itinerary_is_grounded_and_keeps_gemini_source() -> None:
     handler = Recorder(_ok(json.dumps(_plan(True)), USAGE))
     gemini = _gemini_client(_plan(False))
