@@ -1,3 +1,4 @@
+import { isDayLocked } from './billing.js';
 import { isValidSouthVnCoord } from './geoApi.js';
 import {
   defaultTripForm,
@@ -125,7 +126,7 @@ function budgetError(form, budgetDraft) {
   );
 }
 
-export function validateStep(stepId, form, { budgetDraft = null, now = new Date(), districtRows } = {}) {
+export function validateStep(stepId, form, { budgetDraft = null, now = new Date(), districtRows, maxDays = null } = {}) {
   const errors = {};
   if (!form || typeof form !== 'object') return errors;
 
@@ -140,6 +141,8 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       Object.assign(errors, validateDistricts(form));
       if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
         errors.days = 'days';
+      } else if (isDayLocked(form.days, maxDays)) {
+        errors.days = 'days_locked';
       }
       if (!isValidTravelDate(form.travel_date, now)) {
         errors.travel_date = 'travel_date';
@@ -474,4 +477,45 @@ export function stepOptionSelectKey(key, { open, activeIndex, selectedIndex, opt
     default:
       return { action: 'none', nextIndex: safeActive, preventDefault: false };
   }
+}
+
+export function deriveAddressPopupState({
+  listOpen = false,
+  suggestions = [],
+  searching = false,
+  searchStatus = ''
+} = {}) {
+  if (!listOpen) return 'closed';
+  if (Array.isArray(suggestions) && suggestions.length > 0) return 'suggestions';
+  if (searching) return 'searching';
+  if (searchStatus === 'rate_limited' || searchStatus === 'error' || searchStatus === 'empty') {
+    return searchStatus;
+  }
+  return 'closed';
+}
+
+export function resolveBudgetDraftState({ formBudget = 0, budgetDraft = null, focused = false } = {}) {
+  const trimmedDraft = budgetDraft !== null && budgetDraft !== undefined ? String(budgetDraft).trim() : null;
+  if (trimmedDraft === null) {
+    return { effectiveVnd: Math.max(0, Number(formBudget) || 0), inlineErrorKey: null };
+  }
+  if (trimmedDraft === '') {
+    return { effectiveVnd: 0, inlineErrorKey: focused ? null : 'budget' };
+  }
+  const draftNumber = Number(trimmedDraft);
+  if (!Number.isFinite(draftNumber) || draftNumber <= 0) {
+    return { effectiveVnd: 0, inlineErrorKey: 'budget' };
+  }
+  if (draftNumber > 1_000_000_000) {
+    return { effectiveVnd: Math.round(draftNumber), inlineErrorKey: 'budget_max' };
+  }
+  return { effectiveVnd: Math.round(draftNumber), inlineErrorKey: null };
+}
+
+export function isGroupCompanion(companions) {
+  return companions === 'friends' || companions === 'family';
+}
+
+export function isLargeGroupWalk(form) {
+  return form?.transport_mode === 'walk' && Number(form?.group_size) >= 6;
 }

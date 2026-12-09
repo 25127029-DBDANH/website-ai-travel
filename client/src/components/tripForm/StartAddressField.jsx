@@ -2,7 +2,7 @@ import { Loader2, LocateFixed, MapPin, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import { geoApi, isValidSouthVnCoord } from '../../lib/geoApi.js';
-import { isImeComposing } from '../../lib/tripWizardLogic.js';
+import { deriveAddressPopupState, isImeComposing } from '../../lib/tripWizardLogic.js';
 import { FieldError, HIGHLIGHT_RING } from './controls.jsx';
 
 const StartAddressMap = lazy(() => import('./StartAddressMap.jsx'));
@@ -75,6 +75,9 @@ export default function StartAddressField({
       return undefined;
     }
 
+    setSuggestions([]);
+    setListOpen(true);
+    setActiveIndex(-1);
     setSearching(true);
     setSearchStatus('');
 
@@ -227,8 +230,9 @@ export default function StartAddressField({
 
   const listboxId = `${baseId}-address-listbox`;
   const optionId = (idx) => `${baseId}-address-opt-${idx}`;
-  const hasSuggestionPopup = listOpen && suggestions.length > 0;
-  const showPopup = hasSuggestionPopup || (listOpen && Boolean(searchStatus));
+  const popupState = deriveAddressPopupState({ listOpen, suggestions, searching, searchStatus });
+  const hasSuggestionPopup = popupState === 'suggestions';
+  const showPopup = popupState !== 'closed';
 
   return (
     <div ref={rootRef} className={cn('min-w-0', highlighted && HIGHLIGHT_RING)}>
@@ -273,6 +277,7 @@ export default function StartAddressField({
           onChange={(event) => {
             shouldSearchRef.current = true;
             setGeoNotice('');
+            setSearchStatus('');
             onChange({
               start_location: event.target.value,
               start_lat: null,
@@ -373,11 +378,13 @@ export default function StartAddressField({
                 aria-live="polite"
                 className="px-3.5 py-2.5 text-xs font-medium text-vn-ink-2"
               >
-                {searchStatus === 'rate_limited'
-                  ? t('form.address.rateLimited')
-                  : searchStatus === 'error'
-                    ? t('form.address.searchError')
-                    : t('form.address.noResults')}
+                {popupState === 'searching'
+                  ? t('form.address.searching')
+                  : popupState === 'rate_limited'
+                    ? t('form.address.rateLimited')
+                    : popupState === 'error'
+                      ? t('form.address.searchError')
+                      : t('form.address.noResults')}
               </p>
             )}
           </div>

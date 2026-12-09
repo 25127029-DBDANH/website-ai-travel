@@ -3,16 +3,22 @@ import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 import { compactVnd, dayHoursSummaryText, derivePace, requestedMeals, selectedDistricts } from '../../lib/tripFormLogic.js';
+import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 
 export function stayLabel(form, t) {
   const value = String(form.start_location || '').trim();
   return value || t('form.summary.none');
 }
 
-function buildRows(form, t, lang) {
+function buildRows(form, t, lang, budgetDraft = null) {
   const interests = Array.isArray(form.interests) ? form.interests : [];
+  const { effectiveVnd: effectiveBudget } = resolveBudgetDraftState({
+    formBudget: form.budget,
+    budgetDraft,
+    focused: false
+  });
   const perPersonPerDay = Math.round(
-    (Number(form.budget) || 0) / Math.max(1, (form.group_size || 1) * (form.days || 1))
+    effectiveBudget / Math.max(1, (form.group_size || 1) * (form.days || 1))
   );
   const pace = derivePace(form);
   const paceLabel = t(`form.option.pace.${pace}`);
@@ -58,7 +64,7 @@ function buildRows(form, t, lang) {
       id: 'budget',
       step: 'vibe',
       label: t('form.summary.budget'),
-      value: formatVnd(Number(form.budget) || 0, lang),
+      value: formatVnd(effectiveBudget, lang),
       sub: t('form.summary.perPersonDay', { amount: compactVnd(perPersonPerDay, lang) })
     },
     {
@@ -142,8 +148,8 @@ function SummaryRows({ rows, onEdit, currentStep, t }) {
 }
 
 // Cột phải trên desktop.
-export function TripSummaryAside({ form, t, lang, matchInfo, onEdit, currentStep }) {
-  const rows = buildRows(form, t, lang);
+export function TripSummaryAside({ form, t, lang, matchInfo, onEdit, currentStep, budgetDraft = null }) {
+  const rows = buildRows(form, t, lang, budgetDraft);
   return (
     <aside
       aria-labelledby="trip-summary-title"
@@ -164,8 +170,8 @@ export function TripSummaryAside({ form, t, lang, matchInfo, onEdit, currentStep
 }
 
 // Thanh dính đáy trên mobile, mở rộng được.
-export function TripSummarySheet({ form, t, lang, matchInfo, onEdit, currentStep, open, onToggle }) {
-  const rows = buildRows(form, t, lang);
+export function TripSummarySheet({ form, t, lang, matchInfo, onEdit, currentStep, budgetDraft = null, open, onToggle }) {
+  const rows = buildRows(form, t, lang, budgetDraft);
   const interestsCount = Array.isArray(form.interests) ? form.interests.length : 0;
   return (
     <div className="mb-3 lg:hidden">

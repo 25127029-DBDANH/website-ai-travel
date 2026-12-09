@@ -39,7 +39,8 @@ import WizardProgress from './tripForm/WizardProgress.jsx';
 export default function TripForm({ focusTrigger = 0 } = {}) {
   const { lang, t } = useI18n();
   const { loading } = useAuth();
-  const { refreshEntitlements } = useEntitlements();
+  const { limits, refreshEntitlements } = useEntitlements();
+  const maxDays = limits?.max_days ?? null;
   const aiModel = useAiModelName();
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
@@ -276,7 +277,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
-    goToStep(firstIncompleteStep(adjusted.form, parsed));
+    goToStep(firstIncompleteStep(adjusted.form, parsed, { budgetDraft: null, districtRows, maxDays }));
   };
 
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
@@ -290,7 +291,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     if (targetIndex > currentIndex) {
       for (let i = Math.max(0, currentIndex); i < targetIndex; i += 1) {
         const id = WIZARD_STEPS[i].id;
-        const errors = validateStep(id, form, { budgetDraft, districtRows });
+        const errors = validateStep(id, form, { budgetDraft, districtRows, maxDays });
         if (Object.keys(errors).length > 0) {
           showErrorsOn(id, errors);
           return;
@@ -372,7 +373,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setQuickFillError('');
     setCancelToast('');
 
-    const validation = validateTripForm(form, budgetDraft, undefined, districtRows);
+    const validation = validateTripForm(form, budgetDraft, undefined, districtRows, maxDays);
     if (!validation.valid) {
       showErrorsOn(findStepForErrors(validation.errors) || step, validation.errors);
       return;
@@ -450,10 +451,10 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     });
   };
 
-  const statuses = stepStatus(form, { budgetDraft, districtRows });
+  const statuses = stepStatus(form, { budgetDraft, districtRows, maxDays });
   const searchPlaces = useCallback((params) => api.searchPlaces(params), []);
   const sharedStepProps = { form, onPatch: update, errors: fieldErrors, t, highlighted, headingRef: stepHeadingRef };
-  const summaryProps = { form, t, lang, matchInfo, onEdit: handleSelectStep, currentStep: step };
+  const summaryProps = { form, t, lang, matchInfo, onEdit: handleSelectStep, currentStep: step, budgetDraft };
 
   return (
     <>
