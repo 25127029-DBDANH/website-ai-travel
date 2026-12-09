@@ -5,11 +5,12 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
 from app.db.hcmc_data import PLACES
+from app.db.taxonomy import expand_cuisine, load_taxonomy
 from app.schemas.ai import (
     MEAL_WINDOWS,
     ItineraryItemResponse,
@@ -153,7 +154,15 @@ def _dessert(name: str, tags: tuple[str, ...]) -> bool:
 
 def is_dessert(place: PlaceResponse) -> bool:
     """Ice cream, chè, milk tea and bakeries may be a snack, never a main meal."""
+    if getattr(place, "type_code", None):
+        return place.type_code == "dessert"
     return _dessert(place.place_name, tuple(place.tags))
+
+
+def place_brand(place: PlaceResponse) -> str | None:
+    """Normalized chain name; one trip holds at most one branch of a chain (T-174)."""
+    brand = getattr(place, "brand", None)
+    return brand.strip().casefold() if isinstance(brand, str) and brand.strip() else None
 
 
 def coverage_targets(request: TripConceptRequest) -> list[str]:
@@ -196,8 +205,33 @@ def opening_intervals(opening_hours: Sequence[str]) -> list[tuple[int, int]]:
     return intervals
 
 
+# Labelled places (T-171) match the form value through taxonomy codes, not regex.
+# PlaceResponse has no dish list yet, so dishes come from the catalog by display name.
+_FORM_TARGETS = {
+    form: (
+        frozenset(code for c in target.get("cuisines") or [] for code in expand_cuisine(c)),
+        frozenset(target.get("dishes") or []),
+    )
+    for form, target in load_taxonomy()["form_cuisine_map"].items()
+}
+_DISH_CUISINE = {d["code"]: d["cuisine_code"] for d in load_taxonomy()["dishes"]}
+_CATALOG_DISHES = {
+    p["name_vi"] or p["name"]: tuple(p.get("dishes") or ()) for p in PLACES if p.get("dishes")
+}
+
+
 def matches_cuisine(place: PlaceResponse, cuisine: str) -> bool:
-    return cuisine == "any" or cuisine in _cuisines(place.place_name, tuple(place.tags))
+    if cuisine == "any":
+        return True
+    if not getattr(place, "type_code", None):  # not labelled yet: keep the regex guess
+        return cuisine in _cuisines(place.place_name, tuple(place.tags))
+    cuisines, dishes = _FORM_TARGETS.get(cuisine, (frozenset(), frozenset()))
+    if place.cuisine_code in cuisines:
+        return True
+    return any(
+        dish in dishes or _DISH_CUISINE.get(dish) in cuisines
+        for dish in _CATALOG_DISHES.get(place.place_name, ())
+    )
 
 
 def meal_at(category: str | None, start: str | None) -> Meal | None:
@@ -338,12 +372,25 @@ def schedule(
     places: Sequence[PlaceResponse],
     *,
     proposal: Sequence[ItineraryItemResponse] = (),
+    exposure: Mapping[str, float] | None = None,
 ) -> TripGenerationResponse:
-    """Match scarce slots first and reassign earlier venues if a later slot needs one."""
+    """Match scarce slots first and reassign earlier venues if a later slot needs one.
+
+    `exposure` (place_id -> how often this traveler already saw it) breaks ties toward
+    new places. A chain brand holds one slot at most, except for must-visit places.
+    """
+    exposure = exposure or {}
     slots = [s for d in range(1, request.days + 1) for s in day_slots(request, d)]
     wanted = {d: [p.meal for p in request.wanted_meals(d)] for d in range(1, request.days + 1)}
     by_id = {p.place_id: p for p in places}
     pinned = set(request.must_visit_ids).intersection(by_id)
+    pinned_brands = {place_brand(by_id[pid]) for pid in pinned} - {None}
+
+    def token(pid):
+        # Branches of one brand share a token, so the matching gives the brand one slot.
+        brand = place_brand(by_id[pid])
+        return ("brand", brand) if brand and pid not in pinned else pid
+
     proposed = {(p.day_number, p.order_index): p.place_id for p in proposal}
     supplied = {p.place_id: p.day_number for p in proposal}
     intervals = {p.place_id: opening_intervals(p.opening_hours) for p in places}
@@ -364,6 +411,8 @@ def schedule(
         pref = slot.meal
         eligible = {}
         for p in places:
+            if p.place_id not in pinned and place_brand(p) in pinned_brands:
+                continue
             if pref and (
                 p.category != "food"
                 or is_dessert(p)
@@ -422,6 +471,7 @@ def schedule(
                 p.district not in district_names,
                 bool(pref and not matches_cuisine(p, pref.cuisine)),
                 route,
+                exposure.get(pid, 0),
                 pid != proposed.get((slot.day, index % request.places_per_day + 1)),
                 supplied.get(pid) != slot.day,
                 not pref and p.category == "food",
@@ -431,18 +481,18 @@ def schedule(
             (pid for pid in domains[index] if (index, by_id[pid].category) not in bans), key=rank
         )
         for pid in ids:
-            if pid not in owner:
+            if token(pid) not in owner:
                 break
         else:
             for pid in ids:
-                if pid not in seen:
-                    seen.add(pid)
-                    if assign(owner[pid], seen, bans):
+                if token(pid) not in seen:
+                    seen.add(token(pid))
+                    if assign(owner[token(pid)], seen, bans):
                         break
             else:
                 return False
         chosen[index] = pid
-        owner[pid] = index
+        owner[token(pid)] = index
         return True
 
     def include_pins(bans):
@@ -675,6 +725,7 @@ def prefer_near_route_meals(
         return
     preferences = {p.meal: p for p in request.meals}
     used = {item.place_id for item in items}
+    brand_of = {p.place_id: place_brand(p) for p in places}
     for i, item in enumerate(items):
         if not item.meal or item.place_id in request.must_visit_ids:
             continue
@@ -694,9 +745,11 @@ def prefer_near_route_meals(
             )
 
         best, best_km = item, distance(item)
+        taken = {brand_of.get(other.place_id) for other in items if other is not item} - {None}
         for p in places:
             if (
                 p.place_id in used
+                or brand_of[p.place_id] in taken
                 or p.category != "food"
                 or is_dessert(p)
                 or p.district != item.district

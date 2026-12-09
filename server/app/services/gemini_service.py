@@ -10,8 +10,8 @@ import os
 import random
 import re
 import time
-from collections import deque
-from collections.abc import Callable, Sequence
+from collections import Counter, deque
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any, Literal, TypeVar
 
@@ -46,6 +46,7 @@ from app.services.meal_planning import (
     matches_cuisine,
     meal_at,
     opening_intervals,
+    place_brand,
     prefer_near_route_meals,
     schedule,
     uncovered_districts,
@@ -110,10 +111,28 @@ _MAX_TOTAL_TIMEOUT_SECONDS = 39.5
 _CONCEPT_SHORTLIST_LIMIT = 80
 _MAX_PROMPT_CHARS = 30_000
 _SIGHTSEEING_CATEGORIES = {"sightseeing", "culture", "attraction", "nature", "park"}
+# T-176: rows sit under "## district · category/type · cuisine" headings, use short codes
+# (P1..Pn) instead of UUIDs, and give meal roles as letters, so the same shortlist costs
+# far fewer prompt tokens.
 _CATALOG_HEADER = (
-    "place_id|place_name|category|district|estimated_cost|"
-    "is_indoor|opening_hours|editorial_score|lat|lng"
+    "Groups: ## district · category/type · cuisine\n"
+    "Rows: id|name|roles|cost_k|indoor|hours|score|lat|lng\n"
+    "id=place_id code. roles: B breakfast, L lunch, D dinner, S snack, R rest stop, "
+    "M main activity. cost_k=cost in thousand VND. indoor 1/0."
 )
+# Every HCMC row shares these coordinate prefixes; the prompt then keeps only the decimals.
+_LAT_PREFIX = "10."
+_LNG_PREFIX = "106."
+_COMPACT_COORDS_NOTE = f" lat/lng: decimals after {_LAT_PREFIX}/{_LNG_PREFIX}"
+_ROLE_LETTERS = {
+    "breakfast": "B",
+    "lunch": "L",
+    "dinner": "D",
+    "snack": "S",
+    "rest_stop": "R",
+    "main_activity": "M",
+}
+_SHORT_CODE_RE = re.compile(r"\bP(\d{1,4})\b")
 _RETRYABLE_ERROR_NAMES = {
     "ConnectError",
     "ConnectTimeout",
@@ -305,13 +324,81 @@ def _compact_opening_hours(opening_hours: Sequence[str]) -> str:
     return joined[:40] if joined else "-"
 
 
-def _format_catalog_row(place: PlaceResponse) -> str:
+def _short_codes(places: Sequence[PlaceResponse]) -> dict[str, str]:
+    """Short prompt code -> place_id, in shortlist order. Built per call, never shared."""
+    return {f"P{index}": place.place_id for index, place in enumerate(places, start=1)}
+
+
+def _format_cost_k(cost: int) -> str:
+    thousands = cost / 1000
+    return str(int(thousands)) if thousands == int(thousands) else f"{thousands:.1f}"
+
+
+def _format_catalog_row(place: PlaceResponse, code: str, compact_coords: bool = False) -> str:
+    roles = "".join(_ROLE_LETTERS.get(role, "") for role in place.meal_roles or []) or "-"
+    lat, lng = f"{place.latitude:.3f}", f"{place.longitude:.3f}"
+    if compact_coords:
+        lat, lng = lat.removeprefix(_LAT_PREFIX), lng.removeprefix(_LNG_PREFIX)
     return (
-        f"{_clean_catalog_cell(place.place_id)}|{_clean_catalog_cell(place.place_name)}|"
-        f"{_clean_catalog_cell(place.category)}|{_clean_catalog_cell(place.district)}|"
-        f"{place.estimated_cost}|{str(place.is_indoor).lower()}|"
-        f"{_compact_opening_hours(place.opening_hours)}|{place.editorial_score:.1f}|"
-        f"{place.latitude:.3f}|{place.longitude:.3f}"
+        f"{code}|{_clean_catalog_cell(place.place_name)}|{roles}|"
+        f"{_format_cost_k(place.estimated_cost)}|{int(place.is_indoor)}|"
+        f"{_compact_opening_hours(place.opening_hours)}|{place.editorial_score:.1f}|{lat}|{lng}"
+    )
+
+
+def _format_catalog(places: Sequence[PlaceResponse]) -> str:
+    """Pipe catalog grouped by district, category/type and cuisine, in a fixed order."""
+    compact = all(
+        f"{p.latitude:.3f}".startswith(_LAT_PREFIX) and f"{p.longitude:.3f}".startswith(_LNG_PREFIX)
+        for p in places
+    )
+    groups: dict[tuple[str, str, str], list[str]] = {}
+    for code, place in zip(_short_codes(places), places, strict=True):
+        kind = _clean_catalog_cell(place.category)
+        if place.type_code and place.type_code != place.category:
+            kind = f"{kind}/{_clean_catalog_cell(place.type_code)}"
+        key = (
+            _clean_catalog_cell(place.district),
+            kind,
+            _clean_catalog_cell(place.cuisine_code or ""),
+        )
+        groups.setdefault(key, []).append(_format_catalog_row(place, code, compact))
+    lines = [_CATALOG_HEADER + (_COMPACT_COORDS_NOTE if compact else "")]
+    for (district, kind, cuisine), rows in sorted(groups.items()):
+        lines.append(" · ".join(filter(None, (f"## {district}", kind, cuisine))))
+        lines.extend(rows)
+    return "\n".join(lines)
+
+
+def _decode_plan(
+    plan: ItineraryPlanResponse, places: Sequence[PlaceResponse]
+) -> ItineraryPlanResponse:
+    """Map the AI's short codes back to place_id; anything else is an invalid stop."""
+    codes = _short_codes(places)
+    items = []
+    for item in plan.itinerary_items:
+        place_id = codes.get(item.place_id.strip().upper())
+        if place_id is None:
+            raise ValueError("AI returned a place code that is not in the prompt catalog.")
+        items.append(item.model_copy(update={"place_id": place_id}))
+    return ItineraryPlanResponse(itinerary_items=items)
+
+
+def _decode_concept(concept: ConceptResponse, places: Sequence[PlaceResponse]) -> ConceptResponse:
+    """Replace short codes the AI wrote in concept text with the place names."""
+    names = {
+        code: place.place_name for code, place in zip(_short_codes(places), places, strict=True)
+    }
+
+    def decode(text: str) -> str:
+        return _SHORT_CODE_RE.sub(lambda m: names.get(m.group(0), m.group(0)), text)
+
+    return concept.model_copy(
+        update={
+            "summary": decode(concept.summary),
+            "route_overview": decode(concept.route_overview),
+            "highlights": [decode(h) for h in concept.highlights],
+        }
     )
 
 
@@ -320,8 +407,15 @@ def _shortlist_places(
     places: Sequence[PlaceResponse],
     *,
     limit: int,
+    exposure: Mapping[str, float] | None = None,
 ) -> list[PlaceResponse]:
-    """Keep required stops, then rank eligible places within the narrowest viable area."""
+    """Keep required stops, then rank eligible places within the narrowest viable area.
+
+    `exposure` (T-174) ranks places this traveler saw less often first, after every
+    traveler wish and before the editorial score. Each group_key fills at most a few rows
+    before the rest of the limit, so the AI sees more kinds of places.
+    """
+    exposure = exposure or {}
     needed = request.days * request.places_per_day
     unique_places = {place.place_id: place for place in places}
     pool = GeminiService._apply_constraints(list(unique_places.values()), request, min_count=needed)
@@ -351,6 +445,7 @@ def _shortlist_places(
             -interest_score(place, request.interests) if request.interests else 0.0,
             not matches,
             bool(approved) and district not in approved,
+            exposure.get(place.place_id, 0),
             -place.editorial_score,
             place.estimated_cost,
             place.place_name,
@@ -389,7 +484,7 @@ def _shortlist_places(
             continue
         if isinstance(request, TripGenerationRequest):
             try:
-                plan = schedule(request, eligible)
+                plan = schedule(request, eligible, exposure=exposure)
             except NoSchedule:
                 continue
             selected.update(p.place_id for p in plan.itinerary_items)
@@ -402,19 +497,33 @@ def _shortlist_places(
     if len(ranked) <= limit:
         return ranked
 
+    # Stops of the feasible plan above stay; extra rows spread over more group_keys.
+    group_cap = max(2, limit // 10)
+    groups = Counter(unique_places[pid].group_key for pid in selected)
+
+    def take(place: PlaceResponse, capped: bool) -> bool:
+        if place.place_id in selected or (
+            capped and place.group_key is not None and groups[place.group_key] >= group_cap
+        ):
+            return False
+        selected.add(place.place_id)
+        groups[place.group_key] += 1
+        return True
+
     for group in ({"food"}, _SIGHTSEEING_CATEGORIES, {"cafe"}):
         count = sum(unique_places[pid].category in group for pid in selected)
         for place in ranked:
             if count >= request.days or len(selected) >= limit:
                 break
-            if place.category in group and place.place_id not in selected:
-                selected.add(place.place_id)
+            if place.category in group and take(place, capped=True):
                 count += 1
 
-    for place in ranked:
-        if len(selected) >= limit:
-            break
-        selected.add(place.place_id)
+    # The capped pass spreads groups; the uncapped pass still fills the limit.
+    for capped in (True, False):
+        for place in ranked:
+            if len(selected) >= limit:
+                break
+            take(place, capped)
     return [place for place in ranked if place.place_id in selected]
 
 
@@ -665,6 +774,8 @@ class GeminiService:
         self,
         request: TripConceptRequest,
         available_places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> ConceptResponse:
         started_at = time.perf_counter()
         places, prompt = self._planning_prompt(
@@ -675,12 +786,17 @@ class GeminiService:
             "Return a concept summary, a few highlights, recommended districts, "
             "a high-level route flow, and a concise confirmation question. Do not "
             "write a timed day-by-day itinerary yet.",
+            exposure=exposure,
         )
         generated = await self._generate(prompt, ConceptResponse) if prompt else None
         source: ResponseSource = "gemini" if generated is not None else "fallback"
         try:
             result = self._ground_concept(
-                generated or self._fallback_concept(request, places), request, places
+                _decode_concept(generated, places)
+                if generated
+                else self._fallback_concept(request, places),
+                request,
+                places,
             )
         except ValueError as error:
             logger.error(
@@ -696,6 +812,8 @@ class GeminiService:
         self,
         request: TripGenerationRequest,
         available_places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> TripGenerationResponse:
         started_at = time.perf_counter()
         needed_stops = request.days * request.places_per_day
@@ -715,20 +833,23 @@ class GeminiService:
             "and at least one non-food/non-cafe visit per day. "
             f"{_budget_instructions(request)} Return only place_id and "
             "schedule fields (day_number, order_index, start_time, end_time, is_lunch).",
+            exposure=exposure,
         )
         generated = await self._generate(prompt, ItineraryPlanResponse) if prompt else None
         source: ResponseSource = "gemini" if generated is not None else "fallback"
         try:
             result = (
-                self._ground_itinerary(generated, request, places)
+                self._ground_itinerary(
+                    _decode_plan(generated, places), request, places, exposure=exposure
+                )
                 if generated
-                else self._fallback_itinerary(request, places)
+                else self._fallback_itinerary(request, places, exposure=exposure)
             )
         except ValueError as error:
             logger.warning(
                 "Using local itinerary fallback after invalid AI output (%s).", type(error).__name__
             )
-            result = self._fallback_itinerary(request, places)
+            result = self._fallback_itinerary(request, places, exposure=exposure)
             source = "fallback"
         start_coords = (
             (request.start_lat, request.start_lng)
@@ -760,7 +881,9 @@ class GeminiService:
             pool = [p for p in pool if _normalize_district(p.district) in allowed]
             # Budget outranks district coverage: cheaper stops in the same districts
             # first, then leave out whole districts only if that reaches the budget.
-            total = self._fit_budget(result.itinerary_items, request, pool, start_coords, total)
+            total = self._fit_budget(
+                result.itinerary_items, request, pool, start_coords, total, exposure=exposure
+            )
             if total > request.budget:
                 fitted = self._drop_districts_for_budget(
                     result.itinerary_items, request, pool, start_coords
@@ -1227,13 +1350,15 @@ class GeminiService:
         available_places: Sequence[PlaceResponse],
         limit: int,
         instructions: str,
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[PlaceResponse], str]:
         catalog = cls._require_places(available_places)
         minimum = max(
             len(request.must_visit_ids), min(limit, request.days * request.places_per_day)
         )
         while True:
-            places = _shortlist_places(request, catalog, limit=limit)
+            places = _shortlist_places(request, catalog, limit=limit, exposure=exposure)
             prompt = cls._prompt(task, request, places, instructions)
             if len(prompt) <= _MAX_PROMPT_CHARS:
                 return places, prompt
@@ -1254,10 +1379,19 @@ class GeminiService:
             catalog = json.dumps([_model_dict(p) for p in places], ensure_ascii=False)
             catalog_block = f"VERIFIED PLACE CATALOG:\n{catalog}"
         else:
-            catalog = "\n".join([_CATALOG_HEADER, *(_format_catalog_row(p) for p in places)])
-            catalog_block = f"VERIFIED PLACE CATALOG (pipe-separated):\n{catalog}"
+            catalog_block = f"VERIFIED PLACE CATALOG (pipe-separated):\n{_format_catalog(places)}"
         catalog_by_id = {place.place_id: place for place in places}
-        example = GeminiService._few_shot_example(places)
+        # Trip prompts name places by short code; Smart Swap keeps full place_id values.
+        code_of = (
+            {}
+            if isinstance(request, SmartSwapRequest)
+            else {pid: code for code, pid in _short_codes(places).items()}
+        )
+
+        def ref(place_id: str) -> str:
+            return code_of.get(place_id, place_id)
+
+        example = GeminiService._few_shot_example(places, ref)
         valid_must_visits = [
             catalog_by_id[pid]
             for pid in dict.fromkeys(getattr(request, "must_visit_ids", None) or [])
@@ -1311,11 +1445,11 @@ class GeminiService:
                 "has_elderly": request.has_elderly,
                 "mobility": request.mobility,
                 "prefer_indoor": request.prefer_indoor,
-                "must_visit_ids": [place.place_id for place in valid_must_visits],
+                "must_visit_ids": [ref(place.place_id) for place in valid_must_visits],
             }
             if isinstance(request, TripGenerationRequest):
                 districts_by_norm = {_normalize_district(p.district): p.district for p in places}
-                places_by_name = {p.place_name.casefold(): p.place_id for p in places}
+                places_by_name = {p.place_name.casefold(): ref(p.place_id) for p in places}
                 request_data["approved_districts"] = list(
                     dict.fromkeys(
                         districts_by_norm[_normalize_district(d)]
@@ -1457,7 +1591,7 @@ class GeminiService:
 
         if valid_must_visits:
             formatted = ", ".join(
-                f"{place.place_name} ({place.place_id})" for place in valid_must_visits
+                f"{place.place_name} ({ref(place.place_id)})" for place in valid_must_visits
             )
             constraints.append(f"BẮT BUỘC đưa vào lịch: {formatted}")
 
@@ -1484,7 +1618,23 @@ class GeminiService:
             if constraints
             else ""
         )
+        if not isinstance(request, SmartSwapRequest):
+            # Empty and default-off fields carry no information for the planner.
+            request_data = {
+                key: value
+                for key, value in request_data.items()
+                if value not in (None, [], False, "")
+            }
         request_json = json.dumps(request_data, ensure_ascii=False, separators=(",", ":"))
+        id_rule = (
+            "Copy catalog place names, place_id values, districts, and addresses exactly as "
+            "supplied."
+        )
+        if not isinstance(request, SmartSwapRequest):
+            id_rule += (
+                " Every place_id is a catalog code such as P1. In free text, name places by "
+                "their catalog name, never by code."
+            )
         return (
             f"TASK: {task}\n\n"
             f"FEW-SHOT EXAMPLE (format only):\n{example}\n\n"
@@ -1495,12 +1645,11 @@ class GeminiService:
             f"TASK RULES:\n{instructions}\n"
             f"Write all free-text fields in {_LANGUAGE_NAMES[request.language]}, including "
             "summary, highlights, route_overview, confirmation_question, itinerary descriptions "
-            "and notes, and replacement_reason. Copy catalog place names, place_id values, "
-            "districts, and addresses exactly as supplied. Return JSON only, with no Markdown."
+            f"and notes, and replacement_reason. {id_rule} Return JSON only, with no Markdown."
         )
 
     @staticmethod
-    def _few_shot_example(places: Sequence[PlaceResponse]) -> str:
+    def _few_shot_example(places: Sequence[PlaceResponse], ref: Callable[[str], str] = str) -> str:
         by_district: dict[str, list[PlaceResponse]] = {}
         for place in places:
             by_district.setdefault(place.district, []).append(place)
@@ -1509,8 +1658,8 @@ class GeminiService:
             other = [place for place in district_places if place.category != "food"]
             if food and len(other) >= 2:
                 return (
-                    f"{district}: 08:30 {other[0].place_id} -> 12:00 {food.place_id} (lunch) -> "
-                    f"14:00 {other[1].place_id}."
+                    f"{district}: 08:30 {ref(other[0].place_id)} -> 12:00 {ref(food.place_id)} "
+                    f"(lunch) -> 14:00 {ref(other[1].place_id)}."
                 )
         return "Cluster same district: morning sight -> noon food -> afternoon sight/cafe."
 
@@ -1564,8 +1713,10 @@ class GeminiService:
         cls,
         request: TripGenerationRequest,
         places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> TripGenerationResponse:
-        return schedule(request, places)
+        return schedule(request, places, exposure=exposure)
 
     @staticmethod
     def _fallback_swaps(
@@ -1675,6 +1826,8 @@ class GeminiService:
         places: Sequence[PlaceResponse],
         start_coords: tuple[float, float] | None,
         total: int,
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> int:
         per_day = request.places_per_day
         # An isolated swap can add a fare that a later neighbouring swap removes.
@@ -1690,7 +1843,14 @@ class GeminiService:
                 first = index - (index % per_day)
                 day = items[first : first + per_day]
                 replacement = cls._cheaper_day(
-                    day, index - first, request, places, used, start_coords, allow_transfer
+                    day,
+                    index - first,
+                    request,
+                    places,
+                    used,
+                    start_coords,
+                    allow_transfer,
+                    exposure=exposure,
                 )
                 if replacement is None:
                     continue
@@ -1822,8 +1982,15 @@ class GeminiService:
         used: set[str],
         start_coords: tuple[float, float] | None,
         allow_transfer: bool,
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[ItineraryItemResponse], int] | None:
-        """Compare a stop's replacements with all affected fares, including departure."""
+        """Compare a stop's replacements with all affected fares, including departure.
+
+        Among cheaper replacements, places this traveler saw less often come first (T-174);
+        every accepted swap still lowers the price, so the budget search still ends.
+        """
+        exposure = exposure or {}
         item = day[index]
         category = "food" if item.is_lunch else item.category
         start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
@@ -1833,9 +2000,12 @@ class GeminiService:
         original = estimate_trip_total(day, request.member_count, request.transport_mode)
         best_key = None
         best_day = day
+        brand_of = {place.place_id: place_brand(place) for place in places}
+        taken = {brand_of.get(pid) for pid in used if pid != item.place_id} - {None}
         for place in places:
             if (
                 place.place_id in used
+                or brand_of[place.place_id] in taken
                 or place.category != category
                 or place.estimated_cost >= item.estimated_cost
             ):
@@ -1872,16 +2042,18 @@ class GeminiService:
                 trial, request.transport_mode, start_coords, member_count=request.member_count
             )
             cost = estimate_trip_total(trial, request.member_count, request.transport_mode)
-            key = (cost, other_district, distance)
+            key = (exposure.get(place.place_id, 0), cost, other_district, distance)
             if best_key is None or key < best_key:
                 best_day, best_key = trial, key
-        return (best_day, original - best_key[0]) if best_key is not None else None
+        return (best_day, original - best_key[1]) if best_key is not None else None
 
     @staticmethod
     def _ground_itinerary(
         result: ItineraryPlanResponse | TripGenerationResponse,
         request: TripGenerationRequest,
         places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
     ) -> TripGenerationResponse:
         canonical = {place.place_id: place for place in places}
         expected_count = request.days * request.places_per_day
@@ -1924,6 +2096,14 @@ class GeminiService:
             )
         items.sort(key=lambda item: (item.day_number, item.order_index))
         valid = not missing_must_visits and len(scheduled_ids) == len(items)
+        # T-174: two branches of one chain (e.g. two Highlands) need a repair, unless
+        # the traveler pinned both of them.
+        branches: dict[str, set[str]] = {}
+        for pid in scheduled_ids:
+            if brand := place_brand(canonical[pid]):
+                branches.setdefault(brand, set()).add(pid)
+        if any(len(ids) > 1 and not ids <= set(expected_must_visits) for ids in branches.values()):
+            valid = False
         for day in range(1, request.days + 1):
             bounds = request.day_bounds(day)
             previous_end = bounds[0]
@@ -1976,7 +2156,7 @@ class GeminiService:
                 i.district == d for i, d in zip(items, home_districts, strict=True)
             ):
                 return TripGenerationResponse(itinerary_items=items)
-        repaired = schedule(request, places, proposal=items)
+        repaired = schedule(request, places, proposal=items, exposure=exposure)
         if valid and [i.district for i in items] == [i.district for i in repaired.itinerary_items]:
             return TripGenerationResponse(itinerary_items=items)
         return repaired
