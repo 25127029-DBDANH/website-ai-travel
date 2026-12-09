@@ -29,6 +29,26 @@ def excel_tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     return importlib.import_module("export_review_excel")
 
 
+@pytest.fixture
+def fake_ai_uses_place_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    """T-176: the AI sees short codes (P1..Pn). Fakes written before that answer with
+    place_id values, so translate those to the codes of the same prompt catalog before the
+    real decoder runs. A place_id outside the catalog stays as it is and is rejected."""
+    from app.services import gemini_service
+
+    real_decode = gemini_service._decode_plan
+
+    def decode(plan: Any, places: Any) -> Any:
+        code_of = {pid: code for code, pid in gemini_service._short_codes(places).items()}
+        items = [
+            item.model_copy(update={"place_id": code_of.get(item.place_id, item.place_id)})
+            for item in plan.itinerary_items
+        ]
+        return real_decode(plan.model_copy(update={"itinerary_items": items}), places)
+
+    monkeypatch.setattr(gemini_service, "_decode_plan", decode)
+
+
 @pytest.fixture(autouse=True)
 def _reset_rate_limit() -> None:
     from app.core import rate_limit

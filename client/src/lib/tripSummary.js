@@ -15,7 +15,7 @@ export function isDiningSummaryItem(item) {
  */
 export function computeSummaryExpenses(
   items = [],
-  { memberCount = 1, initialBudget = 0 } = {}
+  { memberCount = 1, initialBudget = 0, onlyVisited = false } = {}
 ) {
   const safeMembers = Math.max(1, Number(memberCount) || 1);
   const safeBudget = Number.isFinite(Number(initialBudget)) ? Number(initialBudget) : 0;
@@ -24,7 +24,10 @@ export function computeSummaryExpenses(
   let diningCost = 0;
   let transportCost = 0;
 
-  for (const item of Array.isArray(items) ? items : []) {
+  const list = Array.isArray(items) ? items : [];
+  const source = onlyVisited ? list.filter((it) => Boolean(it?.visited)) : list;
+
+  for (const item of source) {
     if (!item || typeof item !== 'object') continue;
     const cost = (Number(item.estimated_cost) || 0) * safeMembers;
     if (isDiningSummaryItem(item)) {
@@ -67,4 +70,15 @@ export function getSummaryProgressState(visitedCount, totalStops) {
  */
 export function initialExpenseActual(plannedCost, visited) {
   return visited ? Math.max(0, Number(plannedCost) || 0) : 0;
+}
+
+export function shouldShowExpenseDiff(expense) {
+  return Boolean(expense?.isRecorded);
+}
+
+export function formatStopUnitCost(estimatedCost, memberCount, formatVndFn, lang, t) {
+  const cost = Number(estimatedCost) || 0;
+  if (cost <= 0) return t('itinerary.free');
+  const formatted = formatVndFn(cost, lang);
+  return Number(memberCount) > 1 ? `${formatted}/${t('itinerary.card.perPersonShort')}` : formatted;
 }

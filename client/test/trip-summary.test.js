@@ -3,11 +3,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { translations } from '../src/i18n/translations.js';
+import { formatVnd } from '../src/lib/format.js';
 import {
   computeSummaryExpenses,
+  formatStopUnitCost,
   getSummaryProgressState,
   initialExpenseActual,
-  isDiningSummaryItem
+  isDiningSummaryItem,
+  shouldShowExpenseDiff
 } from '../src/lib/tripSummary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -134,15 +138,16 @@ test('TripSummaryView delegates expense calculation to computeSummaryExpenses an
   );
   assert.match(
     src,
-    /import \{ computeSummaryExpenses, getSummaryProgressState \} from '\.\.\/\.\.\/lib\/tripSummary\.js';/
+    /import \{ computeSummaryExpenses, formatStopUnitCost, getSummaryProgressState \} from '\.\.\/\.\.\/lib\/tripSummary\.js';/
   );
-  assert.match(src, /computeSummaryExpenses\(items,\s*\{\s*memberCount,\s*initialBudget\s*\}\)/);
-  assert.match(src, /\[items,\s*memberCount,\s*initialBudget\]/);
+  assert.match(src, /computeSummaryExpenses\(items,\s*\{\s*memberCount,\s*initialBudget,\s*onlyVisited:\s*isNotStarted\s*\}\)/);
+  assert.match(src, /\[items,\s*memberCount,\s*initialBudget,\s*isNotStarted\]/);
   assert.ok(src.includes('getSummaryProgressState(visitedCount, totalStops)'));
-  assert.ok(src.includes('itinerary.card.perPersonShort'));
+  assert.ok(src.includes('companion.summary.notStartedShort'));
+  assert.doesNotMatch(src, /line-clamp-1 text-\[11px\] text-vn-muted/);
 });
 
-test('getSummaryProgressState and initialExpenseActual track check-in status cleanly', () => {
+test('getSummaryProgressState, onlyVisited, shouldShowExpenseDiff & formatStopUnitCost behave cleanly', () => {
   assert.equal(getSummaryProgressState(0, 0), 'not_started');
   assert.equal(getSummaryProgressState(0, 8), 'not_started');
   assert.equal(getSummaryProgressState(3, 8), 'in_progress');
@@ -151,16 +156,44 @@ test('getSummaryProgressState and initialExpenseActual track check-in status cle
   assert.equal(initialExpenseActual(200000, false), 0);
   assert.equal(initialExpenseActual(200000, true), 200000);
 
-  const liveSrc = fs.readFileSync(
-    path.resolve(__dirname, '../src/components/companion/LiveCompanionView.jsx'),
-    'utf8'
+  assert.equal(shouldShowExpenseDiff({ isRecorded: false }), false);
+  assert.equal(shouldShowExpenseDiff({ isRecorded: true }), true);
+
+  const unvisitedItems = [
+    { category: 'food', estimated_cost: 50000, visited: false, transit_info: { mode: 'grab_bike', estimated_fare_vnd: 20000 } }
+  ];
+  const zeroWhenNotStarted = computeSummaryExpenses(unvisitedItems, {
+    memberCount: 4,
+    initialBudget: 1000000,
+    onlyVisited: true
+  });
+  assert.deepEqual(zeroWhenNotStarted, {
+    activitiesCost: 0,
+    diningCost: 0,
+    transportCost: 0,
+    totalSpent: 0,
+    remaining: 1000000,
+    isUnderBudget: true
+  });
+
+  const tVi = (k) => translations.vi[k] || k;
+  const tEn = (k) => translations.en[k] || k;
+  assert.equal(formatStopUnitCost(0, 4, formatVnd, 'vi', tVi), translations.vi['itinerary.free']);
+  assert.equal(formatStopUnitCost(50000, 1, formatVnd, 'vi', tVi), formatVnd(50000, 'vi'));
+  assert.equal(
+    formatStopUnitCost(50000, 4, formatVnd, 'vi', tVi),
+    `${formatVnd(50000, 'vi')}/${translations.vi['itinerary.card.perPersonShort']}`
   );
-  assert.ok(liveSrc.includes('itinerary.card.perPersonShort'));
+  assert.equal(
+    formatStopUnitCost(50000, 4, formatVnd, 'en', tEn),
+    `${formatVnd(50000, 'en')}/${translations.en['itinerary.card.perPersonShort']}`
+  );
 
   const expenseSrc = fs.readFileSync(
     path.resolve(__dirname, '../src/components/companion/ExpenseTrackerView.jsx'),
     'utf8'
   );
   assert.ok(expenseSrc.includes('initialExpenseActual('));
+  assert.ok(expenseSrc.includes('shouldShowExpenseDiff('));
   assert.ok(expenseSrc.includes('companion.expense.noCheckinNotice'));
 });
