@@ -16,8 +16,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.request_ip import _client_ip
 from app.core.rate_limit import check_transit_rate_limit
+from app.core.request_ip import _client_ip
 from app.db.models import Place
 from app.db.session import get_db
 from app.schemas.transit import (
