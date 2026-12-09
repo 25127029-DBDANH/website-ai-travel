@@ -28,6 +28,7 @@ import {
   getExpenseDiffTone,
   shouldAutoFocusExpenseInput
 } from '../../lib/expenseTrackerLogic.js';
+import { initialExpenseActual, shouldShowExpenseDiff } from '../../lib/tripSummary.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 
 const EXPENSE_CATEGORY_BADGES = {
@@ -61,7 +62,8 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         id: `exp-place-${it.day_number}-${it.order_index}-${idx}`,
         name: placeLabel,
         planned: totalPlaceCost,
-        actual: totalPlaceCost,
+        actual: initialExpenseActual(totalPlaceCost, Boolean(it.visited)),
+        isRecorded: Boolean(it.visited),
         category: itineraryMeal(it) ? 'food' : (it.category || 'sightseeing'),
         dayNumber: it.day_number,
         isTransit: false
@@ -96,7 +98,8 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
           id: `exp-transit-${it.day_number}-${it.order_index}-${idx}`,
           name: transitName,
           planned: transitCost,
-          actual: transitCost,
+          actual: initialExpenseActual(transitCost, Boolean(it.visited)),
+          isRecorded: Boolean(it.visited),
           category: 'transport',
           dayNumber: it.day_number,
           isTransit: true,
@@ -144,7 +147,15 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
   const handleUpdateActual = (id, newAmount) => {
     const val = Number(newAmount);
     setExpenses((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, actual: isNaN(val) ? e.actual : Math.max(0, val) } : e))
+      prev.map((e) =>
+        e.id === id
+          ? {
+              ...e,
+              actual: isNaN(val) ? e.actual : Math.max(0, val),
+              isRecorded: isNaN(val) ? e.isRecorded : true
+            }
+          : e
+      )
     );
     setEditingId(null);
   };
@@ -160,6 +171,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         name: customName.trim(),
         planned: 0,
         actual: Math.max(0, Number(customAmount) || 0),
+        isRecorded: true,
         category: customCategory,
         dayNumber: 1,
         isTransit: customCategory === 'transport'
@@ -181,6 +193,8 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
     return expenses.filter((e) => e.category === activeCategoryFilter);
   }, [expenses, activeCategoryFilter]);
 
+  const hasVisitedStops = useMemo(() => items.some((it) => Boolean(it.visited)), [items]);
+
   const renderCategoryBadge = (category) => {
     const badge = EXPENSE_CATEGORY_BADGES[category] || {
       className: 'bg-vn-paper-2 text-vn-ink-2',
@@ -193,7 +207,11 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
     );
   };
 
-  const renderDiffValue = (diff) => {
+  const renderDiffValue = (exp) => {
+    if (!shouldShowExpenseDiff(exp)) {
+      return <span className="whitespace-nowrap font-mono tabular-nums font-bold text-vn-muted">—</span>;
+    }
+    const diff = exp.actual - exp.planned;
     const tone = getExpenseDiffTone(diff);
     if (diff === 0) {
       return <span className={cn('whitespace-nowrap font-mono tabular-nums font-bold', tone)}>{formatVnd(0, lang)}</span>;
@@ -294,6 +312,13 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
         <div className="flex items-center gap-2 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-3 text-xs font-semibold text-vn-ink">
           <Users className="h-4 w-4 shrink-0 text-vn-lacquer-deep" />
           <span>{t('companion.expense.groupNotice', { count: memberCount })}</span>
+        </div>
+      )}
+
+      {items.length > 0 && !hasVisitedStops && (
+        <div className="flex items-center gap-2 rounded-2xl border border-vn-rule bg-vn-paper p-3 text-xs font-medium text-vn-ink-2">
+          <AlertCircle className="h-4 w-4 shrink-0 text-vn-muted" aria-hidden="true" />
+          <span>{t('companion.expense.noCheckinNotice')}</span>
         </div>
       )}
 
@@ -492,7 +517,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                         <span className="block text-[11px] font-semibold text-vn-muted">
                           {t('companion.expense.col.diff')}
                         </span>
-                        <div className="mt-0.5">{renderDiffValue(diff)}</div>
+                        <div className="mt-0.5">{renderDiffValue(exp)}</div>
                       </div>
                       <div className="col-span-2 min-w-0">
                         {isEditing ? (
@@ -563,7 +588,7 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
                       </td>
 
                       <td className="whitespace-nowrap py-3 text-right font-mono font-bold tabular-nums">
-                        {renderDiffValue(diff)}
+                        {renderDiffValue(exp)}
                       </td>
 
                       <td className="py-3 pr-1 text-center">

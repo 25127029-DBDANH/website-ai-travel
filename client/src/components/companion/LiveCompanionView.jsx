@@ -14,6 +14,7 @@ import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl } from '../../lib/externalApps.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import { formatStopUnitCost } from '../../lib/tripSummary.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import CheckinModal from './CheckinModal.jsx';
 import CompanionAlerts from './CompanionAlerts.jsx';
@@ -238,9 +239,7 @@ export default function LiveCompanionView({
                   <span>
                     {t('companion.live.estimatedCostPrefix')}{' '}
                     <strong className="text-vn-lacquer-deep">
-                      {nextStop.estimated_cost > 0
-                        ? formatVnd(nextStop.estimated_cost, lang)
-                        : t('itinerary.free')}
+                      {formatStopUnitCost(nextStop.estimated_cost, memberCount, formatVnd, lang, t)}
                     </strong>
                   </span>
                   <span>·</span>
