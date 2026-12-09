@@ -81,6 +81,10 @@ class Group:
     gmaps_deny: tuple[str, ...] = ()
 
 
+# "Meat", "Grill", "Chicken" are Maps labels of famous eateries (vịt quay, lẩu dê), so food groups
+# allow them. These deny terms keep the raw-meat trade out ("Butcher shop", "Meat wholesaler").
+MEAT_TRADE_DENY = ("butcher", "wholesaler", "supplier", "processor", "packer", "market")
+
 GROUPS = {
     "khu_vui_choi": Group(
         "entertainment",
@@ -367,6 +371,9 @@ GROUPS = {
             "hot pot",
             "congee",
             "soup",
+            "grill",
+            "meat",
+            "chicken",
             "nhà hàng hoa",
             "món hoa",
             "hủ tiếu",
@@ -403,6 +410,7 @@ GROUPS = {
             "office",
             "school",
             "clinic",
+            *MEAT_TRADE_DENY,
         ),
     ),
     "mon_viet": Group(
@@ -424,6 +432,8 @@ GROUPS = {
             "eatery",
             "soup",
             "seafood",
+            "chicken",
+            "meat",
             "asian",
             "breakfast",
             "lunch",
@@ -457,6 +467,7 @@ GROUPS = {
             "clinic",
             "grocery",
             "supermarket",
+            *MEAT_TRADE_DENY,
         ),
     ),
     "nha_hang_chau_a": Group(
@@ -537,6 +548,7 @@ GROUPS = {
             "asian",
             "chicken",
             "beef",
+            "meat",
             "grill",
             "barbecue",
             "lẩu",
@@ -563,6 +575,7 @@ GROUPS = {
             "karaoke",
             "bar",
             "pub",
+            *MEAT_TRADE_DENY,
         ),
     ),
     "nuong": Group(
@@ -610,6 +623,7 @@ GROUPS = {
             "karaoke",
             "bar",
             "pub",
+            *MEAT_TRADE_DENY,
         ),
     ),
     "quan_chay": Group(
@@ -1067,15 +1081,20 @@ STREET_TERMS = (
     ("mon_hoa", "há cảo"),
     ("mon_hoa", "mì vịt tiềm"),
     ("mon_hoa", "vịt quay"),
-    ("mon_viet", "cơm gà"),
     ("mon_viet", "cháo"),
+    ("lau", "lẩu dê"),
+)
+# T-190 pilot: these found 0 places the terms above had not. Only --all-food-terms adds them.
+STREET_EXTRA_TERMS = (
+    ("mon_viet", "cơm gà"),
     ("mon_viet", "bánh cuốn"),
     ("an_vat", "bò bía"),
-    ("lau", "lẩu dê"),
     ("mon_viet", "hủ tiếu Nam Vang"),
     ("mon_viet", "bánh xèo"),
     ("mon_viet", "bò kho"),
 )
+# Anchors 300 m apart shared 93-96% of their cards in T-190, so streets keeps one per 900 m.
+STREET_ANCHOR_SPACING = 900.0
 
 
 @dataclass(frozen=True)
@@ -1385,9 +1404,24 @@ def load_streets(path, districts=None):
     return streets
 
 
+def thin_anchors(streets, spacing=STREET_ANCHOR_SPACING):
+    """Keep a street's first anchor, then each one at least `spacing` metres from the last kept."""
+    if spacing <= 0:
+        return list(streets)
+    thinned = []
+    for district, street, points in streets:
+        kept = [points[0]]
+        for point in points[1:]:
+            if haversine_m(*kept[-1], *point) >= spacing:
+                kept.append(point)
+        thinned.append((district, street, tuple(kept)))
+    return thinned
+
+
 def street_terms(all_food_terms=False):
     terms = list(STREET_TERMS)
     if all_food_terms:
+        terms += STREET_EXTRA_TERMS
         terms += [(g, t) for g, s in GROUPS.items() if s.category == FOOD_CATEGORY for t in s.terms]
     return tuple(dict.fromkeys(terms))
 
@@ -1437,9 +1471,12 @@ def street_rows(plan, maps):
         for hit in hits:
             # Neighbouring anchors (300 m apart) return many of the same cards.
             pin = (hit["name"], hit["lat"], hit["lng"]) if hit["lat"] != "" else (hit["url"],)
-            if (q.group, *pin) in seen:
+            # The district is part of the key: a card leaking into the previous district's run
+            # must still count for its own district later in the same process.
+            key = (q.district, q.group, *pin)
+            if key in seen:
                 continue
-            seen.add((q.group, *pin))
+            seen.add(key)
             yield _search_row(hit, q.group, q.district, q.query, f"đường {q.street}", anchor)
 
 
@@ -1615,6 +1652,13 @@ def main(argv=None):
         help="Thêm mọi từ khoá nhóm ăn uống vào STREET_TERMS (tốn truy vấn hơn nhiều)",
     )
     streets.add_argument(
+        "--anchor-spacing",
+        type=float,
+        default=STREET_ANCHOR_SPACING,
+        metavar="M",
+        help="Bỏ điểm neo cách điểm giữ trước đó dưới M mét (0 = giữ hết; mặc định 900)",
+    )
+    streets.add_argument(
         "--max-queries",
         type=int,
         help="Dừng trước khi gọi Maps nếu tổng truy vấn vượt số này",
@@ -1642,7 +1686,7 @@ def main(argv=None):
         for group, district, query in query_plan(districts):
             print(group, district, query, sep="\t")
         return 0
-    limits = ("limit_queries", "cap", "min_reviews", "max_queries")
+    limits = ("limit_queries", "cap", "min_reviews", "max_queries", "anchor_spacing")
     if any((getattr(args, name, None) or 0) < 0 for name in limits):
         parser.error("Giới hạn phải không âm")
     thresholds = DEFAULT_THRESHOLDS
@@ -1655,9 +1699,12 @@ def main(argv=None):
     plan = None
     if args.cmd == "streets":
         try:
-            selected = load_streets(args.streets_file, districts)
+            loaded = load_streets(args.streets_file, districts)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
+        selected = thin_anchors(loaded, args.anchor_spacing)
+        before, after = (sum(len(p) for _, _, p in x) for x in (loaded, selected))
+        print(f"Điểm neo: {before} → {after} (cách nhau ≥ {args.anchor_spacing:g} m)", flush=True)
         terms = street_terms(args.all_food_terms)
         total, lines = street_estimate(selected, terms)
         print("\n".join(lines), flush=True)

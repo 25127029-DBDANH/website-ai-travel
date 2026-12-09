@@ -685,6 +685,102 @@ def test_gmaps_category_rules_self_consistent_and_filter_wrong_types():
     assert [r["name"] for r in kept] == [r["name"] for r in accepted]
 
 
+def test_food_groups_accept_real_meat_and_grill_labels_but_not_meat_trade():
+    # Real gmaps_category strings from T-190 candidates_streets.csv (filter dropped them before).
+    famous = [
+        candidate(
+            name="Vịt quay Vĩnh Phong",
+            name_vi="Vịt quay Vĩnh Phong",
+            district="Quận 5",
+            lat="10.7544894",
+            lng="106.6742585",
+            group="mon_hoa",
+            rating="4.4",
+            review_count="1653",
+            gmaps_category="Grill",
+        ),
+        candidate(
+            name="Roast Duck Shop Phat Thanh",
+            name_vi="Roast Duck Shop Phat Thanh",
+            district="Quận 5",
+            lat="10.7547407",
+            lng="106.6743529",
+            group="mon_hoa",
+            rating="4.2",
+            review_count="994",
+            gmaps_category="Chicken",
+        ),
+        candidate(
+            name="OK 3 CON DÊ",
+            name_vi="OK 3 CON DÊ",
+            district="Quận 10",
+            lat="10.7657253",
+            lng="106.6629313",
+            group="lau",
+            rating="4.0",
+            review_count="1485",
+            gmaps_category="Meat",
+        ),
+    ]
+    kept = d.filter_rows(famous, [], None, districts=["Quận 5", "Quận 10"])
+    assert [r["name"] for r in kept] == [r["name"] for r in famous]
+    for group in ("mon_hoa", "mon_viet", "lau", "nuong"):
+        for label in (
+            "Butcher shop",
+            "Meat wholesaler",
+            "Meat processor",
+            "Meat products store",
+            "Grill store",
+            "Supermarket",
+        ):
+            assert not d.matches_gmaps_category(group, label), (group, label)
+    # Another listing of Phát Thành ~60 m away is labelled "Meat"; filter keeps one of the two.
+    assert d.matches_gmaps_category("mon_hoa", "Meat")
+    assert d.matches_gmaps_category("mon_viet", "Chicken")
+
+
+def test_street_rows_dedup_is_per_district():
+    hit = {
+        "name": "Mì sủi cảo KON LOU",
+        "address": "796/19 Sư Vạn Hạnh",
+        "url": "https://www.google.com/maps/place/KON+LOU/data=!3d10.7743385!4d106.6690435",
+        "lat": 10.7743385,
+        "lng": 106.6690435,
+        "rating": 4.6,
+        "review_count": 604,
+        "closed_status": "",
+        "gmaps_category": "Chinese Noodles",
+    }
+
+    class Maps:
+        def results(self, url, scroll=False):
+            yield dict(hit)
+
+    q5 = ("mon_hoa", "Quận 5", "Hà Tôn Quyền", "sủi cảo Hà Tôn Quyền")
+    plan = [
+        d.StreetQuery(*q5, 10.7565, 106.6528),
+        d.StreetQuery(*q5, 10.7536, 106.6530),
+        d.StreetQuery("mon_hoa", "Quận 10", "Hồ Thị Kỷ", "sủi cảo Hồ Thị Kỷ", 10.7670, 106.6764),
+    ]
+    rows = list(d.street_rows(plan, Maps()))
+    # Same pin twice in Quận 5 is kept once, and the Quận 10 run still gets its own row.
+    assert [(r["district"], r["name"]) for r in rows] == [
+        ("Quận 5", "Mì sủi cảo KON LOU"),
+        ("Quận 10", "Mì sủi cảo KON LOU"),
+    ]
+
+
+def test_thin_anchors_keeps_one_per_spacing():
+    # 0, ~333 m, ~667 m, ~1000 m, ~1333 m north along one street.
+    points = tuple((10.75 + i * 0.003, 106.66) for i in range(5))
+    streets = [("Quận 5", "Thẳng", points), ("Quận 10", "Ngắn", (points[0],))]
+    thinned = d.thin_anchors(streets, 900)
+    assert thinned[0][2] == (points[0], points[3])
+    assert thinned[1][2] == (points[0],)
+    assert d.thin_anchors(streets, 0) == streets
+    assert [len(p) for _, _, p in d.thin_anchors(streets, 300)] == [5, 1]
+
+
 def test_crawl_photos_by_category_and_group(tmp_path, monkeypatch):
     args = crawl_gmaps.parse_args(
         [
@@ -927,7 +1023,7 @@ def test_streets_run_cached_then_filter_in_district_and_duplicate(tmp_path, monk
     monkeypatch.setattr(d, "open_browser", browser)
     monkeypatch.setattr(d, "STREET_TERMS", (("mon_viet", "quán ăn"),))
     args = ["streets", "--districts", "Quận 5", "--streets-file", str(streets)]
-    args += ["--cache-dir", str(cache), "--output", str(raw)]
+    args += ["--cache-dir", str(cache), "--output", str(raw), "--anchor-spacing", "0"]
     assert d.main(args) == 0
     assert requests == [
         d.street_search_url("quán ăn Hà Tôn Quyền", lat, lng) for lat, lng in HA_TON_QUYEN["points"]
@@ -976,6 +1072,13 @@ def test_streets_estimate_and_max_queries_stop_before_maps(tmp_path, monkeypatch
     args = ["streets", "--districts", "Quận 5", "--streets-file", str(streets)]
     args += ["--cache-dir", str(tmp_path), "--output", str(out)]
     terms = len(d.STREET_TERMS)
+    # The two Hà Tôn Quyền anchors are ~320 m apart: the default 900 m spacing keeps one.
+    assert d.main(args + ["--dry-run"]) == 0
+    printed = capsys.readouterr().out
+    assert "Điểm neo: 2 → 1 (cách nhau ≥ 900 m)" in printed
+    assert f"Quận 5: 1 đường · 1 điểm neo × {terms} từ khoá = {terms} truy vấn" in printed
+    out.unlink()
+    args += ["--anchor-spacing", "0"]
     assert d.main(args + ["--dry-run"]) == 0
     printed = capsys.readouterr().out
     assert f"Quận 5: 1 đường · 2 điểm neo × {terms} từ khoá = {2 * terms} truy vấn" in printed
@@ -1001,6 +1104,10 @@ def test_repo_food_streets_file_is_inside_districts_and_within_budget():
         anchors = sum(len(p) for dist, _, p in streets if dist == district)
         assert anchors * len(terms) <= d.STREET_QUERY_BUDGET, district
     dishes = {t for _, t in d.STREET_TERMS}
-    assert {"sủi cảo", "há cảo", "mì vịt tiềm", "vịt quay", "cơm gà", "cháo", "bánh cuốn"} <= dishes
-    assert {"bò bía", "lẩu dê", "hủ tiếu Nam Vang", "bánh xèo", "bò kho"} <= dishes
-    assert all(d.GROUPS[g].category == d.FOOD_CATEGORY for g, _ in d.STREET_TERMS)
+    assert {"sủi cảo", "há cảo", "mì vịt tiềm", "vịt quay", "cháo", "lẩu dê"} <= dishes
+    # T-190: these six found no new place, so only --all-food-terms runs them.
+    dropped = {"bò bía", "hủ tiếu Nam Vang", "bánh xèo", "bò kho", "cơm gà", "bánh cuốn"}
+    assert not dropped & dishes
+    assert dropped <= {t for _, t in d.street_terms(all_food_terms=True)}
+    extra = (*d.STREET_TERMS, *d.STREET_EXTRA_TERMS)
+    assert all(d.GROUPS[g].category == d.FOOD_CATEGORY for g, _ in extra)
