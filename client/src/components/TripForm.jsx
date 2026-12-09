@@ -277,7 +277,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
-    goToStep(firstIncompleteStep(adjusted.form, parsed));
+    goToStep(firstIncompleteStep(adjusted.form, parsed, { budgetDraft: null, districtRows, maxDays }));
   };
 
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.

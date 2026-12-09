@@ -19,13 +19,21 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   const { limits } = useEntitlements();
   const maxDays = limits?.max_days ?? null;
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
-  const errorText = (field) => (errors?.[field] ? t(`form.validation.${errors[field]}`) : '');
+  const errorText = (field) => {
+    const code = errors?.[field];
+    if (!code) return '';
+    if (code === 'days_locked') {
+      return t('form.validation.days_locked', { maxDays: maxDays ?? 7 });
+    }
+    return t(`form.validation.${code}`);
+  };
 
   const [customDays, setCustomDays] = useState(() => !DAY_PRESETS.includes(form.days));
   const showStepper = customDays || !DAY_PRESETS.includes(form.days) || Boolean(errors?.days);
   const currentDaysLocked = isDayLocked(form.days, maxDays);
   const anyPresetLocked = DAY_PRESETS.some((days) => isDayLocked(days, maxDays));
-  const showDayPlanHint = !errors?.days && (currentDaysLocked || anyPresetLocked);
+  const showDayPlanHint =
+    (!errors?.days || errors?.days === 'days_locked') && (currentDaysLocked || anyPresetLocked);
   const dayPlanHintKey = 'billing.form.daysLockedPlus';
   const dayHoursError = errorText('day_start') || errorText('day_end');
 

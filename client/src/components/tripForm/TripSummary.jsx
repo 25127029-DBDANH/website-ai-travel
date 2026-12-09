@@ -3,6 +3,7 @@ import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 import { compactVnd, dayHoursSummaryText, derivePace, requestedMeals, selectedDistricts } from '../../lib/tripFormLogic.js';
+import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 
 export function stayLabel(form, t) {
   const value = String(form.start_location || '').trim();
@@ -11,14 +12,11 @@ export function stayLabel(form, t) {
 
 function buildRows(form, t, lang, budgetDraft = null) {
   const interests = Array.isArray(form.interests) ? form.interests : [];
-  const trimmedDraft = budgetDraft !== null && budgetDraft !== undefined ? String(budgetDraft).trim() : null;
-  const draftNumber = trimmedDraft !== null && trimmedDraft !== '' ? Number(trimmedDraft) : NaN;
-  const effectiveBudget =
-    trimmedDraft === null
-      ? Number(form.budget) || 0
-      : trimmedDraft === '' || !Number.isFinite(draftNumber) || draftNumber <= 0 || draftNumber > 1_000_000_000
-        ? 0
-        : Math.round(draftNumber);
+  const { effectiveVnd: effectiveBudget } = resolveBudgetDraftState({
+    formBudget: form.budget,
+    budgetDraft,
+    focused: false
+  });
   const perPersonPerDay = Math.round(
     effectiveBudget / Math.max(1, (form.group_size || 1) * (form.days || 1))
   );

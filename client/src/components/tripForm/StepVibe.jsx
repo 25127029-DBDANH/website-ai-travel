@@ -13,6 +13,7 @@ import {
   SUPPORTED_CURRENCIES
 } from '../../lib/geoApi.js';
 import { compactVnd, toggleListValue } from '../../lib/tripFormLogic.js';
+import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 import { INTEREST_KEYS, interestImage, MAX_INTERESTS } from '../../lib/tripOptions.js';
 import OptionSelect from '../form/OptionSelect.jsx';
 import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
@@ -177,18 +178,13 @@ export default function StepVibe({
 
   const parsedCurrent = parseCurrencyInput(rawInput, currency);
   const hasValidInput = parsedCurrent !== null && Number.isFinite(parsedCurrent) && parsedCurrent > 0;
-  const trimmedDraft = budgetDraft !== null && budgetDraft !== undefined ? String(budgetDraft).trim() : null;
-  const draftNumber = trimmedDraft !== null && trimmedDraft !== '' ? Number(trimmedDraft) : NaN;
-  const hasBudgetDraftInvalid =
-    trimmedDraft !== null &&
-    (trimmedDraft === '' || !Number.isFinite(draftNumber) || draftNumber <= 0 || draftNumber > 1_000_000_000);
-  const inlineBudgetError = errorText('budget') || (hasBudgetDraftInvalid ? t('form.validation.budget') : '');
-  const effectiveVnd =
-    trimmedDraft === null
-      ? form.budget
-      : hasBudgetDraftInvalid
-        ? 0
-        : Math.round(draftNumber);
+  const { effectiveVnd, inlineErrorKey } = resolveBudgetDraftState({
+    formBudget: form.budget,
+    budgetDraft,
+    focused
+  });
+  const resolvedBudgetErrorKey = inlineErrorKey || errors?.budget || '';
+  const inlineBudgetError = resolvedBudgetErrorKey ? t(`form.validation.${resolvedBudgetErrorKey}`) : '';
   const perPersonPerDay = Math.round(
     effectiveVnd / Math.max(1, (form.group_size || 1) * (form.days || 1))
   );

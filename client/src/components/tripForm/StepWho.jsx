@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { cn } from '../../lib/cn.js';
 import { companionsPatch, groupSizeDropdownPatch } from '../../lib/tripFormLogic.js';
 import { suggestTransport, TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
+import { isGroupCompanion, isLargeGroupWalk } from '../../lib/tripWizardLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
 import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
 
@@ -22,8 +23,8 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
   const suggested = suggestTransport(form);
   const walkDisabled = form.mobility === 'limited';
 
-  const isGroupType = form.companions === 'friends' || form.companions === 'family';
-  const largeGroupWalk = form.transport_mode === 'walk' && Number(form.group_size) >= 6;
+  const isGroupType = isGroupCompanion(form.companions);
+  const largeGroupWalk = isLargeGroupWalk(form);
   const groupSizeOptions = useMemo(
     () =>
       GROUP_SIZES.map((count) => ({
