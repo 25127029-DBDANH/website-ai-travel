@@ -17,12 +17,13 @@ import time
 import unicodedata
 from collections import Counter
 from contextlib import ExitStack, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from itertools import islice
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.parse import unquote, urlsplit
+from typing import NamedTuple
+from urllib.parse import quote_plus, unquote, urlsplit
 
 from capture_fixtures import (
     BLOCKED_EXIT_CODE,
@@ -63,6 +64,11 @@ OPTIONAL_FIELDS = (*MEASURES, "gmaps_category")
 FEED_TARGET_CARDS = 50
 FEED_MAX_STALE_SCROLLS = 3
 FEED_MAX_SCROLLS = 20
+FOOD_CATEGORY = "food"
+# Food streets with anchor points every ~300 m, built by build_food_streets.py from OSM (ODbL).
+STREETS_FILE = Path(__file__).with_name("food_streets.json")
+STREET_ZOOM = 17
+STREET_QUERY_BUDGET = 1500  # Truy vấn tối đa mỗi quận GĐ đặt (T-188).
 
 
 @dataclass(frozen=True)
@@ -1051,6 +1057,54 @@ CHAIN = re.compile(
     r"\b(highlands?|katinat|phuc ?long|the coffee house|starbucks|trung nguyen|"
     r"cong (?:ca phe|caphe|coffee|cafe)|phe la|ong bau|guta|gong cha|tocotoco)\b"
 )
+# Terms for `streets` only. Each runs once per anchor point, so adding these dishes to `run`
+# would cost 12 × 7 more district-wide queries that the 50-card feed already truncates.
+# Two generic terms catch every eatery on the street; the dishes reach Chợ Lớn's long tail.
+STREET_TERMS = (
+    ("mon_viet", "quán ăn"),
+    ("an_vat", "ăn vặt"),
+    ("mon_hoa", "sủi cảo"),
+    ("mon_hoa", "há cảo"),
+    ("mon_hoa", "mì vịt tiềm"),
+    ("mon_hoa", "vịt quay"),
+    ("mon_viet", "cơm gà"),
+    ("mon_viet", "cháo"),
+    ("mon_viet", "bánh cuốn"),
+    ("an_vat", "bò bía"),
+    ("lau", "lẩu dê"),
+    ("mon_viet", "hủ tiếu Nam Vang"),
+    ("mon_viet", "bánh xèo"),
+    ("mon_viet", "bò kho"),
+)
+
+
+@dataclass(frozen=True)
+class ReviewThresholds:
+    """CLI overrides of Group.reviews for food groups. Unset values keep each group's own."""
+
+    food: int | None = None
+    by_district: dict[str, int] = field(default_factory=dict)
+
+    def minimum(self, group, district):
+        spec = GROUPS[group]
+        if spec.category == FOOD_CATEGORY:
+            if district in self.by_district:
+                return self.by_district[district]
+            if self.food is not None:
+                return self.food
+        return spec.reviews
+
+
+DEFAULT_THRESHOLDS = ReviewThresholds()
+
+
+class StreetQuery(NamedTuple):
+    group: str
+    district: str
+    street: str
+    query: str
+    lat: float
+    lng: float
 
 
 def resolve_districts(districts=None):
@@ -1061,6 +1115,19 @@ def resolve_districts(districts=None):
     if invalid:
         raise ValueError(f"Quận không hợp lệ: {', '.join(invalid)}")
     return selected
+
+
+def parse_district_reviews(text):
+    """Parse "Quận 5=100,Quận 10=100" into {district: minimum reviews}."""
+    result = {}
+    for part in filter(None, (p.strip() for p in text.split(","))):
+        district, sep, value = part.rpartition("=")
+        district, value = district.strip(), value.strip()
+        if not sep or not district or not value.isdigit():
+            raise ValueError(f"Sai cú pháp ngưỡng quận: {part!r} (dạng 'Quận 5=100')")
+        resolve_districts([district])
+        result[district] = int(value)
+    return result
 
 
 def query_plan(districts=None):
@@ -1248,28 +1315,132 @@ class MapsCache:
             yield dict(card, lat=coords[0] if coords else "", lng=coords[1] if coords else "")
 
 
+def _search_row(hit, group, district, *evidence):
+    spec = GROUPS[group]
+    return dict(
+        name=hit["name"],
+        name_vi=hit["name"],
+        address=hit["address"],
+        district=district,
+        category=spec.category,
+        group=group,
+        tags="|".join(spec.tags),
+        source="gmaps_search",
+        source_url=hit["url"],
+        evidence=" · ".join(filter(None, (*evidence, hit["closed_status"]))),
+        gmaps_category=hit.get("gmaps_category", ""),
+        **{k: hit.get(k) for k in MEASURES},
+    )
+
+
 def search_rows(plan, maps):
     items = list(plan)
     total = len(items)
     for idx, (group, district, query) in enumerate(items, 1):
-        spec = GROUPS[group]
         hits = list(maps.results(build_search_url(query), scroll=True))
         print(f"[{idx}/{total}] {group} | {district} | {query} → {len(hits)}", flush=True)
         for hit in hits:
-            yield dict(
-                name=hit["name"],
-                name_vi=hit["name"],
-                address=hit["address"],
-                district=district,
-                category=spec.category,
-                group=group,
-                tags="|".join(spec.tags),
-                source="gmaps_search",
-                source_url=hit["url"],
-                evidence=" · ".join(filter(None, (query, hit["closed_status"]))),
-                gmaps_category=hit.get("gmaps_category", ""),
-                **{k: hit.get(k) for k in MEASURES},
-            )
+            yield _search_row(hit, group, district, query)
+
+
+def street_search_url(query, lat, lng, zoom=STREET_ZOOM):
+    """Maps search with the camera pinned at (lat, lng), so results stay near that street."""
+    lat, lng = float(lat), float(lng)
+    if not (math.isfinite(lat) and math.isfinite(lng) and -90 <= lat <= 90 and -180 <= lng <= 180):
+        raise ValueError(f"Toạ độ neo không hợp lệ: {lat},{lng}")
+    return f"https://www.google.com/maps/search/{quote_plus(query)}/@{lat:.6f},{lng:.6f},{zoom}z"
+
+
+def _point(value, where):
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        raise ValueError(f"{where}: điểm neo phải là [lat, lng]")
+    lat, lng = (number(v) if not isinstance(v, bool) else None for v in value)
+    if lat is None or lng is None or not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        raise ValueError(f"{where}: toạ độ không hợp lệ {value!r}")
+    return lat, lng
+
+
+def load_streets(path, districts=None):
+    """Read [{district, street, points: [[lat, lng], ...]}], bare or under an object's "streets"."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    items = raw.get("streets") if isinstance(raw, dict) else raw
+    if not isinstance(items, list):
+        raise ValueError(f"{path}: cần danh sách đường")
+    allowed = set(resolve_districts(districts))
+    streets = []
+    for idx, item in enumerate(items):
+        where = f"{path}[{idx}]"
+        if not isinstance(item, dict):
+            raise ValueError(f"{where}: mỗi đường phải là object")
+        district, street, points = item.get("district"), item.get("street"), item.get("points")
+        if not isinstance(district, str) or district not in DISTRICTS:
+            raise ValueError(f"{where}: quận không hợp lệ {district!r}")
+        if not isinstance(street, str) or not street.strip():
+            raise ValueError(f"{where}: thiếu tên đường")
+        if not isinstance(points, list) or not points:
+            raise ValueError(f"{where}: thiếu điểm neo")
+        anchors = tuple(_point(p, where) for p in points)
+        if district in allowed:
+            streets.append((district, street.strip(), anchors))
+    return streets
+
+
+def street_terms(all_food_terms=False):
+    terms = list(STREET_TERMS)
+    if all_food_terms:
+        terms += [(g, t) for g, s in GROUPS.items() if s.category == FOOD_CATEGORY for t in s.terms]
+    return tuple(dict.fromkeys(terms))
+
+
+def street_plan(streets, terms):
+    for district, street, points in streets:
+        for lat, lng in points:
+            for group, term in terms:
+                yield StreetQuery(group, district, street, f"{term} {street}", lat, lng)
+
+
+def street_estimate(streets, terms):
+    """Lines describing queries per district, plus districts over STREET_QUERY_BUDGET."""
+    per = {}
+    for district, _, points in streets:
+        names, anchors = per.get(district, (0, 0))
+        per[district] = (names + 1, anchors + len(points))
+    lines, over = [], []
+    for district in (d for d in DISTRICTS if d in per):
+        names, anchors = per[district]
+        queries = anchors * len(terms)
+        lines.append(
+            f"{district}: {names} đường · {anchors} điểm neo × {len(terms)} từ khoá"
+            f" = {queries} truy vấn"
+        )
+        if queries > STREET_QUERY_BUDGET:
+            over.append(district)
+    total = sum(anchors for _, anchors in per.values()) * len(terms)
+    hours = total * (MIN_SLEEP_SECONDS + MAX_SLEEP_SECONDS) / 2 / 3600
+    lines.append(f"Tổng: {total} truy vấn (chờ ≥ {hours:.1f} giờ, chưa tính cuộn danh sách)")
+    if over:
+        lines.append(
+            f"Vượt {STREET_QUERY_BUDGET} truy vấn/quận: {', '.join(over)}. Giảm bằng cách bỏ"
+            " --all-food-terms, bớt đường trong food_streets.json hoặc chạy từng quận."
+        )
+    return total, lines
+
+
+def street_rows(plan, maps):
+    items = list(plan)
+    total = len(items)
+    seen = set()
+    for idx, q in enumerate(items, 1):
+        hits = list(maps.results(street_search_url(q.query, q.lat, q.lng), scroll=True))
+        anchor = f"neo {q.lat:.6f},{q.lng:.6f}"
+        print(f"[{idx}/{total}] {q.group} | {q.district} | {q.query} @ {anchor} → {len(hits)}")
+        for hit in hits:
+            # Neighbouring anchors (300 m apart) return many of the same cards.
+            pin = (hit["name"], hit["lat"], hit["lng"]) if hit["lat"] != "" else (hit["url"],)
+            if (q.group, *pin) in seen:
+                continue
+            seen.add((q.group, *pin))
+            yield _search_row(hit, q.group, q.district, q.query, f"đường {q.street}", anchor)
 
 
 def number(value):
@@ -1290,13 +1461,14 @@ def in_district(lat, lng, district):
     )
 
 
-def eligible(row, *, allow_missing=False):
+def eligible(row, *, allow_missing=False, thresholds=None):
+    minimum = (thresholds or DEFAULT_THRESHOLDS).minimum(row["group"], row["district"])
     rating, count = number(row["rating"]), number(row["review_count"])
     if not (allow_missing and row["rating"] in (None, "")):
         if rating is None or not 4 <= rating <= 5:
             return False
     if not (allow_missing and row["review_count"] in (None, "")):
-        if count is None or not count.is_integer() or count < GROUPS[row["group"]].reviews:
+        if count is None or not count.is_integer() or count < minimum:
             return False
     if allow_missing and any(row[key] in (None, "") for key in ("lat", "lng")):
         return True
@@ -1373,7 +1545,7 @@ def enrich(row, maps):
     )
 
 
-def filter_rows(rows, catalog, maps, cap=12, districts=None):
+def filter_rows(rows, catalog, maps, cap=12, districts=None, thresholds=None):
     allowed_districts = set(resolve_districts(districts))
     selected = []
     counts = Counter()
@@ -1394,7 +1566,7 @@ def filter_rows(rows, catalog, maps, cap=12, districts=None):
             continue
         if any(row[k] in (None, "") for k in MEASURES):
             if row["source"] == "gmaps_search" and (
-                not eligible(row, allow_missing=True)
+                not eligible(row, allow_missing=True, thresholds=thresholds)
                 or duplicate(row, catalog)
                 or duplicate(row, selected)
             ):
@@ -1403,7 +1575,7 @@ def filter_rows(rows, catalog, maps, cap=12, districts=None):
         if (
             row is None
             or not matches_gmaps_category(row["group"], row.get("gmaps_category", ""))
-            or not eligible(row)
+            or not eligible(row, thresholds=thresholds)
             or duplicate(row, catalog)
             or duplicate(row, selected)
         ):
@@ -1420,23 +1592,47 @@ def main(argv=None):
     plan_cmd = commands.add_parser("plan")
     run = commands.add_parser("run")
     filt = commands.add_parser("filter")
-    for command in (plan_cmd, run, filt):
+    streets = commands.add_parser("streets", help="Tìm quán ăn quanh điểm neo dọc từng con đường")
+    for command in (plan_cmd, run, filt, streets):
         command.add_argument(
             "--districts",
             nargs="+",
             metavar="DISTRICT",
             help="Giới hạn quận (mặc định cả 7 quận)",
         )
-    for command in (run, filt):
+    for command in (run, filt, streets):
         command.add_argument("--cache-dir", type=Path, default=CACHE)
         command.add_argument("--profile-dir", type=Path)
         command.add_argument("--dry-run", action="store_true", help="Chỉ đọc cache Maps")
         command.add_argument("--output", type=Path)
         command.add_argument("--headed", action="store_true", help="Hiện cửa sổ Chromium")
-    run.add_argument("--limit-queries", type=int)
+    for command in (run, streets):
+        command.add_argument("--limit-queries", type=int)
+    streets.add_argument("--streets-file", type=Path, default=STREETS_FILE)
+    streets.add_argument(
+        "--all-food-terms",
+        action="store_true",
+        help="Thêm mọi từ khoá nhóm ăn uống vào STREET_TERMS (tốn truy vấn hơn nhiều)",
+    )
+    streets.add_argument(
+        "--max-queries",
+        type=int,
+        help="Dừng trước khi gọi Maps nếu tổng truy vấn vượt số này",
+    )
     filt.add_argument("--input", type=Path, nargs="+", required=True)
     filt.add_argument("--catalog", type=Path, default=CATALOG)
     filt.add_argument("--cap", type=int, default=12, help="Trần mỗi nhóm trong một quận")
+    filt.add_argument(
+        "--min-reviews",
+        type=int,
+        help="Ngưỡng lượt đánh giá cho mọi nhóm ăn uống (mặc định: ngưỡng riêng của từng nhóm)",
+    )
+    filt.add_argument(
+        "--min-reviews-by-district",
+        default="",
+        metavar='"Quận 5=100,Quận 10=100"',
+        help="Ngưỡng nhóm ăn uống theo quận, ưu tiên hơn --min-reviews",
+    )
     args = parser.parse_args(argv)
     try:
         districts = resolve_districts(args.districts)
@@ -1446,17 +1642,43 @@ def main(argv=None):
         for group, district, query in query_plan(districts):
             print(group, district, query, sep="\t")
         return 0
-    if (getattr(args, "limit_queries", 0) or 0) < 0 or getattr(args, "cap", 0) < 0:
+    limits = ("limit_queries", "cap", "min_reviews", "max_queries")
+    if any((getattr(args, name, None) or 0) < 0 for name in limits):
         parser.error("Giới hạn phải không âm")
+    thresholds = DEFAULT_THRESHOLDS
+    if args.cmd == "filter":
+        try:
+            by_district = parse_district_reviews(args.min_reviews_by_district)
+        except ValueError as exc:
+            parser.error(str(exc))
+        thresholds = ReviewThresholds(args.min_reviews, by_district)
+    plan = None
+    if args.cmd == "streets":
+        try:
+            selected = load_streets(args.streets_file, districts)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        terms = street_terms(args.all_food_terms)
+        total, lines = street_estimate(selected, terms)
+        print("\n".join(lines), flush=True)
+        if args.max_queries is not None and total > args.max_queries:
+            print(f"Dừng: {total} truy vấn vượt --max-queries {args.max_queries}.", file=sys.stderr)
+            return 1
+        plan = islice(street_plan(selected, terms), args.limit_queries)
     try:
         with ExitStack() as stack:
             maps = MapsCache(args, stack)
             if args.cmd == "run":
                 rows = list(search_rows(islice(query_plan(districts), args.limit_queries), maps))
                 output = args.output or args.cache_dir / "candidates_gmaps.csv"
+            elif args.cmd == "streets":
+                rows = list(street_rows(plan, maps))
+                output = args.output or args.cache_dir / "candidates_streets.csv"
             else:
                 catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
-                rows = filter_rows(read_candidates(args.input), catalog, maps, args.cap, districts)
+                rows = filter_rows(
+                    read_candidates(args.input), catalog, maps, args.cap, districts, thresholds
+                )
                 output = args.output or args.cache_dir / "filtered.csv"
             write_candidates(output, rows)
             print(f"{len(rows)} ứng viên → {output}. Cache thiếu {maps.misses} trang.")

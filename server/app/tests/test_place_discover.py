@@ -789,3 +789,218 @@ def test_crawl_photos_by_category_and_group(tmp_path, monkeypatch):
         ("Chợ Q3", 6),
         ("Karaoke Q3", 7),
     ]
+
+
+# --- T-188: chế độ tìm theo đường + ngưỡng review chỉnh được ---------------------------------
+
+Q5_A = (10.7560, 106.6650)
+Q5_B = (10.7535, 106.6610)
+Q1_PIN = (10.7725, 106.6980)
+
+
+def _cards_html(cards):
+    items = [
+        f"""
+        <div role="article">
+          <a aria-label="{name}" href="/maps/place/X/data=!3d{lat}!4d{lng}"></a>
+          <span aria-label="4,5 sao">4,5</span><span>({reviews})</span>
+          <div class="W4Efsd"><span>Quán ăn</span><span> · <span>1 Hà Tôn Quyền</span></span></div>
+        </div>
+        """
+        for name, (lat, lng), reviews in cards
+    ]
+    return f'<div role="feed">{"".join(items)}</div>'
+
+
+def _streets_file(path, streets, wrapped=True):
+    path.write_text(
+        d.json.dumps({"licence": "ODbL", "streets": streets} if wrapped else streets),
+        encoding="utf-8",
+    )
+    return path
+
+
+HA_TON_QUYEN = {
+    "district": "Quận 5",
+    "street": "Hà Tôn Quyền",
+    "points": [[10.756534, 106.652815], [10.753636, 106.653005]],
+}
+BUI_VIEN = {"district": "Quận 1", "street": "Bùi Viện", "points": [[10.7675, 106.6935]]}
+
+
+def test_street_search_url_pins_camera():
+    url = d.street_search_url("sủi cảo Hà Tôn Quyền", 10.756534, 106.652815)
+    assert url == (
+        "https://www.google.com/maps/search/"
+        "s%E1%BB%A7i+c%E1%BA%A3o+H%C3%A0+T%C3%B4n+Quy%E1%BB%81n/@10.756534,106.652815,17z"
+    )
+    assert d.maps_url(url)
+    # The old builder stays unanchored for `run`.
+    assert d.build_search_url("phở").startswith("https://www.google.com/maps/search/?api=1&query=")
+    for bad in (("nan", 106.65), (10.75, "inf"), (95, 106.65)):
+        with pytest.raises(ValueError):
+            d.street_search_url("phở", *bad)
+
+
+def test_min_reviews_by_district_only_lowers_food_in_that_district(tmp_path):
+    q5 = candidate(district="Quận 5", lat=str(Q5_A[0]), lng=str(Q5_A[1]))
+    q1 = candidate(name="Chè Bến Thành", name_vi="Chè Bến Thành")
+    mall = candidate(
+        name="TTTM Quận 5",
+        name_vi="TTTM Quận 5",
+        district="Quận 5",
+        lat=str(Q5_B[0]),
+        lng=str(Q5_B[1]),
+        group="tttm",
+        category="shopping",
+    )
+    rule = d.ReviewThresholds(300, d.parse_district_reviews("Quận 5=100, Quận 10=100"))
+    assert rule.by_district == {"Quận 5": 100, "Quận 10": 100}
+    assert [r["name"] for r in d.filter_rows([q5, q1, mall], [], None, thresholds=rule)] == [
+        q5["name"]
+    ]
+    # Default keeps each group's own threshold (an_vat = 150).
+    assert len(d.filter_rows([q5, q1], [], None)) == 2
+
+    rows, out, catalog = tmp_path / "rows.csv", tmp_path / "out.csv", tmp_path / "cat.json"
+    catalog.write_text("[]")
+    d.write_candidates(rows, [q5, q1])
+    base = ["filter", "--input", str(rows), "--output", str(out), "--catalog", str(catalog)]
+    base += ["--cache-dir", str(tmp_path), "--dry-run", "--min-reviews", "300"]
+    assert d.main(base + ["--min-reviews-by-district", "Quận 5=100"]) == 0
+    assert [r["district"] for r in csv.DictReader(out.open(encoding="utf-8"))] == ["Quận 5"]
+    assert d.main(base) == 0
+    assert list(csv.DictReader(out.open(encoding="utf-8"))) == []
+    for bad in (
+        ["--min-reviews-by-district", "Quận 99=100"],
+        ["--min-reviews-by-district", "Quận 5:100"],
+        ["--min-reviews", "-1"],
+    ):
+        with pytest.raises(SystemExit) as exc:
+            d.main(base[:-2] + bad)
+        assert exc.value.code == 2
+
+
+def test_load_streets_formats_and_validation(tmp_path):
+    wrapped = _streets_file(tmp_path / "a.json", [HA_TON_QUYEN, BUI_VIEN])
+    bare = _streets_file(tmp_path / "b.json", [HA_TON_QUYEN, BUI_VIEN], wrapped=False)
+    for path in (wrapped, bare):
+        streets = d.load_streets(path)
+        assert [(s[0], s[1], len(s[2])) for s in streets] == [
+            ("Quận 5", "Hà Tôn Quyền", 2),
+            ("Quận 1", "Bùi Viện", 1),
+        ]
+    assert [s[1] for s in d.load_streets(wrapped, ["Quận 1"])] == ["Bùi Viện"]
+    for broken in (
+        dict(HA_TON_QUYEN, district="Quận 99"),
+        dict(HA_TON_QUYEN, street=" "),
+        dict(HA_TON_QUYEN, points=[]),
+        dict(HA_TON_QUYEN, points=[[10.75]]),
+        dict(HA_TON_QUYEN, points=[[True, 106.65]]),
+        dict(HA_TON_QUYEN, points=[["nan", 106.65]]),
+    ):
+        with pytest.raises(ValueError):
+            d.load_streets(_streets_file(tmp_path / "bad.json", [broken]))
+
+
+def test_streets_run_cached_then_filter_in_district_and_duplicate(tmp_path, monkeypatch):
+    cache, raw, out = tmp_path / "cache", tmp_path / "raw.csv", tmp_path / "out.csv"
+    streets = _streets_file(tmp_path / "streets.json", [HA_TON_QUYEN, BUI_VIEN])
+    feed = _cards_html(
+        [
+            ("Sủi Cảo Hà Ký", Q5_A, 250),
+            ("Quán Ngoài Quận", Q1_PIN, 900),
+            ("Há Cảo Catalog", Q5_B, 500),
+        ]
+    )
+    requests = []
+
+    @contextmanager
+    def browser(**kwargs):
+        class Session:
+            def goto(self, url):
+                requests.append(url)
+                return url, feed, 200
+
+        yield Session()
+
+    monkeypatch.setattr(d, "open_browser", browser)
+    monkeypatch.setattr(d, "STREET_TERMS", (("mon_viet", "quán ăn"),))
+    args = ["streets", "--districts", "Quận 5", "--streets-file", str(streets)]
+    args += ["--cache-dir", str(cache), "--output", str(raw)]
+    assert d.main(args) == 0
+    assert requests == [
+        d.street_search_url("quán ăn Hà Tôn Quyền", lat, lng) for lat, lng in HA_TON_QUYEN["points"]
+    ]
+    assert all("/@10.75" in url and url.endswith(",17z") for url in requests)
+    assert d.main(args + ["--dry-run"]) == 0
+    assert len(requests) == 2
+    rows = list(csv.DictReader(raw.open(encoding="utf-8")))
+    # Both anchors return the same three cards; each place is kept once.
+    assert [r["name"] for r in rows] == ["Sủi Cảo Hà Ký", "Quán Ngoài Quận", "Há Cảo Catalog"]
+    assert {r["district"] for r in rows} == {"Quận 5"}
+    assert rows[0]["evidence"] == (
+        "quán ăn Hà Tôn Quyền · đường Hà Tôn Quyền · neo 10.756534,106.652815"
+    )
+    catalog = tmp_path / "catalog.json"
+    catalog.write_text(
+        d.json.dumps(
+            [
+                {
+                    "name_vi": "Há Cảo Catalog",
+                    "category": "food",
+                    "latitude": Q5_B[0],
+                    "longitude": Q5_B[1],
+                }
+            ]
+        )
+    )
+    filt = ["filter", "--input", str(raw), "--output", str(out), "--catalog", str(catalog)]
+    filt += ["--cache-dir", str(cache), "--dry-run"]
+    assert d.main(filt + ["--min-reviews", "300", "--min-reviews-by-district", "Quận 5=100"]) == 0
+    assert [r["name"] for r in csv.DictReader(out.open(encoding="utf-8"))] == ["Sủi Cảo Hà Ký"]
+    assert d.main(filt + ["--min-reviews", "300"]) == 0
+    assert list(csv.DictReader(out.open(encoding="utf-8"))) == []
+
+
+def test_streets_estimate_and_max_queries_stop_before_maps(tmp_path, monkeypatch, capsys):
+    streets = _streets_file(tmp_path / "streets.json", [HA_TON_QUYEN, BUI_VIEN])
+
+    @contextmanager
+    def browser(**kwargs):
+        raise AssertionError("không được mở Maps")
+        yield
+
+    monkeypatch.setattr(d, "open_browser", browser)
+    out = tmp_path / "out.csv"
+    args = ["streets", "--districts", "Quận 5", "--streets-file", str(streets)]
+    args += ["--cache-dir", str(tmp_path), "--output", str(out)]
+    terms = len(d.STREET_TERMS)
+    assert d.main(args + ["--dry-run"]) == 0
+    printed = capsys.readouterr().out
+    assert f"Quận 5: 1 đường · 2 điểm neo × {terms} từ khoá = {2 * terms} truy vấn" in printed
+    assert "Quận 1" not in printed
+    out.unlink()
+    assert d.main(args + ["--max-queries", str(2 * terms - 1)]) == 1
+    assert not out.exists()
+    wide = len(d.street_terms(all_food_terms=True))
+    assert wide > terms
+    assert d.main(args + ["--dry-run", "--all-food-terms"]) == 0
+    assert f"= {2 * wide} truy vấn" in capsys.readouterr().out
+
+
+def test_repo_food_streets_file_is_inside_districts_and_within_budget():
+    raw = d.json.loads(d.STREETS_FILE.read_text(encoding="utf-8"))
+    assert "ODbL" in raw["licence"]
+    streets = d.load_streets(d.STREETS_FILE)
+    assert {s[0] for s in streets} == set(d.DISTRICTS)
+    for district, street, points in streets:
+        assert all(d.in_district(lat, lng, district) for lat, lng in points), street
+    terms = d.street_terms()
+    for district in d.DISTRICTS:
+        anchors = sum(len(p) for dist, _, p in streets if dist == district)
+        assert anchors * len(terms) <= d.STREET_QUERY_BUDGET, district
+    dishes = {t for _, t in d.STREET_TERMS}
+    assert {"sủi cảo", "há cảo", "mì vịt tiềm", "vịt quay", "cơm gà", "cháo", "bánh cuốn"} <= dishes
+    assert {"bò bía", "lẩu dê", "hủ tiếu Nam Vang", "bánh xèo", "bò kho"} <= dishes
+    assert all(d.GROUPS[g].category == d.FOOD_CATEGORY for g, _ in d.STREET_TERMS)
