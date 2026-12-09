@@ -458,14 +458,32 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
 
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Undo the previous parse for fields the user has not touched since, then apply the new one.
+// Fields parsedPatch writes together. A re-parse reverts a group only when every field of it
+// still holds the previous parse's value; one hand edit keeps the whole group (T-184).
+export const PARSE_REVERT_GROUPS = [
+  ['companions', 'group_size'],
+  ['start_location', 'start_lat', 'start_lng'],
+  ['transport_mode', 'transport_manual']
+];
+
+// A per-person budget was computed from group_size, so it joins the people group.
+function revertGroups(keys, lastParse) {
+  const groups = PARSE_REVERT_GROUPS.map((group) => [...group]);
+  if (lastParse.budget_per_person) groups[0].push('budget');
+  const grouped = new Set(groups.flat());
+  return [
+    ...groups.map((group) => group.filter((key) => keys.includes(key))).filter((group) => group.length),
+    ...keys.filter((key) => !grouped.has(key)).map((key) => [key])
+  ];
+}
+
+// Undo the previous parse for field groups the user has not touched since, then apply the new one.
 export function applyParsedToForm(form, parsed, lastParse = null, districtRows) {
   const base = { ...form };
   if (lastParse) {
-    const revertKeys = lastParse.revertKeys || lastParse.keys;
-    for (const key of revertKeys) {
-      if (sameValue(base[key], lastParse.after[key])) {
-        base[key] = lastParse.before[key];
+    for (const group of revertGroups(lastParse.revertKeys || lastParse.keys, lastParse)) {
+      if (group.every((key) => sameValue(base[key], lastParse.after[key]))) {
+        for (const key of group) base[key] = lastParse.before[key];
       }
     }
   }
