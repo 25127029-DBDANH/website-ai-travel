@@ -1,3 +1,5 @@
+import snapshot from './catalogSnapshot.json' with { type: 'json' };
+
 export const COMPANION_SIZES = { solo: 1, couple: 2, friends: 4, family: 4 };
 
 export const COMPANION_ALIAS = {
@@ -104,19 +106,21 @@ export function suggestTransport(form) {
   return null;
 }
 
-// Synced with server/app/db/hcmc_data.py (327 places across 8 core HCMC districts).
-export const CATALOG_DISTRICTS = [
-  { name: 'Quận 1', count: 42 },
-  { name: 'Quận 3', count: 40 },
-  { name: 'Quận 4', count: 40 },
-  { name: 'Quận 5', count: 40 },
-  { name: 'Quận 7', count: 42 },
-  { name: 'Bình Thạnh', count: 41 },
-  { name: 'Phú Nhuận', count: 40 },
-  { name: 'Thủ Đức', count: 42 }
-];
+// Single source of truth: derived from catalogSnapshot.json (5 active HCMC districts).
+export const CATALOG_DISTRICTS = Object.entries(snapshot.districts).map(([name, count]) => ({
+  name,
+  count
+}));
 
 export const DISTRICTS = CATALOG_DISTRICTS.map((item) => item.name);
+
+export function clampGroupSize(companions, size) {
+  const normalized = normalizeCompanion(companions);
+  if (normalized === 'solo') return 1;
+  if (normalized === 'couple') return 2;
+  const value = Number.isFinite(size) ? Math.round(size) : 4;
+  return Math.min(20, Math.max(2, value));
+}
 
 export function hcmcDate(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -188,6 +192,7 @@ export function hasParsedTripContent(parsed) {
         parsed.group_size ||
         parsed.start_location ||
         parsed.district ||
+        parsed.districts?.length ||
         parsed.pace ||
         parsed.travel_date ||
         parsed.has_children ||

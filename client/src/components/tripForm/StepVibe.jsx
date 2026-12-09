@@ -13,6 +13,7 @@ import {
   SUPPORTED_CURRENCIES
 } from '../../lib/geoApi.js';
 import { compactVnd, toggleListValue } from '../../lib/tripFormLogic.js';
+import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 import { INTEREST_KEYS, interestImage, MAX_INTERESTS } from '../../lib/tripOptions.js';
 import OptionSelect from '../form/OptionSelect.jsx';
 import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
@@ -124,6 +125,7 @@ export default function StepVibe({
   currency = 'VND',
   onCurrencyChange,
   fxData,
+  districtRows,
   onSearchPlaces
 }) {
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
@@ -176,12 +178,13 @@ export default function StepVibe({
 
   const parsedCurrent = parseCurrencyInput(rawInput, currency);
   const hasValidInput = parsedCurrent !== null && Number.isFinite(parsedCurrent) && parsedCurrent > 0;
-  const effectiveVnd =
-    budgetDraft !== null
-      ? Number(String(budgetDraft).trim()) > 0
-        ? Math.round(Number(String(budgetDraft).trim()))
-        : form.budget
-      : form.budget;
+  const { effectiveVnd, inlineErrorKey } = resolveBudgetDraftState({
+    formBudget: form.budget,
+    budgetDraft,
+    focused
+  });
+  const resolvedBudgetErrorKey = inlineErrorKey || errors?.budget || '';
+  const inlineBudgetError = resolvedBudgetErrorKey ? t(`form.validation.${resolvedBudgetErrorKey}`) : '';
   const perPersonPerDay = Math.round(
     effectiveVnd / Math.max(1, (form.group_size || 1) * (form.days || 1))
   );
@@ -263,9 +266,9 @@ export default function StepVibe({
               onBlur={handleBudgetBlur}
               placeholder={currency === 'VND' ? '3.000.000' : '100'}
               aria-required="true"
-              aria-invalid={Boolean(errors?.budget) || undefined}
+              aria-invalid={Boolean(inlineBudgetError) || undefined}
               aria-describedby={
-                errors?.budget
+                inlineBudgetError
                   ? 'trip-budget-error'
                   : currency !== 'VND'
                     ? 'trip-budget-approx trip-budget-summary'
@@ -273,7 +276,7 @@ export default function StepVibe({
               }
               className={cn(
                 'input h-full pl-10 pr-3 font-semibold tabular-nums',
-                errors?.budget && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
+                inlineBudgetError && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
               )}
             />
           </div>
@@ -296,7 +299,7 @@ export default function StepVibe({
           </div>
         </div>
 
-        <FieldError id="trip-budget-error" message={errorText('budget')} />
+        <FieldError id="trip-budget-error" message={inlineBudgetError} />
 
         {currency !== 'VND' && hasValidInput ? (
           <p
@@ -338,6 +341,7 @@ export default function StepVibe({
         t={t}
         lang={lang}
         highlighted={highlighted}
+        districtRows={districtRows}
         onSearchPlaces={onSearchPlaces}
       />
     </div>

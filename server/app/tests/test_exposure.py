@@ -316,6 +316,7 @@ def _ai_plan(first_cafe: str, second_cafe: str) -> ItineraryPlanResponse:
     )
 
 
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
 async def test_ai_plan_with_two_branches_of_one_brand_is_repaired(monkeypatch):
     places = _synthetic(BRAND_ROWS)
     service = GeminiService()

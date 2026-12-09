@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { translateKey, useI18n } from '../../i18n/I18nContext.jsx';
 import { buildFollowTrack, tripMapMode } from '../../lib/tripMapFollow.js';
-import { readVehiclePreference } from '../landing/dayRouteMapLogic.js';
+import { readVehiclePreference, resolveTripVehicle } from '../landing/dayRouteMapLogic.js';
 import { FOLLOW_ZOOM, useTripFollowCamera } from './useTripFollowCamera.js';
 import { cn } from '../../lib/cn.js';
 import { resolveCoords } from '../../lib/externalApps.js';
@@ -73,6 +73,7 @@ export default function TripMap({
   onOpenDetail,
   trafficMode = false,
   highlightedLeg = null,
+  transportMode = null,
   isPanelMode = false,
   className
 }) {
@@ -108,6 +109,7 @@ export default function TripMap({
   const toggleRef = useRef(null);
   const vehicleRef = useRef(null);
   const [vehicle] = useState(readVehiclePreference);
+  const activeVehicle = resolveTripVehicle(transportMode, vehicle);
   const [overviewDay, setOverviewDay] = useState(null);
   const mobile = useMediaMatch('(width < 768px)');
   const followTrack = useMemo(() => {
@@ -599,7 +601,7 @@ export default function TripMap({
               >
                 <img ref={vehicleRef} alt="" draggable={false} width="46"
                   className="pointer-events-none drop-shadow-md"
-                  src={`/images/landing/vehicles/${vehicle}@2x.webp`} />
+                  src={`/images/landing/vehicles/${activeVehicle}@2x.webp`} />
               </div>
             )}
             {tilesUnavailable && (

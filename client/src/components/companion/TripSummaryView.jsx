@@ -1,5 +1,3 @@
-import { itineraryMeal } from "../../lib/mealPlanning.js";
-
 import {
   ArrowLeft,
   Award,
@@ -22,6 +20,7 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl, downloadIcsFile } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import { computeSummaryExpenses, formatStopUnitCost, getSummaryProgressState } from '../../lib/tripSummary.js';
 
 export default function TripSummaryView({
   trip,
@@ -40,40 +39,16 @@ export default function TripSummaryView({
   const totalStops = items.length;
   const visitedStops = useMemo(() => items.filter((it) => it.visited), [items]);
   const visitedCount = visitedStops.length;
+  const progressState = getSummaryProgressState(visitedCount, totalStops);
   const checkinPhotos = useMemo(() => items.filter((it) => it.checkin_photo), [items]);
 
-  // Phân tích chi tiêu thực tế
-  const expenseStats = useMemo(() => {
-    let activitiesCost = 0;
-    let diningCost = 0;
-    let transportCost = 0;
-
-    items.forEach((item) => {
-      const cost = (Number(item.estimated_cost) || 0) * memberCount;
-      if (item.category === 'food' || itineraryMeal(item)) {
-        diningCost += cost;
-      } else {
-        activitiesCost += cost;
-      }
-      if (item.transit_info?.estimated_fare_vnd) {
-        const fare = Number(item.transit_info.estimated_fare_vnd);
-        transportCost += item.transit_info.mode === 'grab_bike' ? fare * memberCount : fare;
-      }
-    });
-
-    const totalSpent = activitiesCost + diningCost + transportCost;
-    const remaining = initialBudget - totalSpent;
-    const isUnderBudget = remaining >= 0;
-
-    return {
-      activitiesCost,
-      diningCost,
-      transportCost,
-      totalSpent,
-      remaining: Math.abs(remaining),
-      isUnderBudget
-    };
-  }, [items, initialBudget]);
+  // Phân tích chi tiêu thực tế (khi chưa check-in điểm nào thì thống nhất 0 đ với tab Chi tiêu)
+  const isNotStarted = progressState === 'not_started';
+  const expenseStats = useMemo(
+    () => computeSummaryExpenses(items, { memberCount, initialBudget, onlyVisited: isNotStarted }),
+    [items, memberCount, initialBudget, isNotStarted]
+  );
+  const budgetPct = initialBudget > 0 ? Math.round((expenseStats.totalSpent / initialBudget) * 100) : 0;
 
   // Nhóm các điểm đến theo ngày
   const itemsByDay = useMemo(() => {
@@ -132,9 +107,26 @@ export default function TripSummaryView({
       {/* HERO BANNER: TỔNG KẾT CHUYẾN ĐI */}
       <div className="rounded-2xl bg-vn-ink p-6 text-white sm:p-8">
         <div className="max-w-3xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            {t('companion.summary.completedBadge')}
+          <span
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold',
+              progressState === 'completed'
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : progressState === 'in_progress'
+                  ? 'bg-amber-500/20 text-amber-200'
+                  : 'bg-white/15 text-white/90'
+            )}
+          >
+            {progressState === 'completed' ? (
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+            {progressState === 'completed'
+              ? t('companion.summary.completedBadge')
+              : progressState === 'in_progress'
+                ? t('companion.summary.inProgressBadge', { visited: visitedCount, total: totalStops })
+                : t('companion.summary.notStartedBadge')}
           </span>
 
           <h2 className="mt-3 font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
@@ -179,14 +171,16 @@ export default function TripSummaryView({
                 {t('companion.summary.statBudgetStatus')}
               </span>
               <span className="mt-1 flex items-center gap-1 font-display text-sm font-extrabold text-emerald-300">
-                {expenseStats.isUnderBudget ? (
+                {isNotStarted ? (
+                  <span className="text-white/80">{t('companion.summary.notStartedShort')}</span>
+                ) : expenseStats.isUnderBudget ? (
                   <>
-                    <TrendingDown className="h-4 w-4" />
+                    <TrendingDown className="h-4 w-4" aria-hidden="true" />
                     <span>{t('companion.summary.underShort', { amount: formatVnd(expenseStats.remaining, lang) })}</span>
                   </>
                 ) : (
                   <>
-                    <TrendingUp className="h-4 w-4 text-rose-300" />
+                    <TrendingUp className="h-4 w-4 text-rose-300" aria-hidden="true" />
                     <span className="text-rose-300">{t('companion.summary.overShort', { amount: formatVnd(expenseStats.remaining, lang) })}</span>
                   </>
                 )}
@@ -281,7 +275,7 @@ export default function TripSummaryView({
         <div className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper p-4">
           <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
             <span>{t('companion.expense.budgetUsedLabel')}</span>
-            <span>{Math.round((expenseStats.totalSpent / initialBudget) * 100)}%</span>
+            <span className="tabular-nums">{budgetPct}%</span>
           </div>
           <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-vn-paper-2">
             <div
@@ -289,13 +283,15 @@ export default function TripSummaryView({
                 'h-full rounded-full transition-all duration-700',
                 expenseStats.isUnderBudget ? 'bg-emerald-500' : 'bg-rose-500'
               )}
-              style={{ width: `${Math.min(100, (expenseStats.totalSpent / initialBudget) * 100)}%` }}
+              style={{ width: `${Math.min(100, budgetPct)}%` }}
             />
           </div>
           <p className="mt-2 text-center text-xs font-semibold text-vn-ink-2">
-            {expenseStats.isUnderBudget
-              ? t('companion.summary.underSentence', { amount: formatVnd(expenseStats.remaining, lang) })
-              : t('companion.summary.overSentence', { amount: formatVnd(expenseStats.remaining, lang) })}
+            {isNotStarted
+              ? t('companion.expense.noCheckinNotice')
+              : expenseStats.isUnderBudget
+                ? t('companion.summary.underSentence', { amount: formatVnd(expenseStats.remaining, lang) })
+                : t('companion.summary.overSentence', { amount: formatVnd(expenseStats.remaining, lang) })}
           </p>
         </div>
       </div>
@@ -410,7 +406,7 @@ export default function TripSummaryView({
                             </span>
                             {isDone && (
                               <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.2 text-[9px] font-extrabold text-emerald-800">
-                                <CheckCircle2 className="h-2.5 w-2.5" />
+                                <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
                                 {t('itinerary.card.visited')}
                               </span>
                             )}
@@ -420,8 +416,8 @@ export default function TripSummaryView({
                             {stop.place_name}
                           </h5>
 
-                          <p className="mt-0.5 line-clamp-1 text-[11px] text-vn-muted">
-                            {stop.district} · {stop.estimated_cost > 0 ? formatVnd(stop.estimated_cost, lang) : t('itinerary.free')}
+                          <p className="mt-0.5 text-[11px] tabular-nums text-vn-muted">
+                            {stop.district} · {formatStopUnitCost(stop.estimated_cost, memberCount, formatVnd, lang, t)}
                           </p>
 
                           {stop.checkin_note && (

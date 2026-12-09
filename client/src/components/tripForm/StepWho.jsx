@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { cn } from '../../lib/cn.js';
 import { companionsPatch, groupSizeDropdownPatch } from '../../lib/tripFormLogic.js';
 import { suggestTransport, TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
+import { isGroupCompanion, isLargeGroupWalk } from '../../lib/tripWizardLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
 import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
 
@@ -22,14 +23,17 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
   const suggested = suggestTransport(form);
   const walkDisabled = form.mobility === 'limited';
 
+  const isGroupType = isGroupCompanion(form.companions);
+  const largeGroupWalk = isLargeGroupWalk(form);
   const groupSizeOptions = useMemo(
     () =>
       GROUP_SIZES.map((count) => ({
         value: count,
         label: t('form.options.groupCount', { count }),
-        icon: count === 1 ? User : Users
+        icon: count === 1 ? User : Users,
+        disabled: isGroupType && count < 2
       })),
-    [t]
+    [t, isGroupType]
   );
 
   const transportOptions = useMemo(
@@ -130,8 +134,15 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
             onChange={(mode) => onPatch({ transport_mode: mode, transport_manual: true })}
             dataSelect="transport-mode"
           />
-          <p id="trip-transport-hint" className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
-            {walkDisabled ? t('form.transportWalkDisabled') : t('form.transport.hint')}
+          <p
+            id="trip-transport-hint"
+            className={`mt-1.5 text-xs leading-relaxed ${!walkDisabled && largeGroupWalk ? 'font-medium text-amber-800' : 'text-vn-ink-2'}`}
+          >
+            {walkDisabled
+              ? t('form.transportWalkDisabled')
+              : largeGroupWalk
+                ? t('form.transport.largeGroupWalkHint')
+                : t('form.transport.hint')}
           </p>
         </div>
       </div>

@@ -17,9 +17,9 @@ import { formatVnd } from '../../lib/format.js';
 import {
   carsNeededForGroup,
   estimateBrandFares,
-  estimateRoadDistanceKm,
   MIN_FARE_KM,
   resolvePointCoords,
+  resolveRideLegMetrics,
   WALK_THRESHOLD_KM
 } from '../../lib/transitPricing.js';
 
@@ -47,6 +47,7 @@ const BRAND_STYLES = {
 export default function RidePickerModal({
   stop,
   originStop = null,
+  routeLeg = null,
   memberCount = 1,
   isOpen,
   onClose,
@@ -151,24 +152,10 @@ export default function RidePickerModal({
   if (!active) return null;
 
   const live = estimateState.status === 'ready' ? estimateState.data : null;
-  const originCoords = resolvePointCoords(originStop);
-  const destCoords = resolvePointCoords(stop);
-  const hasStoredDistance =
-    stop.transit_info?.distance_km != null &&
-    Number.isFinite(Number(stop.transit_info.distance_km)) &&
-    Number(stop.transit_info.distance_km) > 0;
-  const hasReliableDistance = Boolean(originCoords && destCoords) || hasStoredDistance;
-  const distanceKm = live?.distance_km ?? (
-    originCoords && destCoords
-      ? estimateRoadDistanceKm(originCoords.lat, originCoords.lng, destCoords.lat, destCoords.lng)
-      : hasStoredDistance
-        ? Number(stop.transit_info.distance_km)
-        : null);
-  const estimatedMin = hasReliableDistance
-    ? stop.transit_info?.duration_min || live?.duration_min || Math.max(2, Math.round((distanceKm / 20) * 60))
-    : null;
+  const { hasReliableDistance, distanceKm, estimatedMin, providers: matchedProviders } =
+    resolveRideLegMetrics({ stop, originStop, routeLeg, live });
 
-  const safeMemberCount = Math.max(1, Number(memberCount) || 1);
+  const safeMemberCount = Math.max(1, Math.round(Number(memberCount) || 1));
   const carsNeeded = Math.max(
     Number(stop.transit_info?.cars_needed) || 1,
     carsNeededForGroup(safeMemberCount)
@@ -180,14 +167,14 @@ export default function RidePickerModal({
     ? estimateBrandFares(distanceKm, {
         isRaining,
         memberCount: safeMemberCount,
-        providers: live?.providers
+        providers: matchedProviders
       })
     : [];
   const selectedFareInfo = brandFares.find((b) => b.id === selectedService) || brandFares[0] || null;
   const estimatedFare = selectedFareInfo
     ? preferCar
       ? selectedFareInfo.totalCarFareVnd
-      : selectedFareInfo.bikeFareVnd
+      : selectedFareInfo.totalBikeFareVnd
     : null;
 
   const isMinFare = hasReliableDistance && distanceKm <= MIN_FARE_KM;
@@ -323,6 +310,11 @@ export default function RidePickerModal({
                       {t('ride.carsCount', { cars: carsNeeded })}
                     </span>
                   ) : null}
+                  {!preferCar && safeMemberCount > 1 ? (
+                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                      {t('itinerary.transit.bikesCount', { count: safeMemberCount })}
+                    </span>
+                  ) : null}
                 </span>
                 <span className="font-mono font-bold text-emerald-700 tabular-nums">
                   {t('ride.estimatedFare', { fare: formattedFare })}
@@ -402,7 +394,7 @@ export default function RidePickerModal({
             const primaryFareVnd = fareInfo
               ? preferCar
                 ? fareInfo.totalCarFareVnd
-                : fareInfo.bikeFareVnd
+                : fareInfo.totalBikeFareVnd
               : null;
             const rawPrimaryLabel = fareInfo ? (preferCar ? fareInfo.carType : fareInfo.bikeType) : null;
             const primaryLabel =
@@ -472,7 +464,7 @@ export default function RidePickerModal({
                           <span className="font-sans font-normal text-slate-600">
                             ({t('ride.carSummaryLine', {
                               carFare: formatVnd(fareInfo.totalCarFareVnd, lang),
-                              bikeFare: formatVnd(fareInfo.bikeFareVnd, lang)
+                              bikeFare: formatVnd(fareInfo.totalBikeFareVnd, lang)
                             })})
                           </span>
                         </span>
