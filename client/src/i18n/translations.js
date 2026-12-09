@@ -1055,6 +1055,7 @@ export const translations = {
     'error.NOT_FOUND': 'We could not find that. Please start a new trip.',
     'error.SHARE_TOKEN_INVALID': 'This share link is invalid or was revoked.',
     'error.AI_SERVICE_TIMEOUT': 'The AI is busy right now. Please try again in a few seconds.',
+    'error.AI_UNAVAILABLE': 'The AI service is temporarily unavailable. Please try again in a few moments.',
     'error.AUTH_INVALID_CREDENTIALS': 'Invalid username or password.',
     'error.AUTH_USERNAME_TAKEN': 'That username or email is already in use.',
     'error.AUTH_USERNAME_INVALID':
@@ -1304,6 +1305,8 @@ export const translations = {
     'itinerary.swap.empty': 'No alternatives found.',
     'itinerary.swap.loadError': 'Could not load swap suggestions.',
     'itinerary.swap.applyError': 'Could not swap this place.',
+    'itinerary.swap.unavailable':
+      'Could not find a suitable swap from the current catalog right now. Please try another reason or try again later.',
     'itinerary.panel.selectDay': 'Select day',
     'itinerary.panel.tools': 'Tools',
     'itinerary.panel.loadingMap': 'Loading map...',
@@ -2519,6 +2522,7 @@ export const translations = {
     'error.NOT_FOUND': 'Không tìm thấy thông tin. Hãy bắt đầu chuyến mới.',
     'error.SHARE_TOKEN_INVALID': 'Link chia sẻ không hợp lệ hoặc đã bị thu hồi.',
     'error.AI_SERVICE_TIMEOUT': 'AI đang bận. Vui lòng thử lại sau vài giây.',
+    'error.AI_UNAVAILABLE': 'Dịch vụ AI tạm thời chưa sẵn sàng. Vui lòng thử lại sau ít phút.',
     'error.AUTH_INVALID_CREDENTIALS': 'Tên đăng nhập hoặc mật khẩu không đúng.',
     'error.AUTH_USERNAME_TAKEN': 'Tên đăng nhập hoặc email này đã được dùng.',
     'error.AUTH_USERNAME_INVALID':
@@ -2768,6 +2772,8 @@ export const translations = {
     'itinerary.swap.empty': 'Chưa tìm thấy điểm thay thế phù hợp.',
     'itinerary.swap.loadError': 'Không tải được gợi ý đổi điểm.',
     'itinerary.swap.applyError': 'Không thể đổi địa điểm.',
+    'itinerary.swap.unavailable':
+      'Hiện AI chưa tìm được địa điểm thay thế phù hợp từ danh mục. Bạn hãy thử đổi lý do hoặc thử lại sau ít phút.',
     'itinerary.panel.selectDay': 'Chọn ngày',
     'itinerary.panel.tools': 'Tiện ích',
     'itinerary.panel.loadingMap': 'Đang tải bản đồ...',

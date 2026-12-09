@@ -11,6 +11,7 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { api } from '../../lib/api.js';
 import { isPlanLimitError } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
+import { formatSwapError } from '../../lib/errors.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatClockTime } from '../../lib/preferences.js';
 import CategoryTile from '../CategoryTile.jsx';
@@ -64,9 +65,7 @@ export default function TimelineItem({
         setShowSwapModal(false);
         setSwapError('');
       } else {
-        setSwapError(
-          requestError.message || t('itinerary.swap.loadError')
-        );
+        setSwapError(formatSwapError(t, requestError, 'itinerary.swap.loadError'));
       }
     } finally {
       setLoadingAlternatives(false);
@@ -91,9 +90,7 @@ export default function TimelineItem({
       await onSwap(item, selectedReplacement);
       setShowSwapModal(false);
     } catch (requestError) {
-      setSwapError(
-        requestError.message || t('itinerary.swap.applyError')
-      );
+      setSwapError(formatSwapError(t, requestError, 'itinerary.swap.applyError'));
     }
   };
 
