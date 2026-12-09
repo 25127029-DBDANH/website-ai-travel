@@ -20,8 +20,8 @@ jobs:
     name: Frontend build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -46,8 +46,8 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -73,7 +73,7 @@ jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Install Gitleaks 8.30.0
@@ -97,6 +97,42 @@ jobs:
           fi
           "$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --log-opts="$range"
 
+  security-audit:
+    name: Dependency and diff security checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Audit production frontend dependencies
+        run: npm --prefix client audit --omit=dev --audit-level=high
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Audit production Python dependencies
+        run: |
+          python -m pip install --upgrade pip-audit
+          pip-audit -r server/requirements.txt
+      - name: Install Semgrep
+        if: github.event_name == 'pull_request'
+        run: python -m pip install "semgrep==1.188.0"
+      - name: Scan changed Python and React code
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_COMMIT: ${{ github.event.pull_request.base.sha }}
+        run: >-
+          semgrep scan
+          --config p/owasp-top-ten
+          --config p/python
+          --config p/react
+          --metrics=off
+          --baseline-commit "$BASE_COMMIT"
+          --error
+          server/app client/src
+
   postgres-smoke:
     name: Postgres startup smoke
     runs-on: ubuntu-latest
@@ -118,8 +154,8 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -141,10 +177,11 @@ jobs:
     timeout-minutes: 15
     env:
       APP_ENV: development
+      JWT_SECRET: ci-only-not-a-secret
       GEMINI_API_KEY: ""
       VITE_GOOGLE_CLIENT_ID: ci-smoke.apps.googleusercontent.com
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Validate docker compose config
         run: docker compose config -q
       - name: Start full stack with docker compose

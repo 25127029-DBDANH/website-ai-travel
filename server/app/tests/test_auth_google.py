@@ -535,24 +535,36 @@ def test_normalize_database_url_neon_postgres_and_sqlite() -> None:
         "postgresql://u:p@ep-x.ap-southeast-1.aws.neon.tech/db"
         "?sslmode=require&channel_binding=require"
     )
-    async_url, connect_args = normalize_database_url(neon_url)
+    psycopg_url, connect_args = normalize_database_url(neon_url)
 
-    assert async_url == "postgresql+asyncpg://u:p@ep-x.ap-southeast-1.aws.neon.tech/db"
-    assert "sslmode" not in async_url
-    assert "channel_binding" not in async_url
-    assert connect_args == {"ssl": "require"}
+    assert psycopg_url == (
+        "postgresql+psycopg://u:p@ep-x.ap-southeast-1.aws.neon.tech/db"
+        "?sslmode=require&channel_binding=require"
+    )
+    assert connect_args == {}
 
     pg_verify, pg_args = normalize_database_url(
         "postgres://u:p@db.example.com:5432/mydb?sslmode=verify-full&application_name=saigon"
     )
-    assert pg_verify == "postgresql+asyncpg://u:p@db.example.com:5432/mydb?application_name=saigon"
-    assert pg_args == {"ssl": "require"}
+    assert pg_verify == (
+        "postgresql+psycopg://u:p@db.example.com:5432/mydb"
+        "?sslmode=verify-full&application_name=saigon"
+    )
+    assert pg_args == {}
 
     pg_plain, plain_args = normalize_database_url(
         "postgresql://u:p@localhost:5432/mydb?sslmode=disable"
     )
-    assert pg_plain == "postgresql+asyncpg://u:p@localhost:5432/mydb"
+    assert pg_plain == "postgresql+psycopg://u:p@localhost:5432/mydb?sslmode=disable"
     assert plain_args == {}
+
+    legacy_asyncpg_url, legacy_args = normalize_database_url(
+        "postgresql+asyncpg://u:p@db.example.com:5432/mydb?sslmode=verify-ca"
+    )
+    assert legacy_asyncpg_url == (
+        "postgresql+psycopg://u:p@db.example.com:5432/mydb?sslmode=verify-ca"
+    )
+    assert legacy_args == {}
 
     sqlite_url, sqlite_args = normalize_database_url("sqlite:///./travel.db")
     assert sqlite_url == "sqlite+aiosqlite:///./travel.db"

@@ -22,6 +22,12 @@ keywords = ["jwt_secret"]
   paths = ['''(?:^|/)\.github/workflows/(?:ci|api-smoke|e2e)\.yml$''', '''(?:^|/)tools/preflight\.sh$''']
   regexes = ['''^["']?(?:ci-only-not-a-secret|local-preflight-only)["']?$''']
 
+  [[rules.allowlists]]
+  description = "Docker Compose required-variable interpolation, not a literal secret"
+  condition = "AND"
+  paths = ['''(?:^|/)docker-compose\.yml$''']
+  regexes = ['''^["']?\$\{JWT_SECRET:\?JWT_SECRET is required\}["']?$''']
+
 [[rules]]
 id = "travel-smtp-password"
 description = "SMTP password assigned a literal value"

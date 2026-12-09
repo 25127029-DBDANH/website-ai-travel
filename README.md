@@ -42,7 +42,7 @@ cp server/.env.example server/.env
 Mở `server/.env` và cấu hình:
 - `GEMINI_API_KEY`: khóa API Google Gemini (tạo tại Google AI Studio).
 - `GEMINI_MODEL`: mặc định `gemini-3.5-flash` (có thể đổi sang model được kích hoạt trong project).
-- `DATABASE_URL`: mặc định `sqlite+aiosqlite:///./travel.db` (tự tạo 4 bảng ORM và auto-seed 330 địa điểm TP.HCM khi khởi động; hỗ trợ chuyển sang PostgreSQL qua `postgresql+asyncpg://...`).
+- `DATABASE_URL`: mặc định `sqlite+aiosqlite:///./travel.db` (tự tạo 4 bảng ORM và auto-seed 330 địa điểm TP.HCM khi khởi động; hỗ trợ chuyển sang PostgreSQL qua `postgresql+psycopg://...`).
 - `JWT_SECRET`: đổi thành chuỗi ngẫu nhiên bảo mật khi triển khai.
 
 > [!CAUTION]
@@ -86,7 +86,7 @@ Các file `CHAY-DEMO.bat`, `run_all.bat`, `run_backend.bat`, `run_frontend.bat` 
 *(Trên macOS/Linux có thể chạy trực tiếp bằng lệnh thủ công ở mục 2 & 3, hoặc dùng `start-preview.sh` / `start-preview.command` để mở preview tĩnh.)*
 
 ### 6. Khởi chạy Fullstack bằng Docker Compose (PostgreSQL 16 + FastAPI + Nginx)
-1. *(Tùy chọn)* Tạo file `.env` ở thư mục gốc dự án từ `.env.example`. Điền `GEMINI_API_KEY` để gọi Gemini thật, `VITE_GOOGLE_CLIENT_ID` để bật Google Login, và mật khẩu Postgres/JWT riêng nếu cần. Khi thiếu Gemini key, backend dùng lịch trình dự phòng trên catalog địa điểm.
+1. Tạo file `.env` ở thư mục gốc dự án (không commit file này) và đặt `JWT_SECRET` thành chuỗi ngẫu nhiên mới. Có thể tạo giá trị bằng `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Điền thêm `GEMINI_API_KEY` để gọi Gemini thật và `VITE_GOOGLE_CLIENT_ID` để bật Google Login. Khi thiếu Gemini key, backend dùng lịch trình dự phòng trên catalog địa điểm.
    - Docker build Frontend nhận `VITE_API_BASE` (mặc định `/`), `VITE_USE_BACKEND` (mặc định `true`) và `VITE_GOOGLE_CLIENT_ID`; thay đổi các giá trị này thì chạy lại lệnh build ở bước 2.
 2. Chạy toàn bộ 3 container chỉ với 1 lệnh:
    ```bash

@@ -119,7 +119,7 @@ Branch Protection chặn merge PR khi check CI chưa xanh; sau khi merge vào `m
 | Request đầu tiên chậm ~50 giây rồi mới phản hồi | Gói **Render Free** tự đưa service vào trạng thái ngủ sau ~15 phút không có truy cập | Bình thường với gói Free. Gọi trước `GET /health` trước khi demo hoặc nâng lên gói paid nếu cần luôn thức. |
 | Lỗi Google `origin_mismatch` / `The given origin is not allowed` | Origin đang mở chưa có trong *Authorized JavaScript origins*, có dấu `/` cuối, hoặc đang mở `127.0.0.1` | Kiểm tra đúng scheme + host + port (không `/` cuối), local mở `http://localhost:5173`, đợi 5–10 phút sau khi lưu, kiểm tra email có trong *Test users*. |
 | Lỗi **CORS** trên trình duyệt (`Blocked by CORS policy`) | `CORS_ORIGINS` trên Render thiếu domain Vercel hoặc dư dấu `/` cuối | Cập nhật chính xác `CORS_ORIGINS` trên Render (dạng `https://app.vercel.app`) rồi redeploy backend. |
-| Lỗi `asyncpg` liên quan `sslmode` / `channel_binding` | `asyncpg` không tự nhận query parameter `?sslmode=require&channel_binding=require` từ URL Neon | Đảm bảo backend đã gộp phần chuẩn hóa URL Neon + SSL context trong `server/app/db/session.py` (T-013) và dùng chuỗi pooled hợp lệ từ Neon. |
+| PostgreSQL không nhận `sslmode` / `channel_binding` | Driver URL hoặc tham số TLS không đúng định dạng | Backend chuẩn hóa URL sang Psycopg 3 async và giữ nguyên các tùy chọn libpq hợp lệ; với `channel_binding=require`, máy chủ cần hỗ trợ SCRAM qua TLS. |
 | Backend thoát ngay khi khởi động do `JWT_SECRET` | Khi `APP_ENV=production`, app chặn khởi động nếu `JWT_SECRET` còn giữ giá trị mặc định | Giữ `generateValue: true` trong Blueprint hoặc đặt chuỗi bí mật ngẫu nhiên (≥ 32 ký tự) trực tiếp trên Render Dashboard. |
 
 ---

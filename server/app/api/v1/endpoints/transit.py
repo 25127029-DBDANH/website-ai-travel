@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.request_ip import _client_ip
 from app.core.rate_limit import check_transit_rate_limit
 from app.db.models import Place
 from app.db.session import get_db
@@ -330,7 +331,7 @@ async def estimate_transit(
     request: Request,
 ) -> TransitEstimateResponse:
     """Estimate Haversine/road distance, duration, and estimated 3-provider fares in HCMC."""
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _client_ip(request)
     check_transit_rate_limit(client_ip)
 
     parsed_time = _parse_time_str(payload.current_time)
@@ -405,7 +406,7 @@ async def adapt_itinerary(
     - Rush hour: add +20 minutes buffer to travel duration when `is_traffic` is True
       or `current_time` falls in [17:00, 19:00), and keep `label` synchronized.
     """
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _client_ip(request)
     check_transit_rate_limit(client_ip)
 
     parsed_time = _parse_time_str(payload.current_time)

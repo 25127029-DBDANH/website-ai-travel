@@ -75,8 +75,9 @@ app = FastAPI(
     title="🧭 Sài Gòn Guide — AI Travel Planner API",
     description="Backend API for the HCMC AI Travel Planner — CSC10014 Group 7",
     version="2.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None if settings.APP_ENV.strip().lower() == "production" else "/docs",
+    redoc_url=None if settings.APP_ENV.strip().lower() == "production" else "/redoc",
+    openapi_url=None if settings.APP_ENV.strip().lower() == "production" else "/openapi.json",
     lifespan=lifespan,
 )
 
@@ -99,7 +100,7 @@ def _resolve_cors_origin_regex(raw_regex: str | None) -> str | None:
     """
     if not raw_regex:
         return None
-    pattern = raw_regex.strip()
+    pattern = f"^(?:{raw_regex.strip()})$"
     if not pattern:
         return None
     try:
@@ -138,12 +139,24 @@ def configure_cors(
         allow_origins=_parse_cors_origins(raw_origins),
         allow_origin_regex=_resolve_cors_origin_regex(raw_regex),
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Session-ID"],
     )
 
 
 configure_cors(app)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    if settings.APP_ENV.strip().lower() == "production":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
+    return response
 
 # ---------------------------------------------------------------------------
 # Router (already prefixed with /api/v1)

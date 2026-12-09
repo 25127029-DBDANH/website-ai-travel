@@ -61,11 +61,11 @@ jobs:
 
       - name: Checkout repository
         if: steps.check.outputs.should_deploy == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
         if: steps.check.outputs.should_deploy == 'true'
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -93,7 +93,6 @@ jobs:
       - name: Build Vercel preview artifacts
         if: steps.check.outputs.should_deploy == 'true'
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
@@ -101,7 +100,7 @@ jobs:
           VERCEL_ORG_ID="$(printf '%s' "$VERCEL_ORG_ID" | tr -d '[:space:]')"; VERCEL_PROJECT_ID="$(printf '%s' "$VERCEL_PROJECT_ID" | tr -d '[:space:]')"; export VERCEL_ORG_ID VERCEL_PROJECT_ID
           echo "VERCEL_ORG_ID len=${#VERCEL_ORG_ID} (team_…=29), VERCEL_PROJECT_ID len=${#VERCEL_PROJECT_ID} (prj_…=32)"
           set -euo pipefail
-          vercel build --token="$VERCEL_TOKEN"
+          vercel build
 
       - name: Deploy prebuilt preview to Vercel
         id: deploy
@@ -140,7 +139,7 @@ jobs:
 
       - name: Create or update PR preview comment
         if: steps.check.outputs.should_deploy == 'true'
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
           COMMIT_SHA: ${{ github.event.pull_request.head.sha }}

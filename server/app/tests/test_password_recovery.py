@@ -8,8 +8,8 @@ import smtplib
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
+import jwt
 import pytest
-from jose import jwt
 from sqlalchemy import inspect, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
