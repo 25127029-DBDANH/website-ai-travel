@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  Award,
   CalendarDays,
   Camera,
   Compass,
@@ -15,7 +14,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ExpenseTrackerView from '../components/companion/ExpenseTrackerView.jsx';
 import LiveCompanionView from '../components/companion/LiveCompanionView.jsx';
 import TripRecapModal from '../components/companion/TripRecapModal.jsx';
-import TripSummaryView from '../components/companion/TripSummaryView.jsx';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import OverflowMenu from '../components/itinerary/OverflowMenu.jsx';
 import Modal from '../components/Modal.jsx';
@@ -87,7 +85,7 @@ export default function TripPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
 
-  // Chế độ xem: 'itinerary' | 'live' | 'expense' | 'summary'
+  // Chế độ xem: 'itinerary' | 'live' | 'expense'. T-213 bỏ tab "Tổng kết" (thông tin đã có ở các tab trước).
   const [viewMode, setViewMode] = useState('itinerary');
   const [showRecapModal, setShowRecapModal] = useState(false);
   const [confirmVisitedStop, setConfirmVisitedStop] = useState(null);
@@ -532,7 +530,7 @@ export default function TripPage() {
             </p>
           </div>
 
-          {/* 4 tab chế độ đồng nhất + menu "⋯" cho thao tác phụ */}
+          {/* 3 tab chế độ đồng nhất + menu "⋯" cho thao tác phụ */}
           <div className="flex items-center gap-2">
             <div
               role="tablist"
@@ -587,21 +585,6 @@ export default function TripPage() {
                 <span>{t('trip.tabs.expense')}</span>
               </button>
 
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'summary'}
-                onClick={() => setViewMode('summary')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'summary'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <Award className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.summary')}</span>
-              </button>
             </div>
 
             <OverflowMenu
@@ -664,7 +647,7 @@ export default function TripPage() {
               onSetDayEnd={handleSetDayEnd}
               onClearDayEnd={handleClearDayEnd}
               onToggleReturnVisited={handleToggleReturnVisited}
-              onFinishTrip={() => setViewMode('summary')}
+              onFinishTrip={() => setShowRecapModal(true)}
             />
           </div>
         )}
@@ -675,18 +658,6 @@ export default function TripPage() {
           </div>
         )}
 
-        {viewMode === 'summary' && (
-          <div className="w-full">
-            <TripSummaryView
-              trip={trip}
-              items={effectiveItems}
-              returnLegs={returnLegs}
-              resolvedAnchors={resolvedAnchors}
-              onBackToItinerary={() => setViewMode('itinerary')}
-              onOpenRecap={() => setShowRecapModal(true)}
-            />
-          </div>
-        )}
       </main>
 
       {showRecapModal && (
