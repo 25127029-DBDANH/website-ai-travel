@@ -257,7 +257,7 @@ export function buildSampleDayRoute(catalogPlaces = []) {
     const category = String(source.category || 'food').toLowerCase();
 
     return {
-      detail: { id: liveRow?.id ?? liveRow?.place_id, seed },
+      detail: { id: liveRow?.id ?? liveRow?.place_id ?? snapRow.id, seed },
       index,
       time: slot.time,
       nameVi: slot.nameVi,
@@ -479,6 +479,42 @@ const DISTRICT_ORDER = [
   'Thủ Đức'
 ];
 
+function sortDistricts(names) {
+  return names.sort((a, b) => {
+    const ia = DISTRICT_ORDER.indexOf(a);
+    const ib = DISTRICT_ORDER.indexOf(b);
+    if (ia === -1 && ib === -1) return a.localeCompare(b, 'vi');
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  });
+}
+
+// Shared tail of both summaries: footer labels from the district counts.
+function summaryFromCounts({ totalPlaces, districtCounts, foodCafeCount, cheapFoodCount }) {
+  const districts = sortDistricts(Object.keys(districtCounts));
+  const hasQ10 = districts.includes('Quận 10');
+
+  const footerDistrictsVi = districts.length
+    ? districts.map((d, idx) => (idx > 0 && /^Quận\s*\d+$/i.test(d) ? d.replace(/^Quận\s*/i, '') : d)).join(', ')
+    : 'Quận 1, 3, 5, 10, 11, Bình Thạnh, Thủ Đức';
+
+  const footerDistrictsEn = districts.length
+    ? districts.map((d) => formatDistrictLabel(d, 'en')).join(', ')
+    : 'Districts 1, 3, 5, 10, 11, Binh Thanh and Thu Duc';
+
+  return {
+    totalPlaces,
+    districts,
+    hasQ10,
+    districtCounts,
+    footerDistrictsVi,
+    footerDistrictsEn,
+    cheapFoodCount,
+    foodCafeCount
+  };
+}
+
 export function summarizeCatalogStats(catalogPlaces = [], reportedTotal = null) {
   const list = Array.isArray(catalogPlaces) ? catalogPlaces : [];
   const offline = list.length === 0 && reportedTotal !== 0;
@@ -498,85 +534,36 @@ export function summarizeCatalogStats(catalogPlaces = [], reportedTotal = null) 
     }
   }
 
-  const districts = Object.keys(districtCounts).sort((a, b) => {
-    const ia = DISTRICT_ORDER.indexOf(a);
-    const ib = DISTRICT_ORDER.indexOf(b);
-    if (ia === -1 && ib === -1) return a.localeCompare(b, 'vi');
-    if (ia === -1) return 1;
-    if (ib === -1) return -1;
-    return ia - ib;
-  });
-
-  const hasQ10 = districts.includes('Quận 10');
-
-  const footerDistrictsVi = districts.length
-    ? districts.map((d, idx) => (idx > 0 && /^Quận\s*\d+$/i.test(d) ? d.replace(/^Quận\s*/i, '') : d)).join(', ')
-    : 'Quận 1, 3, 5, 10, 11, Bình Thạnh, Thủ Đức';
-
-  const footerDistrictsEn = districts.length
-    ? districts.map((d) => formatDistrictLabel(d, 'en')).join(', ')
-    : 'Districts 1, 3, 5, 10, 11, Binh Thanh and Thu Duc';
-
-
-
-
-  return {
-    totalPlaces,
-    districts,
-    hasQ10,
-    districtCounts,
-    footerDistrictsVi,
-    footerDistrictsEn,
-    cheapFoodCount,
-    foodCafeCount
-  };
+  return summaryFromCounts({ totalPlaces, districtCounts, foodCafeCount, cheapFoodCount });
 }
 
-export async function fetchLandingCatalog() {
-  const fallback = { total: snapshot.total, places: [], source: 'snapshot' };
-  if (!isBackendEnabled()) return fallback;
+// Same summary from GET /api/v1/places/stats (T-221). Anything malformed → null, so the
+// page keeps the build-time snapshot instead of showing zeros.
+export function summarizeCatalogCounts(stats) {
+  if (!stats || typeof stats !== 'object') return null;
+  const total = Number(stats.total);
+  const foodCafeCount = Number(stats.food_cafe_count);
+  const cheapFoodCount = Number(stats.cheap_food_count);
+  if (![total, foodCafeCount, cheapFoodCount].every(Number.isFinite) || total <= 0) return null;
+  if (!stats.districts || typeof stats.districts !== 'object') return null;
+  const districtCounts = Object.create(null);
+  for (const [raw, count] of Object.entries(stats.districts)) {
+    const name = normalizeDistrictName(raw);
+    const n = Number(count);
+    if (name && Number.isFinite(n)) districtCounts[name] = (districtCounts[name] ?? 0) + n;
+  }
+  return summaryFromCounts({ totalPlaces: total, districtCounts, foodCafeCount, cheapFoodCount });
+}
 
+// One small cacheable GET instead of paging the whole catalog 13x100 rows (T-214 #2).
+// No custom headers, so the browser sends it without a CORS preflight.
+export async function fetchLandingStats() {
+  if (!isBackendEnabled()) return null;
   try {
-    const firstRes = await fetch(`${API_BASE}/api/v1/places/search?limit=100&offset=0`);
-    if (!firstRes.ok) throw new Error(`HTTP ${firstRes.status}`);
-    const firstData = await firstRes.json();
-    const total = Number(firstData?.total) || 0;
-    const firstRows = Array.isArray(firstData?.results) ? firstData.results : [];
-    if (!Array.isArray(firstData?.results)) return fallback;
-    const extraOffsets = [];
-    for (let offset = 100; offset < total; offset += 100) {
-      extraOffsets.push(offset);
-    }
-
-    const extraSettled = await Promise.allSettled(
-      extraOffsets.map(async (offset) => {
-        const r = await fetch(`${API_BASE}/api/v1/places/search?limit=100&offset=${offset}`);
-        if (!r.ok) return [];
-        const d = await r.json();
-        return Array.isArray(d?.results) ? d.results : [];
-      })
-    );
-
-    const seen = new Set();
-    const combined = [];
-    for (const row of [
-      ...firstRows,
-      ...extraSettled.flatMap((s) => (s.status === 'fulfilled' ? s.value : []))
-    ]) {
-      if (!row || typeof row !== 'object') continue;
-      const key = row.id ?? row.place_id ?? `${row.name_vi || row.name}-${row.latitude}-${row.longitude}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      combined.push(row);
-    }
-
-    if (combined.length < total) return fallback;
-    return {
-      total: total || combined.length,
-      places: combined,
-      source: 'api'
-    };
+    const res = await fetch(`${API_BASE}/api/v1/places/stats`);
+    if (!res.ok) return null;
+    return summarizeCatalogCounts(await res.json());
   } catch {
-    return fallback;
+    return null;
   }
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -160,18 +161,77 @@ async def _sync_place_dishes(session: AsyncSession, wanted: dict[str, list[str]]
         session.add_all(PlaceDish(place_id=place_id, dish_code=code) for code in want - have)
 
 
-async def seed_places(session: AsyncSession | None = None) -> None:
-    """Refresh retained places in place and retire absent rows without breaking trip references."""
+# Bump when seed_places() starts writing something new from the same catalog files,
+# so every database re-syncs once even though places_catalog.json did not change.
+SEED_VERSION = 1
+CATALOG_HASH_KEY = "places_catalog_sha256"
+
+
+def catalog_fingerprint() -> str:
+    """SHA-256 of what seed_places() would write: catalog rows, taxonomy and SEED_VERSION."""
+    payload = json.dumps(
+        [SEED_VERSION, PLACES, load_taxonomy()], ensure_ascii=False, sort_keys=True, default=str
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+async def _catalog_already_seeded(session: AsyncSession, fingerprint: str) -> bool:
+    """True when the database holds this exact catalog (saves the full sync on cold start)."""
+    from sqlalchemy import func, select
+
+    from app.db.models import AppMeta, Place
+
+    try:
+        stored = await session.scalar(select(AppMeta.value).where(AppMeta.key == CATALOG_HASH_KEY))
+        if stored != fingerprint:
+            return False
+        active = await session.scalar(
+            select(func.count()).select_from(Place).where(Place.is_active.is_(True))
+        )
+        return bool(active)
+    except Exception:  # app_meta missing on a database not migrated yet: just seed
+        await session.rollback()
+        return False
+
+
+async def _remember_catalog(session: AsyncSession, fingerprint: str) -> None:
+    from app.db.models import AppMeta
+    from app.utils.time import utc_now
+
+    meta = await session.get(AppMeta, CATALOG_HASH_KEY)
+    if meta is None:
+        session.add(AppMeta(key=CATALOG_HASH_KEY, value=fingerprint, updated_at=utc_now()))
+    else:
+        meta.value = fingerprint
+        meta.updated_at = utc_now()
+
+
+async def seed_places(session: AsyncSession | None = None, *, force: bool = False) -> None:
+    """Refresh retained places in place and retire absent rows without breaking trip references.
+
+    Skipped when app_meta already records this catalog's fingerprint (T-221: cold start).
+    Pass `force=True` to re-sync anyway, e.g. after editing the places table by hand.
+    """
     from sqlalchemy import select, text
 
     from app.db.models import Place
+    from app.services.catalog_cache import clear_catalog_cache
 
     if session is None:
         from app.db.session import AsyncSessionLocal
 
         async with AsyncSessionLocal() as owned_session:
-            await seed_places(owned_session)
+            await seed_places(owned_session, force=force)
         return
+
+    fingerprint = catalog_fingerprint()
+    caller_transaction = session.in_transaction()
+    if not force and await _catalog_already_seeded(session, fingerprint):
+        logger.info("Catalog unchanged (sha256 %s…), skipping the place sync.", fingerprint[:12])
+        return
+    if not caller_transaction and session.in_transaction():
+        # End the read we opened so SQLite's BEGIN IMMEDIATE below still serializes workers.
+        await session.rollback()
 
     # Serialize simultaneous worker startups before taking the catalog snapshot.
     dialect = session.get_bind().dialect.name
@@ -220,7 +280,9 @@ async def seed_places(session: AsyncSession | None = None) -> None:
 
     await session.flush()
     await _sync_place_dishes(session, place_dishes)
+    await _remember_catalog(session, fingerprint)
     await session.commit()
+    clear_catalog_cache()
     logger.info(
         "Catalog synchronized: %d inserted, %d updated, %d retired", inserted, updated, retired
     )

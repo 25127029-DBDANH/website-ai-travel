@@ -13,6 +13,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://lh3.googleusercontent.com" />
+    <!-- LCP of / is the hero CSS background: fetch it with the HTML, not after CSS + layout (T-214 #5). -->
+    <link rel="preload" as="image" type="image/webp" href="/images/landing/hero-skyline-day-mobile.webp" media="(max-width: 767px)" fetchpriority="high" />
+    <link rel="preload" as="image" type="image/webp" href="/images/landing/hero-skyline-day.webp" media="(min-width: 768px)" fetchpriority="high" />
     <link
       href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,700;0,9..144,900;1,9..144,400&display=swap"
       rel="stylesheet"

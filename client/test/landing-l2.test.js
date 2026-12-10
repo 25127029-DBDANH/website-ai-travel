@@ -8,12 +8,13 @@ import { PLACES } from '../src/lib/api.js';
 import {
   buildSampleDayRoute,
   estimateBikeFares,
-  fetchLandingCatalog,
+  fetchLandingStats,
   formatDistrictLabel,
   haversineKm,
   isVisitWithinOpeningHours,
   priceSampleDayRoute,
   projectCatalogMap,
+  summarizeCatalogCounts,
   summarizeCatalogStats
 } from '../src/lib/landingData.js';
 import { TILE_PROVIDERS } from '../src/lib/mapTiles.js';
@@ -318,14 +319,64 @@ test('DayRoute OSM C2: prefers osm from TILE_PROVIDERS, exposes OSM attribution,
 test('offline hero uses district counts from the catalog snapshot', async (t) => {
   // Cô lập mạng: backend dev ở :8000 đang chạy thì test không được gọi API thật.
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
-  const result = await fetchLandingCatalog();
-  const stats = summarizeCatalogStats(result.places, result.total);
+  assert.equal(await fetchLandingStats(), null, 'offline keeps the snapshot');
+  const stats = summarizeCatalogStats();
   assert.equal(stats.totalPlaces, 1212);
   assert.equal(stats.districts.length, 7);
   assert.deepEqual(stats.districtCounts, {
     'Quận 1': 245, 'Quận 3': 167, 'Quận 5': 168, 'Quận 10': 209, 'Quận 11': 96, 'Bình Thạnh': 171, 'Thủ Đức': 156
   });
   assert.deepEqual(summarizeCatalogStats(), stats);
+});
+
+test('T-221: landing stats is one plain GET /places/stats, never the 13-page catalog', async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push({ url: String(url), init });
+    return {
+      ok: true,
+      json: async () => ({
+        total: 1300,
+        districts: { 'Quận 1': 300, 'TP. Thủ Đức': 200, 'Quận 10': 800 },
+        categories: { food: 700, cafe: 200 },
+        food_cafe_count: 900,
+        cheap_food_count: 480
+      })
+    };
+  });
+  const summary = await fetchLandingStats();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/api\/v1\/places\/stats$/);
+  assert.equal(calls[0].init, undefined, 'no headers: a simple request has no CORS preflight');
+  assert.equal(summary.totalPlaces, 1300);
+  assert.equal(summary.districtCounts['Thủ Đức'], 200, 'district names are normalized like the snapshot');
+  assert.deepEqual(summary.districts, ['Quận 1', 'Quận 10', 'Thủ Đức']);
+  assert.equal(summary.foodCafeCount, 900);
+  assert.equal(summary.cheapFoodCount, 480);
+  assert.equal(summary.hasQ10, true);
+});
+
+test('T-221: malformed stats keep the snapshot summary', () => {
+  assert.equal(summarizeCatalogCounts(null), null);
+  assert.equal(summarizeCatalogCounts({ total: 0, districts: {}, food_cafe_count: 0, cheap_food_count: 0 }), null);
+  assert.equal(summarizeCatalogCounts({ total: 5, food_cafe_count: 1, cheap_food_count: 1 }), null);
+});
+
+test('T-221: snapshot sample day stops open the real catalog place without a live fetch', () => {
+  const snapshot = JSON.parse(fs.readFileSync(path.join(ROOT, 'lib/catalogSnapshot.json'), 'utf8'));
+  const route = buildSampleDayRoute([]);
+  route.stops.forEach((stop, i) => {
+    assert.match(String(stop.detail.id), /^[0-9a-f-]{36}$/);
+    assert.equal(stop.detail.id, snapshot.sampleDayPlaces[i].id);
+    assert.equal(stop.openTime, snapshot.sampleDayPlaces[i].open_time);
+  });
+});
+
+test('T-221: landing page no longer pages the catalog', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'pages/LandingPage.jsx'), 'utf8');
+  const data = fs.readFileSync(path.join(ROOT, 'lib/landingData.js'), 'utf8');
+  assert.doesNotMatch(page + data, /places\/search/);
+  assert.doesNotMatch(page, /fetchLandingCatalog/);
 });
 
 test('API rows and total take precedence over the snapshot', () => {

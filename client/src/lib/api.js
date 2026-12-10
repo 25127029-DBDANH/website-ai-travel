@@ -56,6 +56,19 @@ export function isBackendEnabled() {
   return USE_BACKEND;
 }
 
+// Render Free sleeps after 15 idle minutes and needs 30-50 s to boot. Ping /health once
+// when the visitor starts the trip form, so the boot overlaps with typing (T-221). A plain
+// GET without headers: no CORS preflight, and failures are ignored.
+let backendWarmRequested = false;
+export function warmBackend(fetchImpl = globalThis.fetch) {
+  if (backendWarmRequested || !isBackendEnabled() || typeof fetchImpl !== 'function') return false;
+  backendWarmRequested = true;
+  Promise.resolve()
+    .then(() => fetchImpl(`${API_BASE}/health`, { cache: 'no-store' }))
+    .catch(() => {});
+  return true;
+}
+
 export class ApiError extends Error {
   constructor(message, code = 'LOCAL_DATA', status = 0) {
     super(message);
@@ -199,7 +212,9 @@ async function request(method, path, body, optionsOrHeaders = null) {
     }
   }
   if (signal?.aborted) throw createAbortError();
-  const headers = { 'Content-Type': 'application/json' };
+  // Content-Type only when there is a JSON body: on a GET it makes the request
+  // "non-simple" and costs a CORS preflight (OPTIONS) on every read (T-214 #3).
+  const headers = body != null ? { 'Content-Type': 'application/json' } : {};
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (
@@ -458,7 +473,7 @@ export const PLACES = [
     latitude: 10.7752,
     longitude: 106.6925,
     estimated_cost: 68000,
-    photo_url: photo('banh-mi.png'),
+    photo_url: photo('banh-mi.jpg'),
     editorial_score: 4.8,
     is_indoor: false,
     opening_hours: ['06:00 - 22:00'],
@@ -474,7 +489,7 @@ export const PLACES = [
     latitude: 10.7765,
     longitude: 106.6980,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['10:00 - 22:00'],
@@ -490,7 +505,7 @@ export const PLACES = [
     latitude: 10.7810,
     longitude: 106.7040,
     estimated_cost: 90000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.5,
     is_indoor: true,
     opening_hours: ['09:00 - 22:30'],
@@ -506,7 +521,7 @@ export const PLACES = [
     latitude: 10.7730,
     longitude: 106.6970,
     estimated_cost: 85000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['10:30 - 22:30'],
@@ -522,7 +537,7 @@ export const PLACES = [
     latitude: 10.7602,
     longitude: 106.6780,
     estimated_cost: 90000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['06:00 - 01:00'],
@@ -604,7 +619,7 @@ export const PLACES = [
     latitude: 10.7760,
     longitude: 106.6900,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['06:00 - 22:00'],
@@ -620,7 +635,7 @@ export const PLACES = [
     latitude: 10.7720,
     longitude: 106.6895,
     estimated_cost: 85000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.5,
     is_indoor: true,
     opening_hours: ['09:00 - 22:00'],
@@ -684,7 +699,7 @@ export const PLACES = [
     latitude: 10.7870,
     longitude: 106.6850,
     estimated_cost: 110000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['11:00 - 22:30'],
@@ -766,7 +781,7 @@ export const PLACES = [
     latitude: 10.7555,
     longitude: 106.6610,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['06:00 - 12:30'],
@@ -782,7 +797,7 @@ export const PLACES = [
     latitude: 10.7580,
     longitude: 106.6555,
     estimated_cost: 75000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.8,
     is_indoor: true,
     opening_hours: ['14:00 - 23:00'],
@@ -896,7 +911,7 @@ export const PLACES = [
     latitude: 10.8010,
     longitude: 106.6975,
     estimated_cost: 45000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: false,
     opening_hours: ['16:00 - 23:30'],
@@ -944,7 +959,7 @@ export const PLACES = [
     latitude: 10.8250,
     longitude: 106.7260,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.5,
     is_indoor: true,
     opening_hours: ['10:00 - 22:00'],
@@ -976,7 +991,7 @@ export const PLACES = [
     latitude: 10.7995,
     longitude: 106.6910,
     estimated_cost: 55000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['11:00 - 20:00'],
@@ -1010,7 +1025,7 @@ export const PLACES = [
     latitude: 10.7615,
     longitude: 106.7005,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: false,
     opening_hours: ['15:00 - 23:30'],
@@ -1026,7 +1041,7 @@ export const PLACES = [
     latitude: 10.7635,
     longitude: 106.7040,
     estimated_cost: 50000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['06:00 - 22:00'],
@@ -1042,7 +1057,7 @@ export const PLACES = [
     latitude: 10.7585,
     longitude: 106.7050,
     estimated_cost: 35000,
-    photo_url: photo('banh-mi.png'),
+    photo_url: photo('banh-mi.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['13:00 - 21:00'],
@@ -1090,7 +1105,7 @@ export const PLACES = [
     latitude: 10.7610,
     longitude: 106.6985,
     estimated_cost: 35000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: false,
     opening_hours: ['10:00 - 21:00'],
@@ -1124,7 +1139,7 @@ export const PLACES = [
     latitude: 10.7925,
     longitude: 106.6710,
     estimated_cost: 55000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['07:00 - 21:00'],
@@ -1140,7 +1155,7 @@ export const PLACES = [
     latitude: 10.7965,
     longitude: 106.6850,
     estimated_cost: 80000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['08:00 - 23:00'],
@@ -1204,7 +1219,7 @@ export const PLACES = [
     latitude: 10.7920,
     longitude: 106.6745,
     estimated_cost: 65000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['06:00 - 13:00, 16:00 - 21:00'],
@@ -1236,7 +1251,7 @@ export const PLACES = [
     latitude: 10.8030,
     longitude: 106.6820,
     estimated_cost: 30000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['11:30 - 18:30'],
@@ -1350,7 +1365,7 @@ export const PLACES = [
     latitude: 10.8520,
     longitude: 106.7640,
     estimated_cost: 45000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['06:30 - 21:30'],
@@ -1432,7 +1447,7 @@ export const PLACES = [
     latitude: 10.7285,
     longitude: 106.7080,
     estimated_cost: 130000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['11:00 - 23:00'],
@@ -1464,7 +1479,7 @@ export const PLACES = [
     latitude: 10.7260,
     longitude: 106.7115,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['10:00 - 21:30'],
@@ -1496,7 +1511,7 @@ export const PLACES = [
     latitude: 10.7410,
     longitude: 106.7040,
     estimated_cost: 45000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['11:00 - 21:00'],

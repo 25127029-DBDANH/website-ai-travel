@@ -92,6 +92,36 @@ async def active_districts(db: AsyncSession) -> list[dict]:
     return [dict(row) for row in (await db.execute(query)).mappings()]
 
 
+async def catalog_stats(db: AsyncSession) -> dict[str, Any]:
+    """Landing-page counts in one query (T-221); same rules as catalogSnapshot.json."""
+    rows = await db.execute(
+        select(Place.district, Place.category, Place.entry_fee_vnd).where(
+            Place.is_active.is_(True)
+        )
+    )
+    total = food_cafe = cheap_food = 0
+    districts: dict[str, int] = {}
+    categories: dict[str, int] = {}
+    for district, category, fee in rows:
+        total += 1
+        if district:
+            districts[district] = districts.get(district, 0) + 1
+        key = (category or "").lower()
+        if key:
+            categories[key] = categories.get(key, 0) + 1
+        if key in ("food", "cafe"):
+            food_cafe += 1
+            if (fee or 0) <= 100_000:
+                cheap_food += 1
+    return {
+        "total": total,
+        "districts": districts,
+        "categories": categories,
+        "food_cafe_count": food_cafe,
+        "cheap_food_count": cheap_food,
+    }
+
+
 async def count_interest_matches(
     db: AsyncSession, *, interests: list[str], districts: list[str]
 ) -> dict[str, Any]:

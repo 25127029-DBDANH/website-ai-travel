@@ -20,8 +20,10 @@ function createRng(seed) {
 }
 
 const FORBIDDEN_GENERIC_IMAGES = new Set([
+  'pho.jpg',
   'pho.png',
   'cafe.jpg',
+  'banh-mi.jpg',
   'banh-mi.png',
   'coffee.jpg'
 ]);

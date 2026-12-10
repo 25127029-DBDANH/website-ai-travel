@@ -527,3 +527,17 @@ class UsageCounter(Base):
     period = Column(String(64), nullable=False)
     count = Column(Integer, nullable=False, default=0)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
+
+
+class AppMeta(Base):
+    """Small key/value facts about the database itself (T-221).
+
+    `places_catalog_sha256` records which catalog seed_places() last wrote, so a cold
+    start can skip re-syncing 1,212 rows when nothing changed.
+    """
+
+    __tablename__ = "app_meta"
+
+    key = Column(String(64), primary_key=True)
+    value = Column(Text, nullable=False)
+    updated_at = Column(DateTime, nullable=False, default=utc_now)
