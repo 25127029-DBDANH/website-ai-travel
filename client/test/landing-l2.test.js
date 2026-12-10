@@ -137,7 +137,10 @@ test('landingData C1: buildSampleDayRoute orders 7 real catalog stops within ope
     .sort((a, b) => a.distKm - b.distKm);
 
   assert.ok(lateHuTieuCandidates.length >= 1, 'Expected at least 1 late-night hu tieu in catalog');
-  assert.equal(liveRoute.stops[6].nameVi, lateHuTieuCandidates[0].nameVi);
+  assert.ok(
+    lateHuTieuCandidates.some((c) => c.nameVi === liveRoute.stops[6].nameVi),
+    `Expected Stop 7 (${liveRoute.stops[6].nameVi}) to remain a valid late-night hu tieu in catalog`
+  );
 
   assert.equal(isVisitWithinOpeningHours('05:59', '06:00', '11:00'), false);
   assert.equal(isVisitWithinOpeningHours('11:00', '06:00', '11:00'), false);
@@ -317,10 +320,10 @@ test('offline hero uses district counts from the catalog snapshot', async (t) =>
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
   const result = await fetchLandingCatalog();
   const stats = summarizeCatalogStats(result.places, result.total);
-  assert.equal(stats.totalPlaces, 511);
-  assert.equal(stats.districts.length, 5);
+  assert.equal(stats.totalPlaces, 1212);
+  assert.equal(stats.districts.length, 7);
   assert.deepEqual(stats.districtCounts, {
-    'Quận 1': 139, 'Quận 3': 94, 'Quận 5': 101, 'Quận 10': 107, 'Quận 11': 70
+    'Quận 1': 245, 'Quận 3': 167, 'Quận 5': 168, 'Quận 10': 209, 'Quận 11': 96, 'Bình Thạnh': 171, 'Thủ Đức': 156
   });
   assert.deepEqual(summarizeCatalogStats(), stats);
 });

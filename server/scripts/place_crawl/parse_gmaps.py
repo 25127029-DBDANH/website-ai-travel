@@ -964,6 +964,41 @@ def classify(
     return "VERIFIED" if distance_m <= 150 else "MOVED"
 
 
+CARD_NON_CATEGORY = re.compile(
+    r"^(?:\d[.,]\d|no reviews|chưa có (?:bài )?đánh giá|open|closed|mở(?: cửa)?|đóng(?: cửa)?|"
+    r"temporarily|permanently|tạm thời|tạm đóng|\+?\d[\d\s\-().]{5,}|[₫$]|"
+    r"dine-in|takeout|delivery|in-store|curbside|ăn tại chỗ|mang đi|giao hàng|mua sắm tại|"
+    r"[\"\u201c\u201d\u2018\u2019]|website|directions|chỉ đường|trang web|save|lưu)",
+    re.I,
+)
+FEED_END_OF_LIST = re.compile(
+    r"(?:you['’]ve reached the end of the list|end of the list|"
+    r"bạn đã đến cuối danh sách|đã đến cuối danh sách|hết kết quả|"
+    r"không còn kết quả|no more results)",
+    re.I,
+)
+
+
+def feed_state(html: str) -> tuple[bool, int, bool]:
+    """Inspect a Google Maps search page: (has_feed, unique_place_cards, reached_end)."""
+    root = _Document(html).root
+    feed = root.find(".//*[@role='feed']")
+    if feed is None:
+        return False, 0, False
+    hrefs = {a.get("href", "") for a in feed.iter("a") if "/maps/place/" in a.get("href", "")}
+    reached_end = bool(FEED_END_OF_LIST.search(_text(feed)))
+    return True, len(hrefs), reached_end
+
+
+def _card_category(text: str) -> str:
+    first = text.split("·")[0].strip()
+    if not first or len(first) > 60:
+        return ""
+    if CARD_NON_CATEGORY.match(first) or re.match(r"^\d+[\w /.-]*\s+[^\W\d_]", first):
+        return ""
+    return first
+
+
 def parse_discovery_cards(html: str) -> list[dict]:
     """Parse all visible cards independently; keep the verification parser's top-three contract."""
     from xml.etree.ElementTree import tostring
@@ -995,30 +1030,34 @@ def parse_discovery_cards(html: str) -> list[dict]:
         text = _text(card)
         stars = STARS.search(" ".join(labels)) or STARS.search(text)
         address = ""
+        gmaps_category = ""
         for node in card.iter():
-            if node.get("data-item-id") == "address":
+            if node.get("data-item-id") == "address" and not address:
                 address = re.sub(
                     r"^(?:địa chỉ|address)\s*:\s*",
                     "",
                     node.get("aria-label") or _text(node),
                     flags=re.I,
                 )
-                break
-            if (
-                "W4Efsd" in node.get("class", "").split()
-                and not address
-                and not any("W4Efsd" in child.get("class", "").split() for child in node)
+                continue
+            if "W4Efsd" in node.get("class", "").split() and not any(
+                "W4Efsd" in child.get("class", "").split() for child in node
             ):
-                # Use the innermost category · street line, excluding hours and ratings.
-                for part in _text(node).split("·")[1:]:
-                    if re.match(r"\s*\d+[\w /.-]*\s+[^\W\d_]", part):
-                        address = part.strip()
-                        break
+                line = _text(node)
+                if not gmaps_category:
+                    gmaps_category = _card_category(line)
+                if not address:
+                    # Use the innermost category · street line, excluding hours and ratings.
+                    for part in line.split("·")[1:]:
+                        if re.match(r"\s*\d+[\w /.-]*\s+[^\W\d_]", part):
+                            address = part.strip()
+                            break
         closed = PERMANENT_CLOSURE.search(" ".join([text, *labels]))
         cards.append(
             dict(
                 result,
                 address=address,
+                gmaps_category=gmaps_category,
                 rating=float(stars[1].replace(",", ".")) if stars else None,
                 closed_status=closed[0] if closed else "",
             )

@@ -102,7 +102,8 @@ class TripConceptRequest(BaseModel):
     start_lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
     budget: int = Field(gt=0)
     days: int = Field(ge=1, le=14)
-    districts: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=5)
+    # T-199: catalog có 7 quận (thêm Bình Thạnh, Thủ Đức), cho chọn tối đa cả 7.
+    districts: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=7)
     meals: list[MealPreference] = Field(default_factory=list, max_length=3)
     places_per_day: int = Field(ge=3, le=6)
     companion: Literal["solo", "couple", "friends", "family"]

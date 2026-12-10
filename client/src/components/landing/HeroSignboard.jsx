@@ -308,7 +308,7 @@ function DistrictPopover({ summary }) {
       <ul id="hero-districts" hidden={!open}
         onPointerDown={() => { pointerPress.current = true; }}
         onPointerUp={() => { pointerPress.current = false; }}
-        className="absolute left-0 top-full z-10 m-0 mt-1 w-44 list-none rounded-md border border-vn-rule bg-vn-paper-hi p-3 text-sm font-normal normal-case tracking-normal text-vn-ink shadow-lg before:absolute before:-top-2 before:inset-x-0 before:h-2 before:content-['']"
+        className="absolute left-0 top-full z-10 m-0 mt-1 min-w-48 w-max max-w-[calc(100vw-2rem)] list-none rounded-md border border-vn-rule bg-vn-paper-hi p-3 text-sm font-normal normal-case tracking-normal text-vn-ink shadow-lg before:absolute before:-top-2 before:inset-x-0 before:h-2 before:content-['']"
       >
         {summary.districts.map((district) => (
           <li key={district} className="flex justify-between gap-3 py-1">

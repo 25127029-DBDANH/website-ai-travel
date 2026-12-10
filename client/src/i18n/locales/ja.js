@@ -1163,6 +1163,8 @@ const ja = {
   "billing.settings.historyEmpty": "支払い履歴はまだありません。",
   "landing.hours247": "24時間営業",
   "landing.districtNumber": "{n}区",
+  "landing.district.binhThanh": "ビンタイン区",
+  "landing.district.thuDuc": "トゥドゥック市",
   "place.photoCreditPrefix": "写真",
   "billing.plan.free.name": "スタンダード",
   "billing.plan.free.tagline": "最大7日間の個人旅行、PDF出力、オフライン利用",

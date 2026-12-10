@@ -57,7 +57,8 @@ test('capacity is per day and final validation routes a later pace change back t
 });
 
 test('offline itinerary respects every catalog district and labels only requested meals', () => {
-  for (const { district } of snapshotDistricts) {
+  const allDistricts = [...new Set([...snapshotDistricts.map(row => row.district), 'Bình Thạnh', 'Thủ Đức'])];
+  for (const district of allDistricts) {
     const form = { ...defaultTripForm(), days: 1, districts: [district], meals: [{ meal: 'lunch', want: false }] };
     const request = buildAiRequest(form);
     const stops = mockMealItinerary(request, PLACES, request.places_per_day);

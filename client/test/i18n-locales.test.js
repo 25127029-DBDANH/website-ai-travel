@@ -179,11 +179,28 @@ test('formatting helpers use localeTag and avoid leaking Vietnamese in zh/ko/ja'
   await Promise.all(['zh', 'ko', 'ja'].map((code) => loadLocaleDictionary(code)));
 
   assert.equal(formatDistrictLabel('Quận 1', 'vi'), 'Quận 1');
+  assert.equal(formatDistrictLabel('Bình Thạnh', 'vi'), 'Bình Thạnh');
+  assert.equal(formatDistrictLabel('Thủ Đức', 'vi'), 'Thủ Đức');
+  assert.deepEqual(
+    ['en', 'zh', 'ko', 'ja'].map((code) => [
+      formatDistrictLabel('Bình Thạnh', code),
+      formatDistrictLabel('Thủ Đức', code),
+      formatDistrictLabel('TP. Thủ Đức', code)
+    ]),
+    [
+      ['Binh Thanh', 'Thu Duc', 'Thu Duc'],
+      ['平盛郡', '守德市', '守德市'],
+      ['빈탄군', '투득시', '투득시'],
+      ['ビンタイン区', 'トゥドゥック市', 'トゥドゥック市']
+    ]
+  );
   for (const code of ['en', 'zh', 'ko', 'ja']) {
     const d1 = formatDistrictLabel('Quận 1', code);
     const bt = formatDistrictLabel('Bình Thạnh', code);
+    const td = formatDistrictLabel('Thủ Đức', code);
     assert.doesNotMatch(d1, /Quận/i, `formatDistrictLabel leaked Quận in ${code}: ${d1}`);
     assert.doesNotMatch(bt, /[ăâđêôơưáàảãạ]/i, `formatDistrictLabel leaked Vietnamese diacritics in ${code}: ${bt}`);
+    assert.doesNotMatch(td, /[ăâđêôơưáàảãạ]/i, `formatDistrictLabel leaked Vietnamese diacritics in ${code}: ${td}`);
   }
 
   for (const code of ['zh', 'ko', 'ja']) {
