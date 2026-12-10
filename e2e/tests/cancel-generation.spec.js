@@ -163,9 +163,11 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('heading', { level: 3, name: 'Day plan', exact: true })).toBeVisible();
   await expect(
-    page.getByRole('region', { name: 'Afternoon' }).getByRole('radio', { name: /^Snacks & dessert/ })
-  ).toBeChecked();
-  await expect(page.getByRole('region', { name: 'Evening' }).getByRole('radio', { name: /^Cafe/ })).toBeChecked();
+    page.getByRole('region', { name: 'Afternoon' }).getByRole('button', { name: /^Activity 1, Afternoon/ })
+  ).toContainText('Snacks & dessert');
+  await expect(
+    page.getByRole('region', { name: 'Evening' }).getByRole('button', { name: /^Activity 1, Evening/ })
+  ).toContainText('Cafe');
 
   releaseConcept();
 });

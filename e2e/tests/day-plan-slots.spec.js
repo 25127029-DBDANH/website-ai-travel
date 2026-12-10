@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.js';
 
-// T-207: bước "Lịch từng buổi" — gợi ý điền sẵn, chip disabled theo số điểm, mẫu chung + sửa ngày 2.
+// T-207/T-209: bước "Lịch từng buổi" — gợi ý điền sẵn, ô hoạt động mở danh sách, mẫu chung + sửa ngày 2.
 const MOCK_CONCEPT = {
   source: 'gemini',
   summary: 'Hai ngày quanh Quận 1.',
@@ -24,8 +24,21 @@ const AVAILABILITY = {
   },
 };
 
+// T-209: mỗi ô hoạt động là 1 nút; bấm → danh sách (listbox) → chọn → danh sách đóng, focus về nút.
+const activity = (region, n, session) => region.getByRole('button', { name: new RegExp(`^Hoạt động ${n}, ${session}`) });
+
+async function choose(page, button, kind) {
+  await button.click();
+  const list = page.getByRole('listbox');
+  await expect(list).toBeVisible();
+  await list.getByRole('option', { name: new RegExp(`^${kind}`) }).click();
+  await expect(list).toBeHidden();
+  await expect(button).toBeFocused();
+  await expect(button).toContainText(kind);
+}
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
-  test(`day plan: suggestion, unavailable kinds and a day-2 override at ${viewport.width}px`, async ({ page }) => {
+  test(`day plan: minimal by default, activity list, unavailable kinds and a day-2 override at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.addInitScript(() => localStorage.setItem('hcmc_lang', 'vi'));
     let conceptBody = null;
@@ -51,37 +64,81 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     const morning = page.getByRole('region', { name: 'Buổi sáng' });
     const afternoon = page.getByRole('region', { name: 'Buổi chiều' });
     const evening = page.getByRole('region', { name: 'Buổi tối' });
-    await expect(afternoon.getByRole('group', { name: 'Bữa trưa', exact: true })).toBeVisible();
 
-    // Gợi ý: sáng Tham quan, chiều Cà phê, tối Đi chơi đêm. "Đi chơi đêm" chỉ có ở buổi tối.
-    await expect(morning.getByRole('radio', { name: /^Tham quan/ })).toBeChecked();
-    await expect(afternoon.getByRole('radio', { name: /^Cà phê/ })).toBeChecked();
-    await expect(evening.getByRole('radio', { name: /^Đi chơi đêm/ })).toBeChecked();
-    await expect(morning.getByRole('radio', { name: /^Đi chơi đêm/ })).toHaveCount(0);
+    // Mặc định tối giản: công tắc bữa ăn + 1 nút hoạt động; món/khu vực, thêm ô, sửa từng ngày đều ẩn.
+    await expect(afternoon.getByRole('switch', { name: 'Bữa trưa', exact: true })).toBeChecked();
+    await expect(afternoon.getByRole('combobox', { name: 'Ăn gì' })).toBeHidden();
+    await expect(afternoon.getByRole('button', { name: /^Thêm hoạt động/ })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Ngày 2', exact: true })).toBeHidden();
+    await expect(page.getByRole('radio', { name: /^Tham quan/ })).toHaveCount(0);
 
-    // Kind 0 điểm ở buổi đó → disabled + lý do.
-    await expect(morning.getByRole('radio', { name: /^Xem phim/ })).toBeDisabled();
-    await expect(morning.getByText(/Không có ở quận đã chọn: .*Xem phim/)).toBeVisible();
-    await expect(afternoon.getByRole('radio', { name: /^Xem phim/ })).toBeEnabled();
+    // Gợi ý: sáng Tham quan, chiều Cà phê, tối Đi chơi đêm.
+    const morning1 = activity(morning, 1, 'Buổi sáng');
+    await expect(morning1).toContainText('Tham quan');
+    await expect(activity(afternoon, 1, 'Buổi chiều')).toContainText('Cà phê');
+    await expect(activity(evening, 1, 'Buổi tối')).toContainText('Đi chơi đêm');
+    const box = await morning1.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    // Mẫu chung: thêm hoạt động thứ 2 buổi chiều = Xem phim.
+    // Danh sách buổi sáng: không có "Đi chơi đêm"; "Xem phim" 0 điểm → mờ + lý do, không chọn được.
+    await morning1.click();
+    const list = page.getByRole('listbox');
+    await expect(list).toBeVisible();
+    await expect(list.getByRole('option', { name: /^Tham quan/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(list.getByRole('option', { name: /^Tham quan/ })).toContainText('40 địa điểm');
+    await expect(list.getByRole('option', { name: /^Đi chơi đêm/ })).toHaveCount(0);
+    const cinema = list.getByRole('option', { name: /^Xem phim/ });
+    await expect(cinema).toHaveAttribute('aria-disabled', 'true');
+    await expect(cinema).toContainText('Quận đã chọn không có vào buổi này');
+    const optionBox = await list.getByRole('option', { name: /^Cà phê/ }).boundingBox();
+    expect(optionBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await cinema.click({ force: true });
+    await expect(list).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(morning1).toBeFocused();
+    await expect(morning1).toContainText('Tham quan');
+
+    // Bàn phím: Enter mở, mũi tên di chuyển, Esc đóng; bấm ra ngoài cũng đóng.
+    await page.keyboard.press('Enter');
+    await expect(list).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Escape');
+    await expect(list).toBeHidden();
+    await expect(morning1).toContainText('Tham quan');
+    await activity(afternoon, 1, 'Buổi chiều').click();
+    await expect(list.getByRole('option', { name: /^Xem phim/ })).not.toHaveAttribute('aria-disabled', 'true');
+    await page.locator('#trip-day-plan').click({ position: { x: 2, y: 2 } });
+    await expect(list).toBeHidden();
+
+    // "Tuỳ chỉnh thêm" của buổi chiều: thấy chọn món + thêm hoạt động 2 = Xem phim (không chặn trùng loại).
+    await afternoon.locator('summary', { hasText: 'Tuỳ chỉnh thêm' }).click();
+    await expect(afternoon.getByRole('combobox', { name: 'Ăn gì' })).toBeVisible();
     await afternoon.getByRole('button', { name: /^Thêm hoạt động/ }).click();
-    const second = afternoon.getByRole('group', { name: 'Hoạt động 2', exact: true });
-    await second.locator('label', { hasText: 'Xem phim' }).click();
-    await expect(second.getByRole('radio', { name: /^Xem phim/ })).toBeChecked();
+    const afternoon2 = activity(afternoon, 2, 'Buổi chiều');
+    await expect(afternoon2).toBeFocused();
+    await expect(afternoon2).toContainText('Để AI chọn');
+    await choose(page, afternoon2, 'Xem phim');
     await expect(afternoon.getByRole('button', { name: /^Thêm hoạt động/ })).toHaveCount(0);
+    await expect(afternoon.getByRole('button', { name: /^Bỏ “Xem phim”/ })).toBeVisible();
 
-    // Vùng chạm chip ≥ 44px.
-    const chip = await morning.locator('label', { hasText: 'Cà phê' }).boundingBox();
-    expect(chip?.height ?? 0).toBeGreaterThanOrEqual(44);
-
-    // Ngày 2: sửa riêng buổi sáng = Công viên, rồi kiểm "Dùng lại mẫu chung" xuất hiện.
+    // Ngày 2: mở "Sửa riêng từng ngày", sửa buổi sáng = Công viên.
+    await page.locator('summary', { hasText: 'Sửa riêng từng ngày' }).click();
     await page.getByRole('button', { name: 'Ngày 2', exact: true }).click();
     await expect(page.getByText(/Ngày 2 đang theo mẫu chung/)).toBeVisible();
-    await morning.locator('label', { hasText: 'Công viên' }).click();
+    await choose(page, morning1, 'Công viên');
     await expect(page.getByText('Ngày 2 đã sửa riêng.')).toBeVisible();
+    await expect(page.getByText('Đã sửa riêng: ngày 2')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Dùng lại mẫu chung' })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Ngày 2/ })).toHaveAttribute('aria-pressed', 'true');
+
+    // Quay lại bước: phần đã tuỳ chỉnh tự mở, không giấu thay đổi.
+    await next.click();
+    await expect(page.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 3, name: 'Lịch từng buổi', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Ngày 2/ })).toBeVisible();
+    await expect(activity(afternoon, 2, 'Buổi chiều')).toContainText('Xem phim');
 
     await next.click();
     await expect(page.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })).toBeVisible();
@@ -118,6 +175,9 @@ test('day plan works when the availability endpoint is missing (404): every kind
   await page.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
   await page.getByRole('button', { name: 'Tiếp', exact: true }).click();
   const morning = page.getByRole('region', { name: 'Buổi sáng' });
-  await expect(morning.getByRole('radio', { name: 'Xem phim', exact: true })).toBeEnabled();
-  await expect(morning.getByText(/Không có ở quận đã chọn/)).toHaveCount(0);
+  await activity(morning, 1, 'Buổi sáng').click();
+  const list = page.getByRole('listbox');
+  await expect(list.getByRole('option', { name: 'Xem phim', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(list.getByText(/Quận đã chọn không có/)).toHaveCount(0);
+  await expect(list.getByText(/địa điểm/)).toHaveCount(0);
 });

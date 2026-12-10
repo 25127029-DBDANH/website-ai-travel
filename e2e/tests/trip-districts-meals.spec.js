@@ -25,9 +25,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
 
     const next = page.getByRole('button', { name: 'Tiếp', exact: true });
     await next.click();
-    const lunch = page.getByRole('group', { name: 'Bữa trưa', exact: true });
-    await lunch.getByRole('switch', { name: 'Có ăn' }).uncheck();
-    const dinner = page.getByRole('group', { name: 'Bữa tối', exact: true });
+    // T-209: bữa ăn chỉ còn công tắc; món + khu vực nằm trong "Tuỳ chỉnh thêm" của buổi.
+    await page.getByRole('switch', { name: 'Bữa trưa', exact: true }).uncheck();
+    const evening = page.getByRole('region', { name: 'Buổi tối' });
+    await evening.locator('summary', { hasText: 'Tuỳ chỉnh thêm' }).click();
+    const dinner = evening.getByRole('group', { name: 'Bữa tối', exact: true });
     await dinner.getByRole('combobox', { name: 'Ăn gì' }).selectOption({ label: 'Món Hoa' });
     await dinner.getByRole('radio', { name: 'Ở quận…' }).check();
     await dinner.getByRole('combobox', { name: 'Quận cho bữa ăn' }).selectOption('Quận 5');

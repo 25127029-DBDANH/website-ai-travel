@@ -111,6 +111,20 @@ export function isKindAvailable(availability, kind, session) {
   return count === null || count > 0;
 }
 
+// Danh sách mở ra khi bấm 1 ô hoạt động (T-209): kind hợp lệ ở buổi đó, số điểm, có chọn được không.
+// Ô đang chọn luôn chọn lại được dù 0 điểm (form báo "AI sẽ chọn loại khác").
+export function activityKindOptions(session, current, availability) {
+  return ACTIVITY_KINDS.filter((kind) => isKindAllowedInSession(kind, session)).map((kind) => {
+    const available = isKindAvailable(availability, kind, session);
+    return {
+      kind,
+      available,
+      count: availabilityCount(availability, kind, session),
+      disabled: !available && kind !== current
+    };
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Khung buổi theo giờ của ngày. Heuristic phía form; backend là nguồn đúng ([SLOT_SKIPPED]).
 // sáng: đầu ngày → 11:30 · chiều: 13:00 → 17:30 · tối: 17:30 → cuối ngày.

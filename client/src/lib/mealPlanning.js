@@ -38,6 +38,11 @@ export function mealPreference(form, meal, districts) {
   };
 }
 
+// Bữa ăn đã đổi khác mặc định (món "gì cũng được", gần lộ trình) → phần "Tuỳ chỉnh thêm" tự mở (T-209).
+export function isMealCustomized(pref) {
+  return Boolean(pref?.want) && (pref.cuisine !== 'any' || pref.area === 'district');
+}
+
 export function itineraryMeal(item) {
   if (Object.hasOwn(MEAL_WINDOWS, item?.meal)) return item.meal;
   return item?.is_lunch ? 'lunch' : null;

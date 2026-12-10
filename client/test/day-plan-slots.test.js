@@ -5,6 +5,7 @@ import test from 'node:test';
 import { translations } from '../src/i18n/translations.js';
 import {
   ACTIVITY_KINDS,
+  activityKindOptions,
   activitySlotsPayload,
   clearDayOverride,
   effectiveSlotsForDay,
@@ -23,6 +24,7 @@ import {
   templateFromKinds,
   validateActivitySlots
 } from '../src/lib/activityKinds.js';
+import { isMealCustomized, mealPreference } from '../src/lib/mealPlanning.js';
 import { buildAiRequest, daysPatch, defaultTripForm, describeFilledFields } from '../src/lib/tripFormLogic.js';
 import { validateStep } from '../src/lib/tripWizardLogic.js';
 
@@ -248,5 +250,73 @@ test('every i18n key used by StepDayPlan / MealCard exists in vi and en', () => 
   assert.ok(keys.length > 15);
   for (const lang of ['vi', 'en']) {
     for (const key of [...keys, ...dynamic]) assert.ok(key in translations[lang], `${lang} missing ${key}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// T-209: ô hoạt động = 1 nút mở danh sách; form tối giản, phần phụ nằm trong "Tuỳ chỉnh thêm".
+// ---------------------------------------------------------------------------
+test('activityKindOptions lists the kinds of a session with counts; 0-place kinds are disabled unless already chosen', () => {
+  const availability = normalizeAvailability({
+    kinds: { cinema: { morning: 0, afternoon: 2, evening: 2 }, night: { morning: 0, afternoon: 0, evening: 14 } }
+  });
+  const morning = activityKindOptions('morning', 'sightseeing', availability);
+  assert.deepEqual(morning.map((o) => o.kind), ACTIVITY_KINDS.filter((k) => k !== 'night'));
+  const cinema = morning.find((o) => o.kind === 'cinema');
+  assert.deepEqual(cinema, { kind: 'cinema', available: false, count: 0, disabled: true });
+  assert.equal(morning.find((o) => o.kind === 'any').count, null);
+  assert.equal(morning.find((o) => o.kind === 'cafe').disabled, false, 'unknown count = available');
+
+  // Đang chọn Xem phim (0 điểm): vẫn chọn lại được, chỉ báo "AI sẽ chọn loại khác".
+  const kept = activityKindOptions('morning', 'cinema', availability).find((o) => o.kind === 'cinema');
+  assert.equal(kept.disabled, false);
+  assert.equal(kept.available, false);
+
+  const evening = activityKindOptions('evening', 'night', availability);
+  assert.deepEqual(evening.find((o) => o.kind === 'night'), { kind: 'night', available: true, count: 14, disabled: false });
+  // Không có dữ liệu số điểm (endpoint 404): mọi loại chọn được.
+  assert.ok(activityKindOptions('afternoon', 'cafe', null).every((o) => !o.disabled && o.count === null));
+});
+
+test('isMealCustomized opens the extra options only when the meal differs from the default', () => {
+  const form = defaultTripForm();
+  assert.equal(isMealCustomized(mealPreference(form, 'lunch', ['Quận 1'])), false);
+  const chinese = { ...form, meals: [{ meal: 'lunch', want: true, cuisine: 'chinese', area: 'near_route' }] };
+  assert.equal(isMealCustomized(mealPreference(chinese, 'lunch', ['Quận 1'])), true);
+  const inDistrict = { ...form, meals: [{ meal: 'dinner', want: true, cuisine: 'any', area: 'district', district: 'Quận 1' }] };
+  assert.equal(isMealCustomized(mealPreference(inDistrict, 'dinner', ['Quận 1'])), true);
+  const skipped = { ...form, meals: [{ meal: 'lunch', want: false, cuisine: 'chinese', area: 'near_route' }] };
+  assert.equal(isMealCustomized(mealPreference(skipped, 'lunch', ['Quận 1'])), false);
+  assert.equal(isMealCustomized(null), false);
+});
+
+test('StepDayPlan uses a list button per activity and native disclosures instead of 9 radio chips', () => {
+  const source = readFileSync(new URL('../src/components/tripForm/StepDayPlan.jsx', import.meta.url), 'utf8');
+  assert.ok(source.includes("import OptionSelect from '../form/OptionSelect.jsx'"));
+  assert.ok(!source.includes('type="radio"'), 'no more chip radios');
+  assert.equal((source.match(/<details/g) || []).length, 2, '"Sửa riêng từng ngày" + "Tuỳ chỉnh thêm"');
+  assert.ok(source.includes('onToggle='), 'details state stays in sync with React');
+  assert.ok(source.includes('useState(() => overridden.length > 0)'), 'per-day editor opens itself when a day was customized');
+  assert.ok(source.includes('useState(mealCustom)'), 'meal options open themselves when customized');
+  assert.ok(source.includes('motion-reduce:transition-none'), 'chevron respects reduced motion');
+});
+
+test('T-209 day plan copy exists in all 5 languages and removed keys are gone', () => {
+  const locales = {
+    en: translations.en,
+    vi: translations.vi
+  };
+  const added = ['noPlaces', 'perDay', 'perDayEdited', 'more', 'moreSr', 'customized', 'count'].map((k) => `form.dayPlan.${k}`);
+  const removed = ['form.dayPlan.unavailable', 'form.dayPlan.countSr'];
+  for (const lang of ['ko', 'ja', 'zh']) {
+    const file = readFileSync(new URL(`../src/i18n/locales/${lang}.js`, import.meta.url), 'utf8');
+    for (const key of added) assert.ok(file.includes(`'${key}':`), `${lang} missing ${key}`);
+    for (const key of removed) assert.ok(!file.includes(`'${key}':`), `${lang} still has ${key}`);
+    assert.ok(/'form\.dayPlan\.removeActivity': '[^']*\{kind\}/.test(file), `${lang} removeActivity names the kind`);
+  }
+  for (const [lang, dict] of Object.entries(locales)) {
+    for (const key of added) assert.ok(key in dict, `${lang} missing ${key}`);
+    for (const key of removed) assert.ok(!(key in dict), `${lang} still has ${key}`);
+    assert.ok(dict['form.dayPlan.removeActivity'].includes('{kind}'));
   }
 });
