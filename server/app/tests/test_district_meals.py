@@ -896,7 +896,8 @@ _REPAIR_GAP = pytest.mark.xfail(
     "source,districts,budget,dropped",
     [
         ("fallback", ["Quận 5", "Quận 10", "Thủ Đức"], 950_000, ["Thủ Đức"]),
-        ("fallback", ["Quận 5", "Thủ Đức"], 950_000, ["Thủ Đức"]),
+        # T-206: the rhythm-friendly first plan now fits 950k with both districts.
+        ("fallback", ["Quận 5", "Thủ Đức"], 950_000, []),
         ("fallback", ["Quận 1", "Quận 5", "Quận 10"], 3_000_000, []),
         pytest.param(
             "gemini", ["Quận 5", "Quận 10", "Thủ Đức"], 950_000, ["Thủ Đức"], marks=_REPAIR_GAP

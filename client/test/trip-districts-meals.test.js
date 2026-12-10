@@ -28,8 +28,10 @@ test('district follows address until edited and survives quick fill without dist
     { meal: 'lunch', want: false }, { meal: 'dinner', cuisine: 'chinese', area: 'district', district: 'Quận 5' }
   ] };
   const parsedNoDistrict = parseTripSentence('2 ngày với gia đình 4 người');
-  const restored = parseDraft(serializeDraft({ form: applyParsedToForm(manual, parsedNoDistrict).form, step: 'meals' }));
-  assert.equal(restored.step, 'meals');
+  const restored = parseDraft(serializeDraft({ form: applyParsedToForm(manual, parsedNoDistrict).form, step: 'day_plan' }));
+  assert.equal(restored.step, 'day_plan');
+  // T-207: draft v5 đang ở bước "meals" cũ → mở bước "Lịch từng buổi".
+  assert.equal(parseDraft(JSON.stringify({ version: 5, form: manual, step: 'meals' })).step, 'day_plan');
   const request = buildAiRequest(restored.form);
   assert.deepEqual(request.districts, chosen);
   assert.deepEqual(request.meals, [
@@ -43,17 +45,19 @@ test('district follows address until edited and survives quick fill without dist
   }
 });
 
-test('capacity is per day and final validation routes a later pace change back to Meals', () => {
+// T-207: kiểm "capacity" theo nhịp độ đã bỏ (nhịp độ không còn chọn tay). Số điểm/ngày giờ = số bữa
+// muốn ăn + số khung hoạt động, nên 3 bữa luôn còn chỗ cho hoạt động.
+test('3 meals a day no longer block the Day plan step; places_per_day grows with meals + activity slots', () => {
   const form = { ...defaultTripForm(), days: 2, day_start: '08:00', day_end: '21:00', pace_override: 'relaxed' };
-  assert.equal(stepIndexOf('meals'), 2);
-  assert.equal(firstIncompleteStep(form), 'meals');
-  assert.deepEqual(validateStep('meals', form), { meals: 'capacity' });
-  assert.equal(validateTripForm(form).errors.meals, 'capacity');
-  assert.deepEqual(validateStep('meals', { ...form, day_schedules: [
-    { day_number: 1, day_start: '08:00', day_end: '13:00' },
-    { day_number: 2, day_start: '13:00', day_end: '21:00' }
-  ] }), {});
-  assert.deepEqual(validateStep('meals', { ...form, meals: [{ meal: 'lunch', want: false }] }), {});
+  assert.equal(stepIndexOf('day_plan'), 2);
+  assert.equal(firstIncompleteStep(form), 'vibe');
+  assert.deepEqual(validateStep('day_plan', form), {});
+  assert.equal(validateTripForm(form).errors.meals, undefined);
+  const request = buildAiRequest(form);
+  assert.equal(request.meals.filter((pref) => pref.want).length, 3);
+  assert.equal(request.places_per_day, 6);
+  assert.equal(request.pace, 'moderate');
+  assert.equal(buildAiRequest({ ...form, meals: [{ meal: 'lunch', want: false }] }).places_per_day, 5);
 });
 
 test('offline itinerary respects every catalog district and labels only requested meals', () => {
@@ -77,10 +81,10 @@ test('only active districts outside the avoid list can host a requested meal', (
   const form = { ...defaultTripForm(), districts: ['Quận 5'], meals: [
     { meal: 'dinner', area: 'district', district: 'Quận 5' }
   ] };
-  assert.deepEqual(validateStep('meals', form, { districtRows: [] }), { meals: 'inactive' });
+  assert.deepEqual(validateStep('day_plan', form, { districtRows: [] }), { meals: 'inactive' });
   assert.equal(validateTripForm({ ...form, avoid_districts: ['Quận 5'] }).errors.meals, 'avoided');
   form.meals[0].want = false;
-  assert.deepEqual(validateStep('meals', form, { districtRows: [] }), {});
+  assert.deepEqual(validateStep('day_plan', form, { districtRows: [] }), {});
   assert.equal(buildAiRequest(form).meals[1].area, 'near_route');
 });
 

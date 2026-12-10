@@ -3,19 +3,18 @@ import { useEffect, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 import {
-  derivePace,
   FORM_DIETARY,
   MAX_AVOID_DISTRICTS,
   MAX_MUST_VISIT,
   toggleListValue
 } from '../../lib/tripFormLogic.js';
-import { DISTRICTS, TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
+import { DISTRICTS } from '../../lib/tripOptions.js';
 import { isImeComposing, normalizePlaceResult } from '../../lib/tripWizardLogic.js';
 import { Accordion, FieldError, HIGHLIGHT_RING, OptionChips, ToggleOption } from './controls.jsx';
 
 // Nhóm nào chứa field lỗi thì tự mở, để focusFirstErrorField tìm được ô cần sửa.
+// T-207: bỏ nhóm "Nhịp độ mỗi ngày"; nhịp độ suy ra từ bước "Lịch từng buổi".
 const SECTION_FIELDS = {
-  pace: ['pace_override'],
   must_visit: ['must_visit'],
   avoid: ['avoid_districts'],
   dietary: ['dietary'],
@@ -41,7 +40,6 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
   const isAdvancedOpen = panelOpen || hasAdvancedError;
 
   const customizedCount = [
-    Boolean(form.pace_override),
     mustVisit.length > 0,
     (form.avoid_districts || []).length > 0,
     (form.dietary || []).length > 0,
@@ -110,8 +108,6 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
   };
 
   const empty = t('form.finetune.empty');
-  const currentPace = derivePace(form);
-  const currentPaceLabel = t(`form.option.pace.${currentPace}`);
   const avoidList = form.avoid_districts || [];
   const activeDistrictNames = Array.isArray(districtRows)
     ? districtRows.map((row) => row?.district).filter(Boolean)
@@ -122,7 +118,6 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
   ];
 
   const summaries = {
-    pace: form.pace_override ? currentPaceLabel : t('form.summary.paceAuto', { pace: currentPaceLabel }),
     must_visit: mustVisit.length ? mustVisit.map((p) => p.name).join(', ') : empty,
     avoid: form.avoid_districts.length
       ? form.avoid_districts.map((d) => formatDistrictLabel(d, lang)).join(', ')
@@ -178,55 +173,6 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
         hidden={!isAdvancedOpen}
         className="mt-3 rounded-2xl border border-vn-rule bg-vn-paper-hi px-3 sm:px-4"
       >
-        <Accordion
-          id="trip-ft-pace"
-          title={t('form.finetune.paceSection')}
-          summary={summaries.pace}
-          open={isOpen('pace')}
-          onToggle={() => toggle('pace')}
-        >
-          <fieldset className={cn('min-w-0', hl('pace_override'))}>
-            <legend className="sr-only">{t('form.finetune.paceSection')}</legend>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {TRIP_OPTION_VALUES.pace.map((option) => {
-                const selected = currentPace === option;
-                return (
-                  <button
-                    key={option}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => onPatch({ pace_override: option })}
-                    className={cn(
-                      'flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors',
-                      selected
-                        ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-lacquer-deep'
-                        : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:text-vn-ink'
-                    )}
-                  >
-                    <span className="min-w-0 flex-1">{t(`form.option.pace.${option}`)}</span>
-                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-vn-lacquer-deep" strokeWidth={3} aria-hidden="true" />}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs text-vn-ink-2">
-                {form.pace_override ? t('form.finetune.paceCustomHint') : t('form.finetune.paceAutoHint')}
-              </p>
-              {form.pace_override && (
-                <button
-                  type="button"
-                  onClick={() => onPatch({ pace_override: null })}
-                  className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                  {t('form.finetune.paceReset')}
-                </button>
-              )}
-            </div>
-          </fieldset>
-        </Accordion>
-
         <Accordion
           id="trip-ft-must-visit"
           title={t('form.mustVisitLabel')}

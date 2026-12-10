@@ -23,6 +23,7 @@ from app.schemas.ai import (
     ItineraryItemResponse,
     ItineraryPlanResponse,
     PlaceResponse,
+    SlotPlanResponse,
     SmartSwapOption,
     SmartSwapRequest,
     SmartSwapResponse,
@@ -41,14 +42,24 @@ from app.services.llm_provider import (
 )
 from app.services.meal_planning import (
     NoSchedule,
+    SlotPlan,
+    Stop,
+    ground_slot_plan,
     group_budget_day,
+    hhmm,
     is_dessert,
     matches_cuisine,
     meal_at,
+    meal_sessions,
     opening_intervals,
     place_brand,
+    place_kind,
+    plan_slots,
+    planned_stop_count,
     prefer_near_route_meals,
+    rhythm_conflicts,
     schedule,
+    slots_summary,
     uncovered_districts,
 )
 from app.utils.time import utc_now
@@ -217,7 +228,7 @@ def estimate_trip_total(
 
 
 def _budget_instructions(request: TripGenerationRequest) -> str:
-    stops = request.days * request.places_per_day
+    stops = planned_stop_count(request)
     legs = stops if request.start_lat is not None else stops - request.days
     mode = request.transport_mode
     cars = cars_needed_for_group(request.member_count) if mode == "grab_car" else 1
@@ -235,6 +246,25 @@ def _budget_instructions(request: TripGenerationRequest) -> str:
         "GrabCar fares include all cars and public fares are counted once. "
         f"Aim for at most {cap} VND per person per stop on average."
     )
+
+
+def _rhythm_issues(
+    items: Sequence[ItineraryItemResponse], canonical: Mapping[str, PlaceResponse]
+) -> int:
+    """Stops breaking the day rhythm rules (T-206), counted over every day."""
+    total = 0
+    for day in sorted({i.day_number for i in items}):
+        day_items = sorted(
+            (i for i in items if i.day_number == day), key=lambda i: (i.start_time, i.order_index)
+        )
+        starts = [_parse_hhmm(i.start_time) or 0 for i in day_items]
+        sessions = meal_sessions(list(zip(starts, (i.meal for i in day_items), strict=True)))
+        stops = [
+            Stop(canonical.get(i.place_id, i), i.meal is not None, session)
+            for i, session in zip(day_items, sessions, strict=True)
+        ]
+        total += len(rhythm_conflicts(stops))
+    return total
 
 
 def _normalize_district(district: str) -> str:
@@ -816,6 +846,13 @@ class GeminiService:
         exposure: Mapping[str, float] | None = None,
     ) -> TripGenerationResponse:
         started_at = time.perf_counter()
+        if request.activity_slots:
+            places, prompt, result, source = await self._generate_slots(
+                request, available_places, exposure=exposure
+            )
+            return self._finish_itinerary(
+                request, available_places, places, prompt, result, source, started_at, exposure
+            )
         needed_stops = request.days * request.places_per_day
         places, prompt = self._planning_prompt(
             "Create the detailed trip after the traveler approved the concept.",
@@ -829,8 +866,11 @@ class GeminiService:
             "possible. Breakfast 06:30-09:00, lunch 11:00-13:30, dinner 17:30-20:00. "
             "For overlaps >=45 minutes schedule one food stop for each wanted meal, "
             "matching cuisine and area; empty meals means all applicable. Skip declined meals. "
-            "Max one snack outside meal windows, two cafes outside wanted windows, "
-            "and at least one non-food/non-cafe visit per day. "
+            "Max one snack outside meal windows; cafes stay outside wanted meal windows. "
+            "Max one cafe per session (morning before lunch, afternoon until dinner, "
+            "evening after dinner). Never two consecutive non-meal stops of the same "
+            "category/type. No dessert right after a main meal. At least one "
+            "non-food/non-cafe visit per day. "
             f"{_budget_instructions(request)} Return only place_id and "
             "schedule fields (day_number, order_index, start_time, end_time, is_lunch).",
             exposure=exposure,
@@ -851,6 +891,106 @@ class GeminiService:
             )
             result = self._fallback_itinerary(request, places, exposure=exposure)
             source = "fallback"
+        return self._finish_itinerary(
+            request, available_places, places, prompt, result, source, started_at, exposure
+        )
+
+    async def _generate_slots(
+        self,
+        request: TripGenerationRequest,
+        available_places: Sequence[PlaceResponse],
+        *,
+        exposure: Mapping[str, float] | None = None,
+    ) -> tuple[list[PlaceResponse], str, TripGenerationResponse, ResponseSource]:
+        """T-206 slot branch: the AI picks one candidate code per slot and writes a note."""
+        catalog = self._require_places(available_places)
+        pool = self._apply_constraints(catalog, request)
+        try:
+            plan = plan_slots(request, pool, exposure=exposure)
+        except NoSchedule as error:
+            raise GeminiServiceError(str(error)) from error
+        places, prompt = self._slot_prompt(request, plan)
+        generated = await self._generate(prompt, SlotPlanResponse) if prompt else None
+        source: ResponseSource = "gemini" if generated is not None else "fallback"
+        picks: dict[int, tuple[str, str]] = {}
+        if generated is not None:
+            index_of = {slot_id: i for i, slot_id in enumerate(plan.slot_ids())}
+            codes = _short_codes(places)
+            for item in generated.items:
+                index = index_of.get(item.slot.strip().upper())
+                place_id = codes.get(item.place_id.strip().upper())
+                if index is not None and place_id and index not in picks:
+                    picks[index] = (place_id, item.note)
+        try:
+            result = ground_slot_plan(plan, picks, request)
+        except ValueError as error:
+            logger.warning("Slot top picks after invalid AI output (%s).", type(error).__name__)
+            result = ground_slot_plan(plan, {}, request)
+            source = "fallback"
+        return places, prompt, result, source
+
+    @classmethod
+    def _slot_prompt(
+        cls, request: TripGenerationRequest, plan: SlotPlan
+    ) -> tuple[list[PlaceResponse], str]:
+        """Slots with their candidate codes; fewer candidates when the prompt is too long."""
+        for limit in (5, 3, 1):
+            places = list(
+                {
+                    p.place_id: p for choice in plan.choices for p in choice.candidates[:limit]
+                }.values()
+            )
+            code_of = {pid: code for code, pid in _short_codes(places).items()}
+            rows = [
+                f"{code_of[p.place_id]}|{_clean_catalog_cell(p.place_name)}|"
+                f"{_clean_catalog_cell(p.district)}|"
+                f"{_clean_catalog_cell(p.type_code or p.category)}|"
+                f"{_format_cost_k(p.estimated_cost)}|{p.editorial_score:.1f}"
+                for p in places
+            ]
+            lines = []
+            for slot_id, choice in zip(plan.slot_ids(), plan.choices, strict=True):
+                slot = choice.slot
+                what = (
+                    f"{slot.meal.meal} {slot.meal.cuisine}"
+                    if slot.meal
+                    else f"{slot.session} {choice.kind}"
+                )
+                window = f"{hhmm(slot.start)}-{hhmm(slot.end)}"
+                codes = " ".join(code_of[p.place_id] for p in choice.candidates[:limit])
+                lines.append(f"{slot_id} {what} {window}: {codes}")
+            block = (
+                "CANDIDATES (id|name|district|type|cost_k|score):\n"
+                + "\n".join(rows)
+                + "\n\nSLOTS (slot session/meal kind time: candidate ids, best first):\n"
+                + "\n".join(lines)
+            )
+            prompt = cls._prompt(
+                "Pick one place for every slot of the approved trip.",
+                request,
+                places,
+                "For every slot return one item: slot (e.g. D1#2), place_id = one candidate "
+                "id listed on that slot, and note = one short sentence on why it fits. "
+                "Use each place once in the trip. Prefer the first candidates unless a "
+                "later one fits the traveler better; keep stops of one day close together. "
+                f"{_budget_instructions(request)}",
+                slots_block=block,
+            )
+            if len(prompt) <= _MAX_PROMPT_CHARS:
+                return places, prompt
+        return places, ""
+
+    def _finish_itinerary(
+        self,
+        request: TripGenerationRequest,
+        available_places: Sequence[PlaceResponse],
+        places: list[PlaceResponse],
+        prompt: str,
+        result: TripGenerationResponse,
+        source: ResponseSource,
+        started_at: float,
+        exposure: Mapping[str, float] | None,
+    ) -> TripGenerationResponse:
         start_coords = (
             (request.start_lat, request.start_lng)
             if request.start_lat is not None and request.start_lng is not None
@@ -898,7 +1038,8 @@ class GeminiService:
                 and p.place_id not in request.must_visit_ids
             }
         )
-        warnings = []
+        # Slot warnings ([SLOT_SKIPPED], [SLOT_FALLBACK]) come with the schedule itself.
+        warnings = [result.district_warning] if result.district_warning else []
         if outside:
             warnings.append(
                 "[DISTRICT_EXPANDED] Đã mở rộng sang "
@@ -1373,8 +1514,12 @@ class GeminiService:
         request: TripConceptRequest | SmartSwapRequest,
         places: Sequence[PlaceResponse],
         instructions: str,
+        *,
+        slots_block: str | None = None,
     ) -> str:
-        if isinstance(request, SmartSwapRequest):
+        if slots_block is not None:
+            catalog_block = slots_block
+        elif isinstance(request, SmartSwapRequest):
             # SmartSwapResponse still requires the complete place fields for every alternative.
             catalog = json.dumps([_model_dict(p) for p in places], ensure_ascii=False)
             catalog_block = f"VERIFIED PLACE CATALOG:\n{catalog}"
@@ -1391,7 +1536,11 @@ class GeminiService:
         def ref(place_id: str) -> str:
             return code_of.get(place_id, place_id)
 
-        example = GeminiService._few_shot_example(places, ref)
+        example = (
+            '{"items":[{"slot":"D1#1","place_id":"P3","note":"..."}]}'
+            if slots_block is not None
+            else GeminiService._few_shot_example(places, ref)
+        )
         valid_must_visits = [
             catalog_by_id[pid]
             for pid in dict.fromkeys(getattr(request, "must_visit_ids", None) or [])
@@ -1466,6 +1615,15 @@ class GeminiService:
                 )
                 if approved_highlights:
                     request_data["approved_highlight_ids"] = approved_highlights
+            if request.activity_slots:
+                # T-206: the slots set stops and rhythm; the old pace/count fields mislead.
+                request_data.pop("places_per_day")
+                request_data.pop("pace")
+                if slots_block is None:
+                    request_data["activity_slots"] = slots_summary(request)
+                else:
+                    for key in ("meals", "day_start", "day_end", "day_schedules"):
+                        request_data.pop(key)
         else:
             cur = request.current_item
             canonical_place = catalog_by_id.get(cur.place_id)
@@ -1829,7 +1987,6 @@ class GeminiService:
         *,
         exposure: Mapping[str, float] | None = None,
     ) -> int:
-        per_day = request.places_per_day
         # An isolated swap can add a fare that a later neighbouring swap removes.
         # Each trial strictly reduces activity prices, so the search always terminates.
         best_items, best_total = items.copy(), total
@@ -1840,8 +1997,10 @@ class GeminiService:
                 item = items[index]
                 if item.place_id in request.must_visit_ids:
                     continue
-                first = index - (index % per_day)
-                day = items[first : first + per_day]
+                # Days may hold different stop counts (T-206 activity slots).
+                first = next(i for i, it in enumerate(items) if it.day_number == item.day_number)
+                after = first + sum(it.day_number == item.day_number for it in items)
+                day = items[first:after]
                 replacement = cls._cheaper_day(
                     day,
                     index - first,
@@ -1855,13 +2014,13 @@ class GeminiService:
                 if replacement is None:
                     continue
                 new_day, saving = replacement
-                trial = [*items[:first], *new_day, *items[first + per_day :]]
+                trial = [*items[:first], *new_day, *items[after:]]
                 # A cheaper stop elsewhere must not drop a district the traveler chose.
                 if len(uncovered_districts(request, trial)) > len(
                     uncovered_districts(request, items)
                 ):
                     continue
-                items[first : first + per_day] = new_day
+                items[first:after] = new_day
                 total -= saving
                 if total < best_total:
                     best_items, best_total = items.copy(), total
@@ -1951,21 +2110,32 @@ class GeminiService:
             key=lambda p: p.estimated_cost,
         )
         kept = [i for i in items if _normalize_district(i.district) not in removed]
-        try:
-            result = schedule(planned, places, proposal=kept)
-        except NoSchedule:
+        best = None
+        # The budget is a hard limit, the day rhythm (T-206) a soft one: when the
+        # rhythm-friendly plan stays over budget, also try the plan without it.
+        for rhythm in (True, False):
+            try:
+                result = schedule(planned, places, proposal=kept, rhythm=rhythm)
+            except NoSchedule:
+                continue
+            prefer_near_route_meals(result.itinerary_items, planned, places)
+            result.itinerary_items = cls._fill_transit_info(
+                result.itinerary_items,
+                planned.transport_mode,
+                start_coords=start_coords,
+                member_count=planned.member_count,
+            )
+            total = estimate_trip_total(
+                result.itinerary_items, planned.member_count, planned.transport_mode
+            )
+            total = cls._fit_budget(result.itinerary_items, planned, places, start_coords, total)
+            if best is None or total < best[1]:
+                best = (result, total)
+            if total <= request.budget or planned.activity_slots:
+                break
+        if best is None:
             return None
-        prefer_near_route_meals(result.itinerary_items, planned, places)
-        result.itinerary_items = cls._fill_transit_info(
-            result.itinerary_items,
-            planned.transport_mode,
-            start_coords=start_coords,
-            member_count=planned.member_count,
-        )
-        total = estimate_trip_total(
-            result.itinerary_items, planned.member_count, planned.transport_mode
-        )
-        total = cls._fit_budget(result.itinerary_items, planned, places, start_coords, total)
+        result, total = best
         if notes:
             result.meal_warning = " ".join(
                 filter(None, [result.meal_warning, "[MEAL_AREA] " + " ".join(notes)])
@@ -2011,6 +2181,9 @@ class GeminiService:
             ):
                 continue
             if item.meal and is_dessert(place):
+                continue
+            # T-206: a slot asked for a kind (cinema, park...), so a cheaper stop keeps it.
+            if request.activity_slots and not item.meal and place_kind(place) != place_kind(item):
                 continue
             if meal_pref and (
                 (meal_pref.area == "district" and place.district != meal_pref.district)
@@ -2148,7 +2321,10 @@ class GeminiService:
                     activities += 1
             if sorted(meals) != sorted(wanted) or cafes > 2 or snacks > 1 or not activities:
                 valid = False
-        if valid:
+        # T-206: one cafe per session, no two consecutive stops of one type and no dessert
+        # right after a meal. Soft like in schedule(): repair only when it really helps.
+        rhythm = _rhythm_issues(items, canonical)
+        if valid and not rhythm:
             home_districts = [
                 request.districts[(i.day_number - 1) % len(request.districts)] for i in items
             ]
@@ -2157,7 +2333,11 @@ class GeminiService:
             ):
                 return TripGenerationResponse(itinerary_items=items)
         repaired = schedule(request, places, proposal=items, exposure=exposure)
-        if valid and [i.district for i in items] == [i.district for i in repaired.itinerary_items]:
+        if (
+            valid
+            and (not rhythm or _rhythm_issues(repaired.itinerary_items, canonical) >= rhythm)
+            and [i.district for i in items] == [i.district for i in repaired.itinerary_items]
+        ):
             return TripGenerationResponse(itinerary_items=items)
         return repaired
 

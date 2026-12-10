@@ -786,6 +786,36 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/places/activity-availability:
+    get:
+      tags:
+      - Places
+      summary: Đếm địa điểm theo loại hoạt động và buổi
+      description: Số điểm mỗi loại hoạt động (8 loại, trừ `any`) theo buổi sáng/chiều/tối (T-206).
+      operationId: activity_availability_api_v1_places_activity_availability_get
+      parameters:
+      - name: districts
+        in: query
+        required: false
+        schema:
+          type: string
+          description: Các quận, phân cách bằng dấu phẩy; rỗng = cả TP
+          default: ''
+          title: Districts
+        description: Các quận, phân cách bằng dấu phẩy; rỗng = cả TP
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivityAvailability'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/places/{place_id}:
     get:
       tags:
@@ -1321,6 +1351,69 @@ paths:
               schema: {}
 components:
   schemas:
+    ActivitySlot:
+      properties:
+        day:
+          anyOf:
+          - type: integer
+            maximum: 14.0
+            minimum: 1.0
+          - type: 'null'
+          title: Day
+        session:
+          type: string
+          enum:
+          - morning
+          - afternoon
+          - evening
+          title: Session
+        kind:
+          type: string
+          enum:
+          - any
+          - sightseeing
+          - cafe
+          - dessert
+          - cinema
+          - shopping
+          - park
+          - fun
+          - night
+          title: Kind
+      type: object
+      required:
+      - session
+      - kind
+      title: ActivitySlot
+      description: 'One activity slot of the day plan (T-206). `day: null` is the template for every day.'
+    ActivityAvailability:
+      properties:
+        kinds:
+          additionalProperties:
+            $ref: '#/components/schemas/SessionCounts'
+          type: object
+          title: Kinds
+      type: object
+      required:
+      - kinds
+      title: ActivityAvailability
+    SessionCounts:
+      properties:
+        morning:
+          type: integer
+          title: Morning
+        afternoon:
+          type: integer
+          title: Afternoon
+        evening:
+          type: integer
+          title: Evening
+      type: object
+      required:
+      - morning
+      - afternoon
+      - evening
+      title: SessionCounts
     AiStatusOut:
       properties:
         state:
@@ -2469,6 +2562,12 @@ components:
           maxLength: 500
           title: Special Notes
           default: ''
+        activity_slots:
+          items:
+            $ref: '#/components/schemas/ActivitySlot'
+          type: array
+          maxItems: 60
+          title: Activity Slots
       type: object
       required:
       - start_location
@@ -2688,6 +2787,12 @@ components:
           default: ''
         approved_concept:
           $ref: '#/components/schemas/ConceptResponse'
+        activity_slots:
+          items:
+            $ref: '#/components/schemas/ActivitySlot'
+          type: array
+          maxItems: 60
+          title: Activity Slots
       type: object
       required:
       - start_location

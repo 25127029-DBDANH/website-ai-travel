@@ -20,6 +20,9 @@ import {
   TRIP_OPTION_VALUES
 } from '../src/lib/tripOptions.js';
 import { DRAFT_VERSION, isImeComposing, parseDraft } from '../src/lib/tripWizardLogic.js';
+import { sessionKinds, slotsFromTemplate, suggestedActivitySlots } from '../src/lib/activityKinds.js';
+
+const planOf = (form) => ['morning', 'afternoon', 'evening'].map((s) => sessionKinds(form.activity_slots, null, s));
 
 const store = new Map();
 globalThis.localStorage = {
@@ -64,7 +67,7 @@ test('preferences → interests (reverse map for sentence parser) follows the co
   assert.deepEqual(interestsFromPreferences(['bogus']), []);
 });
 
-test('paceFromEnergy boundaries (v2 migration) and pace_override → pace, places_per_day, vibe_energy', () => {
+test('paceFromEnergy boundaries (v2 migration) and day plan → pace, places_per_day, vibe_energy', () => {
   assert.equal(paceFromEnergy(0), 'relaxed');
   assert.equal(paceFromEnergy(33), 'relaxed');
   assert.equal(paceFromEnergy(34), 'moderate');
@@ -72,13 +75,21 @@ test('paceFromEnergy boundaries (v2 migration) and pace_override → pace, place
   assert.equal(paceFromEnergy(67), 'packed');
   assert.equal(paceFromEnergy(100), 'packed');
 
-  const withOverride = (pace_override) => buildAiRequest({ ...defaultTripForm(), pace_override });
-  assert.deepEqual([withOverride('relaxed').pace, withOverride('relaxed').places_per_day, withOverride('relaxed').vibe_energy], ['relaxed', 3, 25]);
-  assert.deepEqual([withOverride('moderate').pace, withOverride('moderate').places_per_day, withOverride('moderate').vibe_energy], ['moderate', 4, 50]);
-  assert.deepEqual([withOverride('packed').pace, withOverride('packed').places_per_day, withOverride('packed').vibe_energy], ['packed', 6, 80]);
+  // T-207: pace_override không còn tác dụng; pace/places_per_day suy từ số bữa + số khung của mẫu chung.
+  // Khung giờ mặc định 08:30–22:00 có 2 bữa (trưa, tối).
+  const withTemplate = (template) =>
+    buildAiRequest({ ...defaultTripForm(), pace_override: 'relaxed', activity_slots: slotsFromTemplate(template), activity_slots_custom: true });
+  const pick = (req) => [req.pace, req.places_per_day, req.vibe_energy];
+  assert.deepEqual(pick(withTemplate({ afternoon: ['cafe'] })), ['relaxed', 3, 25]); // 2 + 1 = 3
+  assert.deepEqual(pick(withTemplate({ morning: ['park'], afternoon: ['cafe'] })), ['relaxed', 4, 25]); // 4
+  assert.deepEqual(pick(withTemplate({ morning: ['park'], afternoon: ['cafe'], evening: ['night'] })), ['moderate', 5, 50]);
+  assert.deepEqual(
+    pick(withTemplate({ morning: ['park', 'sightseeing'], afternoon: ['cafe', 'cinema'], evening: ['night'] })),
+    ['packed', 6, 80]
+  ); // 7 → packed, places_per_day kẹp ở 6 cho validator cũ
 });
 
-test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
+test('v1–v5 drafts are migrated cleanly to v6 (day plan) without crashing', () => {
   const v1 = JSON.stringify({
     version: 1,
     step: 'style',
@@ -101,8 +112,11 @@ test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
   assert.ok(draft);
   assert.equal(draft.version, DRAFT_VERSION);
   assert.equal(draft.step, 'vibe');
-  assert.deepEqual(draft.form.interests, ['street_food', 'nightlife_street', 'local_classics']);
-  assert.equal(draft.form.pace_override, 'packed');
+  // T-207: preferences food + nightlife, pace packed → mẫu chung có ăn vặt chiều, đi chơi đêm tối, thêm "Để AI chọn".
+  assert.deepEqual(planOf(draft.form), [['sightseeing', 'any'], ['dessert', 'any'], ['night']]);
+  assert.equal(draft.form.activity_slots_custom, true);
+  assert.equal('interests' in draft.form, false);
+  assert.equal('pace_override' in draft.form, false);
   assert.equal(draft.form.prefer_indoor, true);
   assert.equal(draft.form.mobility, 'limited');
   assert.equal('quick_notes' in draft.form, false);
@@ -122,9 +136,10 @@ test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
     })
   );
   assert.ok(v2Packed);
-  assert.equal(v2Packed.version, 5);
+  assert.equal(v2Packed.version, DRAFT_VERSION);
   assert.equal(v2Packed.step, 'vibe');
-  assert.equal(v2Packed.form.pace_override, 'packed');
+  assert.deepEqual(v2Packed.form.activity_slots, defaultTripForm().activity_slots);
+  assert.equal('pace_override' in v2Packed.form, false);
   assert.equal('vibe_energy' in v2Packed.form, false);
   assert.equal('vibe_spend' in v2Packed.form, false);
 
@@ -137,7 +152,7 @@ test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
     })
   );
   assert.ok(v3Finetune);
-  assert.equal(v3Finetune.version, 5);
+  assert.equal(v3Finetune.version, DRAFT_VERSION);
   assert.equal(v3Finetune.step, 'vibe');
   assert.equal(v3Finetune.form.budget, 2_000_000);
   assert.equal('budget_preset' in v3Finetune.form, false);
@@ -145,18 +160,37 @@ test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
   const v2Relaxed = parseDraft(
     JSON.stringify({ version: 2, step: 'who', form: { vibe_energy: 20, vibe_spend: 80 } })
   );
-  assert.equal(v2Relaxed.form.pace_override, 'relaxed');
+  assert.deepEqual(v2Relaxed.form.activity_slots, suggestedActivitySlots());
+  assert.equal(v2Relaxed.form.activity_slots_custom, false);
 
   const v2Moderate = parseDraft(
     JSON.stringify({ version: 2, step: 'vibe', form: { vibe_energy: 50 } })
   );
-  assert.equal(v2Moderate.form.pace_override, 'moderate');
+  assert.deepEqual(v2Moderate.form.activity_slots, suggestedActivitySlots());
 
   const v2Junk = parseDraft(
     JSON.stringify({ version: 2, step: 'vibe', form: { vibe_energy: 'bad', vibe_spend: null } })
   );
   assert.ok(v2Junk);
-  assert.equal(v2Junk.form.pace_override, null);
+  assert.deepEqual(v2Junk.form.activity_slots, suggestedActivitySlots());
+
+  // Draft v5 có sở thích người dùng tự chọn → mẫu gợi ý theo sở thích; bước "meals" cũ → "day_plan".
+  const v5 = parseDraft(JSON.stringify({
+    version: 5,
+    step: 'meals',
+    form: { ...defaultTripForm(), activity_slots: undefined, interests: ['history', 'parks', 'rooftop_night'], pace_override: 'moderate' }
+  }));
+  assert.equal(v5.step, 'day_plan');
+  assert.deepEqual(planOf(v5.form), [['sightseeing'], ['park'], ['night']]);
+  assert.equal(v5.form.activity_slots_custom, true);
+  // Sở thích mặc định cũ (chưa chọn gì) → dùng gợi ý điền sẵn.
+  const v5Default = parseDraft(JSON.stringify({
+    version: 5,
+    step: 'vibe',
+    form: { ...defaultTripForm(), activity_slots: undefined, interests: ['street_food', 'cafe_hopping'] }
+  }));
+  assert.deepEqual(v5Default.form.activity_slots, suggestedActivitySlots());
+  assert.equal(v5Default.form.activity_slots_custom, false);
 
   const stepMap = { trip: 'when_where', group: 'who', budget: 'vibe', constraints: 'vibe', finetune: 'vibe', review: 'vibe' };
   for (const [oldStep, newStep] of Object.entries(stepMap)) {
@@ -165,7 +199,7 @@ test('v1, v2 and v3 drafts are migrated cleanly to v5 without crashing', () => {
   // Rác trong draft cũ không làm văng lỗi
   const junk = parseDraft(JSON.stringify({ version: 1, step: 42, form: { preferences: 'food', quick_notes: 'x' } }));
   assert.equal(junk.step, 'start');
-  assert.ok(Array.isArray(junk.form.interests) && junk.form.interests.length > 0);
+  assert.ok(Array.isArray(junk.form.activity_slots) && junk.form.activity_slots.length > 0);
 });
 
 test('buildAiRequest still sends valid pace, places_per_day, vibe_energy, and vibe_spend derived from form', () => {
@@ -175,21 +209,26 @@ test('buildAiRequest still sends valid pace, places_per_day, vibe_energy, and vi
     companions: 'couple',
     group_size: 2,
     budget: 8_000_000, // 2tr/người/ngày → vibe_spend 80
-    interests: ['chinatown', 'seafood_nhau', 'nope'],
-    pace_override: 'packed'
+    activity_slots: slotsFromTemplate({
+      morning: ['sightseeing', 'shopping'],
+      afternoon: ['dessert', 'cafe'],
+      evening: ['night']
+    }),
+    activity_slots_custom: true
   });
-  assert.deepEqual(req.interests, ['chinatown', 'seafood_nhau']);
+  assert.deepEqual(req.interests, ['history', 'museums_art', 'markets', 'street_food', 'cafe_hopping']);
   assert.equal(req.vibe_energy, 80);
   assert.equal(req.vibe_spend, 80);
-  assert.deepEqual(req.preferences, ['culture', 'food', 'nightlife']);
+  assert.deepEqual(req.preferences, ['culture', 'shopping', 'food', 'cafe', 'nightlife']);
   assert.equal(req.pace, 'packed');
   assert.equal(req.places_per_day, 6);
   assert.equal(req.start_location, 'Quận 5, TP. Hồ Chí Minh');
   assert.deepEqual(req.districts, ['Quận 5']);
 
+  // Mặc định: 2 bữa + 3 khung gợi ý = 5 điểm/ngày.
   const defaults = buildAiRequest(defaultTripForm());
   assert.equal(defaults.pace, 'moderate');
-  assert.equal(defaults.places_per_day, 4);
+  assert.equal(defaults.places_per_day, 5);
   assert.equal(defaults.vibe_energy, 50);
   assert.equal(defaults.vibe_spend, 50);
 });
@@ -210,19 +249,18 @@ test('spendFromBudget derives 20 / 50 / 80 across the 600k and 1.2M per-person-p
   assert.equal(spendFromBudget(0, 2, 2), 50);
 });
 
-test('derivePace infers from children/elderly/mobility/template and lets pace_override win', () => {
+// T-207: nhịp độ hết chọn tay (bỏ pace_override / template_pace / tự hạ nhịp khi có trẻ nhỏ).
+// derivePace giờ chỉ đếm số bữa + số khung hoạt động của mẫu chung.
+test('derivePace counts wanted meals + template activity slots; old pace fields are ignored', () => {
   assert.equal(derivePace(defaultTripForm()), 'moderate');
-  assert.equal(derivePace({ ...defaultTripForm(), has_children: true }), 'relaxed');
-  assert.equal(derivePace({ ...defaultTripForm(), has_elderly: true }), 'relaxed');
-  assert.equal(derivePace({ ...defaultTripForm(), mobility: 'limited' }), 'relaxed');
-  assert.equal(derivePace({ ...defaultTripForm(), template_pace: 'packed' }), 'packed');
-  assert.equal(derivePace({ ...defaultTripForm(), template_pace: 'packed', has_children: true }), 'relaxed');
-
-  // pace_override luôn thắng giá trị tự động
-  assert.equal(derivePace({ ...defaultTripForm(), has_children: true, pace_override: 'packed' }), 'packed');
-  assert.equal(derivePace({ ...defaultTripForm(), has_elderly: true, pace_override: 'moderate' }), 'moderate');
-  assert.equal(derivePace({ ...defaultTripForm(), mobility: 'limited', pace_override: 'packed' }), 'packed');
-  assert.equal(derivePace({ ...defaultTripForm(), pace_override: 'relaxed' }), 'relaxed');
+  assert.equal(derivePace({ ...defaultTripForm(), has_children: true, pace_override: 'packed' }), 'moderate');
+  const noMeals = [{ meal: 'lunch', want: false }, { meal: 'dinner', want: false }];
+  assert.equal(derivePace({ ...defaultTripForm(), meals: noMeals }), 'relaxed');
+  const busy = slotsFromTemplate({ morning: ['park', 'cafe'], afternoon: ['cinema', 'shopping'], evening: ['night'] });
+  assert.equal(derivePace({ ...defaultTripForm(), activity_slots: busy }), 'packed');
+  // Ghi đè từng ngày không làm đổi nhịp chung.
+  const withOverride = [...suggestedActivitySlots(), ...busy.map((row) => ({ ...row, day: 2 }))];
+  assert.equal(derivePace({ ...defaultTripForm(), activity_slots: withOverride }), 'moderate');
 });
 
 test('duplicate quick_notes are gone: ac_preferred → prefer_indoor, limited_walking → mobility', () => {

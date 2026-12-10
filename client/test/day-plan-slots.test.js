@@ -1,0 +1,252 @@
+// T-207: bước "Lịch từng buổi" — mẫu chung + sửa từng ngày, khung buổi, payload activity_slots.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { translations } from '../src/i18n/translations.js';
+import {
+  ACTIVITY_KINDS,
+  activitySlotsPayload,
+  clearDayOverride,
+  effectiveSlotsForDay,
+  emptyActivityDays,
+  interestsFromSlots,
+  isKindAvailable,
+  normalizeAvailability,
+  preferencesFromSlots,
+  sanitizeActivitySlots,
+  sessionCoverage,
+  sessionKinds,
+  sessionsForDay,
+  setSessionKinds,
+  slotsFromTemplate,
+  suggestedActivitySlots,
+  templateFromKinds,
+  validateActivitySlots
+} from '../src/lib/activityKinds.js';
+import { buildAiRequest, daysPatch, defaultTripForm, describeFilledFields } from '../src/lib/tripFormLogic.js';
+import { validateStep } from '../src/lib/tripWizardLogic.js';
+
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+  clear: () => store.clear()
+};
+const { api, setUseBackend, resetActivityAvailabilitySupport } = await import('../src/lib/api.js');
+
+const SESSIONS = ['morning', 'afternoon', 'evening'];
+const planFor = (slots, scope) => SESSIONS.map((s) => sessionKinds(slots, scope, s));
+
+test('9 activity kinds match the contract; night is evening-only', () => {
+  assert.deepEqual(ACTIVITY_KINDS, ['any', 'sightseeing', 'cafe', 'dessert', 'cinema', 'shopping', 'park', 'fun', 'night']);
+  assert.equal(isKindAvailable(null, 'night', 'morning'), false);
+  assert.equal(isKindAvailable(null, 'night', 'evening'), true);
+  assert.equal(isKindAvailable(null, 'cinema', 'afternoon'), true);
+});
+
+test('default form is pre-filled with the suggestion (morning sightseeing, afternoon cafe, evening night)', () => {
+  const form = defaultTripForm();
+  assert.deepEqual(form.activity_slots, [
+    { day: null, session: 'morning', kind: 'sightseeing' },
+    { day: null, session: 'afternoon', kind: 'cafe' },
+    { day: null, session: 'evening', kind: 'night' }
+  ]);
+  assert.equal(form.activity_slots_custom, false);
+  assert.equal('interests' in form, false);
+  assert.equal('pace_override' in form, false);
+});
+
+test('availability: normalize counts, kinds with 0 places are disabled and the suggestion falls back to any', () => {
+  const availability = normalizeAvailability({
+    kinds: {
+      sightseeing: { morning: 0, afternoon: 4, evening: 1 },
+      cafe: { morning: 31, afternoon: 40, evening: 28 },
+      cinema: { morning: 0, afternoon: 2, evening: 2 },
+      night: { morning: 0, afternoon: 0, evening: 0 },
+      bogus: { morning: 9 }
+    }
+  });
+  assert.deepEqual(availability.cinema, { morning: 0, afternoon: 2, evening: 2 });
+  assert.equal('bogus' in availability, false);
+  assert.equal(isKindAvailable(availability, 'cinema', 'morning'), false);
+  assert.equal(isKindAvailable(availability, 'cinema', 'evening'), true);
+  // Kind thiếu trong response → coi như có (không chặn form).
+  assert.equal(isKindAvailable(availability, 'park', 'morning'), true);
+  assert.equal(isKindAvailable(availability, 'any', 'morning'), true);
+  assert.deepEqual(planFor(suggestedActivitySlots(availability), null), [['any'], ['cafe'], ['any']]);
+  assert.equal(normalizeAvailability(null), null);
+  assert.equal(normalizeAvailability({ kinds: [] }), null);
+});
+
+test('editing one day copies the shared plan to that day; "use shared plan" removes the override', () => {
+  const template = suggestedActivitySlots();
+  const edited = setSessionKinds(template, 2, 'afternoon', ['cinema', 'dessert']);
+  // Ngày 2 = bản sao mẫu chung + buổi chiều đã sửa; mẫu chung giữ nguyên.
+  assert.deepEqual(planFor(edited, 2), [['sightseeing'], ['cinema', 'dessert'], ['night']]);
+  assert.deepEqual(planFor(edited, null), [['sightseeing'], ['cafe'], ['night']]);
+  assert.deepEqual(planFor(edited, 1), [['sightseeing'], ['cafe'], ['night']]);
+  // Ngày có ghi đè dùng CHỈ các dòng của nó, kể cả khi mẫu chung đổi sau đó.
+  const templateChanged = setSessionKinds(edited, null, 'morning', ['park']);
+  assert.deepEqual(planFor(templateChanged, 1), [['park'], ['cafe'], ['night']]);
+  assert.deepEqual(planFor(templateChanged, 2), [['sightseeing'], ['cinema', 'dessert'], ['night']]);
+  assert.deepEqual(planFor(clearDayOverride(templateChanged, 2), 2), [['park'], ['cafe'], ['night']]);
+  // Tối đa 2 ô/buổi; night bị loại khỏi buổi không phải tối.
+  assert.deepEqual(sessionKinds(setSessionKinds(template, null, 'morning', ['park', 'cafe', 'fun']), null, 'morning'), ['park', 'cafe']);
+  assert.deepEqual(sessionKinds(setSessionKinds(template, null, 'morning', ['night']), null, 'morning'), []);
+});
+
+test('sessions follow each day window: a day ending before 17:30 has no evening', () => {
+  assert.deepEqual(sessionsForDay(defaultTripForm(), 1), { morning: true, afternoon: true, evening: true });
+  assert.deepEqual(sessionsForDay({ days: 1, day_start: '08:00', day_end: '17:00' }, 1), { morning: true, afternoon: true, evening: false });
+  assert.deepEqual(sessionsForDay({ days: 1, day_start: '17:00', day_end: '23:00' }, 1), { morning: false, afternoon: false, evening: true });
+  const coverage = sessionCoverage({
+    days: 2,
+    day_schedules: [{ day_number: 1, day_start: '08:00', day_end: '17:00' }]
+  });
+  assert.deepEqual(coverage.evening, { days: [2], missing: [1] });
+});
+
+test('validation: <= 2 per session, night only in the evening, each day keeps >= 1 activity', () => {
+  const base = defaultTripForm();
+  assert.deepEqual(validateActivitySlots(base), {});
+  assert.deepEqual(validateActivitySlots({ ...base, activity_slots: [{ day: null, session: 'morning', kind: 'night' }] }), {
+    activity_slots: 'activity_night'
+  });
+  const three = ['cafe', 'park', 'fun'].map((kind) => ({ day: null, session: 'morning', kind }));
+  assert.deepEqual(validateActivitySlots({ ...base, activity_slots: three }), { activity_slots: 'activity_max' });
+  assert.deepEqual(validateActivitySlots({ ...base, activity_slots: [{ day: null, session: 'morning', kind: 'karaoke' }] }), {
+    activity_slots: 'activity_invalid'
+  });
+  // Mẫu chỉ có buổi tối nhưng ngày 1 kết thúc 17:00 → ngày 1 không còn hoạt động nào.
+  const eveningOnly = {
+    ...base,
+    days: 2,
+    day_schedules: [{ day_number: 1, day_start: '08:00', day_end: '17:00' }],
+    activity_slots: [{ day: null, session: 'evening', kind: 'night' }]
+  };
+  assert.deepEqual(emptyActivityDays(eveningOnly), [1]);
+  assert.deepEqual(validateStep('day_plan', eveningOnly), { activity_slots: 'activity_empty_day' });
+  // Sửa riêng ngày 1 thêm hoạt động chiều → hợp lệ.
+  const fixed = { ...eveningOnly, activity_slots: setSessionKinds(eveningOnly.activity_slots, 1, 'afternoon', ['cafe']) };
+  assert.deepEqual(validateStep('day_plan', fixed), {});
+});
+
+test('payload: 2-day trip with a day-2 override follows the contract (day null = shared, day N = override)', () => {
+  let slots = slotsFromTemplate({ morning: ['sightseeing'], afternoon: ['cafe', 'cinema'], evening: ['night'] });
+  slots = setSessionKinds(slots, 2, 'morning', ['park']);
+  slots = setSessionKinds(slots, 2, 'evening', []);
+  const form = { ...defaultTripForm(), days: 2, activity_slots: slots, activity_slots_custom: true };
+  const req = buildAiRequest(form);
+  assert.deepEqual(req.activity_slots, [
+    { day: null, session: 'morning', kind: 'sightseeing' },
+    { day: null, session: 'afternoon', kind: 'cafe' },
+    { day: null, session: 'afternoon', kind: 'cinema' },
+    { day: null, session: 'evening', kind: 'night' },
+    { day: 2, session: 'morning', kind: 'park' },
+    { day: 2, session: 'afternoon', kind: 'cafe' },
+    { day: 2, session: 'afternoon', kind: 'cinema' }
+  ]);
+  // 2 bữa + 4 khung mẫu chung = 6 → moderate, places_per_day 6 (kẹp 3..6).
+  assert.equal(req.places_per_day, 6);
+  assert.equal(req.pace, 'moderate');
+  assert.deepEqual(req.preferences, ['culture', 'cafe', 'nightlife', 'nature']);
+  assert.ok(req.interests.length >= 1 && req.interests.length <= 5);
+});
+
+test('payload drops override rows outside that day window and caps at 60 rows', () => {
+  const form = {
+    ...defaultTripForm(),
+    days: 2,
+    day_schedules: [{ day_number: 2, day_start: '08:00', day_end: '17:00' }],
+    activity_slots: [
+      ...suggestedActivitySlots(),
+      { day: 2, session: 'afternoon', kind: 'cafe' },
+      { day: 2, session: 'evening', kind: 'night' }
+    ]
+  };
+  assert.deepEqual(activitySlotsPayload(form).filter((row) => row.day === 2), [{ day: 2, session: 'afternoon', kind: 'cafe' }]);
+  const many = Array.from({ length: 14 }, (_, i) => slotsFromTemplate(
+    { morning: ['park', 'cafe'], afternoon: ['cafe', 'fun'], evening: ['night', 'cafe'] }, i + 1
+  )).flat();
+  assert.equal(sanitizeActivitySlots(many, 14).length, 60);
+});
+
+test('all-"any" plan still sends a non-empty preferences list (backend min_length=1)', () => {
+  const slots = slotsFromTemplate({ morning: ['any'], afternoon: ['any'], evening: ['any'] });
+  assert.deepEqual(interestsFromSlots(slots), []);
+  assert.deepEqual(preferencesFromSlots(slots), ['food', 'culture']);
+  assert.deepEqual(buildAiRequest({ ...defaultTripForm(), activity_slots: slots }).preferences, ['food', 'culture']);
+});
+
+test('templateFromKinds places night in the evening, cafes in the afternoon and adds "any" for packed pace', () => {
+  assert.deepEqual(templateFromKinds(['night', 'cafe', 'park']), { morning: ['park'], afternoon: ['cafe'], evening: ['night'] });
+  assert.deepEqual(templateFromKinds([], 'packed'), { morning: ['sightseeing', 'any'], afternoon: ['cafe', 'any'], evening: ['night'] });
+});
+
+test('shrinking the trip drops day overrides beyond the new length', () => {
+  const form = { ...defaultTripForm(), days: 3, activity_slots: setSessionKinds(suggestedActivitySlots(), 3, 'morning', ['park']) };
+  const patch = daysPatch(form, 2);
+  assert.equal(patch.days, 2);
+  assert.deepEqual(effectiveSlotsForDay(patch.activity_slots, 3), suggestedActivitySlots());
+  assert.equal(patch.activity_slots.some((row) => row.day === 3), false);
+});
+
+test('quick-fill badge describes the parsed activity kinds', () => {
+  const t = (key, vars = {}) => (key === 'form.field.dayPlan' ? `Hoạt động: ${vars.value}` : key.replace('form.activity.', ''));
+  const form = { ...defaultTripForm(), activity_slots: slotsFromTemplate({ afternoon: ['cafe'], evening: ['any'] }) };
+  assert.deepEqual(describeFilledFields(['activity_slots'], form, t, String, 'vi'), ['Hoạt động: cafe']);
+});
+
+test('api.activityAvailability returns null when backend is off, on 404 (remembered) or on errors', async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    setUseBackend(false);
+    assert.equal(await api.activityAvailability({ districts: ['Quận 1'] }), null);
+
+    setUseBackend(true);
+    resetActivityAvailabilitySupport();
+    let lastUrl = '';
+    globalThis.fetch = async (url) => {
+      lastUrl = String(url);
+      return { ok: true, status: 200, json: async () => ({ kinds: { cinema: { morning: 0, afternoon: 2, evening: 2 } } }) };
+    };
+    const ok = await api.activityAvailability({ districts: ['Quận 1', 'Quận 3'] });
+    assert.deepEqual(ok, { cinema: { morning: 0, afternoon: 2, evening: 2 } });
+    assert.ok(lastUrl.includes('/api/v1/places/activity-availability'));
+    assert.equal(new URL(lastUrl).searchParams.get('districts'), 'Quận 1,Quận 3');
+
+    globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
+    assert.equal(await api.activityAvailability({ districts: ['Quận 1'] }), null);
+    globalThis.fetch = async () => { throw new TypeError('offline'); };
+    assert.equal(await api.activityAvailability({ districts: ['Quận 1'] }), null);
+
+    let calls = 0;
+    globalThis.fetch = async () => { calls += 1; return { ok: false, status: 404, json: async () => ({}) }; };
+    assert.equal(await api.activityAvailability({ districts: ['Quận 1'] }), null);
+    assert.equal(await api.activityAvailability({ districts: ['Quận 3'] }), null);
+    assert.equal(calls, 1, '404 is remembered: the old backend is not asked again');
+  } finally {
+    globalThis.fetch = realFetch;
+    setUseBackend(false);
+    resetActivityAvailabilitySupport();
+  }
+});
+
+test('every i18n key used by StepDayPlan / MealCard exists in vi and en', () => {
+  const sources = ['StepDayPlan.jsx', 'StepMeals.jsx'].map((name) =>
+    readFileSync(new URL(`../src/components/tripForm/${name}`, import.meta.url), 'utf8')
+  ).join('\n');
+  const keys = [...sources.matchAll(/t\('([a-zA-Z0-9_.]+)'/g)].map((m) => m[1]);
+  const dynamic = [
+    ...ACTIVITY_KINDS.map((kind) => `form.activity.${kind}`),
+    ...SESSIONS.flatMap((s) => [`form.dayPlan.session.${s}`, `form.dayPlan.sessionShort.${s}`]),
+    ...['activity_max', 'activity_night', 'activity_invalid'].map((code) => `form.dayPlan.error.${code}`),
+    'form.step.day_plan.title',
+    'form.step.day_plan.hint'
+  ];
+  assert.ok(keys.length > 15);
+  for (const lang of ['vi', 'en']) {
+    for (const key of [...keys, ...dynamic]) assert.ok(key in translations[lang], `${lang} missing ${key}`);
+  }
+});

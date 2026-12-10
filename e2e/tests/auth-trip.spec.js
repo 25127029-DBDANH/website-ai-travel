@@ -106,7 +106,7 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
     const nextButton = page.getByRole('button', { name: 'Next', exact: true });
 
     await nextButton.click();
-    await expect(page.getByRole('heading', { level: 3, name: 'Meals', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Day plan', exact: true })).toBeVisible();
     await nextButton.click();
     await expect(
       page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })
@@ -114,7 +114,7 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
 
     await nextButton.click();
     await expect(
-      page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })
+      page.getByRole('heading', { level: 3, name: 'Budget & extras', exact: true })
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
@@ -293,7 +293,7 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   // Continue to Travel party (no member care needs, dropdowns open via keyboard, includes self_drive)
   const nextBtn = plan.getByRole('button', { name: 'Tiếp', exact: true });
   await nextBtn.click();
-  await expect(plan.getByRole('heading', { level: 3, name: 'Bữa ăn', exact: true })).toBeVisible();
+  await expect(plan.getByRole('heading', { level: 3, name: 'Lịch từng buổi', exact: true })).toBeVisible();
   await nextBtn.click();
   await expect(
     plan.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })
@@ -322,10 +322,10 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   await expect(transportListbox).toBeHidden();
   await expect(transportTrigger).toContainText('Tự túc (xe riêng)');
 
-  // Continue to Multi-currency budget + interests + collapsed "Tuỳ chọn thêm"
+  // Continue to Multi-currency budget + collapsed "Tuỳ chọn thêm" (interests removed in T-207)
   await nextBtn.click();
   await expect(
-    plan.getByRole('heading', { level: 3, name: 'Ngân sách & sở thích', exact: true })
+    plan.getByRole('heading', { level: 3, name: 'Ngân sách & tuỳ chọn', exact: true })
   ).toBeVisible();
   await expect(plan.getByText('Tiết kiệm')).toHaveCount(0);
   await expect(plan.getByText('Thoải mái')).toHaveCount(0);

@@ -263,9 +263,11 @@ test('settings omit removed controls and legacy preferences do not crash or over
   await expect(page.locator('#trip-day-start')).toHaveValue('');
   await expect(page.locator('#trip-day-end')).toHaveValue('');
 
-  // Time & starting point -> Meals -> Your travel party -> Budget & interests (Budget & interests: baseline 3,000,000 VND + collapsed More options).
+  // Time & starting point -> Day plan -> Your travel party -> Budget & extras (Budget & extras: baseline 3,000,000 VND + collapsed More options).
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Meals', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Day plan', exact: true })).toBeVisible();
+  // T-207: baseline day plan = suggestion (morning sightseeing, afternoon cafe, evening nightlife).
+  await expect(page.locator('#trip-day-plan').getByText('About 5 stops a day, meals included.')).toBeVisible();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.locator('#trip-budget-summary')).toContainText('₫3,000,000');
@@ -273,7 +275,8 @@ test('settings omit removed controls and legacy preferences do not crash or over
   const advancedToggle = page.locator('#trip-advanced-toggle');
   await expect(advancedToggle).toHaveAttribute('aria-expanded', 'false');
   await advancedToggle.click();
-  await expect(page.getByRole('button', { name: /Daily pace/ })).toContainText('Balanced · 4 stops/day (auto)');
+  // T-207: pace is derived from the day plan, so the Daily pace section is gone.
+  await expect(page.getByRole('button', { name: /Daily pace/ })).toHaveCount(0);
 });
 
 test('Map group omits vehicle selector, Map reset, 12h time format, and device deletion work across groups', async ({ page }) => {

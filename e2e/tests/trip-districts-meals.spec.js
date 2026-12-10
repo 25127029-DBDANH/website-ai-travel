@@ -47,6 +47,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         { meal: 'lunch', want: false, cuisine: 'any', area: 'near_route' },
         { meal: 'dinner', want: true, cuisine: 'chinese', area: 'district', district: 'Quận 5' }
       ]);
+      // T-207: bước "Lịch từng buổi" gửi khung gợi ý điền sẵn cho mẫu chung.
+      expect(requests[stage].activity_slots.length).toBeGreaterThan(0);
+      expect(requests[stage].activity_slots.every(row => row.day === null)).toBeTruthy();
     }
     const { itinerary_items: stops } = await response.json();
     expect(stops.length).toBe(requests.generate.places_per_day);
