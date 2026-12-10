@@ -151,7 +151,7 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
   await nextBtn.click();
   await expect(page.getByRole('heading', { level: 3, name: 'Budget', exact: true })).toBeVisible();
   await nextBtn.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'More options', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Options', exact: true })).toBeVisible();
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });
   await submitBtn.click();
 
@@ -260,7 +260,7 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
     page.getByRole('status').filter({ hasText: 'Cancelled — your trip details are still intact' })
   ).toBeVisible();
   await expect(submitBtn).toBeFocused();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/plan$/);
   expect(createTripRequests).toBe(0);
 
   // 2. Cancel generate via Escape key
@@ -277,5 +277,5 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
   for (const release of pendingReleases) release();
   await page.waitForTimeout(300);
   expect(createTripRequests).toBe(0);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/plan$/);
 });

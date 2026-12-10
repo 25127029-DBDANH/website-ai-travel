@@ -483,6 +483,7 @@ export default function TripMap({
           lineJoin: 'round',
           className: style.className
         }).addTo(polylineRef.current);
+        line.getElement()?.setAttribute('data-leg-index', String(i));
         legLines.current.push({ casing, line, status });
         line.bindTooltip(escapeHtml(translateKey(lang, 'trip.route.legTooltip', {
           n: i + 1, from: names[i], to: names[i + 1]

@@ -119,7 +119,7 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
     ).toBeVisible();
     await nextButton.click();
     await expect(
-      page.getByRole('heading', { level: 3, name: 'More options', exact: true })
+      page.getByRole('heading', { level: 3, name: 'Options', exact: true })
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();

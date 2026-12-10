@@ -1022,7 +1022,7 @@ export default function ItineraryPanel({
                     variants={ROUTE_LINE}
                     initial={drawRoute ? 'hidden' : false}
                     animate="visible"
-                    className="absolute bottom-5 left-[15px] top-4 hidden w-px origin-top bg-vn-rule sm:block"
+                    className="pointer-events-none absolute bottom-5 left-[15px] top-4 z-0 hidden w-px origin-top bg-vn-rule sm:block"
                   />
 
                   {dayItems.length === 0 ? (
@@ -1129,7 +1129,7 @@ export default function ItineraryPanel({
                                 const legStatus = dayLegStatuses[position - 1] || 'upcoming';
                                 const badgeColor = ROUTE_STATE_COLORS[legStatus] || ROUTE_STATE_COLORS.upcoming;
                                 return (
-                                  <button type="button" className="trip-leg-badge min-h-6 min-w-6 focus-visible:outline"
+                                  <button type="button" className="trip-leg-badge relative z-10 min-h-6 min-w-6 focus-visible:outline"
                                     style={{ backgroundColor: badgeColor }}
                                     onClick={() => setHighlight({ day: activeDay, index: position - 1 })}>
                                     <span aria-hidden="true">{legStatus === 'completed' ? `✓${position}` : `→${position}`}</span>
@@ -1254,7 +1254,7 @@ export default function ItineraryPanel({
                                   return (
                                     <button
                                       type="button"
-                                      className="trip-leg-badge min-h-6 min-w-6 focus-visible:outline"
+                                      className="trip-leg-badge relative z-10 min-h-6 min-w-6 focus-visible:outline"
                                       style={{ backgroundColor: returnBadgeColor }}
                                       onClick={() => setHighlight({ day: activeDay, index: returnLegIdx })}
                                     >

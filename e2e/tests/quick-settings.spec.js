@@ -274,7 +274,7 @@ test('settings omit removed controls and legacy preferences do not crash or over
   await expect(page.locator('#trip-budget-summary')).toContainText('₫3,000,000');
 
   await page.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'More options', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Options', exact: true })).toBeVisible();
   // T-207: pace is derived from the day plan, so the Daily pace section is gone.
   await expect(page.getByRole('button', { name: /Daily pace/ })).toHaveCount(0);
 });

@@ -40,7 +40,7 @@ async function advanceFromWhenWhereToVibe(page) {
   ).toBeVisible();
   await nextButton.click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'More options', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Options', exact: true })
   ).toBeVisible();
 }
 
@@ -108,7 +108,7 @@ test('402 IP-scope paywall displays sign-in guidance and preserves form state af
   // Form stays on /plan with District 3 and 2 days preserved.
   await expect(page).toHaveURL(/\/plan(?:#.*)?$/);
   await expect(
-    page.getByRole('heading', { level: 3, name: 'More options', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Options', exact: true })
   ).toBeVisible();
 
   const back = page.getByRole('button', { name: 'Back', exact: true });
