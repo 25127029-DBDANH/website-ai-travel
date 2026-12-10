@@ -15,7 +15,14 @@ _SAFE_DATA_IMAGE_RE = re.compile(
     r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$",
     re.IGNORECASE,
 )
+# Cap for any stored photo. PUT /trips re-sends the stored itinerary, so check-in photos
+# saved before T-213 (old 2 MB client limit) must keep validating here.
 _MAX_PHOTO_DATA_CHARS = 2_800_000
+# T-213: the client now shrinks check-in photos to <= 1920x1080 (target ~600 KB, at most
+# 1 MB), so a new check-in upload above this data URL size (~1.1 MB of image data) gets a
+# clear 422 instead of bloating itinerary_json.
+MAX_CHECKIN_DATA_URL_CHARS = 1_500_000
+CHECKIN_PHOTO_TOO_LARGE = "CHECKIN_PHOTO_TOO_LARGE"
 
 
 def _validate_safe_photo_url(value: Any) -> str | None:
@@ -35,6 +42,18 @@ def _validate_safe_photo_url(value: Any) -> str | None:
     if _SAFE_DATA_IMAGE_RE.fullmatch(cleaned):
         return value
     raise ValueError("Unsupported or unsafe photo URL scheme.")
+
+
+def _validate_checkin_upload(value: Any) -> str | None:
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if cleaned[:5].lower() == "data:" and len(cleaned) > MAX_CHECKIN_DATA_URL_CHARS:
+            raise ValueError(
+                f"{CHECKIN_PHOTO_TOO_LARGE}: check-in photo data URL has {len(cleaned):,}"
+                f" characters, limit is {MAX_CHECKIN_DATA_URL_CHARS:,} (about 1.1 MB of image"
+                " data). Resize the photo to 1920x1080 or smaller before uploading."
+            )
+    return _validate_safe_photo_url(value)
 
 
 def _reject_bool_value(value: Any) -> Any:
@@ -182,7 +201,7 @@ class TripItemUpdate(BaseModel):
     @field_validator("photo_url", mode="before")
     @classmethod
     def _validate_photo_url(cls, value: Any) -> str | None:
-        return _validate_safe_photo_url(value)
+        return _validate_checkin_upload(value)
 
 
 # ---------------------------------------------------------------------------

@@ -21,9 +21,9 @@ import {
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
-  autoAdjustments, clearSessionDraft, findStepForErrors, firstIncompleteStep, focusFirstErrorField,
-  INTRO_STEP, isImeComposing, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep,
-  WIZARD_STEPS, writeSessionDraft
+  autoAdjustments, clearSessionDraft, findStepForErrors, focusFirstErrorField, INTRO_STEP, isImeComposing,
+  QUICK_FILL_STEP, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep, WIZARD_STEPS,
+  writeSessionDraft
 } from '../lib/tripWizardLogic.js';
 import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
@@ -303,7 +303,8 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
-    goToStep(firstIncompleteStep(adjusted.form, parsed, { budgetDraft: null, districtRows, maxDays }));
+    // T-213: chỉ điền sẵn rồi mở trang đầu; người dùng tự bấm "Tiếp" qua từng trang, không tự gửi.
+    goToStep(QUICK_FILL_STEP);
   };
 
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
