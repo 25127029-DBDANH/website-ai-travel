@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -1333,3 +1333,154 @@ def slots_summary(request: TripConceptRequest) -> str:
     for day in sorted({s.day for s in request.activity_slots if s.day is not None}):
         text.append(f"D{day}: {describe(request.slots_for_day(day))}")
     return " | ".join(text)
+
+
+# ---------------------------------------------------------------------------
+# T-212: Smart Swap candidates. An alternative keeps the stop's taxonomy type
+# (type_code), its meal role for a meal stop, is open for the whole visit and is not in
+# the trip yet. The same cuisine, district and session rank first, then distance.
+# ---------------------------------------------------------------------------
+SWAP_CANDIDATES = 5
+_SWAP_NEAR_KM = 4.0
+_CLOCK_RE = re.compile(r"\s*(\d{1,2}):(\d{2})")
+
+
+def clock_minutes(value: str | None) -> int | None:
+    """Minutes after midnight of an "HH:MM" string; None when it is not a clock time."""
+    match = _CLOCK_RE.match(value) if isinstance(value, str) else None
+    if match is None:
+        return None
+    hours, minutes = int(match.group(1)), int(match.group(2))
+    if hours > 23 or minutes > 59:
+        return None
+    return hours * 60 + minutes
+
+
+@dataclass(frozen=True)
+class SwapTarget:
+    """The stop to replace: its catalog row and the visit an alternative must keep."""
+
+    place: PlaceResponse
+    start: int | None = None
+    end: int | None = None
+    meal: Meal | None = None
+    # Neighbouring stops of the same day (lat, lng); distance falls back to the stop.
+    near: tuple[tuple[float, float], ...] = ()
+
+
+def swap_meal(place: PlaceResponse, meal: str | None, start: str | None) -> Meal | None:
+    """The meal a stop serves: its saved meal, else the meal window of a food stop.
+
+    A dessert shop, or a place whose meal roles lack that meal, is not a meal stop, so
+    its alternatives only need the same type.
+    """
+    value = meal if meal in MEAL_WINDOWS else meal_at(place.category, start)
+    if value is None or is_dessert(place):
+        return None
+    roles = place.meal_roles or []
+    return value if not roles or value in roles else None
+
+
+def swap_target(
+    place: PlaceResponse,
+    *,
+    meal: str | None,
+    start: str | None,
+    end: str | None,
+    near: Sequence[tuple[float, float]] = (),
+) -> SwapTarget:
+    return SwapTarget(
+        place, clock_minutes(start), clock_minutes(end), swap_meal(place, meal, start), tuple(near)
+    )
+
+
+def _same_type(place: PlaceResponse, current: PlaceResponse) -> bool:
+    """Same type_code; rows without one compare category and the dessert flag."""
+    if getattr(current, "type_code", None):
+        return place.type_code == current.type_code
+    return place.category == current.category and is_dessert(place) == is_dessert(current)
+
+
+def _serves(place: PlaceResponse, meal: Meal) -> bool:
+    roles = place.meal_roles or []
+    return meal in roles if roles else not is_dessert(place)
+
+
+def _open_for(place: PlaceResponse, start: int | None, end: int | None) -> bool:
+    """Open for the whole visit; unknown hours stay eligible, as in the catalog policy."""
+    if start is None or end is None:
+        return True
+    intervals = opening_intervals(place.opening_hours)
+    if not intervals:
+        return True
+    if end <= start:
+        end = min(24 * 60, start + _SLOT_MIN)
+    return any(opens <= start and end <= closes for opens, closes in intervals)
+
+
+def swap_fits(
+    place: PlaceResponse,
+    target: SwapTarget,
+    *,
+    used: Collection[str],
+    taken_brands: Collection[str] = (),
+) -> bool:
+    """The hard rules of an alternative; cached options are checked again with these."""
+    current = target.place
+    brand = place_brand(place)
+    return not (
+        place.place_id == current.place_id
+        or place.place_id in used
+        or (brand is not None and (brand == place_brand(current) or brand in taken_brands))
+        or not _same_type(place, current)
+        or (target.meal is not None and not _serves(place, target.meal))
+        or not _open_for(place, target.start, target.end)
+    )
+
+
+def swap_candidates(
+    target: SwapTarget,
+    places: Sequence[PlaceResponse],
+    *,
+    used: Collection[str],
+    taken_brands: Collection[str] = (),
+    limit: int = SWAP_CANDIDATES,
+) -> list[PlaceResponse]:
+    """Alternatives for one stop, best first (T-212).
+
+    Ranked by: within _SWAP_NEAR_KM of the neighbouring stops, the stop's cuisine, its
+    district, the session's best_times, distance, cost gap and score. A chain keeps only
+    its best-ranked branch, so the options are really different places.
+    """
+    current = target.place
+    near = target.near or ((current.latitude, current.longitude),)
+    session = meal_sessions([(target.start, None)])[0] if target.start is not None else None
+    district = current.district.strip().casefold()
+
+    def rank(place: PlaceResponse) -> tuple:
+        km = sum(haversine_km(lat, lng, place.latitude, place.longitude) for lat, lng in near)
+        km /= len(near)
+        return (
+            km > _SWAP_NEAR_KM,
+            bool(current.cuisine_code) and place.cuisine_code != current.cuisine_code,
+            place.district.strip().casefold() != district,
+            session is not None and not session_ok(place, session),
+            round(km),
+            abs(place.estimated_cost - current.estimated_cost) // 50_000,
+            -place.editorial_score,
+            place.place_id,
+        )
+
+    found = [p for p in places if swap_fits(p, target, used=used, taken_brands=taken_brands)]
+    chosen: list[PlaceResponse] = []
+    brands: set[str] = set()
+    for place in sorted(found, key=rank):
+        brand = place_brand(place)
+        if brand is not None and brand in brands:
+            continue
+        if brand is not None:
+            brands.add(brand)
+        chosen.append(place)
+        if len(chosen) == limit:
+            break
+    return chosen
