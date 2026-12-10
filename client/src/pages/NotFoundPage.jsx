@@ -18,7 +18,7 @@ export default function NotFoundPage() {
           <p className="mt-5 text-[10px] font-extrabold uppercase tracking-[0.22em] text-vn-muted">
             404
           </p>
-          <h1 className="mt-2 font-serif text-xl font-bold text-vn-ink">
+          <h1 className="mt-2 text-xl font-bold text-vn-ink">
             {t('notFound.title')}
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">{t('notFound.body')}</p>

@@ -429,7 +429,7 @@ export default function TripSummaryView({
 
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] font-bold text-vn-muted">
+                            <span className="text-[11px] font-bold tabular-nums text-vn-muted">
                               {stop.time_slot}
                             </span>
                             {isDone && (
@@ -449,7 +449,7 @@ export default function TripSummaryView({
                           </p>
 
                           {stop.checkin_note && (
-                            <p className="mt-1 line-clamp-1 italic text-[11px] text-emerald-800">
+                            <p className="mt-1 line-clamp-1 text-[11px] text-emerald-800">
                               “{stop.checkin_note}”
                             </p>
                           )}

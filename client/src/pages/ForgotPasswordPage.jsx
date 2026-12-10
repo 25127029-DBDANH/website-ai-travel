@@ -230,7 +230,7 @@ export default function ForgotPasswordPage() {
             <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
               <KeyRound className="h-6 w-6" aria-hidden="true" />
             </span>
-            <h1 className="mt-4 font-serif text-2xl font-bold tracking-tight text-vn-ink">
+            <h1 className="mt-4 text-2xl font-bold tracking-tight text-vn-ink">
               {newRecoveryCode || recoveryDoneWithoutCode
                 ? t('forgot.recoverySuccessTitle')
                 : t('forgot.title')}
@@ -356,7 +356,7 @@ export default function ForgotPasswordPage() {
                         id="forgot-recovery-code"
                         name="recovery_code"
                         ref={recoveryCodeRef}
-                        className="input font-mono uppercase tracking-[0.12em]"
+                        className="input font-semibold uppercase tabular-nums tracking-[0.12em]"
                         value={recoveryCode}
                         onChange={(event) => {
                           setRecoveryCode(formatRecoveryCode(event.target.value));

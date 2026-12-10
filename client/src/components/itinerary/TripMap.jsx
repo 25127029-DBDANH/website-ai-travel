@@ -467,7 +467,7 @@ export default function TripMap({
         const casing = L.polyline(geometry, {
           color: style.casingColor,
           weight: style.casingWeight,
-          opacity: 0.94,
+          opacity: style.casingOpacity,
           lineCap: 'round',
           lineJoin: 'round',
           interactive: false
@@ -503,6 +503,19 @@ export default function TripMap({
         bounds.extend(line.getBounds());
         if (trafficMode) line.bindPopup(escapeHtml(translateKey(lang, 'itinerary.map.rushPopupBody')));
       }
+      // Keep completed and active legs visually above thinner upcoming legs.
+      legLines.current
+        .filter((entry) => entry.status === 'completed')
+        .forEach(({ casing, line }) => {
+          casing.bringToFront();
+          line.bringToFront();
+        });
+      legLines.current
+        .filter((entry) => entry.status === 'next')
+        .forEach(({ casing, line }) => {
+          casing.bringToFront();
+          line.bringToFront();
+        });
     }
 
     // A very short leg puts its mid-line badge on top of the stop pins, so hide it
@@ -528,7 +541,7 @@ export default function TripMap({
       });
       casing.setStyle({
         weight: nextStyle.casingWeight,
-        opacity: hasHighlight && !selected ? 0.35 : 0.94
+        opacity: nextStyle.casingOpacity
       });
       line.setStyle({
         weight: nextStyle.weight,
@@ -690,7 +703,7 @@ export default function TripMap({
                 {hasCompletedLeg && (
                   <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-block h-[3px] w-4 rounded-full"
+                      className="inline-block h-[4px] w-4 rounded-full"
                       style={{ backgroundColor: ROUTE_STATE_COLORS.completed }}
                     />
                     <span>{t('itinerary.map.legendVisited')}</span>
@@ -699,7 +712,7 @@ export default function TripMap({
                 {hasNextLeg && (
                   <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-block h-0 w-4 border-t-[3px] border-dashed"
+                      className="inline-block h-0 w-4 border-t-[4px] border-dashed"
                       style={{ borderColor: ROUTE_STATE_COLORS.next }}
                     />
                     <span>{t('itinerary.map.legendNext')}</span>
@@ -708,7 +721,7 @@ export default function TripMap({
                 {hasUpcomingLeg && (
                   <span className="inline-flex items-center gap-1.5">
                     <span
-                      className="inline-block h-0 w-4 border-t-[3px] border-dashed"
+                      className="inline-block h-0 w-4 border-t-[2px] border-dashed opacity-65"
                       style={{ borderColor: ROUTE_STATE_COLORS.upcoming }}
                     />
                     <span>{t('itinerary.map.legendUpcoming')}</span>

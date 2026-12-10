@@ -95,6 +95,22 @@ export default {
           '"Malgun Gothic"',
           '"Noto Sans CJK SC"',
           'sans-serif'
+        ],
+        mono: [
+          '"Be Vietnam Pro"',
+          'Inter',
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          '"Segoe UI"',
+          '"PingFang SC"',
+          '"Hiragino Sans"',
+          '"Apple SD Gothic Neo"',
+          '"Microsoft YaHei"',
+          '"Malgun Gothic"',
+          '"Noto Sans CJK SC"',
+          'sans-serif'
         ]
       },
       boxShadow: {

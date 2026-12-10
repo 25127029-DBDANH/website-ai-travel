@@ -141,9 +141,9 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
   });
   await introHeading.scrollIntoViewIfNeeded();
   await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
-  await page.getByRole('button', { name: 'Quick create', exact: true }).click();
+  await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
 
-  // Quick create opens Step 2 (Time & starting point) for step-by-step review.
+  // Quick-fill opens Step 2 (Time & starting point) for step-by-step review.
   await expect(page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })).toBeVisible();
   const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
   await nextBtn.click();
@@ -226,7 +226,7 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
   });
   await introHeading.scrollIntoViewIfNeeded();
   await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
-  await page.getByRole('button', { name: 'Quick create', exact: true }).click();
+  await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
   const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
   await nextBtn.click();
   await nextBtn.click();

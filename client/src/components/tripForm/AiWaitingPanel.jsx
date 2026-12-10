@@ -118,7 +118,7 @@ export default function AiWaitingPanel({ stage, images = [], t, headingRef, titl
             id={titleId}
             ref={headingRef}
             tabIndex={-1}
-            className="font-serif text-lg font-bold text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2"
+            className="text-lg font-bold text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2"
           >
             {t('form.wait.title')}
           </h3>

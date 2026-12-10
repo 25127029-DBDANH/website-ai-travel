@@ -260,11 +260,12 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   await page.goto('/plan', { waitUntil: 'load' });
   const plan = page.locator('#plan');
 
-  // Page 1: no trip templates, has 1-sentence quick-fill + "Tạo nhanh"
+  // Page 1: no trip templates, has 1-sentence quick-fill + "Tự điền từ mô tả" + zero-input "Tạo nhanh"
   const p1Heading = plan.getByRole('heading', { level: 3, name: 'Mô tả chuyến đi', exact: true });
   await p1Heading.scrollIntoViewIfNeeded();
   await expect(p1Heading).toBeVisible();
   await expect(plan.getByText('Mẫu chuyến đi')).toHaveCount(0);
+  await expect(plan.getByRole('button', { name: 'Tự điền từ mô tả', exact: true })).toBeVisible();
   await expect(plan.getByRole('button', { name: 'Tạo nhanh', exact: true })).toBeVisible();
 
   // Go to Page 2: Time & starting point

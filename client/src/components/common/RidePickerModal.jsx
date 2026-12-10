@@ -316,7 +316,7 @@ export default function RidePickerModal({
                     </span>
                   ) : null}
                 </span>
-                <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                <span className="font-bold text-emerald-700 tabular-nums">
                   {t('ride.estimatedFare', { fare: formattedFare })}
                 </span>
               </div>
@@ -459,7 +459,7 @@ export default function RidePickerModal({
                         {primaryLabel ? `${primaryLabel} · ` : ''}{t(`ride.vehicles.${app.id}`)}
                       </span>
                       {fareInfo ? (
-                        <span className="mt-0.5 block font-mono text-[11px] font-bold text-slate-900 tabular-nums">
+                        <span className="mt-0.5 block text-[11px] font-bold text-slate-900 tabular-nums">
                           ~{formatVnd(primaryFareVnd, lang)}{' '}
                           <span className="font-sans font-normal text-slate-600">
                             ({t('ride.carSummaryLine', {

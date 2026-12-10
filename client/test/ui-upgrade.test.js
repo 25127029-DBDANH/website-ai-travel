@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { compactHighlights, parseRouteOverviewDays, truncateSentence } from '../src/lib/conceptFormat.js';
 import {
   computeMidpointBearingDeg,
@@ -8,11 +10,26 @@ import {
   resolveDayLegStatuses,
   ROUTE_STATE_COLORS
 } from '../src/lib/tripMapRouteStyle.js';
-import { quickFillTargetStep, SUBMIT_STEP_IDS, WIZARD_STEPS } from '../src/lib/tripWizardLogic.js';
+import {
+  buildQuickSampleParsed,
+  quickFillTargetStep,
+  SUBMIT_STEP_IDS,
+  WIZARD_STEPS
+} from '../src/lib/tripWizardLogic.js';
 
 const readText = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
-test('entire app uses unified Be Vietnam Pro base font without Fraunces', () => {
+function walkFiles(dir) {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else if (/\.(js|jsx|css)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+test('entire app uses unified Be Vietnam Pro base font without Fraunces, font-serif, or font-mono', () => {
   const html = readText('../index.html');
   const tw = readText('../tailwind.config.js');
   const css = readText('../src/styles.css');
@@ -21,18 +38,33 @@ test('entire app uses unified Be Vietnam Pro base font without Fraunces', () => 
   assert.ok(html.includes('Be+Vietnam+Pro'));
   assert.equal(tw.includes('Fraunces'), false);
   assert.equal(tw.includes('Palatino'), false);
+  assert.match(tw, /mono:\s*\[[\s\S]*"Be Vietnam Pro"/);
   assert.equal(css.includes('Fraunces'), false);
   assert.equal(css.includes('Iowan Old Style'), false);
+  assert.equal(/font-family:\s*monospace/.test(css), false);
+  assert.match(css, /\.leaflet-container[\s\S]*Be Vietnam Pro/);
+
+  const srcRoot = fileURLToPath(new URL('../src', import.meta.url));
+  for (const file of walkFiles(srcRoot)) {
+    const content = readFileSync(file, 'utf8');
+    assert.equal(/\bfont-serif\b/.test(content), false, `font-serif found in ${file}`);
+    assert.equal(/\bfont-mono\b/.test(content), false, `font-mono found in ${file}`);
+  }
 });
 
 test('dedicated /plan route separates budget & options steps and quick-fill starts at step 2', () => {
   const app = readText('../src/App.jsx');
   const header = readText('../src/components/SiteHeader.jsx');
   const hero = readText('../src/components/landing/HeroSignboard.jsx');
+  const intro = readText('../src/components/tripForm/TripIntro.jsx');
 
   assert.match(app, /path="\/plan"/);
   assert.match(header, /to="\/plan"/);
   assert.match(hero, /to="\/plan"/);
+  assert.match(intro, /onQuickSample/);
+  assert.match(intro, /form\.intro\.quickCreate/);
+  assert.match(intro, /form\.intro\.manual/);
+  assert.match(intro, /form\.intro\.sentenceApply/);
 
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
@@ -40,6 +72,12 @@ test('dedicated /plan route separates budget & options steps and quick-fill star
   );
   assert.deepEqual(SUBMIT_STEP_IDS, ['options']);
   assert.equal(quickFillTargetStep(), 'when_where');
+
+  const sampleDefault = buildQuickSampleParsed();
+  assert.equal(sampleDefault.days, 2);
+  assert.ok(sampleDefault.districts.length >= 1);
+  assert.ok(sampleDefault.budget > 0);
+  assert.equal(buildQuickSampleParsed(1).days, 1);
 });
 
 test('conceptFormat condenses verbose summaries, highlights, and day routes cleanly', () => {
@@ -89,6 +127,19 @@ test('tripMapRouteStyle marks checked-in legs as solid emerald and unvisited leg
   assert.equal(nextStyle.color, ROUTE_STATE_COLORS.next);
   assert.ok(nextStyle.dashArray);
   assert.ok(nextStyle.className.includes('trip-leg-line--animated'));
+  assert.equal(nextStyle.weight, doneStyle.weight);
+  assert.equal(nextStyle.casingWeight, doneStyle.casingWeight);
+  assert.equal(nextStyle.opacity, doneStyle.opacity);
+  assert.equal(nextStyle.casingOpacity, doneStyle.casingOpacity);
+
+  const nextHighlighted = getLegVisualStyle('next', { isHighlighted: true });
+  const doneHighlighted = getLegVisualStyle('completed', { isHighlighted: true });
+  assert.equal(nextHighlighted.weight, doneHighlighted.weight);
+  assert.equal(nextHighlighted.casingWeight, doneHighlighted.casingWeight);
+
+  const upcomingNormal = getLegVisualStyle('upcoming');
+  assert.ok(nextStyle.weight > upcomingNormal.weight);
+  assert.ok(nextStyle.opacity > upcomingNormal.opacity);
 
   const upStyle = getLegVisualStyle('upcoming', { hasOtherHighlight: true, isHighlighted: false });
   assert.equal(upStyle.color, ROUTE_STATE_COLORS.upcoming);

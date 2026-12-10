@@ -309,23 +309,23 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
 
   const renderDiffValue = (exp) => {
     if (!shouldShowExpenseDiff(exp)) {
-      return <span className="whitespace-nowrap font-mono tabular-nums font-bold text-vn-muted">—</span>;
+      return <span className="whitespace-nowrap tabular-nums font-bold text-vn-muted">—</span>;
     }
     const diff = exp.actual - exp.planned;
     const tone = getExpenseDiffTone(diff);
     if (diff === 0) {
-      return <span className={cn('whitespace-nowrap font-mono tabular-nums font-bold', tone)}>{formatVnd(0, lang)}</span>;
+      return <span className={cn('whitespace-nowrap tabular-nums font-bold', tone)}>{formatVnd(0, lang)}</span>;
     }
     if (diff > 0) {
       return (
-        <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold', tone)}>
+        <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap tabular-nums font-bold', tone)}>
           <TrendingUp className="h-3 w-3 shrink-0" aria-hidden="true" />
           +{formatVnd(diff, lang)}
         </span>
       );
     }
     return (
-      <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap font-mono tabular-nums font-bold', tone)}>
+      <span className={cn('inline-flex items-center gap-0.5 whitespace-nowrap tabular-nums font-bold', tone)}>
         <TrendingDown className="h-3 w-3 shrink-0" aria-hidden="true" />
         {formatVnd(diff, lang)}
       </span>
@@ -352,7 +352,7 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
               if (e.key === 'Escape') setEditingId(null);
             }}
             className={cn(
-              'rounded-xl border border-vn-lacquer bg-vn-paper-hi text-right font-mono font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-vn-lacquer-soft/60',
+              'rounded-xl border border-vn-lacquer bg-vn-paper-hi text-right font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-vn-lacquer-soft/60',
               mobile ? 'min-h-11 min-w-0 flex-1 px-3 py-2 text-base' : 'w-28 rounded-lg px-2 py-1 text-xs'
             )}
             placeholder="0"
@@ -391,7 +391,7 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
           setEditValue(String(exp.actual));
         }}
         className={cn(
-          'group inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 font-mono font-bold tabular-nums transition-colors',
+          'group inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 font-bold tabular-nums transition-colors',
           mobile ? 'min-h-11 rounded-xl px-2.5' : 'py-1',
           exp.isTransit
             ? 'border border-teal-200 bg-teal-50 text-teal-900 hover:bg-teal-100'
@@ -499,7 +499,7 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
       <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
         <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
           <span>{t('companion.expense.budgetUsedLabel')}</span>
-          <span className={cn('font-mono font-extrabold', percentUsed > 100 ? 'text-rose-600' : 'text-emerald-700')}>
+          <span className={cn('tabular-nums font-extrabold', percentUsed > 100 ? 'text-rose-600' : 'text-emerald-700')}>
             {percentUsed}%
           </span>
         </div>
@@ -609,7 +609,7 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
                         <span className="block text-[11px] font-semibold text-vn-muted">
                           {t('companion.expense.col.estimated')}
                         </span>
-                        <span className="mt-0.5 block whitespace-nowrap font-mono font-semibold tabular-nums text-vn-ink-2">
+                        <span className="mt-0.5 block whitespace-nowrap font-semibold tabular-nums text-vn-ink-2">
                           {formatVnd(exp.planned, lang)}
                         </span>
                       </div>
@@ -679,15 +679,15 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
 
                       <td className="py-3 text-center">{renderCategoryBadge(exp.category)}</td>
 
-                      <td className="whitespace-nowrap py-3 text-right font-mono tabular-nums text-vn-muted">
+                      <td className="whitespace-nowrap py-3 text-right tabular-nums text-vn-muted">
                         {formatVnd(exp.planned, lang)}
                       </td>
 
-                      <td className="whitespace-nowrap py-3 text-right font-mono tabular-nums">
+                      <td className="whitespace-nowrap py-3 text-right tabular-nums">
                         {renderActualEditor(exp)}
                       </td>
 
-                      <td className="whitespace-nowrap py-3 text-right font-mono font-bold tabular-nums">
+                      <td className="whitespace-nowrap py-3 text-right font-bold tabular-nums">
                         {renderDiffValue(exp)}
                       </td>
 
@@ -776,7 +776,7 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
                   placeholder="50000"
                   value={customAmount}
                   onChange={(e) => setCustomAmount(e.target.value)}
-                  className="input font-mono font-bold"
+                  className="input font-bold tabular-nums"
                   required
                 />
               </div>

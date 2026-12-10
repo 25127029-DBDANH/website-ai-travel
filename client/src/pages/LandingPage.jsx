@@ -145,7 +145,7 @@ export default function LandingPage() {
                     }}
                     className="border-b border-vn-rule last:border-b-0"
                   >
-                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 rounded-lg py-5 font-serif text-[21px] font-normal leading-[1.25] text-vn-ink touch-manipulation select-none sm:text-[24px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
+                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 rounded-lg py-5 text-[20px] font-semibold leading-[1.25] text-vn-ink touch-manipulation select-none sm:text-[22px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
                       <span>{t(`landing.faq.q${qNum}.q`)}</span>
                       <span aria-hidden="true" className="faq-pm" />
                     </summary>

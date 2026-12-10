@@ -208,7 +208,7 @@ export default function LiveCompanionView({
               {t('companion.live.stopsVisitedCount', { visited: visitedCount, total: dayItems.length })}
             </span>
           </span>
-          <span className="font-mono tabular-nums text-emerald-700">{progressPercent}%</span>
+          <span className="tabular-nums font-bold text-emerald-700">{progressPercent}%</span>
         </div>
         <div
           role="progressbar"
@@ -236,7 +236,7 @@ export default function LiveCompanionView({
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('companion.live.nextStop')}
               </span>
-              <span className="font-mono text-xs font-bold tabular-nums text-[#D8CFC0]">
+              <span className="text-xs font-bold tabular-nums text-[#D8CFC0]">
                 {nextStop.time_slot}
               </span>
             </div>
@@ -445,7 +445,7 @@ export default function LiveCompanionView({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs font-bold tabular-nums text-vn-ink-2">
+                      <span className="text-xs font-bold tabular-nums text-vn-ink-2">
                         {item.time_slot}
                       </span>
                       {isDone ? (

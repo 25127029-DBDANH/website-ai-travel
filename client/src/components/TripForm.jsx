@@ -21,7 +21,7 @@ import {
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
-  autoAdjustments, clearSessionDraft, findStepForErrors, focusFirstErrorField,
+  autoAdjustments, buildQuickSampleParsed, clearSessionDraft, findStepForErrors, focusFirstErrorField,
   INTRO_STEP, isImeComposing, quickFillTargetStep, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep,
   WIZARD_STEPS, writeSessionDraft
 } from '../lib/tripWizardLogic.js';
@@ -312,6 +312,35 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     setMaxStepIndex(stepIndexOf(targetStep));
   };
 
+  const handleQuickSample = () => {
+    setQuickFillError('');
+    setFormError('');
+    const sampleParsed = buildQuickSampleParsed(maxDays);
+    const applied = applyParsedToForm(form, sampleParsed, lastParse, districtRows);
+    const withDefaultHours = {
+      ...applied.form,
+      day_start: applied.form.day_start || '08:30',
+      day_end: applied.form.day_end || '21:00'
+    };
+    const adjusted = autoAdjustments(form, withDefaultHours);
+    setForm(adjusted.form);
+    setLastParse(applied.parse);
+    setBudgetDraft(null);
+    setHighlighted(new Set(applied.parse.keys));
+    setNotices(adjusted.notices);
+    setParseSummary({
+      count: applied.parse.keys.length,
+      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
+      missing: []
+    });
+    const targetStep = quickFillTargetStep();
+    const targetErrors = validateStep(targetStep, adjusted.form, { budgetDraft: null, districtRows, maxDays });
+    setFieldErrors(targetErrors.days === 'days_locked' ? { days: 'days_locked' } : {});
+    setFormError('');
+    setStep(targetStep);
+    setMaxStepIndex(stepIndexOf(targetStep));
+  };
+
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
   const handleSelectStep = (targetId) => {
     if (submitting) return;
@@ -506,7 +535,8 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
               transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
               {isIntro && (
                 <TripIntro t={t} headingRef={stepHeadingRef}
-                  onManual={() => goToStep('when_where')} sentence={sentence} quickFillError={quickFillError}
+                  onManual={() => goToStep('when_where')} onQuickSample={handleQuickSample}
+                  sentence={sentence} quickFillError={quickFillError}
                   onSentenceChange={(val) => {
                     setSentence(val);
                     if (quickFillError) setQuickFillError('');

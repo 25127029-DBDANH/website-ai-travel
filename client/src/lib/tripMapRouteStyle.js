@@ -42,9 +42,10 @@ export function getLegVisualStyle(
     return {
       color: ROUTE_STATE_COLORS.completed,
       casingColor: ROUTE_STATE_COLORS.casing,
-      weight: isHighlighted ? 6.5 : 5,
-      casingWeight: isHighlighted ? 11 : 9,
-      opacity: dimmed ? 0.25 : 0.98,
+      weight: isHighlighted ? 7 : 5.5,
+      casingWeight: isHighlighted ? 12 : 10,
+      opacity: dimmed ? 0.25 : 1,
+      casingOpacity: dimmed ? 0.35 : 0.96,
       dashArray: null,
       className: 'trip-leg-line trip-leg-line--completed'
     };
@@ -53,20 +54,22 @@ export function getLegVisualStyle(
     return {
       color: ROUTE_STATE_COLORS.next,
       casingColor: ROUTE_STATE_COLORS.casing,
-      weight: isHighlighted ? 6 : 4.5,
-      casingWeight: isHighlighted ? 11 : 9,
-      opacity: dimmed ? 0.25 : 0.98,
-      dashArray: '10 8',
+      weight: isHighlighted ? 7 : 5.5,
+      casingWeight: isHighlighted ? 12 : 10,
+      opacity: dimmed ? 0.25 : 1,
+      casingOpacity: dimmed ? 0.35 : 0.96,
+      dashArray: '11 7',
       className: 'trip-leg-line trip-leg-line--animated trip-leg-line--next'
     };
   }
   return {
     color: ROUTE_STATE_COLORS.upcoming,
     casingColor: ROUTE_STATE_COLORS.casing,
-    weight: isHighlighted ? 5.5 : 4,
-    casingWeight: isHighlighted ? 10 : 8,
-    opacity: dimmed ? 0.22 : 0.92,
-    dashArray: '7 9',
+    weight: isHighlighted ? 5 : 3,
+    casingWeight: isHighlighted ? 9 : 6.5,
+    opacity: dimmed ? 0.18 : 0.62,
+    casingOpacity: dimmed ? 0.25 : 0.72,
+    dashArray: '6 8',
     className: 'trip-leg-line trip-leg-line--animated trip-leg-line--upcoming'
   };
 }

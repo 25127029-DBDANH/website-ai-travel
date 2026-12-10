@@ -9,6 +9,7 @@ export default function TripIntro({
   t,
   headingRef,
   onManual,
+  onQuickSample,
   sentence,
   onSentenceChange,
   quickFillError,
@@ -55,10 +56,9 @@ export default function TripIntro({
           <button
             type="button"
             onClick={() => onQuickFill()}
-            className="btn-primary min-h-11 shrink-0 px-4 py-2.5 text-sm font-bold"
+            className="btn-secondary min-h-11 shrink-0 border-vn-lacquer-soft bg-vn-paper-hi px-4 py-2.5 text-sm font-bold text-vn-lacquer-deep hover:border-vn-lacquer"
           >
-            <Zap className="h-4 w-4" aria-hidden="true" />
-            <span>{t('form.intro.sentenceApply')}</span>
+            {t('form.intro.sentenceApply')}
           </button>
         </div>
         <FieldError id="trip-quickfill-error" message={quickFillError} />
@@ -91,7 +91,15 @@ export default function TripIntro({
         </div>
       </div>
 
-      <div className="flex items-center justify-end pt-1">
+      <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+        <button
+          type="button"
+          onClick={onQuickSample}
+          className="btn-primary min-h-11 px-4 text-sm font-bold"
+        >
+          <Zap className="h-4 w-4" aria-hidden="true" />
+          <span>{t('form.intro.quickCreate')}</span>
+        </button>
         <button
           type="button"
           onClick={onManual}

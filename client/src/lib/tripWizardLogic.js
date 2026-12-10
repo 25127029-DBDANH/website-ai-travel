@@ -516,3 +516,19 @@ export function isGroupCompanion(companions) {
 export function isLargeGroupWalk(form) {
   return form?.transport_mode === 'walk' && Number(form?.group_size) >= 6;
 }
+
+export function buildQuickSampleParsed(maxDays = 7) {
+  const safeDays = Math.max(1, Math.min(2, Number(maxDays) || 2));
+  return {
+    days: safeDays,
+    districts: ['Quận 1', 'Quận 3'],
+    district: 'Quận 1',
+    start_location: 'Quận 1, TP. Hồ Chí Minh',
+    companions: 'couple',
+    group_size: 2,
+    budget: 3_000_000,
+    preferences: ['culture', 'food', 'cafe'],
+    pace: 'moderate',
+    transportation: 'grab_bike'
+  };
+}

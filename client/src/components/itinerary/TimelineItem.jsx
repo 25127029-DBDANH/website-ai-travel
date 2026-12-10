@@ -144,7 +144,7 @@ export default function TimelineItem({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
                   className={cn(
-                    'rounded-lg px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
+                    'rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums',
                     isVisited
                       ? 'bg-vn-jade-ink text-white'
                       : 'bg-vn-ink text-vn-paper-hi'

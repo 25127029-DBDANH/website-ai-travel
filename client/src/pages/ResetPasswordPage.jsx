@@ -154,7 +154,7 @@ export default function ResetPasswordPage() {
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-vn-jade-soft/40 text-vn-jade-ink">
                 <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
               </span>
-              <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-ink">
+              <h1 className="text-2xl font-bold tracking-tight text-vn-ink">
                 {t('reset.successTitle')}
               </h1>
               <p className="text-sm leading-relaxed text-vn-ink-2">{t('reset.successBody')}</p>
@@ -171,7 +171,7 @@ export default function ResetPasswordPage() {
               <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-rose-700">
                 <AlertCircle className="h-6 w-6" aria-hidden="true" />
               </span>
-              <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-ink">
+              <h1 className="text-2xl font-bold tracking-tight text-vn-ink">
                 {t('reset.expiredTitle')}
               </h1>
               <p className="text-sm leading-relaxed text-vn-ink-2">
@@ -190,7 +190,7 @@ export default function ResetPasswordPage() {
                 <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <KeyRound className="h-6 w-6" aria-hidden="true" />
                 </span>
-                <h1 className="mt-4 font-serif text-2xl font-bold tracking-tight text-vn-ink">
+                <h1 className="mt-4 text-2xl font-bold tracking-tight text-vn-ink">
                   {t('reset.title')}
                 </h1>
                 <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">

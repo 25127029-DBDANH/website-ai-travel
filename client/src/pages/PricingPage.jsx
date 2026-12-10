@@ -737,7 +737,7 @@ export default function PricingPage() {
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-serif text-lg font-bold text-vn-ink">
+              <h2 className="text-lg font-bold text-vn-ink">
                 {t('billing.pricing.trustTitle')}
               </h2>
               <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-vn-ink-2">
