@@ -2,7 +2,7 @@ import { test, expect } from './fixtures.js';
 
 // T-218 (T-215 #1, #10, #11): expenses, day anchors and the packing list are stored with the
 // trip on the backend, so they survive a tab switch, a reload and another browser.
-const API_BASE = process.env.E2E_API_BASE || 'http://127.0.0.1:8000';
+const API_BASE = process.env.E2E_API_URL || 'http://127.0.0.1:8000';
 const transparentPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64'
