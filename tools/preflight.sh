@@ -138,7 +138,8 @@ run_playwright() {
     in_dir e2e npm ci --no-audit --no-fund >&2 || return 1
     in_dir e2e npx --no-install playwright install chromium >&2 || return 1
   fi
-  CI=1 E2E_BASE_URL="$preview" in_dir e2e npx --no-install playwright test || {
+  # T-220: spec gọi API trực tiếp đọc E2E_API_URL (mặc định :8000 = CI); preflight dùng cổng ngẫu nhiên.
+  CI=1 E2E_BASE_URL="$preview" E2E_API_URL="$api" in_dir e2e npx --no-install playwright test || {
     printf 'Báo cáo: %s/e2e/playwright-report/  |  Trace: %s/e2e/test-results/\n' "$root" "$root" >&2
     return 1
   }
