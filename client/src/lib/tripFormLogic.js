@@ -38,6 +38,7 @@ import {
   TRIP_OPTION_VALUES
 } from './tripOptions.js';
 import { isValidSouthVnCoord } from './geoApi.js';
+import { knownStartCoords } from './startLocation.js';
 
 export { AI_TRANSPORT_MODE, CATALOG_DISTRICTS, clampGroupSize, PLACES_PER_DAY_BY_PACE };
 
@@ -250,16 +251,28 @@ export function missingParsedLabels(parsed, t) {
   ].filter(Boolean);
 }
 
+export function hasValidStartCoords(form) {
+  return (
+    form?.start_lat !== null &&
+    form?.start_lat !== undefined &&
+    form?.start_lng !== null &&
+    form?.start_lng !== undefined &&
+    isValidSouthVnCoord(form.start_lat, form.start_lng)
+  );
+}
+
 export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
   const days = 3;
   const group_size = 1;
+  // T-218 #9: the default "Quận 1" (or any district-level start) comes with coordinates.
+  const startCoords = knownStartCoords(startLocation);
   return {
     ...defaultTripOptions(),
     start_location: startLocation,
     districts: null, // Follow the starting address until the first manual selection.
     meals: [],
-    start_lat: null,
-    start_lng: null,
+    start_lat: startCoords?.lat ?? null,
+    start_lng: startCoords?.lng ?? null,
     days,
     travel_date: '',
     day_start: '',
@@ -428,12 +441,14 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
       parsed.start_location && parsedDistricts[0] === parsed.district
         ? parsed.start_location
         : `${parsedDistricts[0]}, TP. Hồ Chí Minh`;
-    patch.start_lat = null;
-    patch.start_lng = null;
+    const coords = knownStartCoords(patch.start_location);
+    patch.start_lat = coords?.lat ?? null;
+    patch.start_lng = coords?.lng ?? null;
   } else if (parsed.start_location && !parsed.district && !(parsed.districts?.length > 0)) {
     patch.start_location = parsed.start_location;
-    patch.start_lat = null;
-    patch.start_lng = null;
+    const coords = knownStartCoords(patch.start_location);
+    patch.start_lat = coords?.lat ?? null;
+    patch.start_lng = coords?.lng ?? null;
   }
   if (parsed.days) patch.days = parsed.days;
   if (parsed.travel_date) patch.travel_date = parsed.travel_date;
@@ -657,6 +672,9 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
   const start = String(form.start_location || '').trim();
   if (!start || start.length > 200) {
     errors.start_location = 'start';
+  } else if (!hasValidStartCoords(form)) {
+    // T-218 #9: an address without coordinates gives a plan without a first leg.
+    errors.start_location = 'start_coords';
   }
   if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
     errors.days = 'days';

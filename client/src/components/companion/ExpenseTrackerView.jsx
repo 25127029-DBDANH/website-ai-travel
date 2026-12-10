@@ -19,14 +19,20 @@ import {
   Wallet,
   X
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import {
+  applyExpenseState,
   buildExpenseAriaLabels,
   getExpenseDiffTone,
-  shouldAutoFocusExpenseInput
+  newCustomExpenseId,
+  normalizeExpenseState,
+  shouldAutoFocusExpenseInput,
+  withActualAmount,
+  withCustomExpense,
+  withoutExpense
 } from '../../lib/expenseTrackerLogic.js';
 import { initialExpenseActual, shouldShowExpenseDiff } from '../../lib/tripSummary.js';
 import { legCostForGroup } from '../../lib/dayAnchors.js';
@@ -165,48 +171,54 @@ function buildPlannedExpenseRows(
   return list;
 }
 
-export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }) {
+export default function ExpenseTrackerView({
+  trip,
+  items = [],
+  returnLegs = [],
+  expenseState = null,
+  onExpenseStateChange = null,
+  activeDay = 1,
+  dayCount = null
+}) {
   const { lang, t } = useI18n();
   const totalBudget = Number(trip?.budget) || 5000000;
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
   const tripTransportMode = trip?.transport_mode || null;
-
-  // Khởi tạo danh sách chi tiêu ban đầu từ ĐIỂM ĐẾN, CHẶNG DI CHUYỂN và CHẶNG VỀ CUỐI NGÀY
-  const [expenses, setExpenses] = useState(() =>
-    buildPlannedExpenseRows(items, returnLegs, { memberCount, tripTransportMode, lang, t })
+  const totalDays = Math.max(
+    1,
+    Math.trunc(Number(dayCount ?? trip?.days) || 1),
+    ...items.map((it) => Number(it?.day_number) || 1)
   );
 
-  useEffect(() => {
-    const nextRows = buildPlannedExpenseRows(items, returnLegs, {
-      memberCount,
-      tripTransportMode,
-      lang,
-      t
-    });
-    setExpenses((prev) => {
-      const prevById = new Map(prev.map((row) => [row.id, row]));
-      const merged = nextRows.map((row) => {
-        const old = prevById.get(row.id);
-        if (!old) return row;
-        if (old.isEdited) {
-          return {
-            ...row,
-            actual: old.actual,
-            isRecorded: old.isRecorded,
-            isEdited: true
-          };
-        }
-        return row;
-      });
-      const customRows = prev.filter((row) => String(row.id).startsWith('custom-'));
-      return [...merged, ...customRows];
-    });
-  }, [items, returnLegs, memberCount, tripTransportMode, lang, t]);
+  // Dự trù lấy từ ĐIỂM ĐẾN, CHẶNG DI CHUYỂN và CHẶNG VỀ CUỐI NGÀY; phần người dùng sửa
+  // (thực chi, khoản tự thêm, dòng đã xoá) lưu theo chuyến ở backend (T-218).
+  const plannedRows = useMemo(
+    () => buildPlannedExpenseRows(items, returnLegs, { memberCount, tripTransportMode, lang, t }),
+    [items, returnLegs, memberCount, tripTransportMode, lang, t]
+  );
+  const isControlled = typeof onExpenseStateChange === 'function';
+  const [localExpenseState, setLocalExpenseState] = useState(() => normalizeExpenseState(null));
+  const currentExpenseState = isControlled ? expenseState : localExpenseState;
+  const commitExpenseState = useCallback(
+    (updater) => {
+      if (isControlled) onExpenseStateChange(updater);
+      else setLocalExpenseState((prev) => updater(prev));
+    },
+    [isControlled, onExpenseStateChange]
+  );
+  const expenses = useMemo(
+    () =>
+      applyExpenseState(plannedRows, currentExpenseState, {
+        formatDay: (n) => formatDayLabel(lang, n)
+      }),
+    [plannedRows, currentExpenseState, lang]
+  );
 
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('all');
   const [customName, setCustomName] = useState('');
   const [customAmount, setCustomAmount] = useState('');
   const [customCategory, setCustomCategory] = useState('other');
+  const [customDay, setCustomDay] = useState(1);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState('');
@@ -239,38 +251,30 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
 
   const handleUpdateActual = (id, newAmount) => {
     const val = Number(newAmount);
-    setExpenses((prev) =>
-      prev.map((e) =>
-        e.id === id
-          ? {
-              ...e,
-              actual: isNaN(val) ? e.actual : Math.max(0, val),
-              isRecorded: isNaN(val) ? e.isRecorded : true,
-              isEdited: isNaN(val) ? e.isEdited : true
-            }
-          : e
-      )
-    );
+    if (!Number.isNaN(val)) {
+      commitExpenseState((prev) => withActualAmount(prev, id, val));
+    }
     setEditingId(null);
+  };
+
+  const openAddModal = () => {
+    setCustomDay(Math.min(totalDays, Math.max(1, Math.trunc(Number(activeDay) || 1))));
+    setShowAddModal(true);
   };
 
   const handleAddExpense = (e) => {
     e.preventDefault();
     if (!customName.trim() || !customAmount) return;
 
-    setExpenses((prev) => [
-      ...prev,
-      {
-        id: `custom-${Date.now()}`,
-        name: customName.trim(),
-        planned: 0,
-        actual: Math.max(0, Number(customAmount) || 0),
-        isRecorded: true,
-        category: customCategory,
-        dayNumber: 1,
-        isTransit: customCategory === 'transport'
-      }
-    ]);
+    const entry = {
+      id: newCustomExpenseId(),
+      name: customName.trim(),
+      amount: Math.max(0, Number(customAmount) || 0),
+      category: customCategory,
+      dayNumber: customDay,
+      maxDay: totalDays
+    };
+    commitExpenseState((prev) => withCustomExpense(prev, entry));
     setCustomName('');
     setCustomAmount('');
     setCustomCategory('other');
@@ -278,7 +282,7 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
   };
 
   const handleDeleteExpense = (id) => {
-    setExpenses((prev) => prev.filter((e) => e.id !== id));
+    commitExpenseState((prev) => withoutExpense(prev, id));
   };
 
   // Lọc danh sách theo danh mục
@@ -532,7 +536,7 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
 
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
+            onClick={openAddModal}
             className="btn-primary !py-2 text-xs font-bold"
           >
             <Plus className="h-3.5 w-3.5" />
@@ -763,6 +767,24 @@ export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }
                   <option value="cafe">{t('companion.expense.cat.cafe')}</option>
                   <option value="sightseeing">{t('companion.expense.cat.sightseeing')}</option>
                   <option value="other">{t('companion.expense.cat.other')}</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="expense-custom-day" className="label">
+                  {t('companion.expense.dayLabel')}
+                </label>
+                <select
+                  id="expense-custom-day"
+                  value={customDay}
+                  onChange={(e) => setCustomDay(Number(e.target.value) || 1)}
+                  className="input"
+                >
+                  {Array.from({ length: totalDays }, (_, index) => index + 1).map((day) => (
+                    <option key={day} value={day}>
+                      {formatDayLabel(lang, day)}
+                    </option>
+                  ))}
                 </select>
               </div>
 

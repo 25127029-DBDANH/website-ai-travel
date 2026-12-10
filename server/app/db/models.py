@@ -134,6 +134,9 @@ class Trip(Base):
     itinerary_json = Column(Text, nullable=False, default="[]")
     created_at = Column(DateTime, nullable=False, default=utc_now)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
+    # T-218: per-trip companion data (expenses, day anchors, packing). Kept out of
+    # itinerary_json so a full itinerary PUT can never overwrite it.
+    companion_json = Column(Text, nullable=True)
 
 
 # ---------------------------------------------------------------------------

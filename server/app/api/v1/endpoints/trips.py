@@ -18,9 +18,13 @@ from app.core.dependencies import TripOwner, get_current_user, get_owner
 from app.db.models import Trip, User
 from app.db.session import get_db
 from app.schemas.trip import (
+    COMPANION_MAX_JSON_CHARS,
     BudgetSummary,
     CloneResponse,
     ShareResponse,
+    TripCompanion,
+    TripCompanionPatch,
+    TripCompanionResponse,
     TripCreate,
     TripDetailOut,
     TripItemUpdate,
@@ -63,6 +67,37 @@ def _parse_prefs(trip: Trip) -> list[str]:
         return json.loads(trip.preferences) if trip.preferences else []
     except (json.JSONDecodeError, TypeError):
         return []
+
+
+def _parse_companion(trip: Trip) -> TripCompanion:
+    """Owner companion data (T-218). Invalid or legacy JSON degrades to empty sections."""
+    raw = getattr(trip, "companion_json", None)
+    if not raw:
+        return TripCompanion()
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return TripCompanion()
+    if not isinstance(data, dict):
+        return TripCompanion()
+    try:
+        return TripCompanion.model_validate(data)
+    except ValueError:
+        # Keep each valid section instead of dropping everything.
+        kept: dict = {}
+        for key in TripCompanion.model_fields:
+            if key not in data:
+                continue
+            try:
+                TripCompanion.model_validate({key: data[key]})
+            except ValueError:
+                continue
+            kept[key] = data[key]
+        return TripCompanion.model_validate(kept)
+
+
+def _dump_companion(companion: TripCompanion) -> str:
+    return json.dumps(companion.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
 
 
 def _public_items(items: list[dict]) -> list[dict]:
@@ -121,6 +156,15 @@ def _clone_items(items: list[dict]) -> list[dict]:
     return cloned
 
 
+def _clone_companion(source: Trip) -> str | None:
+    """A copy keeps the day anchors (a plan), not expenses or packing (execution state)."""
+    companion = _parse_companion(source)
+    if not companion.anchors:
+        return None
+    kept = TripCompanion(anchors=companion.anchors, anchor_transit_vnd=companion.anchor_transit_vnd)
+    return _dump_companion(kept)
+
+
 def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
     """Return the shared-trip view used by both public reads and clones."""
     public_items = [_with_meal(item) for item in _public_items(_parse_items(trip))]
@@ -141,6 +185,11 @@ def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
 
 
 def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
+    """Single source of a trip's estimated total (detail page, My Trips list, clones).
+
+    `anchor_transit_cost` is the owner's start/return-anchor leg cost, computed by the
+    client from the same leg pricing it shows and stored with the companion data.
+    """
     member_count = trip.member_count or (1 if trip.companion == "solo" else 4)
     activities_unit = sum(int(it.get("estimated_cost", 0) or 0) for it in items)
     activities_total = activities_unit * member_count
@@ -156,6 +205,10 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
             else:
                 transit_total += fare
     transit_total = 0 if trip.transport_mode == "self_drive" else transit_total + len(items) * 5000
+    anchor_transit = (
+        0 if trip.transport_mode == "self_drive" else _parse_companion(trip).anchor_transit_vnd
+    )
+    transit_total = max(0, transit_total + anchor_transit)
 
     total = activities_total + transit_total
     target = trip.budget or 0
@@ -176,6 +229,7 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
         per_person_estimated=(2 * total + member_count) // (2 * member_count),
         percentage=pct,
         health=health,
+        anchor_transit_cost=anchor_transit,
     )
 
 
@@ -187,7 +241,8 @@ def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
         title=trip.title,
         days=trip.days,
         budget=trip.budget,
-        total_estimated=trip.total_estimated,
+        # T-218: the list and the detail page read the same computed total.
+        total_estimated=_compute_budget(trip, items).total_estimated,
         place_count=trip.place_count,
         status=trip.status,
         created_at=trip.created_at,
@@ -467,6 +522,7 @@ async def get_trip(
         trip=TripOut(**trip_dict),
         itinerary_items=[_with_meal(item) for item in items],
         budget_summary=budget,
+        companion=_parse_companion(trip),
     )
 
 
@@ -622,6 +678,54 @@ async def update_trip_item(
 
 
 # ---------------------------------------------------------------------------
+# GET/PATCH /{trip_id}/companion — expenses, day anchors, packing (T-218)
+# ---------------------------------------------------------------------------
+@router.get("/{trip_id}/companion", response_model=TripCompanionResponse)
+async def get_trip_companion(
+    trip_id: str,
+    owner: TripOwner = Depends(get_owner),
+    db: AsyncSession = Depends(get_db),
+):
+    trip = await _get_owned_trip(trip_id, owner, db)
+    return TripCompanionResponse(
+        companion=_parse_companion(trip),
+        budget_summary=_compute_budget(trip, _parse_items(trip)),
+    )
+
+
+@router.patch("/{trip_id}/companion", response_model=TripCompanionResponse)
+async def update_trip_companion(
+    trip_id: str,
+    payload: TripCompanionPatch,
+    owner: TripOwner = Depends(get_owner),
+    db: AsyncSession = Depends(get_db),
+):
+    """Replace only the sections sent; the itinerary itself is never touched here."""
+    trip = await _get_owned_trip(trip_id, owner, db)
+    current = _parse_companion(trip)
+    updates = {
+        key: getattr(payload, key)
+        for key in payload.model_fields_set
+        if getattr(payload, key) is not None
+    }
+    merged = current.model_copy(update=updates)
+    serialized = _dump_companion(TripCompanion.model_validate(merged.model_dump(mode="json")))
+    if len(serialized) > COMPANION_MAX_JSON_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="COMPANION_TOO_LARGE",
+        )
+    trip.companion_json = serialized
+    items = _parse_items(trip)
+    budget = _compute_budget(trip, items)
+    trip.total_estimated = budget.total_estimated
+    trip.updated_at = utc_now()
+    await db.flush()
+    await db.commit()
+    return TripCompanionResponse(companion=_parse_companion(trip), budget_summary=budget)
+
+
+# ---------------------------------------------------------------------------
 # DELETE /{trip_id}
 # ---------------------------------------------------------------------------
 @router.delete("/{trip_id}")
@@ -672,6 +776,7 @@ async def clone_trip(
         itinerary_json=json.dumps(_clone_items(_parse_items(source))),
         cover_photo=source.cover_photo,
         cover_place_name=source.cover_place_name,
+        companion_json=_clone_companion(source),
     )
     db.add(new_trip)
     await db.flush()

@@ -223,6 +223,8 @@ export default function ItineraryPanel({
   onSetDayEnd = null,
   onClearDayEnd = null,
   onToggleReturnVisited = null,
+  packedItems = null,
+  onTogglePacked = null,
   duplicating = false,
   swappingKey,
   loading,
@@ -290,7 +292,9 @@ export default function ItineraryPanel({
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [showChecklistModal, setShowChecklistModal] = useState(false);
   const [calendarSyncSuccess, setCalendarSyncSuccess] = useState(false);
-  const [checkedItems, setCheckedItems] = useState(['1', '4', '6']);
+  // T-218: nothing is packed until the traveller ticks it; the trip page stores the list.
+  const [localPackedItems, setLocalPackedItems] = useState([]);
+  const checkedItems = Array.isArray(packedItems) ? packedItems : localPackedItems;
   const [anchorModal, setAnchorModal] = useState(null); // { mode: 'start' | 'end', day: number } | null
   const [anchorGpsLoading, setAnchorGpsLoading] = useState(false);
   const [anchorGpsNotice, setAnchorGpsNotice] = useState('');
@@ -749,7 +753,11 @@ export default function ItineraryPanel({
   };
 
   const handleToggleCheckItem = (id) => {
-    setCheckedItems((prev) =>
+    if (typeof onTogglePacked === 'function') {
+      onTogglePacked(id);
+      return;
+    }
+    setLocalPackedItems((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
   };

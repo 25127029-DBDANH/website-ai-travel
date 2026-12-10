@@ -242,9 +242,14 @@ test('T-113: AI and trip payloads carry start_lat, start_lng, and self_drive whi
   assert.equal(tripPayload.start_lng, 106.6782);
   assert.equal(tripPayload.transport_mode, 'self_drive');
 
-  const withoutCoords = buildAiRequest(defaultTripForm('Quận 1, TP. Hồ Chí Minh'));
+  const withoutCoords = buildAiRequest(defaultTripForm('51 Nguyễn Trãi, Quận 5'));
   assert.equal('start_lat' in withoutCoords, false);
   assert.equal('start_lng' in withoutCoords, false);
+
+  // T-218 #9: the default "Quận 1" start carries coordinates, so the plan has a first leg.
+  const defaultStart = buildAiRequest(defaultTripForm('Quận 1, TP. Hồ Chí Minh'));
+  assert.equal(defaultStart.start_lat, 10.7769);
+  assert.equal(defaultStart.start_lng, 106.7009);
 });
 
 test('T-113: OptionSelect keyboard state machine skips disabled options and styles.css disables CJK fake italic', () => {

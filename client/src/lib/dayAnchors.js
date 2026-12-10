@@ -98,6 +98,18 @@ export function readDayAnchors(tripId, storage = globalThis?.localStorage) {
   }
 }
 
+// T-218: anchors now live on the backend (trip companion). This is only the one-time
+// hand-off of anchors saved by older builds in this browser.
+export function clearLegacyDayAnchors(tripId, storage = globalThis?.localStorage) {
+  const key = dayAnchorsStorageKey(tripId);
+  if (!key || !storage || typeof storage.removeItem !== 'function') return;
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Ignore private browsing errors
+  }
+}
+
 export function saveDayAnchors(tripId, anchors, storage = globalThis?.localStorage) {
   const key = dayAnchorsStorageKey(tripId);
   const sanitized = sanitizeDayAnchors(anchors);
@@ -458,8 +470,13 @@ export function adjustBudgetWithDayAnchors(
         0
       );
 
-  const baseTransitCost = rawBudget ? Number(rawBudget.transit_cost) || 0 : rawTransitSum;
-  const deltaTransit = effectiveStopTransitSum + returnTransitSum - rawTransitSum;
+  // The backend total already includes the anchor cost stored with the trip (T-218):
+  // take it out, then add the cost computed from the current anchors.
+  const storedAnchorCost = rawBudget ? Number(rawBudget.anchor_transit_cost) || 0 : 0;
+  const baseTransitCost = rawBudget
+    ? (Number(rawBudget.transit_cost) || 0) - storedAnchorCost
+    : rawTransitSum;
+  const deltaTransit = Math.round(effectiveStopTransitSum + returnTransitSum - rawTransitSum);
   const transitCost = Math.max(0, baseTransitCost + deltaTransit);
   const totalEstimated = activitiesCost + transitCost;
   const totalBudget = Number(rawBudget?.total_budget ?? trip?.budget) || 0;
@@ -480,6 +497,7 @@ export function adjustBudgetWithDayAnchors(
     member_count: memberCount,
     per_person_estimated: Math.round(totalEstimated / memberCount),
     percentage,
-    health
+    health,
+    anchor_transit_cost: tripMode === 'self_drive' ? 0 : deltaTransit
   };
 }

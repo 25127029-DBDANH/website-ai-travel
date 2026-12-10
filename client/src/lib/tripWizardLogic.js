@@ -1,5 +1,6 @@
 import { isDayLocked } from './billing.js';
 import { isValidSouthVnCoord } from './geoApi.js';
+import { knownStartCoords } from './startLocation.js';
 import { sanitizeActivitySlots, suggestedActivitySlots, validateActivitySlots } from './activityKinds.js';
 import {
   defaultTripForm,
@@ -151,6 +152,15 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       const start = String(form.start_location || '').trim();
       if (!start || start.length > 200) {
         errors.start_location = 'start';
+      } else if (
+        form.start_lat === null ||
+        form.start_lat === undefined ||
+        form.start_lng === null ||
+        form.start_lng === undefined ||
+        !isValidSouthVnCoord(form.start_lat, form.start_lng)
+      ) {
+        // T-218 #9: warn here, before the next page, instead of saving a plan with no first leg.
+        errors.start_location = 'start_coords';
       }
       break;
     }
@@ -301,13 +311,16 @@ export function parseDraft(raw, fallbackStartLocation) {
     f.start_lng !== undefined &&
     isValidSouthVnCoord(f.start_lat, f.start_lng);
 
+  const fallbackCoords = hasValidCoords
+    ? null
+    : knownStartCoords(typeof f.start_location === 'string' ? f.start_location : base.start_location);
   const form = {
     ...base,
     districts: Array.isArray(f.districts) ? [...new Set(f.districts.filter(d => typeof d === 'string' && d.trim() && d.length <= 40))] : null,
     meals: Array.isArray(f.meals) ? f.meals.filter(entry => entry && typeof entry === 'object').slice(0, 3) : [],
     start_location: typeof f.start_location === 'string' ? f.start_location : base.start_location,
-    start_lat: hasValidCoords ? Number(f.start_lat) : null,
-    start_lng: hasValidCoords ? Number(f.start_lng) : null,
+    start_lat: hasValidCoords ? Number(f.start_lat) : (fallbackCoords?.lat ?? null),
+    start_lng: hasValidCoords ? Number(f.start_lng) : (fallbackCoords?.lng ?? null),
     days: Number.isInteger(f.days) && f.days >= 1 && f.days <= 14 ? f.days : base.days,
     travel_date: typeof f.travel_date === 'string' ? f.travel_date : '',
     companions: TRIP_OPTION_VALUES.companions.includes(f.companions) ? f.companions : base.companions,
