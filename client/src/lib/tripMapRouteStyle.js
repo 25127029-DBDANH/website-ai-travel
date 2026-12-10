@@ -5,6 +5,22 @@ export const ROUTE_STATE_COLORS = Object.freeze({
   casing: '#FFFFFF'
 });
 
+export const STOP_PIN_COLORS = Object.freeze([
+  '#7C3AED', // Violet
+  '#EA580C', // Orange
+  '#0284C7', // Ocean Blue
+  '#DB2777', // Berry Magenta
+  '#0D9488', // Deep Teal
+  '#CA8A04', // Amber Gold
+  '#4F46E5', // Indigo
+  '#B91C1C'  // Crimson Ruby
+]);
+
+export function getStopPinColor(orderOrIndex = 1) {
+  const n = Math.max(1, Math.round(Number(orderOrIndex) || 1));
+  return STOP_PIN_COLORS[(n - 1) % STOP_PIN_COLORS.length];
+}
+
 export function resolveDayLegStatuses({ stops = [], hasStart = false, end = null } = {}) {
   const stopList = Array.isArray(stops) ? stops : [];
   if (stopList.length === 0) return [];

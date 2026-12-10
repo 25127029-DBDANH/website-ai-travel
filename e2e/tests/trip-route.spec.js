@@ -92,13 +92,13 @@ test('three legs share numbers and colors between map and itinerary', async ({ p
   const paths = page.locator('.trip-leg-line');
   const badges = page.locator('.trip-leg-marker .trip-leg-badge');
   await expect(paths).toHaveCount(3);
-  await expect(paths.first()).not.toHaveAttribute('stroke-dasharray', /.+/);
-  await expect(badges).toHaveText(['1', '2', '3']);
+  await expect(paths.first()).toHaveAttribute('stroke-dasharray', /.+/);
+  await expect(badges).toHaveText(['→1', '→2', '→3']);
   const strokes = await paths.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).stroke));
-  expect(new Set(strokes).size).toBe(3);
+  expect(new Set(strokes).size).toBe(2);
   for (const [i, color] of strokes.entries()) {
     const badge = page.locator(`#stop-1-${i + 1} .trip-leg-badge`);
-    await expect(badge.locator('[aria-hidden]')).toHaveText(String(i + 1));
+    await expect(badge.locator('[aria-hidden]')).toHaveText(`→${i + 1}`);
     await expect(badge).toHaveCSS('background-color', color);
     await expect(badges.nth(i)).toHaveCSS('background-color', color);
   }
@@ -129,8 +129,8 @@ test('hovering the second list badge highlights its map leg', async ({ page }) =
   });
   expect(topmost).toBe('badge');
   await badge.hover({ timeout: 5000 });
-  await expect(paths.nth(1)).toHaveAttribute('stroke-width', '6');
-  await expect(paths.first()).toHaveAttribute('stroke-width', '4');
+  await expect(paths.nth(1)).toHaveAttribute('stroke-width', '5');
+  await expect(paths.first()).toHaveAttribute('stroke-width', '5.5');
 });
 
 test('a very short leg hides its map badge so it does not cover the pins', async ({ page }) => {

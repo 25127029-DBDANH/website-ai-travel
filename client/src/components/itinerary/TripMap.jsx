@@ -7,6 +7,7 @@ import { translateKey, useI18n } from '../../i18n/I18nContext.jsx';
 import {
   computeMidpointBearingDeg,
   getLegVisualStyle,
+  getStopPinColor,
   resolveDayLegStatuses,
   ROUTE_STATE_COLORS
 } from '../../lib/tripMapRouteStyle.js';
@@ -333,31 +334,32 @@ export default function TripMap({
       bounds.extend(latlng);
       const order = resolveStopOrder(stop.order_index, index);
       const safeOrder = Number(order);
-      const isAccepted = Boolean(stop.is_accepted);
       const isVisited = Boolean(stop.visited);
       const isNextStop = !isVisited && ptIdx === nextStopIdx;
+      const stopColor = getStopPinColor(safeOrder);
 
-      const pinContent = isVisited
-        ? '<span style="font-weight:900;font-size:15px;line-height:1;">✓</span>'
-        : safeOrder;
+      const pinClasses = [
+        'trip-map-pin',
+        'trip-map-pin--stop',
+        isNextStop ? 'trip-map-pin--next' : '',
+        isVisited ? 'trip-map-pin--visited' : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const checkBadge = isVisited
+        ? '<span class="trip-map-pin-check" aria-hidden="true">✓</span>'
+        : '';
 
-      const pinClasses = isVisited
-        ? '!bg-vn-jade-ink !border-vn-paper-hi !text-white ring-2 ring-vn-jade-soft shadow-md'
-        : isNextStop
-          ? 'trip-map-pin--next shadow-md'
-          : isAccepted
-            ? '!bg-vn-jade !border-vn-paper-hi !text-white'
-            : '';
-
+      const pinTitle = isVisited ? 'Đã đi qua chặng này ✓' : `Chặng ${safeOrder}`;
       const icon = L.divIcon({
         className: 'trip-map-marker',
-        html: `<span class="trip-map-pin ${pinClasses}" title="${isVisited ? 'Đã đi qua chặng này ✓' : `Chặng ${safeOrder}`}">${pinContent}</span>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 15]
+        html: `<span class="${pinClasses}" title="${pinTitle}"><span class="trip-map-pin-body" style="background-color:${stopColor}"><span class="trip-map-pin-label">${safeOrder}</span></span>${checkBadge}</span>`,
+        iconSize: [30, 38],
+        iconAnchor: [15, 34]
       });
       const marker = L.marker(latlng, {
         icon,
-        zIndexOffset: isNextStop ? 250 : 0,
+        zIndexOffset: isNextStop ? 250 : 50 + safeOrder,
         title: `${safeOrder}. ${stop.place_name}`,
         alt: stop.place_name
       }).addTo(map);
@@ -368,7 +370,7 @@ export default function TripMap({
           ? formatVnd(stop.estimated_cost, lang)
           : translateKey(lang, 'itinerary.free');
       const visitedBadge = isVisited
-        ? `<span style="background:#1F5E4D;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">${escapeHtml(translateKey(lang, 'itinerary.card.visited'))}</span>`
+        ? `<span style="background:#059669;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">${escapeHtml(translateKey(lang, 'itinerary.card.visited'))}</span>`
         : '';
       const safeName = escapeHtml(stop.place_name);
       const safeDistrict = escapeHtml(stop.district || 'TP.HCM');
@@ -376,7 +378,7 @@ export default function TripMap({
       const safeStopOrder = escapeHtml(translateKey(lang, 'itinerary.map.stopOrder', { order }));
       const popupHtml = `
         <div style="font-family: inherit; min-width: 170px; padding: 2px;">
-          <div style="font-size: 10px; font-weight: 700; color: #5C5046; text-transform: uppercase;">${safeStopOrder} · ${safeSlot} ${visitedBadge}</div>
+          <div style="display:flex;align-items:center;gap:5px;font-size: 10px; font-weight: 700; color: #5C5046; text-transform: uppercase;"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${stopColor};"></span>${safeStopOrder} · ${safeSlot} ${visitedBadge}</div>
           <div style="font-size: 13px; font-weight: 800; color: #1D1915; margin: 2px 0 4px;">${safeName}</div>
           <div style="font-size: 11px; color: #463C34;">${safeDistrict} · <strong style="color: #8E2A20;">${escapeHtml(costStr)}</strong></div>
         </div>
@@ -417,9 +419,9 @@ export default function TripMap({
       const marker = L.marker(latlng, { title: startTooltip, alt: startTooltip,
         icon: L.divIcon({
           className: 'trip-map-marker',
-          html: `<span class="trip-map-pin">${sameStartEnd ? '◆⚑' : '◆'}</span>`,
-          iconSize: [30, 30],
-          iconAnchor: [15, 15]
+          html: `<span class="trip-map-pin trip-map-pin--anchor">${sameStartEnd ? '◆⚑' : '◆'}</span>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
         })
       }).bindTooltip(escapeHtml(startTooltip)).addTo(map);
       markersRef.current.push({ marker });
@@ -437,9 +439,9 @@ export default function TripMap({
           alt: endTooltip,
           icon: L.divIcon({
             className: 'trip-map-marker',
-            html: '<span class="trip-map-pin trip-map-pin--end">⚑</span>',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
+            html: '<span class="trip-map-pin trip-map-pin--anchor trip-map-pin--end">⚑</span>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
           })
         }).bindTooltip(escapeHtml(endTooltip)).addTo(map);
         markersRef.current.push({ key: `${activeDay}-end`, marker, latlng });
@@ -486,15 +488,15 @@ export default function TripMap({
           n: i + 1, from: names[i], to: names[i + 1]
         })));
         const bearing = computeMidpointBearingDeg(geometry);
-        const badgeGlyph = status === 'completed' ? '✓' : String(i + 1);
+        const badgeGlyph = status === 'completed' ? `✓${i + 1}` : `→${i + 1}`;
         const dirHtml = status === 'completed'
           ? ''
           : `<span class="trip-leg-dir" style="transform:rotate(${bearing}deg)"><span class="trip-leg-dir-arrow" style="color:${style.color}">▸</span></span>`;
         const icon = L.divIcon({
           className: 'trip-leg-marker',
           html: `<span class="trip-leg-badge-wrap"><span class="trip-leg-badge" style="background-color:${style.color}">${badgeGlyph}</span>${dirHtml}</span>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12]
+          iconSize: [36, 22],
+          iconAnchor: [18, 11]
         });
         const badge = L.marker(line.getCenter(), { icon, interactive: false, keyboard: false,
           zIndexOffset: -1000 }).addTo(polylineRef.current);

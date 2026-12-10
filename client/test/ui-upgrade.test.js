@@ -8,8 +8,10 @@ import { compactHighlights, parseRouteOverviewDays, truncateSentence } from '../
 import {
   computeMidpointBearingDeg,
   getLegVisualStyle,
+  getStopPinColor,
   resolveDayLegStatuses,
-  ROUTE_STATE_COLORS
+  ROUTE_STATE_COLORS,
+  STOP_PIN_COLORS
 } from '../src/lib/tripMapRouteStyle.js';
 import {
   buildQuickSampleParsed,
@@ -120,17 +122,17 @@ test('conceptFormat condenses verbose summaries, highlights, and day routes clea
   assert.equal(unicodeArrowAndSemi[0].body, 'District 1');
   assert.equal(unicodeArrowAndSemi[1].body, 'District 3');
 
-  const geminiDistrictGrouped = parseRouteOverviewDays(
+  const aiDistrictGrouped = parseRouteOverviewDays(
     'Quận 1: Sáng tham quan Dinh Độc Lập -> Chiều ăn vặt Cô Hiền -> Tối Cộng Cà Phê. Quận 3: Sáng Bảo tàng Chứng tích Chiến tranh -> Tối cà phê Phê La. Quận 5: Sáng Chợ Lớn -> Tối Gờ cafe.'
   );
-  assert.equal(geminiDistrictGrouped.length, 3);
+  assert.equal(aiDistrictGrouped.length, 3);
   assert.deepEqual(
-    geminiDistrictGrouped.map((d) => d.label),
+    aiDistrictGrouped.map((d) => d.label),
     ['Quận 1', 'Quận 3', 'Quận 5']
   );
-  assert.equal(geminiDistrictGrouped[0].steps.length, 3);
-  assert.equal(geminiDistrictGrouped[0].steps[1], 'Chiều ăn vặt Cô Hiền');
-  assert.equal(geminiDistrictGrouped[0].body.includes('->'), false);
+  assert.equal(aiDistrictGrouped[0].steps.length, 3);
+  assert.equal(aiDistrictGrouped[0].steps[1], 'Chiều ăn vặt Cô Hiền');
+  assert.equal(aiDistrictGrouped[0].body.includes('->'), false);
 
   const rangedDays = parseRouteOverviewDays(
     'Ngày 1-2: Khám phá Quận 1. Ngày 3: Bảo tàng Quận 3. Ngày 4-5: Chợ Lớn và thư giãn.'
@@ -209,4 +211,16 @@ test('tripMapRouteStyle marks checked-in legs as solid emerald and unvisited leg
     [10.77, 106.71]
   ]);
   assert.equal(eastDeg, 0);
+
+  const firstFiveColors = [1, 2, 3, 4, 5].map((idx) => getStopPinColor(idx));
+  assert.equal(new Set(firstFiveColors).size, 5);
+  assert.ok(firstFiveColors.every((hex) => /^#[0-9A-F]{6}$/i.test(hex)));
+  assert.equal(getStopPinColor(STOP_PIN_COLORS.length + 1), getStopPinColor(1));
+
+  const tripMapSrc = readText('../src/components/itinerary/TripMap.jsx');
+  const css = readText('../src/styles.css');
+  assert.match(tripMapSrc, /trip-map-pin--stop/);
+  assert.match(tripMapSrc, /getStopPinColor/);
+  assert.match(css, /\.trip-map-pin--stop/);
+  assert.match(css, /\.trip-leg-badge\s*\{[\s\S]*border-radius:\s*6px/);
 });

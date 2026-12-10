@@ -52,7 +52,7 @@ import EmptyItinerary from './EmptyItinerary.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import PlanLoading from './PlanLoading.jsx';
 import TimelineItem from './TimelineItem.jsx';
-import { resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
+import { getStopPinColor, resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
@@ -1132,7 +1132,7 @@ export default function ItineraryPanel({
                                   <button type="button" className="trip-leg-badge min-h-6 min-w-6 focus-visible:outline"
                                     style={{ backgroundColor: badgeColor }}
                                     onClick={() => setHighlight({ day: activeDay, index: position - 1 })}>
-                                    <span aria-hidden="true">{legStatus === 'completed' ? '✓' : position}</span>
+                                    <span aria-hidden="true">{legStatus === 'completed' ? `✓${position}` : `→${position}`}</span>
                                     <span className="sr-only">{t('trip.route.leg', { n: position })}</span>
                                   </button>
                                 );
@@ -1186,7 +1186,8 @@ export default function ItineraryPanel({
                           >
                             <span
                               aria-hidden="true"
-                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi bg-vn-lacquer sm:block"
+                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi sm:block"
+                              style={{ backgroundColor: getStopPinColor(Number(item.order_index) || index + 1) }}
                             />
                             {itineraryMeal(item) && <span className="mb-1 inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
                               {t(`itinerary.meal.${itineraryMeal(item)}`)}
@@ -1257,7 +1258,7 @@ export default function ItineraryPanel({
                                       style={{ backgroundColor: returnBadgeColor }}
                                       onClick={() => setHighlight({ day: activeDay, index: returnLegIdx })}
                                     >
-                                      <span aria-hidden="true">{returnLegStatus === 'completed' ? '✓' : returnPosition}</span>
+                                      <span aria-hidden="true">{returnLegStatus === 'completed' ? `✓${returnPosition}` : `→${returnPosition}`}</span>
                                       <span className="sr-only">{t('trip.route.leg', { n: returnPosition })}</span>
                                     </button>
                                   );
