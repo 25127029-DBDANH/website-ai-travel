@@ -10,9 +10,9 @@ import { translations } from '../src/i18n/translations.js';
 import { defaultTripForm, isValidTravelDate, validateTripForm } from '../src/lib/tripFormLogic.js';
 import {
   deriveAddressPopupState,
-  firstIncompleteStep,
   isGroupCompanion,
   isLargeGroupWalk,
+  QUICK_FILL_STEP,
   resolveBudgetDraftState,
   stepStatus,
   validateStep
@@ -21,17 +21,14 @@ import {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const NOW = new Date('2026-11-24T02:00:00Z');
 
-test('locked plan days block step advancement, submit validation, and firstIncompleteStep jump on Free plan', () => {
+test('locked plan days block step advancement and submit validation; quick fill opens when_where on Free plan', () => {
   const lockedForm = { ...defaultTripForm(), days: 10, travel_date: '2026-12-01' };
   assert.equal(validateStep('when_where', lockedForm, { now: NOW, maxDays: 7 }).days, 'days_locked');
   assert.equal(stepStatus(lockedForm, { now: NOW, maxDays: 7 }).when_where, 'incomplete');
   assert.equal(validateTripForm(lockedForm, null, NOW, undefined, 7).errors.days, 'days_locked');
 
-  // Reproduces Free-plan quick-fill "10 ngày...": wizard must stop at when_where, never skip to vibe
-  assert.equal(
-    firstIncompleteStep(lockedForm, { days: 10, preferences: ['food'] }, { now: NOW, maxDays: 7 }),
-    'when_where'
-  );
+  // Free-plan quick-fill "10 ngày...": wizard opens when_where (T-213: always) and "Tiếp" stays blocked by days_locked.
+  assert.equal(QUICK_FILL_STEP, 'when_where');
 
   assert.deepEqual(validateStep('when_where', lockedForm, { now: NOW, maxDays: 14 }), {});
   assert.equal(stepStatus(lockedForm, { now: NOW, maxDays: 14 }).when_where, 'complete');
@@ -131,9 +128,11 @@ test('issue #120 i18n keys exist across all 5 languages with {maxDays} placehold
   assert.ok(!translations.en['form.sentence.missing'].includes('kept the current values'));
 });
 
-test('wizard UI wires firstIncompleteStep options and preserves upgrade banner on days_locked', () => {
+// T-213: điền nhanh không còn nhảy cóc tới bước còn thiếu / bước cuối.
+test('wizard UI opens QUICK_FILL_STEP after quick fill (no skipping) and preserves upgrade banner on days_locked', () => {
   const tripFormSrc = fs.readFileSync(path.join(ROOT, 'src/components/TripForm.jsx'), 'utf8');
-  assert.match(tripFormSrc, /firstIncompleteStep\(adjusted\.form,\s*parsed,\s*\{\s*budgetDraft:\s*null,\s*districtRows,\s*maxDays\s*\}\)/);
+  assert.match(tripFormSrc, /goToStep\(QUICK_FILL_STEP\);/);
+  assert.doesNotMatch(tripFormSrc, /firstIncompleteStep/);
 
   const whenWhereSrc = fs.readFileSync(path.join(ROOT, 'src/components/tripForm/StepWhenWhere.jsx'), 'utf8');
   assert.match(whenWhereSrc, /errors\?\.days === 'days_locked'/);

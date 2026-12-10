@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import ja from '../src/i18n/locales/ja.js';
+import ko from '../src/i18n/locales/ko.js';
+import zh from '../src/i18n/locales/zh.js';
 import { translations } from '../src/i18n/translations.js';
 import { formatVnd } from '../src/lib/format.js';
 import {
@@ -131,23 +134,20 @@ test('computeSummaryExpenses handles memberCount scaling, grab_car flat fare, ov
   });
 });
 
-test('TripSummaryView delegates expense calculation to computeSummaryExpenses and tracks memberCount', () => {
-  const src = fs.readFileSync(
-    path.resolve(__dirname, '../src/components/companion/TripSummaryView.jsx'),
-    'utf8'
-  );
-  assert.match(
-    src,
-    /import \{ computeSummaryExpenses, formatStopUnitCost, getSummaryProgressState \} from '\.\.\/\.\.\/lib\/tripSummary\.js';/
-  );
-  assert.match(
-    src,
-    /computeSummaryExpenses\(items,\s*\{\s*memberCount,\s*initialBudget,\s*onlyVisited:\s*isNotStarted,\s*returnLegs,\s*transportMode:\s*trip\?\.transport_mode\s*\}\)/
-  );
-  assert.match(src, /\[items,\s*memberCount,\s*initialBudget,\s*isNotStarted,\s*returnLegs,\s*trip\?\.transport_mode\]/);
-  assert.ok(src.includes('getSummaryProgressState(visitedCount, totalStops)'));
-  assert.ok(src.includes('companion.summary.notStartedShort'));
-  assert.doesNotMatch(src, /line-clamp-1 text-\[11px\] text-vn-muted/);
+// T-213: bỏ hẳn tab "Tổng kết" vì thông tin đã có ở các tab trước (Lịch trình, Đi thực tế, Chi tiêu).
+test('trip page has no Summary tab: component, render branch and i18n keys are gone (T-213)', () => {
+  const tripPageSrc = fs.readFileSync(path.resolve(__dirname, '../src/pages/TripPage.jsx'), 'utf8');
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../src/components/companion/TripSummaryView.jsx')), false);
+  assert.doesNotMatch(tripPageSrc, /TripSummaryView|setViewMode\('summary'\)|trip\.tabs\.summary/);
+  assert.equal((tripPageSrc.match(/role="tab"/g) || []).length, 3);
+  // "Hoàn thành chuyến đi" mở ảnh kỷ niệm thay cho trang tổng kết cũ.
+  assert.match(tripPageSrc, /onFinishTrip=\{\(\) => setShowRecapModal\(true\)\}/);
+
+  const dicts = { en: translations.en, vi: translations.vi, ja, ko, zh };
+  for (const [lang, dict] of Object.entries(dicts)) {
+    const stale = Object.keys(dict).filter((key) => key === 'trip.tabs.summary' || key.startsWith('companion.summary.'));
+    assert.deepEqual(stale, [], `${lang} still has Summary tab keys`);
+  }
 });
 
 test('getSummaryProgressState, onlyVisited, shouldShowExpenseDiff & formatStopUnitCost behave cleanly', () => {

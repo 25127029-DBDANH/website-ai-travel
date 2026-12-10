@@ -109,8 +109,10 @@ test('PlaceDrawer closes before confirm-visited modal and CheckinModal/Itinerary
   assert.ok(checkin.includes('max-h-[90dvh]'));
   assert.ok(checkin.includes('overflow-y-auto'));
   assert.ok(checkin.includes('htmlFor={noteInputId}'));
-  assert.ok(checkin.includes('ALLOWED_IMAGE_TYPES'));
-  assert.ok(checkin.includes('MAX_PHOTO_BYTES'));
+  // T-213: kiểm loại ảnh + giới hạn ảnh gốc 20 MB nằm ở lib/checkinPhoto.js, modal vẫn chặn trước khi xử lý.
+  assert.ok(checkin.includes('isAllowedCheckinFile(file)'));
+  assert.ok(checkin.includes('file.size > MAX_CHECKIN_SOURCE_BYTES'));
+  assert.ok(checkin.includes('prepareCheckinPhoto(file)'));
   assert.ok(checkin.includes("e.target.value = ''"));
   assert.ok(checkin.includes('const [reading, setReading] = useState(false)'));
   assert.ok(checkin.includes('disabled={saving || reading}'));
