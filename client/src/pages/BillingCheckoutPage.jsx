@@ -357,7 +357,7 @@ export default function BillingCheckoutPage() {
                   </div>
                 </div>
                 <div className="mt-5 flex flex-wrap gap-3">
-                  <Link to="/#plan" className="btn-lacquer !text-sm">
+                  <Link to="/plan" className="btn-lacquer !text-sm">
                     <span>{t('billing.checkout.planNow')}</span>
                     <ArrowRight
                       className="btn-lacquer-arrow h-4 w-4 shrink-0"

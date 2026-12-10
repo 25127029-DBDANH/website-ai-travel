@@ -22,13 +22,14 @@ import {
 } from './tripOptions.js';
 
 export const DRAFT_STORAGE_KEY = 'saigon_guide_trip_draft_v1';
+// v7: split budget & options into separate steps (6 steps total) and review quick-fill step-by-step.
 // v6 (T-207): bước "Lịch từng buổi" (activity_slots) thay sở thích + nhịp độ.
 // v5 adds per-day windows to the v4 wizard.
 // v4 (T-113): 4 trang tinh gọn (start, when_where, who, vibe), bỏ budget_preset, thêm start_lat/start_lng & self_drive.
-export const DRAFT_VERSION = 6;
-const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4, 5];
+export const DRAFT_VERSION = 7;
+const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4, 5, 6];
 
-// Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 4 trang.
+// Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 6 bước.
 export const INTRO_STEP = 'start';
 
 // Thứ tự = thứ tự hiển thị, để focus đúng ô lỗi đầu tiên.
@@ -55,10 +56,11 @@ export const WIZARD_STEPS = [
   { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'day_schedules', 'start_location', 'districts'] },
   { id: 'day_plan', fields: ['meals', 'activity_slots'] },
   { id: 'who', fields: ['companions', 'group_size', 'transport_mode'] },
+  { id: 'budget', fields: ['budget'] },
   {
-    id: 'vibe',
+    id: 'options',
+    optional: true,
     fields: [
-      'budget',
       'must_visit',
       'avoid_districts',
       'dietary',
@@ -72,7 +74,7 @@ export const WIZARD_STEPS = [
 export const WIZARD_STEP_IDS = WIZARD_STEPS.map((step) => step.id);
 
 // Bước có nút "Tạo lịch trình ngay".
-export const SUBMIT_STEP_IDS = ['vibe'];
+export const SUBMIT_STEP_IDS = ['options'];
 
 export const LEGACY_STEP_MAP = {
   start: 'start',
@@ -82,12 +84,13 @@ export const LEGACY_STEP_MAP = {
   day_plan: 'day_plan',
   group: 'who',
   who: 'who',
-  budget: 'vibe',
-  style: 'vibe',
-  review: 'vibe',
-  vibe: 'vibe',
-  constraints: 'vibe',
-  finetune: 'vibe'
+  budget: 'budget',
+  style: 'budget',
+  vibe: 'budget',
+  review: 'options',
+  constraints: 'options',
+  finetune: 'options',
+  options: 'options'
 };
 
 export function stepIndexOf(stepId) {
@@ -171,10 +174,14 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       break;
     }
 
-    case 'vibe': {
+    case 'budget': {
       if (budgetError(form, budgetDraft)) {
         errors.budget = 'budget';
       }
+      break;
+    }
+
+    case 'options': {
       if (Array.isArray(form.must_visit) && form.must_visit.length > MAX_MUST_VISIT) {
         errors.must_visit = 'must_visit';
       }
@@ -203,8 +210,12 @@ export function stepStatus(form, options = {}) {
   return status;
 }
 
-// Bước nên mở sau khi điền nhanh / áp mẫu. Đủ thông tin thì về bước "vibe" — nơi có nút tạo ngay
-// và thẻ tóm tắt bên cạnh đóng vai trò "xem lại".
+// Sau khi bấm "Tạo nhanh" ở bước 1, luôn mở bước 2 ("Thời gian & điểm xuất phát") để người dùng
+// rà soát từng mục (ngày đi, giờ đi, điểm xuất phát, hoạt động, đoàn, ngân sách, tuỳ chọn) trước khi tạo.
+export function quickFillTargetStep() {
+  return 'when_where';
+}
+
 export function firstIncompleteStep(form, parsed = null, options = {}) {
   const status = stepStatus(form, options);
   for (const step of WIZARD_STEPS) {
@@ -218,7 +229,7 @@ export function firstIncompleteStep(form, parsed = null, options = {}) {
     }
   }
 
-  return 'vibe';
+  return 'options';
 }
 
 export function findStepForErrors(errors) {

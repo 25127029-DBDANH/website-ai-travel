@@ -1,4 +1,4 @@
-import { ArrowRight, Wand2 } from 'lucide-react';
+import { ArrowRight, Wand2, Zap } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 import { FieldError, StepHeader } from './controls.jsx';
@@ -57,7 +57,8 @@ export default function TripIntro({
             onClick={() => onQuickFill()}
             className="btn-primary min-h-11 shrink-0 px-4 py-2.5 text-sm font-bold"
           >
-            {t('form.intro.sentenceApply')}
+            <Zap className="h-4 w-4" aria-hidden="true" />
+            <span>{t('form.intro.sentenceApply')}</span>
           </button>
         </div>
         <FieldError id="trip-quickfill-error" message={quickFillError} />

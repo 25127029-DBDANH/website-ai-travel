@@ -16,7 +16,8 @@ import { compactVnd } from '../../lib/tripFormLogic.js';
 import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
 import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
-import StepFinetune from './StepFinetune.jsx';
+
+const QUICK_BUDGET_VND = [1_000_000, 2_000_000, 3_000_000, 5_000_000, 10_000_000];
 
 export default function StepVibe({
   form,
@@ -30,9 +31,7 @@ export default function StepVibe({
   onBudgetDraftChange,
   currency = 'VND',
   onCurrencyChange,
-  fxData,
-  districtRows,
-  onSearchPlaces
+  fxData
 }) {
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
 
@@ -131,14 +130,21 @@ export default function StepVibe({
     onCurrencyChange?.(nextCode);
   };
 
+  const handleSelectPresetBudget = (presetVnd) => {
+    lastBudgetRef.current = presetVnd;
+    setRawInput(formatCurrencyAmount(convertFromVnd(presetVnd, currency, rates), currency, lang));
+    onBudgetDraftChange(null);
+    onPatch({ budget: presetVnd });
+  };
+
   const formattedFxDate = fxData?.source === 'live' ? formatFxDate(fxData.updated_at, lang) : '';
 
   return (
     <div className="space-y-6">
       <StepHeader
         headingRef={headingRef}
-        title={t('form.step.vibe.title')}
-        hint={t('form.step.vibe.hint')}
+        title={t('form.step.budget.title')}
+        hint={t('form.step.budget.hint')}
       />
 
       <div className={cn('min-w-0 max-w-md space-y-2', hl('budget'))}>
@@ -218,18 +224,34 @@ export default function StepVibe({
             days: form.days
           })}
         </p>
-      </div>
 
-      <StepFinetune
-        form={form}
-        onPatch={onPatch}
-        errors={errors}
-        t={t}
-        lang={lang}
-        highlighted={highlighted}
-        districtRows={districtRows}
-        onSearchPlaces={onSearchPlaces}
-      />
+        <div className="pt-1">
+          <p className="mb-1.5 text-xs font-semibold text-vn-ink-2">
+            {t('form.budget.quickPickLabel')}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_BUDGET_VND.map((presetVnd) => {
+              const selected = Number(effectiveVnd) === presetVnd;
+              return (
+                <button
+                  key={presetVnd}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleSelectPresetBudget(presetVnd)}
+                  className={cn(
+                    'min-h-9 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums transition-colors',
+                    selected
+                      ? 'border-vn-lacquer bg-vn-lacquer text-white'
+                      : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:text-vn-ink'
+                  )}
+                >
+                  {formatVnd(presetVnd, lang)}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

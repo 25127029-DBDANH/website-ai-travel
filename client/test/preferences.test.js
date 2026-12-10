@@ -173,7 +173,7 @@ test('TripForm uses original baseline defaults (decoupled from quick settings) a
 
   const draftRaw = serializeDraft({
     form: { ...form, start_location: 'Quận 5, TP. Hồ Chí Minh', budget: 1_500_000 },
-    step: 'vibe',
+    step: 'budget',
     sentence: ''
   });
   const parsedDraft = parseDraft(draftRaw);

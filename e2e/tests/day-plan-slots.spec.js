@@ -50,7 +50,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(MOCK_CONCEPT) });
     });
 
-    await page.goto('/');
+    await page.goto('/plan');
     await page.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
     await page.getByRole('button', { name: '2N1Đ', exact: true }).click();
     const next = page.getByRole('button', { name: 'Tiếp', exact: true });
@@ -143,10 +143,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await next.click();
     await expect(page.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })).toBeVisible();
     await next.click();
-    await expect(page.getByRole('heading', { level: 3, name: 'Ngân sách & tuỳ chọn', exact: true })).toBeVisible();
-    // Sở thích / nhịp độ đã bỏ khỏi form.
+    await expect(page.getByRole('heading', { level: 3, name: 'Ngân sách', exact: true })).toBeVisible();
+    await next.click();
+    await expect(page.getByRole('heading', { level: 3, name: 'Tuỳ chọn', exact: true })).toBeVisible();
+    // Sở thích / nhịp độ đã bỏ khỏi form; tuỳ chọn nâng cao mở thẳng.
     await expect(page.getByText('Bạn mê gì ở Sài Gòn?')).toHaveCount(0);
-    await page.locator('#trip-advanced-toggle').click();
     await expect(page.getByRole('button', { name: /Nhịp độ mỗi ngày/ })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true }).click();
@@ -171,7 +172,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
 test('day plan works when the availability endpoint is missing (404): every kind enabled, no counts', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('hcmc_lang', 'vi'));
   await page.route('**/api/v1/places/activity-availability**', (route) => route.fulfill({ status: 404, body: '{}' }));
-  await page.goto('/');
+  await page.goto('/plan');
   await page.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
   await page.getByRole('button', { name: 'Tiếp', exact: true }).click();
   const morning = page.getByRole('region', { name: 'Buổi sáng' });

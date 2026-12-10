@@ -81,17 +81,20 @@ export default {
           'sans-serif'
         ],
         serif: [
-          '"Fraunces"',
-          '"Iowan Old Style"',
-          '"Palatino Linotype"',
-          'Georgia',
+          '"Be Vietnam Pro"',
+          'Inter',
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          '"Segoe UI"',
           '"PingFang SC"',
           '"Hiragino Sans"',
           '"Apple SD Gothic Neo"',
           '"Microsoft YaHei"',
           '"Malgun Gothic"',
           '"Noto Sans CJK SC"',
-          'serif'
+          'sans-serif'
         ]
       },
       boxShadow: {

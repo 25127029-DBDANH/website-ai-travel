@@ -609,7 +609,7 @@ export default function PricingPage() {
                       </button>
                     ) : actionState.kind === 'free_plan_trip' ? (
                       <Link
-                        to="/#plan"
+                        to="/plan"
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-vn-rule bg-vn-paper-hi px-5 py-3 text-sm font-semibold text-vn-ink transition-colors hover:border-vn-ink-2 hover:bg-vn-paper"
                       >
                         {t('billing.pricing.planTrip')}

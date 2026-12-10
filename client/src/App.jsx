@@ -18,6 +18,7 @@ const BillingCheckoutPage = lazy(() => import('./pages/BillingCheckoutPage.jsx')
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage.jsx'));
 const MyTripsPage = lazy(() => import('./pages/MyTripsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
+const PlanTripPage = lazy(() => import('./pages/PlanTripPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
@@ -124,6 +125,7 @@ function Application() {
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
                     <Route path="/" element={<LandingPage />} />
+                    <Route path="/plan" element={<PlanTripPage />} />
                     <Route path="/trips" element={<MyTripsPage />} />
                     <Route path="/trip/:id" element={<TripPage />} />
                     <Route path="/s/:token" element={<SharedTripPage />} />

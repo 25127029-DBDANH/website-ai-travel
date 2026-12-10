@@ -131,9 +131,10 @@ test('issue #120 i18n keys exist across all 5 languages with {maxDays} placehold
   assert.ok(!translations.en['form.sentence.missing'].includes('kept the current values'));
 });
 
-test('wizard UI wires firstIncompleteStep options and preserves upgrade banner on days_locked', () => {
+test('wizard UI wires quickFillTargetStep to step 2 review and preserves upgrade banner on days_locked', () => {
   const tripFormSrc = fs.readFileSync(path.join(ROOT, 'src/components/TripForm.jsx'), 'utf8');
-  assert.match(tripFormSrc, /firstIncompleteStep\(adjusted\.form,\s*parsed,\s*\{\s*budgetDraft:\s*null,\s*districtRows,\s*maxDays\s*\}\)/);
+  assert.match(tripFormSrc, /quickFillTargetStep\(\)/);
+  assert.match(tripFormSrc, /targetErrors\.days === 'days_locked'/);
 
   const whenWhereSrc = fs.readFileSync(path.join(ROOT, 'src/components/tripForm/StepWhenWhere.jsx'), 'utf8');
   assert.match(whenWhereSrc, /errors\?\.days === 'days_locked'/);

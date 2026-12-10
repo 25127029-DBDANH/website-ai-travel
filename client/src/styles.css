@@ -153,6 +153,10 @@
     @apply border-vn-paper-hi bg-vn-jade-ink text-white;
   }
 
+  .trip-map-pin--next {
+    @apply border-white bg-vn-lacquer text-white ring-4 ring-vn-lacquer/25;
+  }
+
   .trip-map-pin--active {
     @apply bg-vn-lacquer ring-4 ring-vn-lacquer-soft/70;
     transform: scale(1.18);
@@ -258,6 +262,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .trip-map-pin--active,
+  .trip-map-pin--next,
+  .trip-leg-line--animated,
   .pin-active-halo,
   .saigon-sign.is-lit::after {
     animation: none;
@@ -335,38 +341,34 @@
 }
 
 .saigon-sign-word {
-  font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-weight: 900;
-  font-variation-settings: "opsz" 60;
-  letter-spacing: -0.012em;
-  line-height: 0.92;
+  font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.96;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
   .editorial-h2 {
-    font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", serif;
-    font-weight: 400;
-    font-variation-settings: "opsz" 144;
+    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+    font-weight: 700;
     letter-spacing: -0.02em;
-    line-height: 1.04;
+    line-height: 1.12;
     text-wrap: balance;
   }
 
   .editorial-h3 {
-    font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", serif;
-    font-weight: 400;
-    font-variation-settings: "opsz" 96;
+    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+    font-weight: 700;
     letter-spacing: -0.015em;
-    line-height: 1.08;
+    line-height: 1.16;
   }
 
   .editorial-deck {
-    font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", serif;
-    font-style: italic;
-    font-weight: 400;
-    font-variation-settings: "opsz" 96;
-    line-height: 1.14;
+    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 1.28;
     text-wrap: balance;
   }
 
@@ -1325,6 +1327,35 @@ details[open] .faq-pm::after {
   to { transform: rotateX(90deg); visibility: hidden; }
 }
 
+@keyframes trip-dash-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.trip-map-leaflet .leaflet-tile-pane {
+  filter: saturate(0.62) brightness(1.03) contrast(0.96);
+}
+
+.trip-leg-line--animated {
+  animation: trip-dash-flow 1.35s linear infinite;
+}
+
+.trip-leg-line--next {
+  animation-duration: 0.9s;
+}
+
+.trip-leg-badge-wrap {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
 .trip-leg-badge {
   display: inline-grid;
   place-items: center;
@@ -1333,8 +1364,29 @@ details[open] .faq-pm::after {
   flex-shrink: 0;
   border: 2px solid white;
   border-radius: 50%;
+  box-shadow: 0 2px 6px rgba(29, 25, 21, 0.3);
   color: white;
-  font: 700 12px/1 sans-serif;
+  font: 700 11px/1 "Be Vietnam Pro", Inter, sans-serif;
+}
+
+.trip-leg-dir {
+  position: absolute;
+  inset: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.trip-leg-dir-arrow {
+  display: inline-block;
+  font-size: 10px;
+  line-height: 1;
+  text-shadow:
+    -1px 0 0 #fff,
+    1px 0 0 #fff,
+    0 -1px 0 #fff,
+    0 1px 0 #fff;
 }
 
 .trip-leg-marker { pointer-events: none; }

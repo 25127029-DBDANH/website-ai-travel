@@ -86,6 +86,7 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
   });
 
   await test.step('Create a trip through the wizard and verify itinerary stops', async () => {
+    await page.goto('/plan', { waitUntil: 'load' });
     const introHeading = page.getByRole('heading', {
       level: 3,
       name: 'Describe your trip',
@@ -114,7 +115,11 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
 
     await nextButton.click();
     await expect(
-      page.getByRole('heading', { level: 3, name: 'Budget & extras', exact: true })
+      page.getByRole('heading', { level: 3, name: 'Budget', exact: true })
+    ).toBeVisible();
+    await nextButton.click();
+    await expect(
+      page.getByRole('heading', { level: 3, name: 'More options', exact: true })
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();
@@ -252,15 +257,15 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
     });
   });
 
-  await page.goto('/', { waitUntil: 'load' });
+  await page.goto('/plan', { waitUntil: 'load' });
   const plan = page.locator('#plan');
 
-  // Page 1: no trip templates, has 1-sentence quick-fill + "Tự điền từ mô tả"
+  // Page 1: no trip templates, has 1-sentence quick-fill + "Tạo nhanh"
   const p1Heading = plan.getByRole('heading', { level: 3, name: 'Mô tả chuyến đi', exact: true });
   await p1Heading.scrollIntoViewIfNeeded();
   await expect(p1Heading).toBeVisible();
   await expect(plan.getByText('Mẫu chuyến đi')).toHaveCount(0);
-  await expect(plan.getByRole('button', { name: 'Tự điền từ mô tả', exact: true })).toBeVisible();
+  await expect(plan.getByRole('button', { name: 'Tạo nhanh', exact: true })).toBeVisible();
 
   // Go to Page 2: Time & starting point
   await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
@@ -322,19 +327,14 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   await expect(transportListbox).toBeHidden();
   await expect(transportTrigger).toContainText('Tự túc (xe riêng)');
 
-  // Continue to Multi-currency budget + collapsed "Tuỳ chọn thêm" (interests removed in T-207)
+  // Continue to dedicated Multi-currency Budget step (interests removed in T-207)
   await nextBtn.click();
   await expect(
-    plan.getByRole('heading', { level: 3, name: 'Ngân sách & tuỳ chọn', exact: true })
+    plan.getByRole('heading', { level: 3, name: 'Ngân sách', exact: true })
   ).toBeVisible();
   await expect(plan.getByText('Tiết kiệm')).toHaveCount(0);
   await expect(plan.getByText('Thoải mái')).toHaveCount(0);
   await expect(plan.getByText('Sang chảnh')).toHaveCount(0);
-
-  // Advanced options collapsed by default
-  const advancedToggle = page.locator('#trip-advanced-toggle');
-  await expect(advancedToggle).toHaveAttribute('aria-expanded', 'false');
-  await expect(page.locator('#trip-advanced-panel')).toBeHidden();
 
   // Select USD, enter 100 -> shows ≈ 2.630.000 ₫ and sends VND integer + start_lat/lng + self_drive
   const currencyTrigger = page.locator('#trip-currency');
@@ -347,6 +347,13 @@ test('4-page compact wizard: sentence fill, address autocomplete + map pin, keyb
   const budgetInput = page.locator('#trip-budget');
   await budgetInput.fill('100');
   await expect(page.locator('#trip-budget-approx')).toContainText('2.630.000');
+
+  // Continue to dedicated Options step (panel directly open without collapsed disclosure)
+  await nextBtn.click();
+  await expect(
+    plan.getByRole('heading', { level: 3, name: 'Tuỳ chọn', exact: true })
+  ).toBeVisible();
+  await expect(page.locator('#trip-advanced-panel')).toBeVisible();
 
   await page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Concept chuyến đi của bạn' })).toBeVisible({

@@ -21,8 +21,8 @@ import {
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
-  autoAdjustments, clearSessionDraft, findStepForErrors, firstIncompleteStep, focusFirstErrorField,
-  INTRO_STEP, isImeComposing, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep,
+  autoAdjustments, clearSessionDraft, findStepForErrors, focusFirstErrorField,
+  INTRO_STEP, isImeComposing, quickFillTargetStep, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep,
   WIZARD_STEPS, writeSessionDraft
 } from '../lib/tripWizardLogic.js';
 import Toast from './Toast.jsx';
@@ -30,6 +30,7 @@ import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
 import ConceptDialog from './tripForm/ConceptDialog.jsx';
 import { WizardBanners, WizardFooter } from './tripForm/controls.jsx';
 import StepDayPlan from './tripForm/StepDayPlan.jsx';
+import StepFinetune from './tripForm/StepFinetune.jsx';
 import StepVibe from './tripForm/StepVibe.jsx';
 import StepWhenWhere from './tripForm/StepWhenWhere.jsx';
 import StepWho from './tripForm/StepWho.jsx';
@@ -94,9 +95,9 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     }
   }, [lang]);
 
-  // Load FX rates lazily when entering page 4 or when a foreign currency is active.
+  // Load FX rates lazily when entering budget step or when a foreign currency is active.
   useEffect(() => {
-    if (fxData || (step !== 'vibe' && currency === 'VND')) return undefined;
+    if (fxData || (step !== 'budget' && currency === 'VND')) return undefined;
     let active = true;
     geoApi.getFxRates().then((rates) => {
       if (active) setFxData(rates);
@@ -303,7 +304,12 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
-    goToStep(firstIncompleteStep(adjusted.form, parsed, { budgetDraft: null, districtRows, maxDays }));
+    const targetStep = quickFillTargetStep();
+    const targetErrors = validateStep(targetStep, adjusted.form, { budgetDraft: null, districtRows, maxDays });
+    setFieldErrors(targetErrors.days === 'days_locked' ? { days: 'days_locked' } : {});
+    setFormError('');
+    setStep(targetStep);
+    setMaxStepIndex(stepIndexOf(targetStep));
   };
 
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
@@ -512,7 +518,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                 <StepDayPlan {...sharedStepProps} districtRows={districtRows} lang={lang} availability={availability} />
               )}
               {step === 'who' && <StepWho {...sharedStepProps} />}
-              {step === 'vibe' && (
+              {step === 'budget' && (
                 <StepVibe
                   {...sharedStepProps}
                   lang={lang}
@@ -521,6 +527,12 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                   currency={currency}
                   onCurrencyChange={handleCurrencyChange}
                   fxData={fxData}
+                />
+              )}
+              {step === 'options' && (
+                <StepFinetune
+                  {...sharedStepProps}
+                  lang={lang}
                   districtRows={districtRows}
                   onSearchPlaces={searchPlaces}
                 />
@@ -553,7 +565,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       )}
 
       {concept && (
-        <ConceptDialog concept={concept} submitting={submitting} submissionStage={submissionStage}
+        <ConceptDialog concept={concept} tripRequest={pendingTrip} submitting={submitting} submissionStage={submissionStage}
           error={formError} lang={lang} t={t} waitingImages={waitingImages}
           onClose={() => { setConcept(null); setPendingTrip(null); setFormError(''); }}
           onCancel={handleCancelGeneration}

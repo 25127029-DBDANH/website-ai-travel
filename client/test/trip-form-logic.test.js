@@ -518,13 +518,11 @@ test('T-200: 7 active districts accept Bình Thạnh & Thủ Đức and strip un
   });
   assert.deepEqual(req.avoid_districts, ['Quận 10', 'Bình Thạnh', 'Thủ Đức']);
 
-  // StepFinetune receives districtRows from TripForm -> StepVibe and does not reference CATALOG_DISTRICTS
+  // StepFinetune receives districtRows directly from TripForm and does not reference CATALOG_DISTRICTS
   const stepFinetuneSrc = readFileSync(new URL('../src/components/tripForm/StepFinetune.jsx', import.meta.url), 'utf8');
-  const stepVibeSrc = readFileSync(new URL('../src/components/tripForm/StepVibe.jsx', import.meta.url), 'utf8');
   const tripFormSrc = readFileSync(new URL('../src/components/TripForm.jsx', import.meta.url), 'utf8');
   assert.equal(stepFinetuneSrc.includes('CATALOG_DISTRICTS'), false);
   assert.ok(stepFinetuneSrc.includes('districtRows'));
-  assert.ok(stepVibeSrc.includes('districtRows={districtRows}'));
   assert.ok(tripFormSrc.includes('districtRows={districtRows}'));
 });
 

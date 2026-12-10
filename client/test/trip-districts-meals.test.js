@@ -50,7 +50,7 @@ test('district follows address until edited and survives quick fill without dist
 test('3 meals a day no longer block the Day plan step; places_per_day grows with meals + activity slots', () => {
   const form = { ...defaultTripForm(), days: 2, day_start: '08:00', day_end: '21:00', pace_override: 'relaxed' };
   assert.equal(stepIndexOf('day_plan'), 2);
-  assert.equal(firstIncompleteStep(form), 'vibe');
+  assert.equal(firstIncompleteStep(form), 'options');
   assert.deepEqual(validateStep('day_plan', form), {});
   assert.equal(validateTripForm(form).errors.meals, undefined);
   const request = buildAiRequest(form);

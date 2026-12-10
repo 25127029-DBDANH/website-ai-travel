@@ -31,10 +31,10 @@ globalThis.localStorage = {
 test('T-113: wizard structure, legacy draft migration, and removed UI/i18n artifacts', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['start', 'when_where', 'day_plan', 'who', 'vibe']
+    ['start', 'when_where', 'day_plan', 'who', 'budget', 'options']
   );
-  assert.deepEqual(SUBMIT_STEP_IDS, ['vibe']);
-  assert.equal(DRAFT_VERSION, 6);
+  assert.deepEqual(SUBMIT_STEP_IDS, ['options']);
+  assert.equal(DRAFT_VERSION, 7);
 
   const legacyForm = { ...defaultTripForm(), transport_mode: 'self_drive' };
   delete legacyForm.day_schedules;
@@ -59,7 +59,7 @@ test('T-113: wizard structure, legacy draft migration, and removed UI/i18n artif
       }
     })
   );
-  assert.equal(migrated.step, 'vibe');
+  assert.equal(migrated.step, 'options');
   assert.equal(migrated.form.start_lat, 10.7542);
   assert.equal(migrated.form.start_lng, 106.6789);
   assert.equal(migrated.form.transport_mode, 'self_drive');

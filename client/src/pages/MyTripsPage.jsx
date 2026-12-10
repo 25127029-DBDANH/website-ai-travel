@@ -375,7 +375,7 @@ export default function MyTripsPage() {
                 <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('myTrips.subtitle')}</p>
               </div>
               <Link
-                to="/#plan"
+                to="/plan"
                 className="btn-lacquer !min-h-[44px] !px-5 !py-2.5 !text-xs"
               >
                 <Plus className="h-4 w-4" />
@@ -407,7 +407,7 @@ export default function MyTripsPage() {
               <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('myTrips.subtitle')}</p>
             </div>
             <Link
-              to="/#plan"
+              to="/plan"
               className="btn-lacquer !min-h-[44px] !px-5 !py-2.5 !text-xs"
             >
               <Plus className="h-4 w-4" />
@@ -443,7 +443,7 @@ export default function MyTripsPage() {
             <p className="mt-2 max-w-sm text-sm leading-relaxed text-vn-ink-2">
               {t('myTrips.empty.body')}
             </p>
-            <Link to="/#plan" className="btn-lacquer mt-6 !min-h-[44px] !px-6 !text-sm">
+            <Link to="/plan" className="btn-lacquer mt-6 !min-h-[44px] !px-6 !text-sm">
               {t('myTrips.empty.cta')}
             </Link>
           </div>

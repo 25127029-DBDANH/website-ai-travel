@@ -43,7 +43,7 @@ for (const viewport of VIEWPORTS) {
       });
     });
 
-    await page.goto('/', { waitUntil: 'load' });
+    await page.goto('/plan', { waitUntil: 'load' });
     const plan = page.locator('#plan');
     await plan.getByRole('heading', { level: 3, name: 'Mô tả chuyến đi', exact: true }).scrollIntoViewIfNeeded();
     await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
