@@ -1878,10 +1878,38 @@ function nextId() {
 }
 
 // ---------------- GOOGLE CALENDAR (.ICS) EXPORT ----------------
+export function resolveTripStartDate(trip) {
+  const raw = trip?.travel_date ?? trip?.start_date;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const [year, month, day] = trimmed.split('-').map(Number);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function generateIcsContent(trip, items) {
   const pad = (n) => String(n).padStart(2, '0');
-  const now = new Date();
-  const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const startDate = resolveTripStartDate(trip);
+  let baseYear;
+  let baseMonth;
+  let baseDay;
+  if (startDate) {
+    [baseYear, baseMonth, baseDay] = startDate.split('-').map(Number);
+  } else {
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    baseYear = tomorrow.getFullYear();
+    baseMonth = tomorrow.getMonth() + 1;
+    baseDay = tomorrow.getDate();
+  }
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -1894,16 +1922,15 @@ export function generateIcsContent(trip, items) {
   ];
 
   items.forEach((item, index) => {
-    const dayOffset = (Number(item.day_number) || 1) - 1;
-    const eventDate = new Date(baseDate);
-    eventDate.setDate(eventDate.getDate() + dayOffset);
+    const dayOffset = Math.max(0, (Number(item.day_number) || 1) - 1);
+    const eventDate = new Date(Date.UTC(baseYear, baseMonth - 1, baseDay + dayOffset));
 
     const [startH, startM] = (item.start_time || '09:00').split(':').map(Number);
     const [endH, endM] = (item.end_time || '10:30').split(':').map(Number);
 
-    const y = eventDate.getFullYear();
-    const m = pad(eventDate.getMonth() + 1);
-    const d = pad(eventDate.getDate());
+    const y = eventDate.getUTCFullYear();
+    const m = pad(eventDate.getUTCMonth() + 1);
+    const d = pad(eventDate.getUTCDate());
 
     const dtStart = `${y}${m}${d}T${pad(startH)}${pad(startM)}00`;
     const dtEnd = `${y}${m}${d}T${pad(endH)}${pad(endM)}00`;
@@ -2192,6 +2219,7 @@ export async function downloadIcsFile(trip, items) {
   const safeTripId =
     rawTripId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 64) || 'chuyen-di';
   const safeItems = Array.isArray(items) ? items : [];
+  const startDate = resolveTripStartDate(trip);
 
   if (isBackendEnabled() && typeof fetch === 'function') {
     try {
@@ -2212,6 +2240,7 @@ export async function downloadIcsFile(trip, items) {
           body: JSON.stringify({
             id: safeTripId,
             title: trip?.title || 'Chuyến đi Sài Gòn',
+            ...(startDate ? { start_date: startDate } : {}),
             items: safeItems.map((it) => ({
               place_name: String(it.place_name || 'Điểm tham quan'),
               day_number: Math.max(1, Number(it.day_number) || 1),
@@ -2225,8 +2254,9 @@ export async function downloadIcsFile(trip, items) {
           })
         });
       } else if (trip?.id) {
+        const query = startDate ? `?start_date=${encodeURIComponent(startDate)}` : '';
         res = await fetch(
-          `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}`,
+          `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}${query}`,
           {
             method: 'GET',
             headers
