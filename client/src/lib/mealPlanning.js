@@ -44,6 +44,6 @@ export function isMealCustomized(pref) {
 }
 
 export function itineraryMeal(item) {
-  if (Object.hasOwn(MEAL_WINDOWS, item?.meal)) return item.meal;
+  if (Object.prototype.hasOwnProperty.call(MEAL_WINDOWS, item?.meal)) return item.meal;
   return item?.is_lunch ? 'lunch' : null;
 }
