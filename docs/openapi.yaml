@@ -1039,6 +1039,43 @@ paths:
               description: Seconds to wait before retrying
               schema:
                 type: integer
+  /api/v1/transit/alternatives:
+    post:
+      tags:
+      - Transit & Adaptive
+      summary: Gợi ý điểm thay thế từ catalog cho Trời mưa / Giờ cao điểm / Tối ưu chi phí
+      description: "Real catalog places of the same type, open at the visit time, near the day's route.\n\n- rain: indoor only.\
+        \ rush: closer to the previous stop than the current one.\n- budget: cheaper only; without `target_order_index` the\
+        \ stops with the biggest\n  saving come first. `savings_vnd` = (current price - new price) x members."
+      operationId: adaptive_alternatives_api_v1_transit_alternatives_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlternativesRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlternativesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '404':
+          description: Stop not found in the given day (ITEM_NOT_FOUND)
+        '429':
+          description: Too Many Requests (TRANSIT_RATE_LIMITED)
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
   /api/v1/notifications:
     get:
       tags:
@@ -3692,6 +3729,195 @@ components:
       - is_rush_hour
       - summary_message
       title: TransitAdaptResponse
+    AlternativesRequest:
+      properties:
+        mode:
+          type: string
+          enum:
+          - rain
+          - rush
+          - budget
+          title: Mode
+          description: 'Kịch bản: mưa, cao điểm, chi phí'
+        day_number:
+          type: integer
+          maximum: 14.0
+          minimum: 1.0
+          title: Day Number
+          description: Ngày cần gợi ý
+        target_order_index:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Target Order Index
+          description: Điểm cần thay (bắt buộc với rain/rush; budget bỏ trống để tự chọn)
+        items:
+          items:
+            $ref: '#/components/schemas/AdaptItineraryItem'
+          type: array
+          maxItems: 120
+          title: Items
+          description: Toàn bộ điểm của chuyến đi (để loại điểm đã có trong lịch)
+        districts:
+          items:
+            type: string
+          type: array
+          maxItems: 7
+          title: Districts
+        member_count:
+          type: integer
+          maximum: 50.0
+          minimum: 1.0
+          title: Member Count
+          default: 1
+        limit:
+          type: integer
+          maximum: 5.0
+          minimum: 1.0
+          title: Limit
+          default: 3
+      type: object
+      required:
+      - mode
+      - day_number
+      title: AlternativesRequest
+      description: Input for POST /api/v1/transit/alternatives (T-220).
+    AlternativePlace:
+      properties:
+        place_id:
+          type: string
+          title: Place Id
+        place_name:
+          type: string
+          title: Place Name
+        category:
+          type: string
+          title: Category
+        description:
+          type: string
+          title: Description
+        address:
+          type: string
+          title: Address
+        district:
+          type: string
+          title: District
+        latitude:
+          type: number
+          title: Latitude
+        longitude:
+          type: number
+          title: Longitude
+        estimated_cost:
+          type: integer
+          title: Estimated Cost
+        photo_url:
+          type: string
+          title: Photo Url
+        editorial_score:
+          type: number
+          title: Editorial Score
+        is_indoor:
+          type: boolean
+          title: Is Indoor
+        opening_hours:
+          items:
+            type: string
+          type: array
+          title: Opening Hours
+        distance_km:
+          type: number
+          minimum: 0.0
+          title: Distance Km
+          description: Khoảng cách đường chim bay tới điểm mốc (km)
+        savings_vnd:
+          type: integer
+          minimum: 0.0
+          title: Savings Vnd
+          description: Tiền vé tiết kiệm cho cả nhóm (VND)
+          default: 0
+        match:
+          type: string
+          enum:
+          - meal
+          - type
+          - kind
+          - activity
+          title: Match
+      type: object
+      required:
+      - place_id
+      - place_name
+      - category
+      - description
+      - address
+      - district
+      - latitude
+      - longitude
+      - estimated_cost
+      - photo_url
+      - editorial_score
+      - is_indoor
+      - opening_hours
+      - distance_km
+      - match
+      title: AlternativePlace
+      description: A catalog place that may replace one stop.
+    AlternativeTarget:
+      properties:
+        day_number:
+          type: integer
+          title: Day Number
+        order_index:
+          type: integer
+          title: Order Index
+        place_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Place Name
+        estimated_cost:
+          type: integer
+          title: Estimated Cost
+          default: 0
+        distance_from:
+          type: string
+          enum:
+          - stop
+          - previous
+          title: Distance From
+        alternatives:
+          items:
+            $ref: '#/components/schemas/AlternativePlace'
+          type: array
+          title: Alternatives
+      type: object
+      required:
+      - day_number
+      - order_index
+      - distance_from
+      - alternatives
+      title: AlternativeTarget
+    AlternativesResponse:
+      properties:
+        mode:
+          type: string
+          enum:
+          - rain
+          - rush
+          - budget
+          title: Mode
+        targets:
+          items:
+            $ref: '#/components/schemas/AlternativeTarget'
+          type: array
+          title: Targets
+      type: object
+      required:
+      - mode
+      - targets
+      title: AlternativesResponse
   securitySchemes:
     GuestSession:
       type: apiKey
