@@ -1,20 +1,25 @@
 import {
   Camera,
   Check,
+  Loader2,
   Upload,
   X
 } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-
-const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+import {
+  CHECKIN_ACCEPT,
+  isAllowedCheckinFile,
+  MAX_CHECKIN_SOURCE_BYTES,
+  prepareCheckinPhoto
+} from '../../lib/checkinPhoto.js';
 
 export default function CheckinModal({ stop, readOnly = false, onConfirm, onClose }) {
   const { t } = useI18n();
   const titleId = useId();
   const noteInputId = useId();
+  const fileErrorId = useId();
   const [photoData, setPhotoData] = useState(stop?.checkin_photo || null);
   const [note, setNote] = useState(stop?.checkin_note || '');
   const [fileError, setFileError] = useState('');
@@ -25,6 +30,10 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
   const closeBtnRef = useRef(null);
   const cameraInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const cameraBtnRef = useRef(null);
+  const uploadBtnRef = useRef(null);
+  const saveBtnRef = useRef(null);
+  const pendingFocusRef = useRef(null);
   const readSeqRef = useRef(0);
 
   useFocusTrap({
@@ -34,17 +43,31 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
     initialFocusRef: closeBtnRef
   });
 
-  const handleFileChange = (e) => {
+  // Nút đang có focus bị khoá lúc xử lý ảnh, hoặc biến mất khi khung chọn ↔ ảnh xem trước đổi chỗ,
+  // nên focus rơi về body. Đưa focus tới bước kế tiếp: Lưu khi xử lý xong; nút chọn ảnh khi lỗi
+  // hoặc khi bấm Đổi ảnh.
+  useEffect(() => {
+    const target = pendingFocusRef.current;
+    if (!target || reading) return;
+    pendingFocusRef.current = null;
+    const refs = { save: saveBtnRef, camera: cameraBtnRef, upload: uploadBtnRef };
+    refs[target]?.current?.focus();
+  }, [photoData, reading]);
+
+  // T-213: nhận ảnh gốc tới 20 MB rồi thu nhỏ về ≤ 1920×1080 trước khi lưu vào lịch trình.
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
+    // Ảnh lỗi thì trả focus về đúng nút đã mở hộp chọn ảnh để chọn lại.
+    const pickerTarget = e.target === cameraInputRef.current ? 'camera' : 'upload';
     // Reset input value so picking the same file again still fires onChange.
     e.target.value = '';
     if (readOnly || !file) return;
 
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+    if (!isAllowedCheckinFile(file)) {
       setFileError(t('checkin.invalidType'));
       return;
     }
-    if (file.size > MAX_PHOTO_BYTES) {
+    if (file.size > MAX_CHECKIN_SOURCE_BYTES) {
       setFileError(t('checkin.fileTooLarge'));
       return;
     }
@@ -52,28 +75,17 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
     const seq = ++readSeqRef.current;
     setFileError('');
     setReading(true);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      if (readSeqRef.current !== seq) return;
-      setPhotoData(event.target.result);
-      setReading(false);
-    };
-    reader.onerror = () => {
-      if (readSeqRef.current !== seq) return;
-      setFileError(t('checkin.invalidType'));
-      setReading(false);
-    };
-    reader.onabort = () => {
-      if (readSeqRef.current !== seq) return;
-      setReading(false);
-    };
     try {
-      reader.readAsDataURL(file);
+      const dataUrl = await prepareCheckinPhoto(file);
+      if (readSeqRef.current !== seq) return;
+      pendingFocusRef.current = 'save';
+      setPhotoData(dataUrl);
     } catch {
-      if (readSeqRef.current === seq) {
-        setFileError(t('checkin.invalidType'));
-        setReading(false);
-      }
+      if (readSeqRef.current !== seq) return;
+      pendingFocusRef.current = pickerTarget;
+      setFileError(t('checkin.decodeFailed'));
+    } finally {
+      if (readSeqRef.current === seq) setReading(false);
     }
   };
 
@@ -144,6 +156,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   disabled={saving}
                   onClick={() => {
                     readSeqRef.current += 1;
+                    pendingFocusRef.current = 'upload';
                     setReading(false);
                     setPhotoData(null);
                   }}
@@ -176,14 +189,16 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   <input
                     ref={cameraInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept={CHECKIN_ACCEPT}
                     capture="environment"
                     onChange={handleFileChange}
                     className="hidden"
                   />
                   <button
+                    ref={cameraBtnRef}
                     type="button"
-                    disabled={saving}
+                    disabled={saving || reading}
+                    aria-describedby={fileError ? fileErrorId : undefined}
                     onClick={() => cameraInputRef.current?.click()}
                     className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -195,13 +210,15 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    accept={CHECKIN_ACCEPT}
                     onChange={handleFileChange}
                     className="hidden"
                   />
                   <button
+                    ref={uploadBtnRef}
                     type="button"
-                    disabled={saving}
+                    disabled={saving || reading}
+                    aria-describedby={fileError ? fileErrorId : undefined}
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex min-h-11 sm:min-h-9 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -210,11 +227,25 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
                   </button>
                 </div>
               ) : null}
+              {!readOnly ? (
+                // Vùng status luôn có sẵn để trình đọc màn hình đọc được; chỉ chiếm chỗ khi đang xử lý.
+                <p
+                  role="status"
+                  className={`flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-800${reading ? ' mt-3 min-h-5' : ''}`}
+                >
+                  {reading ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                      <span>{t('checkin.processingPhoto')}</span>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
             </div>
           )}
 
           {fileError ? (
-            <p role="alert" className="text-xs font-semibold text-rose-700">
+            <p id={fileErrorId} role="alert" className="text-xs font-semibold text-rose-700">
               {fileError}
             </p>
           ) : null}
@@ -252,6 +283,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
           </button>
           {!readOnly ? (
             <button
+              ref={saveBtnRef}
               type="button"
               onClick={handleSave}
               disabled={saving || reading}
@@ -260,7 +292,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
               <Check className="h-4 w-4" />
               <span>
                 {reading
-                  ? t('checkin.readingPhoto')
+                  ? t('checkin.processingPhoto')
                   : t('companion.checkin.save')}
               </span>
             </button>

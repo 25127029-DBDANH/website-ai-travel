@@ -75,6 +75,10 @@ export const WIZARD_STEP_IDS = WIZARD_STEPS.map((step) => step.id);
 // Bước có nút "Tạo lịch trình ngay".
 export const SUBMIT_STEP_IDS = ['vibe'];
 
+// T-213: câu mô tả chỉ điền sẵn. Sau đó người dùng vẫn đi lần lượt từng trang, bắt đầu từ trang này,
+// để xem và bổ sung phần còn thiếu (không nhảy cóc tới bước cuối, không tự gửi).
+export const QUICK_FILL_STEP = 'when_where';
+
 export const LEGACY_STEP_MAP = {
   start: 'start',
   trip: 'when_where',
@@ -211,24 +215,6 @@ export function stepStatus(form, options = {}) {
     status[step.id] = valid ? 'complete' : 'incomplete';
   }
   return status;
-}
-
-// Bước nên mở sau khi điền nhanh / áp mẫu. Đủ thông tin thì về bước "vibe" — nơi có nút tạo ngay
-// và thẻ tóm tắt bên cạnh đóng vai trò "xem lại".
-export function firstIncompleteStep(form, parsed = null, options = {}) {
-  const status = stepStatus(form, options);
-  for (const step of WIZARD_STEPS) {
-    if (status[step.id] === 'incomplete') return step.id;
-  }
-
-  if (parsed && typeof parsed === 'object') {
-    if (!parsed.days) return 'when_where';
-    if (!parsed.companions && !parsed.group_size && !parsed.has_children && !parsed.has_elderly) {
-      return 'who';
-    }
-  }
-
-  return 'vibe';
 }
 
 export function findStepForErrors(errors) {
