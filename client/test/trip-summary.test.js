@@ -140,8 +140,11 @@ test('TripSummaryView delegates expense calculation to computeSummaryExpenses an
     src,
     /import \{ computeSummaryExpenses, formatStopUnitCost, getSummaryProgressState \} from '\.\.\/\.\.\/lib\/tripSummary\.js';/
   );
-  assert.match(src, /computeSummaryExpenses\(items,\s*\{\s*memberCount,\s*initialBudget,\s*onlyVisited:\s*isNotStarted\s*\}\)/);
-  assert.match(src, /\[items,\s*memberCount,\s*initialBudget,\s*isNotStarted\]/);
+  assert.match(
+    src,
+    /computeSummaryExpenses\(items,\s*\{\s*memberCount,\s*initialBudget,\s*onlyVisited:\s*isNotStarted,\s*returnLegs,\s*transportMode:\s*trip\?\.transport_mode\s*\}\)/
+  );
+  assert.match(src, /\[items,\s*memberCount,\s*initialBudget,\s*isNotStarted,\s*returnLegs,\s*trip\?\.transport_mode\]/);
   assert.ok(src.includes('getSummaryProgressState(visitedCount, totalStops)'));
   assert.ok(src.includes('companion.summary.notStartedShort'));
   assert.doesNotMatch(src, /line-clamp-1 text-\[11px\] text-vn-muted/);
@@ -165,7 +168,10 @@ test('getSummaryProgressState, onlyVisited, shouldShowExpenseDiff & formatStopUn
   const zeroWhenNotStarted = computeSummaryExpenses(unvisitedItems, {
     memberCount: 4,
     initialBudget: 1000000,
-    onlyVisited: true
+    onlyVisited: true,
+    returnLegs: [
+      { day_number: 1, visited: false, transit_info: { mode: 'grab_bike', estimated_fare_vnd: 20000 } }
+    ]
   });
   assert.deepEqual(zeroWhenNotStarted, {
     activitiesCost: 0,
@@ -175,6 +181,16 @@ test('getSummaryProgressState, onlyVisited, shouldShowExpenseDiff & formatStopUn
     remaining: 1000000,
     isUnderBudget: true
   });
+
+  const withVisitedReturn = computeSummaryExpenses(unvisitedItems, {
+    memberCount: 2,
+    initialBudget: 500000,
+    onlyVisited: false,
+    returnLegs: [
+      { day_number: 1, visited: true, transit_info: { mode: 'grab_bike', estimated_fare_vnd: 15000 } }
+    ]
+  });
+  assert.equal(withVisitedReturn.transportCost, (20000 + 15000) * 2);
 
   const tVi = (k) => translations.vi[k] || k;
   const tEn = (k) => translations.en[k] || k;

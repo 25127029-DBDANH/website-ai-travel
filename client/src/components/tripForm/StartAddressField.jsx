@@ -16,6 +16,11 @@ export default function StartAddressField({
   lang = 'vi',
   error,
   highlighted = false,
+  inputId = 'trip-start',
+  label = null,
+  hint = null,
+  placeholder = null,
+  required = true,
   onChange,
   t
 }) {
@@ -230,6 +235,8 @@ export default function StartAddressField({
 
   const listboxId = `${baseId}-address-listbox`;
   const optionId = (idx) => `${baseId}-address-opt-${idx}`;
+  const hintId = `${inputId}-hint`;
+  const errorId = `${inputId}-error`;
   const popupState = deriveAddressPopupState({ listOpen, suggestions, searching, searchStatus });
   const hasSuggestionPopup = popupState === 'suggestions';
   const showPopup = popupState !== 'closed';
@@ -237,8 +244,9 @@ export default function StartAddressField({
   return (
     <div ref={rootRef} className={cn('min-w-0', highlighted && HIGHLIGHT_RING)}>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="trip-start" className="label mb-0">
-          {t('form.address.label')} <span aria-hidden="true" className="text-rose-600">*</span>
+        <label htmlFor={inputId} className="label mb-0">
+          {label || t('form.address.label')}{' '}
+          {required ? <span aria-hidden="true" className="text-rose-600">*</span> : null}
         </label>
         <button
           type="button"
@@ -255,8 +263,8 @@ export default function StartAddressField({
         </button>
       </div>
 
-      <p id="trip-start-hint" className="mb-2 text-xs leading-relaxed text-vn-ink-2">
-        {t('form.address.hint')}
+      <p id={hintId} className="mb-2 text-xs leading-relaxed text-vn-ink-2">
+        {hint ?? t('form.address.hint')}
       </p>
 
       <div className="relative">
@@ -266,7 +274,7 @@ export default function StartAddressField({
         />
         <input
           ref={inputRef}
-          id="trip-start"
+          id={inputId}
           type="text"
           role="combobox"
           autoComplete="off"
@@ -288,14 +296,14 @@ export default function StartAddressField({
             if (suggestions.length > 0) setListOpen(true);
           }}
           onKeyDown={handleInputKeyDown}
-          placeholder={t('form.address.placeholder')}
+          placeholder={placeholder || t('form.address.placeholder')}
           aria-autocomplete="list"
           aria-expanded={hasSuggestionPopup}
           aria-controls={hasSuggestionPopup ? listboxId : undefined}
           aria-activedescendant={hasSuggestionPopup && activeIndex >= 0 ? optionId(activeIndex) : undefined}
-          aria-required="true"
+          aria-required={required ? 'true' : undefined}
           aria-invalid={Boolean(error) || undefined}
-          aria-describedby={error ? 'trip-start-error' : 'trip-start-hint'}
+          aria-describedby={error ? errorId : hintId}
           className={cn(
             'input pl-10 pr-10',
             error && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
@@ -391,7 +399,7 @@ export default function StartAddressField({
         ) : null}
       </div>
 
-      <FieldError id="trip-start-error" message={error} />
+      <FieldError id={errorId} message={error} />
 
       {geoNotice ? (
         <p role="status" aria-live="polite" className="mt-1.5 text-xs font-medium text-amber-800">

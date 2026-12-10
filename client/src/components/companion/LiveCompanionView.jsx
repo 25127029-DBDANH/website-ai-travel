@@ -6,17 +6,21 @@ import {
   Check,
   CheckCircle2,
   Compass,
-  MapPin
+  Edit2,
+  Flag,
+  MapPin,
+  RotateCcw
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
-import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl } from '../../lib/externalApps.js';
-import { formatDayLabel, formatVnd } from '../../lib/format.js';
+import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl, resolveCoords } from '../../lib/externalApps.js';
+import { formatDayLabel, formatDistance, formatVnd } from '../../lib/format.js';
 import { resolveEffectiveGoogleMapsMode } from '../../lib/itineraryAdaptive.js';
 import { formatStopUnitCost } from '../../lib/tripSummary.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
+import DayAnchorModal from '../itinerary/DayAnchorModal.jsx';
 import CheckinModal from './CheckinModal.jsx';
 import CompanionAlerts from './CompanionAlerts.jsx';
 
@@ -27,11 +31,19 @@ export default function LiveCompanionView({
   onSelectDay,
   onSaveCheckin,
   onToggleVisited,
+  resolvedAnchors = null,
+  returnLegs = [],
+  onSetDayStart = null,
+  onResetDayStart = null,
+  onSetDayEnd = null,
+  onClearDayEnd = null,
+  onToggleReturnVisited = null,
   onFinishTrip
 }) {
   const { lang, t } = useI18n();
   const [checkinModalStop, setCheckinModalStop] = useState(null);
   const [ridePickerStop, setRidePickerStop] = useState(null);
+  const [anchorModalMode, setAnchorModalMode] = useState(null); // 'start' | 'end' | null
   const [failedPhotoUrl, setFailedPhotoUrl] = useState(null);
 
   const dayCount = Number(trip?.days) || 1;
@@ -48,15 +60,38 @@ export default function LiveCompanionView({
 
   const visitedCount = dayItems.filter((it) => it.visited).length;
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
+  const tripStart = useMemo(() => {
+    const coords = resolveCoords(trip?.start_lat, trip?.start_lng);
+    return coords ? { source: 'trip_start', label: String(trip?.start_location || '').trim(), ...coords } : null;
+  }, [trip?.start_lat, trip?.start_lng, trip?.start_location]);
+  const activeDayAnchor = resolvedAnchors?.days?.[Number(activeDay)] || null;
+  const activeStart = activeDayAnchor?.start || tripStart;
+  const activeEnd = activeDayAnchor?.end || null;
+  const activeReturnLeg = useMemo(
+    () => (Array.isArray(returnLegs) ? returnLegs.find((l) => Number(l.day_number) === Number(activeDay)) || null : null),
+    [returnLegs, activeDay]
+  );
+
   const rideOriginStop = useMemo(() => {
     if (!ridePickerStop) return null;
+    if (ridePickerStop.__isReturnLeg) {
+      return dayItems.at(-1) || null;
+    }
     const idx = dayItems.findIndex(
       (it) =>
         it.day_number === ridePickerStop.day_number &&
         it.order_index === ridePickerStop.order_index
     );
-    return idx > 0 ? dayItems[idx - 1] : null;
-  }, [dayItems, ridePickerStop]);
+    if (idx > 0) return dayItems[idx - 1];
+    if (idx === 0 && activeStart) {
+      return {
+        place_name: activeStart.label || t('trip.route.start'),
+        latitude: activeStart.lat,
+        longitude: activeStart.lng
+      };
+    }
+    return null;
+  }, [dayItems, ridePickerStop, activeStart, t]);
 
   const progressPercent = dayItems.length > 0 ? Math.round((visitedCount / dayItems.length) * 100) : 0;
   const nextPhotoSrc = nextStop?.checkin_photo || (nextStop?.photo_url ? assetUrl(nextStop.photo_url) : null);
@@ -65,8 +100,11 @@ export default function LiveCompanionView({
   const getStopDirectionsUrl = (stop) => {
     if (!stop) return null;
     const previous = dayItems[dayItems.indexOf(stop) - 1];
-    const origin = previous ? { lat: previous.latitude, lng: previous.longitude }
-      : Number(activeDay) === 1 ? { lat: trip?.start_lat, lng: trip?.start_lng } : undefined;
+    const origin = previous
+      ? { lat: previous.latitude, lng: previous.longitude }
+      : activeStart
+        ? { lat: activeStart.lat, lng: activeStart.lng }
+        : undefined;
     return googleMapsDirectionsUrl({
       origin,
       lat: stop.latitude ?? stop.lat,
@@ -78,6 +116,24 @@ export default function LiveCompanionView({
         legMode: stop.transit_info?.mode,
         rainMode: Boolean(stop.transit_info?.is_rain_mode),
         visited: Boolean(stop.visited)
+      })
+    });
+  };
+
+  const getReturnDirectionsUrl = () => {
+    if (!activeEnd || dayItems.length === 0) return null;
+    const lastStop = dayItems.at(-1);
+    return googleMapsDirectionsUrl({
+      origin: lastStop ? { lat: lastStop.latitude, lng: lastStop.longitude } : undefined,
+      lat: activeEnd.lat,
+      lng: activeEnd.lng,
+      name: activeEnd.label || t('trip.route.end'),
+      address: activeEnd.label || 'TP. Hồ Chí Minh',
+      transportMode: resolveEffectiveGoogleMapsMode({
+        tripMode: trip?.transport_mode,
+        legMode: activeReturnLeg?.transit_info?.mode,
+        rainMode: Boolean(activeReturnLeg?.transit_info?.is_rain_mode),
+        visited: Boolean(activeReturnLeg?.visited)
       })
     });
   };
@@ -315,9 +371,30 @@ export default function LiveCompanionView({
 
       {/* DANH SÁCH LỘ TRÌNH CHI TIẾT TRONG NGÀY */}
       <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
-        <h4 className="font-display text-sm font-extrabold text-vn-ink">
-          {t('companion.live.dayScheduleTitle', { day: activeDay })}
-        </h4>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h4 className="font-display text-sm font-extrabold text-vn-ink">
+            {t('companion.live.dayScheduleTitle', { day: activeDay })}
+          </h4>
+          {onSetDayStart ? (
+            <button
+              type="button"
+              onClick={() => setAnchorModalMode('start')}
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper px-2.5 py-1 text-[11px] font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
+            >
+              <Edit2 className="h-3 w-3" aria-hidden="true" />
+              <span>{t('trip.anchor.startTitle', { day: activeDay })}</span>
+            </button>
+          ) : null}
+        </div>
+
+        {activeStart ? (
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-2 text-xs text-vn-ink-2">
+            <span className="font-bold text-vn-lacquer-deep">◆ {t('companion.live.departFrom')}:</span>
+            <span className="min-w-0 flex-1 truncate font-medium text-vn-ink">
+              {activeStart.label || `${activeStart.lat.toFixed(4)}, ${activeStart.lng.toFixed(4)}`}
+            </span>
+          </div>
+        ) : null}
 
         <div className="mt-4 space-y-3">
           {dayItems.map((item) => {
@@ -455,6 +532,136 @@ export default function LiveCompanionView({
               </div>
             );
           })}
+
+          {dayItems.length > 0 && activeReturnLeg && activeEnd ? (
+            <div
+              className={cn(
+                'flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors',
+                activeReturnLeg.visited
+                  ? 'border-emerald-200 bg-emerald-50/50'
+                  : 'border-vn-jade-soft bg-vn-jade-soft/15'
+              )}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-3">
+                <button
+                  type="button"
+                  aria-pressed={Boolean(activeReturnLeg.visited)}
+                  aria-label={t('companion.live.markReturnArrivedAria', {
+                    name: activeEnd.label || t('trip.route.end')
+                  })}
+                  onClick={() => onToggleReturnVisited?.(activeDay)}
+                  className={cn(
+                    'grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors sm:h-8 sm:w-8',
+                    activeReturnLeg.visited
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-vn-jade-ink text-white hover:brightness-110'
+                  )}
+                >
+                  {activeReturnLeg.visited ? <Check className="h-4 w-4" aria-hidden="true" /> : <Flag className="h-3.5 w-3.5" aria-hidden="true" />}
+                </button>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-vn-jade-ink/10 px-2 py-0.5 text-[10px] font-bold text-vn-jade-ink">
+                      {t('companion.live.returnLegTitle')}
+                    </span>
+                    {activeReturnLeg.visited ? (
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        {t('companion.live.returnArrived')}
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="mt-0.5 truncate font-display text-sm font-bold text-vn-ink">
+                    {activeEnd.label || t('trip.route.end')}
+                  </p>
+                  <p className="text-[11px] tabular-nums text-vn-ink-2">
+                    {formatDistance(activeReturnLeg.transit_info?.distance_km || 0)} ·{' '}
+                    {t('itinerary.transit.durationMin', { min: activeReturnLeg.transit_info?.duration_min || 0 })} ·{' '}
+                    {(trip?.transport_mode || activeReturnLeg.transit_info?.mode) === 'self_drive' || activeReturnLeg.transit_info?.mode === 'walk'
+                      ? t('itinerary.free')
+                      : formatVnd(
+                          activeReturnLeg.transit_info?.mode === 'grab_bike' && memberCount > 1
+                            ? (activeReturnLeg.transit_info?.estimated_fare_vnd || 0) * memberCount
+                            : activeReturnLeg.transit_info?.estimated_fare_vnd || 0,
+                          lang
+                        )}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <a
+                  href={getReturnDirectionsUrl() || 'https://www.google.com/maps'}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="grid h-11 w-11 place-items-center rounded-lg border border-vn-rule bg-vn-paper-hi text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/10 sm:h-8 sm:w-8"
+                  title={t('ride.googleMapsDirections')}
+                  aria-label={`${t('ride.googleMapsDirections')}: ${activeEnd.label || t('trip.route.end')} (${t('trip.route.newTab')})`}
+                >
+                  <img
+                    src={GOOGLE_MAPS_LOGO}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-4 w-4 object-contain"
+                  />
+                </a>
+                {!activeReturnLeg.visited && (trip?.transport_mode || activeReturnLeg.transit_info?.mode) !== 'self_drive' ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setRidePickerStop({
+                        __isReturnLeg: true,
+                        place_id: `day-${activeDay}-end`,
+                        place_name: activeEnd.label || t('trip.route.end'),
+                        address: activeEnd.label || 'TP. Hồ Chí Minh',
+                        latitude: activeEnd.lat,
+                        longitude: activeEnd.lng,
+                        transit_info: activeReturnLeg.transit_info,
+                        visited: Boolean(activeReturnLeg.visited)
+                      })
+                    }
+                    className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                    title={t('trip.anchor.bookReturnRide')}
+                    aria-label={t('companion.live.bookRideToAria', { name: activeEnd.label || t('trip.route.end') })}
+                  >
+                    <Bike className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+                {onSetDayEnd ? (
+                  <button
+                    type="button"
+                    onClick={() => setAnchorModalMode('end')}
+                    className="inline-flex min-h-8 items-center rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-[11px] font-semibold text-vn-ink-2 hover:text-vn-ink"
+                  >
+                    {t('trip.anchor.editBtn')}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : dayItems.length > 0 && onSetDayEnd ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-vn-rule bg-vn-paper p-3 text-xs">
+              <span className="font-semibold text-vn-ink-2">{t('companion.live.addReturnHint')}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {activeStart ? (
+                  <button
+                    type="button"
+                    onClick={() => onSetDayEnd(activeDay, { mode: 'return_start', visited: false })}
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-vn-jade-ink px-2.5 py-1 text-[11px] font-bold text-white hover:brightness-110"
+                  >
+                    <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                    <span>{t('trip.anchor.returnToStartBtn')}</span>
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setAnchorModalMode('end')}
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 py-1 text-[11px] font-semibold text-vn-ink-2 hover:text-vn-ink"
+                >
+                  <MapPin className="h-3 w-3 text-vn-lacquer" aria-hidden="true" />
+                  <span>{t('trip.anchor.customDestinationBtn')}</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       </div>
 
@@ -502,6 +709,33 @@ export default function LiveCompanionView({
           onClose={() => setCheckinModalStop(null)}
         />
       )}
+
+      {onSetDayStart && onSetDayEnd ? (
+        <DayAnchorModal
+          open={Boolean(anchorModalMode)}
+          mode={anchorModalMode || 'start'}
+          dayNumber={activeDay}
+          currentAnchor={anchorModalMode === 'end' ? activeEnd : activeStart}
+          dayStart={activeStart}
+          tripStart={tripStart}
+          prevDayEnd={
+            Number(activeDay) > 1
+              ? resolvedAnchors?.days?.[Number(activeDay) - 1]?.end || null
+              : null
+          }
+          hasCustomOverride={Boolean(activeDayAnchor?.hasCustomStart)}
+          onSave={(coordsPatch) => {
+            if (anchorModalMode === 'end') {
+              onSetDayEnd(activeDay, { mode: 'custom', ...coordsPatch, visited: false });
+            } else {
+              onSetDayStart(activeDay, coordsPatch);
+            }
+          }}
+          onSelectReturnStart={() => onSetDayEnd(activeDay, { mode: 'return_start', visited: false })}
+          onResetDefault={() => onResetDayStart?.(activeDay)}
+          onClose={() => setAnchorModalMode(null)}
+        />
+      ) : null}
     </div>
   );
 }

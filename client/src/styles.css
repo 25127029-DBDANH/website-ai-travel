@@ -149,6 +149,10 @@
     @apply grid h-7 w-7 place-items-center rounded-full border-2 border-vn-paper-hi bg-vn-ink text-[11px] font-extrabold leading-none text-vn-paper-hi shadow-md transition-[transform,background-color] duration-200 ease-out-strong;
   }
 
+  .trip-map-pin--end {
+    @apply border-vn-paper-hi bg-vn-jade-ink text-white;
+  }
+
   .trip-map-pin--active {
     @apply bg-vn-lacquer ring-4 ring-vn-lacquer-soft/70;
     transform: scale(1.18);
