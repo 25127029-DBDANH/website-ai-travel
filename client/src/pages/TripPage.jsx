@@ -30,6 +30,14 @@ import { api, ApiError } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
+import {
+  adjustBudgetWithDayAnchors,
+  applyDayAnchorsToItems,
+  computeReturnLegs,
+  readDayAnchors,
+  resolveAllDayAnchors,
+  saveDayAnchors
+} from '../lib/dayAnchors.js';
 import { formatVnd } from '../lib/format.js';
 
 function PageShell({ children }) {
@@ -69,6 +77,7 @@ export default function TripPage() {
   const [trip, setTrip] = useState(null);
   const [items, setItems] = useState([]);
   const [budget, setBudget] = useState(null);
+  const [dayAnchors, setDayAnchors] = useState(() => readDayAnchors(id));
   const [activeDay, setActiveDay] = useState(1);
   const [loading, setLoading] = useState(true);
   const [swappingKey, setSwappingKey] = useState(null);
@@ -87,6 +96,148 @@ export default function TripPage() {
   const aiNoticeHandledRef = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
+
+  useEffect(() => {
+    setDayAnchors(readDayAnchors(id));
+  }, [id]);
+
+  const updateDayAnchors = useCallback(
+    (updater) => {
+      setDayAnchors((prev) => {
+        const nextRaw = typeof updater === 'function' ? updater(prev) : updater;
+        return saveDayAnchors(id, nextRaw);
+      });
+    },
+    [id]
+  );
+
+  const handleSetDayStart = useCallback(
+    (day, { label, lat, lng }) => {
+      const dayKey = String(day);
+      updateDayAnchors((prev) => ({
+        ...prev,
+        [dayKey]: {
+          ...(prev?.[dayKey] || {}),
+          start: { mode: 'custom', label, lat, lng }
+        }
+      }));
+      setToast({
+        message: tRef.current('trip.anchor.toastStartUpdated', { day }),
+        tone: 'success'
+      });
+    },
+    [updateDayAnchors]
+  );
+
+  const handleResetDayStart = useCallback(
+    (day) => {
+      const dayKey = String(day);
+      updateDayAnchors((prev) => {
+        const next = { ...(prev || {}) };
+        if (next[dayKey]) {
+          const rest = { ...next[dayKey] };
+          delete rest.start;
+          if (rest.end) next[dayKey] = rest;
+          else delete next[dayKey];
+        }
+        return next;
+      });
+      setToast({
+        message: tRef.current('trip.anchor.toastStartReset', { day }),
+        tone: 'success'
+      });
+    },
+    [updateDayAnchors]
+  );
+
+  const handleSetDayEnd = useCallback(
+    (day, endSpec) => {
+      const dayKey = String(day);
+      updateDayAnchors((prev) => ({
+        ...prev,
+        [dayKey]: {
+          ...(prev?.[dayKey] || {}),
+          end: {
+            ...(endSpec || { mode: 'return_start' }),
+            visited: Boolean(endSpec?.visited ?? prev?.[dayKey]?.end?.visited)
+          }
+        }
+      }));
+      setToast({
+        message: tRef.current('trip.anchor.toastEndUpdated', { day }),
+        tone: 'success'
+      });
+    },
+    [updateDayAnchors]
+  );
+
+  const handleClearDayEnd = useCallback(
+    (day) => {
+      const dayKey = String(day);
+      updateDayAnchors((prev) => {
+        const next = { ...(prev || {}) };
+        if (next[dayKey]) {
+          const rest = { ...next[dayKey] };
+          delete rest.end;
+          if (rest.start) next[dayKey] = rest;
+          else delete next[dayKey];
+        }
+        return next;
+      });
+      setToast({
+        message: tRef.current('trip.anchor.toastEndCleared', { day }),
+        tone: 'success'
+      });
+    },
+    [updateDayAnchors]
+  );
+
+  const handleToggleReturnVisited = useCallback(
+    (day) => {
+      const dayKey = String(day);
+      updateDayAnchors((prev) => {
+        const entry = prev?.[dayKey];
+        if (!entry?.end) return prev;
+        return {
+          ...prev,
+          [dayKey]: {
+            ...entry,
+            end: {
+              ...entry.end,
+              visited: !entry.end.visited
+            }
+          }
+        };
+      });
+    },
+    [updateDayAnchors]
+  );
+
+  const maxItemDay = useMemo(
+    () => items.reduce((maxDay, it) => Math.max(maxDay, Number(it?.day_number) || 0), 1),
+    [items]
+  );
+  const effectiveDayCount = Math.max(Number(trip?.days) || 1, maxItemDay);
+
+  const resolvedAnchors = useMemo(
+    () => resolveAllDayAnchors(trip, dayAnchors, effectiveDayCount),
+    [trip, dayAnchors, effectiveDayCount]
+  );
+
+  const effectiveItems = useMemo(
+    () => applyDayAnchorsToItems(trip, items, resolvedAnchors),
+    [trip, items, resolvedAnchors]
+  );
+
+  const returnLegs = useMemo(
+    () => computeReturnLegs(trip, effectiveItems, resolvedAnchors),
+    [trip, effectiveItems, resolvedAnchors]
+  );
+
+  const effectiveBudget = useMemo(
+    () => adjustBudgetWithDayAnchors(trip, items, budget, effectiveItems, returnLegs),
+    [trip, items, budget, effectiveItems, returnLegs]
+  );
 
   const dismissToast = useCallback(() => setToast(null), []);
 
@@ -465,8 +616,8 @@ export default function TripPage() {
           <div className="h-[calc(100dvh-190px)] min-h-[560px] w-full">
             <ItineraryPanel
               trip={trip}
-              items={items}
-              budget={budget}
+              items={effectiveItems}
+              budget={effectiveBudget}
               status={trip.status}
               activeDay={activeDay}
               onSelectDay={setActiveDay}
@@ -482,6 +633,13 @@ export default function TripPage() {
               onOpenRecap={() => setShowRecapModal(true)}
               onShare={() => setShareOpen(true)}
               onDuplicate={handleDuplicate}
+              resolvedAnchors={resolvedAnchors}
+              returnLegs={returnLegs}
+              onSetDayStart={handleSetDayStart}
+              onResetDayStart={handleResetDayStart}
+              onSetDayEnd={handleSetDayEnd}
+              onClearDayEnd={handleClearDayEnd}
+              onToggleReturnVisited={handleToggleReturnVisited}
               duplicating={duplicating}
               swappingKey={swappingKey}
               loading={false}
@@ -493,12 +651,19 @@ export default function TripPage() {
           <div className="w-full">
             <LiveCompanionView
               trip={trip}
-              items={items}
+              items={effectiveItems}
               activeDay={activeDay}
               onSelectDay={setActiveDay}
               onToggleVisited={handleToggleVisited}
               onSaveCheckin={handleSaveCheckin}
               onSwap={handleSwap}
+              resolvedAnchors={resolvedAnchors}
+              returnLegs={returnLegs}
+              onSetDayStart={handleSetDayStart}
+              onResetDayStart={handleResetDayStart}
+              onSetDayEnd={handleSetDayEnd}
+              onClearDayEnd={handleClearDayEnd}
+              onToggleReturnVisited={handleToggleReturnVisited}
               onFinishTrip={() => setViewMode('summary')}
             />
           </div>
@@ -506,7 +671,7 @@ export default function TripPage() {
 
         {viewMode === 'expense' && (
           <div className="w-full">
-            <ExpenseTrackerView trip={trip} items={items} />
+            <ExpenseTrackerView trip={trip} items={effectiveItems} returnLegs={returnLegs} />
           </div>
         )}
 
@@ -514,7 +679,9 @@ export default function TripPage() {
           <div className="w-full">
             <TripSummaryView
               trip={trip}
-              items={items}
+              items={effectiveItems}
+              returnLegs={returnLegs}
+              resolvedAnchors={resolvedAnchors}
               onBackToItinerary={() => setViewMode('itinerary')}
               onOpenRecap={() => setShowRecapModal(true)}
             />
@@ -525,7 +692,7 @@ export default function TripPage() {
       {showRecapModal && (
         <TripRecapModal
           trip={trip}
-          items={items}
+          items={effectiveItems}
           onClose={() => setShowRecapModal(false)}
         />
       )}

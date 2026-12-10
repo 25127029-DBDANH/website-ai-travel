@@ -29,6 +29,7 @@ import {
   shouldAutoFocusExpenseInput
 } from '../../lib/expenseTrackerLogic.js';
 import { initialExpenseActual, shouldShowExpenseDiff } from '../../lib/tripSummary.js';
+import { legCostForGroup } from '../../lib/dayAnchors.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 
 const EXPENSE_CATEGORY_BADGES = {
@@ -38,77 +39,169 @@ const EXPENSE_CATEGORY_BADGES = {
   sightseeing: { className: 'bg-blue-100 text-blue-800', key: 'companion.expense.cat.sightseeingShort' }
 };
 
-export default function ExpenseTrackerView({ trip, items = [] }) {
+function buildPlannedExpenseRows(
+  items = [],
+  returnLegs = [],
+  { memberCount = 1, tripTransportMode = null, lang = 'vi', t }
+) {
+  const list = [];
+  items.forEach((it, idx) => {
+    // 1. Khoản chi cho địa điểm (vé tham quan / bữa ăn / cà phê)
+    const unitCost = Number(it.estimated_cost) || 0;
+    const totalPlaceCost = unitCost * memberCount;
+    const placeLabel = memberCount > 1 && unitCost > 0
+      ? t('companion.expense.placeGroupItem', {
+          name: it.place_name,
+          unit: formatVnd(unitCost, lang),
+          count: memberCount
+        })
+      : `${it.place_name} (${formatDayLabel(lang, it.day_number)})`;
+
+    list.push({
+      id: `exp-place-${it.day_number}-${it.order_index}-${idx}`,
+      name: placeLabel,
+      planned: totalPlaceCost,
+      actual: initialExpenseActual(totalPlaceCost, Boolean(it.visited)),
+      isRecorded: Boolean(it.visited),
+      category: itineraryMeal(it) ? 'food' : (it.category || 'sightseeing'),
+      dayNumber: it.day_number,
+      isTransit: false
+    });
+
+    // 2. Khoản chi cho chặng di chuyển (Grab / Xanh SM / Be / Đi bộ)
+    if (it.transit_info) {
+      const fare = Number(it.transit_info.estimated_fare_vnd) || 0;
+      const isWalk = it.transit_info.mode === 'walk' || tripTransportMode === 'self_drive' || it.transit_info.mode === 'self_drive';
+      const isBike = it.transit_info.mode === 'grab_bike';
+      const transitCost = legCostForGroup(it.transit_info, memberCount, tripTransportMode);
+
+      let modeLabel = 'GrabBike';
+      if (tripTransportMode === 'self_drive' || it.transit_info.mode === 'self_drive') {
+        modeLabel = t('trip.route.self');
+      } else if (isWalk) {
+        modeLabel = t('itinerary.transit.modeWalk');
+      } else if (it.transit_info.mode === 'grab_car') {
+        modeLabel = 'GrabCar / Taxi';
+      } else if (isBike && memberCount > 1) {
+        modeLabel = `${memberCount} × GrabBike`;
+      }
+
+      const transitName = isBike && memberCount > 1
+        ? t('companion.expense.transitBikeGroup', {
+            order: it.order_index,
+            name: it.place_name,
+            fare: formatVnd(fare, lang),
+            count: memberCount
+          })
+        : t('companion.expense.transitLeg', {
+            order: it.order_index,
+            name: it.place_name,
+            mode: modeLabel
+          });
+
+      list.push({
+        id: `exp-transit-${it.day_number}-${it.order_index}-${idx}`,
+        name: transitName,
+        planned: transitCost,
+        actual: initialExpenseActual(transitCost, Boolean(it.visited)),
+        isRecorded: Boolean(it.visited),
+        category: 'transport',
+        dayNumber: it.day_number,
+        isTransit: true,
+        modeLabel
+      });
+    }
+  });
+
+  // 3. Khoản chi cho chặng quay về / điểm kết thúc cuối ngày
+  if (Array.isArray(returnLegs)) {
+    for (const leg of returnLegs) {
+      if (!leg?.transit_info) continue;
+      const fare = Number(leg.transit_info.estimated_fare_vnd) || 0;
+      const isWalk = leg.transit_info.mode === 'walk' || tripTransportMode === 'self_drive' || leg.transit_info.mode === 'self_drive';
+      const isBike = leg.transit_info.mode === 'grab_bike';
+      const transitCost = legCostForGroup(leg.transit_info, memberCount, tripTransportMode);
+
+      let modeLabel = 'GrabBike';
+      if (tripTransportMode === 'self_drive' || leg.transit_info.mode === 'self_drive') {
+        modeLabel = t('trip.route.self');
+      } else if (isWalk) {
+        modeLabel = t('itinerary.transit.modeWalk');
+      } else if (leg.transit_info.mode === 'grab_car') {
+        modeLabel = 'GrabCar / Taxi';
+      } else if (isBike && memberCount > 1) {
+        modeLabel = `${memberCount} × GrabBike`;
+      }
+
+      const destName = leg.anchor?.label || t('trip.route.end');
+      const transitName = isBike && memberCount > 1
+        ? t('companion.expense.returnLegBikeGroup', {
+            day: leg.day_number,
+            name: destName,
+            fare: formatVnd(fare, lang),
+            count: memberCount
+          })
+        : t('companion.expense.returnLeg', {
+            day: leg.day_number,
+            name: destName,
+            mode: modeLabel
+          });
+
+      list.push({
+        id: `exp-return-day-${leg.day_number}`,
+        name: transitName,
+        planned: transitCost,
+        actual: initialExpenseActual(transitCost, Boolean(leg.visited)),
+        isRecorded: Boolean(leg.visited),
+        category: 'transport',
+        dayNumber: leg.day_number,
+        isTransit: true,
+        isReturnLeg: true,
+        modeLabel
+      });
+    }
+  }
+
+  return list;
+}
+
+export default function ExpenseTrackerView({ trip, items = [], returnLegs = [] }) {
   const { lang, t } = useI18n();
   const totalBudget = Number(trip?.budget) || 5000000;
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
+  const tripTransportMode = trip?.transport_mode || null;
 
-  // Khởi tạo danh sách chi tiêu ban đầu từ cả ĐIỂM ĐẾN VÀ CÁC CHẶNG DI CHUYỂN
-  const [expenses, setExpenses] = useState(() => {
-    const list = [];
-    items.forEach((it, idx) => {
-      // 1. Khoản chi cho địa điểm (vé tham quan / bữa ăn / cà phê)
-      const unitCost = Number(it.estimated_cost) || 0;
-      const totalPlaceCost = unitCost * memberCount;
-      const placeLabel = memberCount > 1 && unitCost > 0
-        ? t('companion.expense.placeGroupItem', {
-            name: it.place_name,
-            unit: formatVnd(unitCost, lang),
-            count: memberCount
-          })
-        : `${it.place_name} (${formatDayLabel(lang, it.day_number)})`;
+  // Khởi tạo danh sách chi tiêu ban đầu từ ĐIỂM ĐẾN, CHẶNG DI CHUYỂN và CHẶNG VỀ CUỐI NGÀY
+  const [expenses, setExpenses] = useState(() =>
+    buildPlannedExpenseRows(items, returnLegs, { memberCount, tripTransportMode, lang, t })
+  );
 
-      list.push({
-        id: `exp-place-${it.day_number}-${it.order_index}-${idx}`,
-        name: placeLabel,
-        planned: totalPlaceCost,
-        actual: initialExpenseActual(totalPlaceCost, Boolean(it.visited)),
-        isRecorded: Boolean(it.visited),
-        category: itineraryMeal(it) ? 'food' : (it.category || 'sightseeing'),
-        dayNumber: it.day_number,
-        isTransit: false
-      });
-
-      // 2. Khoản chi cho chặng di chuyển (Grab / Xanh SM / Be / Đi bộ)
-      if (it.transit_info) {
-        const fare = Number(it.transit_info.estimated_fare_vnd) || 0;
-        const isWalk = it.transit_info.mode === 'walk';
-        const isBike = it.transit_info.mode === 'grab_bike';
-        const transitCost = isBike && memberCount > 1 ? fare * memberCount : fare;
-        
-        let modeLabel = 'GrabBike';
-        if (isWalk) modeLabel = t('itinerary.transit.modeWalk');
-        else if (it.transit_info.mode === 'grab_car') modeLabel = 'GrabCar / Taxi';
-        else if (isBike && memberCount > 1) modeLabel = `${memberCount} × GrabBike`;
-
-        const transitName = isBike && memberCount > 1
-          ? t('companion.expense.transitBikeGroup', {
-              order: it.order_index,
-              name: it.place_name,
-              fare: formatVnd(fare, lang),
-              count: memberCount
-            })
-          : t('companion.expense.transitLeg', {
-              order: it.order_index,
-              name: it.place_name,
-              mode: modeLabel
-            });
-
-        list.push({
-          id: `exp-transit-${it.day_number}-${it.order_index}-${idx}`,
-          name: transitName,
-          planned: transitCost,
-          actual: initialExpenseActual(transitCost, Boolean(it.visited)),
-          isRecorded: Boolean(it.visited),
-          category: 'transport',
-          dayNumber: it.day_number,
-          isTransit: true,
-          modeLabel
-        });
-      }
+  useEffect(() => {
+    const nextRows = buildPlannedExpenseRows(items, returnLegs, {
+      memberCount,
+      tripTransportMode,
+      lang,
+      t
     });
-    return list;
-  });
+    setExpenses((prev) => {
+      const prevById = new Map(prev.map((row) => [row.id, row]));
+      const merged = nextRows.map((row) => {
+        const old = prevById.get(row.id);
+        if (!old) return row;
+        if (old.isEdited) {
+          return {
+            ...row,
+            actual: old.actual,
+            isRecorded: old.isRecorded,
+            isEdited: true
+          };
+        }
+        return row;
+      });
+      const customRows = prev.filter((row) => String(row.id).startsWith('custom-'));
+      return [...merged, ...customRows];
+    });
+  }, [items, returnLegs, memberCount, tripTransportMode, lang, t]);
 
   const [activeCategoryFilter, setActiveCategoryFilter] = useState('all');
   const [customName, setCustomName] = useState('');
@@ -152,7 +245,8 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
           ? {
               ...e,
               actual: isNaN(val) ? e.actual : Math.max(0, val),
-              isRecorded: isNaN(val) ? e.isRecorded : true
+              isRecorded: isNaN(val) ? e.isRecorded : true,
+              isEdited: isNaN(val) ? e.isEdited : true
             }
           : e
       )
@@ -193,7 +287,13 @@ export default function ExpenseTrackerView({ trip, items = [] }) {
     return expenses.filter((e) => e.category === activeCategoryFilter);
   }, [expenses, activeCategoryFilter]);
 
-  const hasVisitedStops = useMemo(() => items.some((it) => Boolean(it.visited)), [items]);
+  const hasVisitedStops = useMemo(
+    () =>
+      items.some((it) => Boolean(it.visited)) ||
+      (Array.isArray(returnLegs) && returnLegs.some((leg) => Boolean(leg.visited))) ||
+      expenses.some((exp) => Boolean(exp.isRecorded)),
+    [items, returnLegs, expenses]
+  );
 
   const renderCategoryBadge = (category) => {
     const badge = EXPENSE_CATEGORY_BADGES[category] || {

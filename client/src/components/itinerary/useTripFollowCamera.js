@@ -17,6 +17,7 @@ export function useTripFollowCamera({ follow, mapRef, timelineRef, vehicleRef, r
 
     function paint() {
       frame = 0;
+      if (!offsets.length || offsets.length !== follow.cursors.length) return;
       const cursor = timelineCursor(offsets, follow.cursors, list.scrollTop, reduced);
       if (cursor === previousCursor) return;
       previousCursor = cursor;

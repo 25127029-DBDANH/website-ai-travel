@@ -9,6 +9,7 @@ import { buildFollowTrack, tripMapMode } from '../../lib/tripMapFollow.js';
 import { readVehiclePreference, resolveTripVehicle } from '../landing/dayRouteMapLogic.js';
 import { FOLLOW_ZOOM, useTripFollowCamera } from './useTripFollowCamera.js';
 import { cn } from '../../lib/cn.js';
+import { isSameAnchorCoords } from '../../lib/dayAnchors.js';
 import { resolveCoords } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
 import {
@@ -68,6 +69,7 @@ export default function TripMap({
   stops = [],
   route,
   start,
+  end = null,
   activeDay = 1,
   focusRequest = null,
   onOpenDetail,
@@ -116,8 +118,9 @@ export default function TripMap({
     if (!mobile || !timelineRef || points.length !== stops.length) return null;
     const coordinates = points.map(point => point.latlng);
     if (start) coordinates.unshift([start.lat, start.lng]);
+    if (end && points.length > 0) coordinates.push([end.lat, end.lng]);
     return buildFollowTrack(route, coordinates, pair => L.CRS.EPSG3857.latLngToPoint(L.latLng(pair), FOLLOW_ZOOM));
-  }, [mobile, timelineRef, points, stops.length, start, route]);
+  }, [mobile, timelineRef, points, stops.length, start, end, route]);
   const mode = tripMapMode(mobile, followTrack, activeDay, overviewDay);
   const following = mode === 'follow';
 
@@ -379,17 +382,44 @@ export default function TripMap({
     const legBadges = [];
     const names = points.map(({ stop }) => stop.place_name);
     const coordinates = points.map(({ latlng }) => latlng);
+    const sameStartEnd = Boolean(start && end && isSameAnchorCoords(start, end));
     if (start) {
       const latlng = [start.lat, start.lng];
-      names.unshift(translateKey(lang, 'trip.route.start'));
+      const startBaseTitle = translateKey(lang, sameStartEnd ? 'trip.route.startAndEnd' : 'trip.route.start');
+      const startTooltip = start.label ? `${startBaseTitle}: ${start.label}` : startBaseTitle;
+      names.unshift(start.label || startBaseTitle);
       coordinates.unshift(latlng);
       bounds.extend(latlng);
-      const title = translateKey(lang, 'trip.route.start');
-      const marker = L.marker(latlng, { title, alt: title,
-        icon: L.divIcon({ className: 'trip-map-marker', html: '<span class="trip-map-pin">◆</span>',
-          iconSize: [30, 30], iconAnchor: [15, 15] })
-      }).bindTooltip(title).addTo(map);
+      const marker = L.marker(latlng, { title: startTooltip, alt: startTooltip,
+        icon: L.divIcon({
+          className: 'trip-map-marker',
+          html: `<span class="trip-map-pin">${sameStartEnd ? '◆⚑' : '◆'}</span>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        })
+      }).bindTooltip(escapeHtml(startTooltip)).addTo(map);
       markersRef.current.push({ marker });
+    }
+    if (end && points.length > 0) {
+      const latlng = [end.lat, end.lng];
+      const endBaseTitle = translateKey(lang, 'trip.route.end');
+      const endTooltip = end.label ? `${endBaseTitle}: ${end.label}` : endBaseTitle;
+      names.push(end.label || endBaseTitle);
+      coordinates.push(latlng);
+      if (!sameStartEnd) {
+        bounds.extend(latlng);
+        const marker = L.marker(latlng, {
+          title: endTooltip,
+          alt: endTooltip,
+          icon: L.divIcon({
+            className: 'trip-map-marker',
+            html: '<span class="trip-map-pin trip-map-pin--end">⚑</span>',
+            iconSize: [30, 30],
+            iconAnchor: [15, 15]
+          })
+        }).bindTooltip(escapeHtml(endTooltip)).addTo(map);
+        markersRef.current.push({ key: `${activeDay}-end`, marker, latlng });
+      }
     }
     if (coordinates.length > 1) {
       const geometries = route?.legs.map(leg => leg.geometry) ||
@@ -436,7 +466,7 @@ export default function TripMap({
     syncBadges();
     map.on('zoomend', syncBadges);
     return () => map.off('zoomend', syncBadges);
-  }, [points, start, route, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider, reduced]);
+  }, [points, start, end, route, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider, reduced]);
 
   useEffect(() => {
     legLines.current.forEach((line, index) => {
@@ -446,14 +476,14 @@ export default function TripMap({
         opacity: highlightedLeg !== null && !selected ? 0.35 : route?.source === 'osrm' ? 0.95 : 0.7
       });
     });
-  }, [highlightedLeg, points, start, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider, reduced]);
+  }, [highlightedLeg, points, start, end, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider, reduced]);
 
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !boundsRef.current || following) return;
     map.invalidateSize({ pan: false });
     map.fitBounds(boundsRef.current, { padding: [36, 36], maxZoom: 15, animate: mobile || reduced ? false : undefined });
-  }, [mobile, reduced, following, points, start, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider]);
+  }, [mobile, reduced, following, points, start, end, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider]);
 
   useTripFollowCamera({
     follow: following ? followTrack : null, mapRef, timelineRef, vehicleRef, reduced,

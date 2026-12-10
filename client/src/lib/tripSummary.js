@@ -1,3 +1,4 @@
+import { legCostForGroup } from './dayAnchors.js';
 import { itineraryMeal } from './mealPlanning.js';
 import { resolveCategoryKey } from './placeDetail.js';
 
@@ -15,7 +16,7 @@ export function isDiningSummaryItem(item) {
  */
 export function computeSummaryExpenses(
   items = [],
-  { memberCount = 1, initialBudget = 0, onlyVisited = false } = {}
+  { memberCount = 1, initialBudget = 0, onlyVisited = false, returnLegs = [], transportMode = null } = {}
 ) {
   const safeMembers = Math.max(1, Number(memberCount) || 1);
   const safeBudget = Number.isFinite(Number(initialBudget)) ? Number(initialBudget) : 0;
@@ -35,10 +36,14 @@ export function computeSummaryExpenses(
     } else {
       activitiesCost += cost;
     }
-    if (item.transit_info?.estimated_fare_vnd) {
-      const fare = Number(item.transit_info.estimated_fare_vnd) || 0;
-      transportCost += item.transit_info.mode === 'grab_bike' ? fare * safeMembers : fare;
-    }
+    transportCost += legCostForGroup(item.transit_info, safeMembers, transportMode);
+  }
+
+  const extraLegs = Array.isArray(returnLegs) ? returnLegs : [];
+  for (const leg of extraLegs) {
+    if (!leg || typeof leg !== 'object') continue;
+    if (onlyVisited && !leg.visited) continue;
+    transportCost += legCostForGroup(leg.transit_info, safeMembers, transportMode);
   }
 
   const totalSpent = activitiesCost + diningCost + transportCost;
