@@ -31,15 +31,15 @@ globalThis.localStorage = {
 test('T-113: wizard structure, legacy draft migration, and removed UI/i18n artifacts', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['start', 'when_where', 'meals', 'who', 'vibe']
+    ['start', 'when_where', 'day_plan', 'who', 'vibe']
   );
   assert.deepEqual(SUBMIT_STEP_IDS, ['vibe']);
-  assert.equal(DRAFT_VERSION, 5);
+  assert.equal(DRAFT_VERSION, 6);
 
   const legacyForm = { ...defaultTripForm(), transport_mode: 'self_drive' };
   delete legacyForm.day_schedules;
   const v4 = parseDraft(JSON.stringify({ version: 4, form: legacyForm, step: 'when_where' }));
-  assert.equal(v4.version, 5);
+  assert.equal(v4.version, DRAFT_VERSION);
   assert.deepEqual(v4.form.day_schedules, []);
   assert.equal(v4.step, 'when_where');
   assert.equal(v4.form.transport_mode, 'self_drive');

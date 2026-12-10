@@ -2,6 +2,7 @@
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getInitialLanguage, matchNavigatorLanguage } from '../i18n/localeTag.js';
+import { normalizeAvailability } from './activityKinds.js';
 import { mockDistrictPlaces, mockMealItinerary } from './mockMealItinerary.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
@@ -2165,6 +2166,13 @@ export function resetMatchCountSupport() {
   matchCountUnsupported = false;
 }
 
+// T-207: số điểm theo loại hoạt động × buổi. 404 (backend cũ) → nhớ là không hỗ trợ, form vẫn dùng được.
+let availabilityUnsupported = false;
+
+export function resetActivityAvailabilitySupport() {
+  availabilityUnsupported = false;
+}
+
 export function normalizeMatchCount(data) {
   const count = Number(data?.count);
   if (!data || !Number.isInteger(count) || count < 0) return null;
@@ -2534,6 +2542,23 @@ export const api = {
       }
       if (!res.ok) return null;
       return normalizeMatchCount(await res.json());
+    } catch {
+      return null;
+    }
+  },
+  activityAvailability: async ({ districts = [] } = {}) => {
+    if (!isBackendEnabled() || availabilityUnsupported) return null;
+    const params = new URLSearchParams();
+    const cleanDistricts = (Array.isArray(districts) ? districts : []).filter(Boolean);
+    if (cleanDistricts.length) params.set('districts', cleanDistricts.join(','));
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/places/activity-availability?${params.toString()}`);
+      if (res.status === 404) {
+        availabilityUnsupported = true;
+        return null;
+      }
+      if (!res.ok) return null;
+      return normalizeAvailability(await res.json());
     } catch {
       return null;
     }

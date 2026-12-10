@@ -1,5 +1,19 @@
 import { isDayLocked } from './billing.js';
 import { formatDistrictLabel } from './landingData.js';
+import {
+  activitySlotsPayload,
+  derivedDayLoad,
+  formActivitySlots,
+  interestsFromSlots,
+  kindsFromInterests,
+  kindsFromPreferences,
+  preferencesFromSlots,
+  slotKinds,
+  slotsFromTemplate,
+  suggestedActivitySlots,
+  templateFromKinds,
+  validateActivitySlots
+} from './activityKinds.js';
 import { applicableMealDays, mealPreference } from './mealPlanning.js';
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { preferenceOptions } from '../i18n/translations.js';
@@ -70,18 +84,15 @@ export function spendFromBudget(budget, days = 1, groupSize = 1) {
   return 80;
 }
 
-// Nhịp độ tự suy ra khi người dùng chưa chỉnh tay (pace_override = null).
-export function autoDerivedPace(form) {
-  if (!form || typeof form !== 'object') return 'moderate';
-  if (form.has_children || form.has_elderly || form.mobility === 'limited') return 'relaxed';
-  if (TRIP_OPTION_VALUES.pace.includes(form.template_pace)) return form.template_pace;
-  return 'moderate';
+// T-207: nhịp độ không còn chọn tay; suy ra từ số bữa muốn ăn + số khung hoạt động của mẫu chung.
+export function dayLoad(form) {
+  if (!form || typeof form !== 'object') return derivedDayLoad({}, 0);
+  const wantedMeals = requestedMeals(form).filter((pref) => pref.want).length;
+  return derivedDayLoad(form, wantedMeals);
 }
 
-// Nhịp độ hiệu lực: ưu tiên pace_override nếu người dùng đã tự chọn.
 export function derivePace(form) {
-  if (TRIP_OPTION_VALUES.pace.includes(form?.pace_override)) return form.pace_override;
-  return autoDerivedPace(form);
+  return dayLoad(form).pace;
 }
 
 export function sanitizeInterests(list) {
@@ -121,31 +132,46 @@ export function interestsFromPreferences(preferences) {
   return result;
 }
 
-// Chuyển field cũ (draft v1/v2, form cũ) sang field mới. Không ghi đè field mới đã có.
+function legacyPace(form) {
+  if (TRIP_OPTION_VALUES.pace.includes(form.pace_override)) return form.pace_override;
+  if (TRIP_OPTION_VALUES.pace.includes(form.pace)) return form.pace;
+  if (
+    form.vibe_energy !== undefined &&
+    form.vibe_energy !== null &&
+    form.vibe_energy !== '' &&
+    Number.isFinite(Number(form.vibe_energy))
+  ) {
+    return paceFromEnergy(Number(form.vibe_energy));
+  }
+  return null;
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
+
+// Chuyển field cũ (draft v1–v5, form cũ) sang field mới. Không ghi đè field mới đã có.
+// T-207: sở thích / nhịp độ cũ → mẫu chung của "Lịch từng buổi".
 export function migrateLegacyForm(form) {
   if (!form || typeof form !== 'object') return form;
   const next = { ...form };
-  if (!Array.isArray(next.interests)) {
-    const fromPrefs = interestsFromPreferences(next.preferences);
-    next.interests = fromPrefs.length ? fromPrefs : [...DEFAULT_INTERESTS];
-  }
-  if (!TRIP_OPTION_VALUES.pace.includes(next.pace_override)) {
-    if (TRIP_OPTION_VALUES.pace.includes(next.pace)) {
-      next.pace_override = next.pace;
-    } else if (
-      next.vibe_energy !== undefined &&
-      next.vibe_energy !== null &&
-      next.vibe_energy !== '' &&
-      Number.isFinite(Number(next.vibe_energy))
-    ) {
-      next.pace_override = paceFromEnergy(Number(next.vibe_energy));
+  if (!Array.isArray(next.activity_slots)) {
+    const interests = Array.isArray(next.interests)
+      ? sanitizeInterests(next.interests)
+      : interestsFromPreferences(next.preferences);
+    const pace = legacyPace(next);
+    const userInterests = interests.length > 0 && !sameList(interests, DEFAULT_INTERESTS);
+    const kinds = userInterests ? kindsFromInterests(interests) : [];
+    if (kinds.length > 0 || pace === 'packed') {
+      next.activity_slots = slotsFromTemplate(templateFromKinds(kinds, pace));
+      next.activity_slots_custom = true;
     } else {
-      next.pace_override = null;
+      next.activity_slots = suggestedActivitySlots();
+      next.activity_slots_custom = false;
     }
   }
-  if (!TRIP_OPTION_VALUES.pace.includes(next.template_pace)) {
-    next.template_pace = null;
-  }
+  next.activity_slots_custom = Boolean(next.activity_slots_custom);
+  delete next.interests;
+  delete next.pace_override;
+  delete next.template_pace;
   // quick_notes trùng ý đã bỏ: ac_preferred → prefer_indoor, limited_walking → mobility.
   const quickNotes = Array.isArray(next.quick_notes) ? next.quick_notes : [];
   if (quickNotes.includes('ac_preferred')) next.prefer_indoor = true;
@@ -183,18 +209,16 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta
           }
           return t('form.field.budget', { value: formattedTotal });
         }
-        case 'interests':
-          return t('form.field.preferences', {
-            value: (form.interests || []).map((key) => t(`form.interest.${key}`)).join(', ')
-          });
+        case 'activity_slots': {
+          const kinds = slotKinds(formActivitySlots(form)).filter((kind) => kind !== 'any');
+          return kinds.length
+            ? t('form.field.dayPlan', { value: kinds.map((kind) => t(`form.activity.${kind}`)).join(', ') })
+            : null;
+        }
         case 'transport_mode':
           return t('form.field.transport_mode', {
             value: t(`form.option.transport_mode.${form.transport_mode}`)
           });
-        case 'pace_override':
-          return form.pace_override
-            ? t('form.field.pace', { value: t(`form.option.pace.${form.pace_override}`) })
-            : null;
         case 'dietary':
           return t('form.field.dietary', {
             value: form.dietary.map((item) => t(`form.option.dietary.${item}`)).join(', ')
@@ -220,7 +244,6 @@ export function missingParsedLabels(parsed, t) {
   return [
     !parsed.days ? t('form.sentence.missingDays') : null,
     !parsed.budget ? t('form.sentence.missingBudget') : null,
-    parsed.preferences.length === 0 ? t('form.sentence.missingPreferences') : null,
     parsed.unsupported_districts?.length
       ? t('form.sentence.unsupportedDistricts', { districts: parsed.unsupported_districts.join(', ') })
       : null
@@ -250,9 +273,9 @@ export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
     must_visit: [],
     group_size,
     budget: DEFAULT_BUDGET_VND,
-    interests: [...DEFAULT_INTERESTS],
-    pace_override: null,
-    template_pace: null
+    // T-207: khung hoạt động theo buổi (mẫu chung + ghi đè ngày). Chưa đụng → gợi ý điền sẵn.
+    activity_slots: suggestedActivitySlots(),
+    activity_slots_custom: false
   };
 }
 
@@ -297,6 +320,9 @@ export function daysPatch(current, nextDays) {
     patch.day_schedules = existingSchedules.filter(
       (entry) => Number(entry?.day_number) >= 1 && Number(entry?.day_number) <= days
     );
+  }
+  if (Array.isArray(current.activity_slots) && current.activity_slots.some((row) => row?.day > days)) {
+    patch.activity_slots = current.activity_slots.filter((row) => row?.day === null || row?.day <= days);
   }
   return patch;
 }
@@ -371,10 +397,7 @@ export function validateMeals(form, districtRows) {
   if (wanted.some(pref => pref.area === 'district' && form.avoid_districts?.includes(pref.district))) {
     return { meals: 'avoided' };
   }
-  const capacity = PLACES_PER_DAY_BY_PACE[derivePace(form)] - 1;
-  for (let day = 1; day <= Math.min(form.days, 14); day++) {
-    if (wanted.filter(pref => applicable[pref.meal].includes(day)).length > capacity) return { meals: 'capacity' };
-  }
+  // T-207: bỏ kiểm "capacity" theo nhịp độ; số điểm/ngày giờ = số bữa + số khung hoạt động.
   return {};
 }
 
@@ -419,16 +442,16 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
   if (parsed.budget) {
     patch.budget = parsed.budget;
   }
-  if (parsed.preferences?.length) {
-    const interests = interestsFromPreferences(parsed.preferences);
-    if (interests.length) patch.interests = interests;
+  // T-207: sở thích / nhịp độ trong câu → gợi ý kind cho mẫu chung "Lịch từng buổi".
+  const parsedKinds = kindsFromPreferences(parsed.preferences);
+  const parsedPace = TRIP_OPTION_VALUES.pace.includes(parsed.pace) ? parsed.pace : null;
+  if (parsedKinds.length > 0 || parsedPace === 'packed') {
+    patch.activity_slots = slotsFromTemplate(templateFromKinds(parsedKinds, parsedPace));
+    patch.activity_slots_custom = true;
   }
   if (parsed.transportation) {
     patch.transport_mode = normalizeTransportMode(parsed.transportation);
     patch.transport_manual = true;
-  }
-  if (parsed.pace && TRIP_OPTION_VALUES.pace.includes(parsed.pace)) {
-    patch.pace_override = parsed.pace;
   }
   const dietary = (parsed.dietary || []).filter((value) => FORM_DIETARY.includes(value));
   if (dietary.length) patch.dietary = dietary;
@@ -467,7 +490,8 @@ const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const PARSE_REVERT_GROUPS = [
   ['companions', 'group_size'],
   ['start_location', 'start_lat', 'start_lng'],
-  ['transport_mode', 'transport_manual']
+  ['transport_mode', 'transport_manual'],
+  ['activity_slots', 'activity_slots_custom']
 ];
 
 // A per-person budget was computed from group_size, so it joins the people group.
@@ -494,7 +518,8 @@ export function applyParsedToForm(form, parsed, lastParse = null, districtRows) 
 
   const patch = parsedPatch(parsed, districtRows, base);
   const displayKeys = Object.keys(patch).filter(
-    (key) => key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng'
+    (key) =>
+      key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng' && key !== 'activity_slots_custom'
   );
   const next = { ...base, ...patch };
   const revertKeys = Object.keys(patch);
@@ -655,9 +680,7 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
     errors.budget = 'budget';
   }
 
-  if (!isValidInterestList(form.interests)) {
-    errors.interests = 'interests';
-  }
+  Object.assign(errors, validateActivitySlots(form));
 
   Object.assign(errors, validateDayHours(form.day_start, form.day_end));
   Object.assign(errors, validateDaySchedules(form.day_schedules, form.days));
@@ -681,22 +704,20 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
 }
 
 export function buildAiRequest(rawForm, districtRows) {
-  const legacyPreferences = Array.isArray(rawForm?.preferences) ? rawForm.preferences : [];
   const form = migrateLegacyForm(rawForm);
   const start_location = String(form.start_location || '').trim();
   const companion = normalizeCompanion(form.companions);
   const member_count = clampGroupSize(companion, form.group_size);
-  const interests = sanitizeInterests(form.interests);
-  const pace = derivePace(form);
+  // T-207: interests / preferences / pace / places_per_day suy ra từ "Lịch từng buổi".
+  const slots = formActivitySlots(form);
+  const interests = interestsFromSlots(slots);
+  const { pace, places_per_day } = dayLoad(form);
   const vibe_energy = ENERGY_FOR_PACE[pace] ?? 50;
   const transport_mode = normalizeTransportMode(form.transport_mode);
   const days = Math.min(14, Math.max(1, Math.round(Number(form.days) || 1)));
   const budget = Math.round(Number(form.budget) || 0);
   const vibe_spend = spendFromBudget(budget, days, member_count);
-  let preferences = preferencesFromInterests(interests);
-  if (preferences.length === 0) {
-    preferences = legacyPreferences.filter((pref) => preferenceOptions.includes(pref));
-  }
+  const preferences = preferencesFromSlots(slots).filter((pref) => preferenceOptions.includes(pref));
   const dietary = (form.dietary || []).filter((item) => TRIP_OPTION_VALUES.dietary.includes(item));
   const allowed = allowedDistricts(districtRows);
   const avoid_districts = (form.avoid_districts || [])
@@ -709,7 +730,7 @@ export function buildAiRequest(rawForm, districtRows) {
     days,
     districts: selectedDistricts(form),
     meals: requestedMeals(form),
-    places_per_day: PLACES_PER_DAY_BY_PACE[pace] || 4,
+    places_per_day,
     companion,
     member_count,
     transport_mode,
@@ -720,7 +741,8 @@ export function buildAiRequest(rawForm, districtRows) {
     vibe_spend,
     special_notes: buildSpecialNotes(form.custom_notes),
     dietary,
-    avoid_districts
+    avoid_districts,
+    activity_slots: activitySlotsPayload(form)
   };
 
   if (

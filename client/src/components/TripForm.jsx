@@ -6,6 +6,7 @@ import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useAiModelName } from '../context/NotificationContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
+import { formActivitySlots, interestsFromSlots, suggestedActivitySlots } from '../lib/activityKinds.js';
 import { api, assetUrl, snapshotDistricts } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
@@ -16,7 +17,7 @@ import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
   applyParsedToForm, buildAiRequest, createGenerationSession, defaultTripForm,
   describeFilledFields, selectedDistricts, executeApproveConcept, executeConceptRequest,
-  makeFallbackConcept, missingParsedLabels, sanitizeInterests, validateTripForm
+  makeFallbackConcept, missingParsedLabels, validateTripForm
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
@@ -28,7 +29,7 @@ import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
 import ConceptDialog from './tripForm/ConceptDialog.jsx';
 import { WizardBanners, WizardFooter } from './tripForm/controls.jsx';
-import StepMeals from './tripForm/StepMeals.jsx';
+import StepDayPlan from './tripForm/StepDayPlan.jsx';
 import StepVibe from './tripForm/StepVibe.jsx';
 import StepWhenWhere from './tripForm/StepWhenWhere.jsx';
 import StepWho from './tripForm/StepWho.jsx';
@@ -184,8 +185,32 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
   }, []);
 
   // Bộ đếm "Có N địa điểm hợp gu" (T-045). Debounce 400 ms; null/404/lỗi → ẩn.
-  const interestsKey = sanitizeInterests(form.interests).join(',');
+  // T-207: interests suy ra từ các loại hoạt động trong "Lịch từng buổi".
+  const derivedInterests = interestsFromSlots(formActivitySlots(form));
+  const interestsKey = derivedInterests.join(',');
   const districtsKey = selectedDistricts(form).join(',');
+
+  // T-207: số điểm theo loại × buổi ở các quận đã chọn. Lỗi/404 → null (coi mọi loại là có, ẩn số đếm).
+  const [availability, setAvailability] = useState(null);
+  useEffect(() => {
+    if (isIntro || !districtsKey) return undefined;
+    let active = true;
+    const timer = setTimeout(async () => {
+      const result = await api.activityAvailability({ districts: districtsKey.split(',') });
+      if (active) setAvailability(result);
+    }, 300);
+    return () => { active = false; clearTimeout(timer); };
+  }, [isIntro, districtsKey]);
+
+  // Gợi ý điền sẵn chưa bị người dùng sửa: loại nào 0 điểm ở quận đã chọn thì đổi sang "Để AI chọn".
+  useEffect(() => {
+    if (!availability) return;
+    setForm((prev) => {
+      if (prev.activity_slots_custom) return prev;
+      const next = suggestedActivitySlots(availability);
+      return JSON.stringify(prev.activity_slots) === JSON.stringify(next) ? prev : { ...prev, activity_slots: next };
+    });
+  }, [availability]);
   useEffect(() => {
     if (isIntro || !interestsKey || !districtsKey) { setMatchInfo(null); return undefined; }
     let active = true;
@@ -201,8 +226,10 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       .filter((item) => item.photo_url)
       .map((item) => ({ src: assetUrl(item.photo_url), alt: item.name_vi }));
     if (samples.length >= 2) return samples.slice(0, 6);
-    return sanitizeInterests(form.interests).map((key) => ({ src: interestImage(key), alt: t(`form.interest.${key}`) }));
-  }, [matchInfo, form.interests, t]);
+    return interestsKey
+      ? interestsKey.split(',').map((key) => ({ src: interestImage(key), alt: t(`form.interest.${key}`) }))
+      : [];
+  }, [matchInfo, interestsKey, t]);
 
   const update = (patch) => {
     const keys = Object.keys(patch);
@@ -319,7 +346,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
 
   const handleReset = () => {
     clearSessionDraft();
-    setForm(defaultTripForm());
+    setForm({ ...defaultTripForm(), activity_slots: suggestedActivitySlots(availability) });
     setStep(INTRO_STEP);
     setMaxStepIndex(0);
     setSentence('');
@@ -481,7 +508,9 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                   onQuickFill={handleQuickFill} sentenceRef={sentenceRef} />
               )}
               {step === 'when_where' && <StepWhenWhere {...sharedStepProps} districtRows={districtRows} lang={lang} />}
-              {step === 'meals' && <StepMeals {...sharedStepProps} districtRows={districtRows} lang={lang} />}
+              {step === 'day_plan' && (
+                <StepDayPlan {...sharedStepProps} districtRows={districtRows} lang={lang} availability={availability} />
+              )}
               {step === 'who' && <StepWho {...sharedStepProps} />}
               {step === 'vibe' && (
                 <StepVibe

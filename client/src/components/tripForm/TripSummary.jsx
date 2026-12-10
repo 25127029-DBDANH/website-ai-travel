@@ -2,7 +2,8 @@ import { ChevronUp, MapPinned, Pencil } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
-import { compactVnd, dayHoursSummaryText, derivePace, requestedMeals, selectedDistricts } from '../../lib/tripFormLogic.js';
+import { formActivitySlots, overrideDays, sessionKinds, SESSIONS } from '../../lib/activityKinds.js';
+import { compactVnd, dayHoursSummaryText, dayLoad, requestedMeals, selectedDistricts } from '../../lib/tripFormLogic.js';
 import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 
 export function stayLabel(form, t) {
@@ -10,8 +11,18 @@ export function stayLabel(form, t) {
   return value || t('form.summary.none');
 }
 
+// "Sáng: Tham quan · Chiều: Cà phê + Xem phim · Tối: Đi chơi đêm" theo mẫu chung.
+export function dayPlanSummary(form, t) {
+  const slots = formActivitySlots(form);
+  return SESSIONS.map((session) => {
+    const kinds = sessionKinds(slots, null, session);
+    if (!kinds.length) return null;
+    return `${t(`form.dayPlan.sessionShort.${session}`)}: ${kinds.map((kind) => t(`form.activity.${kind}`)).join(' + ')}`;
+  }).filter(Boolean).join(' · ');
+}
+
 function buildRows(form, t, lang, budgetDraft = null) {
-  const interests = Array.isArray(form.interests) ? form.interests : [];
+  const customDays = overrideDays(formActivitySlots(form));
   const { effectiveVnd: effectiveBudget } = resolveBudgetDraftState({
     formBudget: form.budget,
     budgetDraft,
@@ -20,9 +31,6 @@ function buildRows(form, t, lang, budgetDraft = null) {
   const perPersonPerDay = Math.round(
     effectiveBudget / Math.max(1, (form.group_size || 1) * (form.days || 1))
   );
-  const pace = derivePace(form);
-  const paceLabel = t(`form.option.pace.${pace}`);
-  const paceValue = form.pace_override ? paceLabel : t('form.summary.paceAuto', { pace: paceLabel });
   const timeParts = [
     t('common.days', { count: form.days }),
     form.travel_date || t('form.review.flexibleDate'),
@@ -54,11 +62,21 @@ function buildRows(form, t, lang, budgetDraft = null) {
     { id: 'area', step: 'when_where', label: t('form.summary.area'), value: stayLabel(form, t) },
     { id: 'districts', step: 'when_where', label: t('form.districts.title'),
       value: selectedDistricts(form).map(d => formatDistrictLabel(d, lang)).join(', ') || t('form.summary.none') },
-    { id: 'meals', step: 'meals', label: t('form.meals.title'),
+    { id: 'meals', step: 'day_plan', label: t('form.meals.title'),
       value: requestedMeals(form).filter(pref => pref.want).map(pref =>
         [t(`itinerary.meal.${pref.meal}`), t(`form.meals.cuisine.${pref.cuisine}`),
           pref.area === 'district' ? formatDistrictLabel(pref.district, lang) : t('form.meals.nearRoute')].join(' · ')
       ).join(' / ') || t('form.summary.none') },
+    {
+      id: 'activities',
+      step: 'day_plan',
+      label: t('form.summary.activities'),
+      value: dayPlanSummary(form, t) || t('form.summary.none'),
+      sub: [
+        t('form.dayPlan.load', { count: dayLoad(form).total }),
+        customDays.length ? t('form.summary.customDays', { days: customDays.join(', ') }) : null
+      ].filter(Boolean).join(' · ')
+    },
     { id: 'group', step: 'who', label: t('form.summary.group'), value: groupTags.join(' · ') },
     {
       id: 'budget',
@@ -66,19 +84,6 @@ function buildRows(form, t, lang, budgetDraft = null) {
       label: t('form.summary.budget'),
       value: formatVnd(effectiveBudget, lang),
       sub: t('form.summary.perPersonDay', { amount: compactVnd(perPersonPerDay, lang) })
-    },
-    {
-      id: 'interests',
-      step: 'vibe',
-      label: t('form.summary.interests'),
-      value: interests.length ? interests.map((key) => t(`form.interest.${key}`)).join(', ') : t('form.summary.none'),
-      chips: interests.map((key) => t(`form.interest.${key}`))
-    },
-    {
-      id: 'pace',
-      step: 'vibe',
-      label: t('form.summary.pace'),
-      value: paceValue
     },
     ...(extras.length ? [{ id: 'extras', step: 'vibe', label: t('form.summary.extras'), value: extras.join(' · ') }] : [])
   ];
@@ -172,7 +177,7 @@ export function TripSummaryAside({ form, t, lang, matchInfo, onEdit, currentStep
 // Thanh dính đáy trên mobile, mở rộng được.
 export function TripSummarySheet({ form, t, lang, matchInfo, onEdit, currentStep, budgetDraft = null, open, onToggle }) {
   const rows = buildRows(form, t, lang, budgetDraft);
-  const interestsCount = Array.isArray(form.interests) ? form.interests.length : 0;
+  const activityCount = formActivitySlots(form).filter((row) => row.day === null).length;
   return (
     <div className="mb-3 lg:hidden">
       <button
@@ -188,7 +193,7 @@ export function TripSummarySheet({ form, t, lang, matchInfo, onEdit, currentStep
             {t('form.summary.compact', {
               days: t('common.days', { count: form.days }),
               area: stayLabel(form, t),
-              count: interestsCount
+              count: activityCount
             })}
           </span>
         </span>

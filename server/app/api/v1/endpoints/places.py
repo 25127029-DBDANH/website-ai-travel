@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.services.places_service import (
     active_districts,
+    count_activity_availability,
     count_interest_matches,
     get_nearby_places,
     get_place_by_id,
@@ -120,6 +121,31 @@ async def match_count(
         db,
         interests=[key.strip() for key in interests.split(",") if key.strip()],
         districts=[name.strip() for name in districts.split(",") if name.strip()],
+    )
+
+
+class SessionCounts(BaseModel):
+    morning: int
+    afternoon: int
+    evening: int
+
+
+class ActivityAvailability(BaseModel):
+    kinds: dict[str, SessionCounts]
+
+
+@router.get(
+    "/activity-availability",
+    response_model=ActivityAvailability,
+    summary="Đếm địa điểm theo loại hoạt động và buổi",
+)
+async def activity_availability(
+    db: DBSession,
+    districts: str = Query("", description="Các quận, phân cách bằng dấu phẩy; rỗng = cả TP"),
+):
+    """Số điểm mỗi loại hoạt động (8 loại, trừ `any`) theo buổi sáng/chiều/tối (T-206)."""
+    return await count_activity_availability(
+        db, districts=[name.strip() for name in districts.split(",") if name.strip()]
     )
 
 

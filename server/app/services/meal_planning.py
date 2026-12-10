@@ -20,6 +20,8 @@ from app.schemas.ai import (
     TripConceptRequest,
     TripGenerationResponse,
 )
+from app.services.activity_kinds import KIND_TYPE_CODES, SESSIONS, kind_of, session_ok
+from app.services.interests import interest_score
 from app.utils.transit_calculator import haversine_km
 
 _OPENING_RANGE_RE = re.compile(
@@ -248,6 +250,8 @@ def hhmm(value: int) -> str:
 
 # Route trials per cover-mode search before falling back to the plain grouping.
 _COVER_ATTEMPTS = 400
+# Matching runs that may try to satisfy the rhythm rules before they are relaxed.
+_STRICT_SOLVES = 24
 
 
 class NoSchedule(ValueError):
@@ -260,9 +264,169 @@ class Slot:
     start: int
     end: int
     meal: MealPreference | None = None
+    # T-206 activity slots: the session and the requested kind of a non-meal slot.
+    session: str | None = None
+    kind: str | None = None
+
+
+def place_kind(place: PlaceResponse) -> str | None:
+    """Activity kind (T-206); unlabelled dessert shops still count as dessert."""
+    kind = kind_of(place)
+    if kind is None and not getattr(place, "type_code", None) and place.category == "food":
+        return "dessert" if is_dessert(place) else None
+    return kind
+
+
+def type_key(place: PlaceResponse) -> str:
+    """The type compared by the rhythm rules: type_code, else dessert, else category."""
+    if getattr(place, "type_code", None):
+        return place.type_code
+    if place.category == "food" and is_dessert(place):
+        return "dessert"
+    return place.category
+
+
+@dataclass(frozen=True)
+class Stop:
+    """One stop of a day for the rhythm rules, in chronological order."""
+
+    place: PlaceResponse
+    meal: bool
+    session: str
+    kind: str | None = None  # requested slot kind; None in the legacy branch
+
+
+def _replaceable(stop: Stop, key: str) -> bool:
+    """A stop the traveler asked for by kind keeps a type that only that kind offers."""
+    if stop.kind is None or stop.kind == "any":
+        return True
+    return KIND_TYPE_CODES.get(stop.kind, frozenset()) != {key}
+
+
+def rhythm_conflicts(stops: Sequence[Stop]) -> list[int]:
+    """Stops that break the day rhythm (T-206) and could take another place.
+
+    At most one cafe per session; never two consecutive non-meal stops of the same
+    type; no dessert right after a main meal unless the traveler asked for dessert.
+    """
+    found: set[int] = set()
+    for session in SESSIONS:
+        cafes = [
+            i
+            for i, s in enumerate(stops)
+            if not s.meal and s.session == session and type_key(s.place) == "cafe"
+        ]
+        if len(cafes) > 1:
+            found.update(i for i in cafes if _replaceable(stops[i], "cafe"))
+    for i in range(1, len(stops)):
+        before, after = stops[i - 1], stops[i]
+        if before.meal or after.meal:
+            if before.meal and not after.meal and type_key(after.place) == "dessert":
+                if after.kind != "dessert":
+                    found.add(i)
+            continue
+        key = type_key(after.place)
+        if key == type_key(before.place):
+            found.update(j for j in (i - 1, i) if _replaceable(stops[j], key))
+    return sorted(found)
+
+
+def meal_sessions(day_stops: Sequence[tuple[int, str | None]]) -> list[str]:
+    """Session of each (start minute, meal) stop: before lunch, until dinner, after dinner."""
+    starts = {meal: start for start, meal in day_stops if meal}
+    noon = starts.get("lunch", _NOON)
+    evening = starts.get("dinner", _EVENING)
+    return [
+        "morning" if start < noon else "afternoon" if start < evening else "evening"
+        for start, _ in day_stops
+    ]
+
+
+# T-206: session borders when lunch or dinner is not wanted, the ideal meal times,
+# and the shortest activity slot (plus a 10-minute transfer between stops).
+_NOON, _EVENING = 720, 1080
+_MEAL_IDEAL = {"breakfast": 450, "lunch": 720, "dinner": 1110}
+_SLOT_MIN, _SLOT_GAP = 30, 10
+SESSION_LABELS = {"morning": "sáng", "afternoon": "chiều", "evening": "tối"}
+KIND_LABELS = {
+    "any": "tự chọn",
+    "sightseeing": "tham quan",
+    "cafe": "cà phê",
+    "dessert": "ăn vặt, tráng miệng",
+    "cinema": "xem phim",
+    "shopping": "mua sắm",
+    "park": "công viên",
+    "fun": "vui chơi",
+    "night": "về đêm",
+}
+
+
+def activity_day_slots(request: TripConceptRequest, day: int) -> tuple[list[Slot], list[str]]:
+    """One day of the slot plan: meals at their usual times, activities in their session.
+
+    Morning runs from the day start (after breakfast) to lunch, afternoon from lunch to
+    dinner, evening from dinner to the day end. Slots that do not fit are skipped and
+    described for the [SLOT_SKIPPED] warning.
+    """
+    start, end = request.day_bounds(day)
+    meals: dict[str, Slot] = {}
+    for pref in request.wanted_meals(day):
+        low, high = max(start, MEAL_WINDOWS[pref.meal][0]), min(end, MEAL_WINDOWS[pref.meal][1])
+        ideal = _MEAL_IDEAL[pref.meal]
+        band = (max(low, ideal - 30), min(high, ideal + 60))
+        if band[1] - band[0] < 45:
+            band = (low, high)
+        meals[pref.meal] = Slot(day, *band, pref)
+    breakfast, lunch, dinner = (meals.get(m) for m in ("breakfast", "lunch", "dinner"))
+    ranges = {
+        "morning": (
+            breakfast.end + _SLOT_GAP if breakfast else start,
+            lunch.start - _SLOT_GAP if lunch else _NOON,
+        ),
+        "afternoon": (
+            lunch.end + _SLOT_GAP if lunch else _NOON + _SLOT_GAP,
+            dinner.start - _SLOT_GAP if dinner else _EVENING,
+        ),
+        "evening": (dinner.end + _SLOT_GAP if dinner else _EVENING + _SLOT_GAP, end),
+    }
+    rows = request.slots_for_day(day)
+    slots = list(meals.values())
+    skipped = []
+    for session in SESSIONS:
+        kinds = [row.kind for row in rows if row.session == session]
+        low, high = max(start, ranges[session][0]), min(end, ranges[session][1])
+        fit = min(len(kinds), max(0, (high - low + _SLOT_GAP) // (_SLOT_MIN + _SLOT_GAP)))
+        skipped.extend(
+            f"Ngày {day}, buổi {SESSION_LABELS[session]}: bỏ hoạt động "
+            f"{KIND_LABELS[kind]} vì ngoài khung giờ của ngày."
+            for kind in kinds[fit:]
+        )
+        if fit:
+            width = (high - low + _SLOT_GAP) / fit
+            slots.extend(
+                Slot(
+                    day,
+                    low + int(n * width),
+                    low + int((n + 1) * width) - _SLOT_GAP,
+                    session=session,
+                    kind=kind,
+                )
+                for n, kind in enumerate(kinds[:fit])
+            )
+    if not slots:
+        session = meal_sessions([(start, None)])[0]
+        slots.append(Slot(day, start, end, session=session, kind="any"))
+    return sorted(slots, key=lambda s: s.start), skipped
+
+
+def planned_stop_count(request: TripConceptRequest) -> int:
+    """Stops the trip will hold: places_per_day per day, or the slots of each day."""
+    return sum(len(day_slots(request, d)) for d in range(1, request.days + 1))
 
 
 def day_slots(request: TripConceptRequest, day: int) -> list[Slot]:
+    if request.activity_slots:
+        return activity_day_slots(request, day)[0]
     start, end = request.day_bounds(day)
     meals = [
         Slot(day, max(start, MEAL_WINDOWS[p.meal][0]), min(end, MEAL_WINDOWS[p.meal][1]), p)
@@ -373,12 +537,16 @@ def schedule(
     *,
     proposal: Sequence[ItineraryItemResponse] = (),
     exposure: Mapping[str, float] | None = None,
+    rhythm: bool = True,
 ) -> TripGenerationResponse:
     """Match scarce slots first and reassign earlier venues if a later slot needs one.
 
     `exposure` (place_id -> how often this traveler already saw it) breaks ties toward
     new places. A chain brand holds one slot at most, except for must-visit places.
+    `rhythm` first tries to keep the day rhythm rules (T-206), then relaxes them.
     """
+    if request.activity_slots:
+        return schedule_slots(request, places, exposure=exposure)
     exposure = exposure or {}
     slots = [s for d in range(1, request.days + 1) for s in day_slots(request, d)]
     wanted = {d: [p.meal for p in request.wanted_meals(d)] for d in range(1, request.days + 1)}
@@ -447,6 +615,10 @@ def schedule(
     chosen = {}
     owner = {}
 
+    def banned(index, pid, bans):
+        place = by_id[pid]
+        return (index, place.category) in bans or (index, "t:" + type_key(place)) in bans
+
     def assign(index, seen, bans):
         slot = slots[index]
         pref = slot.meal
@@ -477,9 +649,7 @@ def schedule(
                 not pref and p.category == "food",
             )
 
-        ids = sorted(
-            (pid for pid in domains[index] if (index, by_id[pid].category) not in bans), key=rank
-        )
+        ids = sorted((pid for pid in domains[index] if not banned(index, pid, bans)), key=rank)
         for pid in ids:
             if token(pid) not in owner:
                 break
@@ -499,7 +669,7 @@ def schedule(
         # Walk alternating place/slot paths until a non-mandatory venue can yield its seat.
         def insert(pid, seen):
             for i in ordered:
-                if i in seen or pid not in domains[i] or (i, by_id[pid].category) in bans:
+                if i in seen or pid not in domains[i] or banned(i, pid, bans):
                     continue
                 seen.add(i)
                 previous = chosen[i]
@@ -510,8 +680,36 @@ def schedule(
 
         return all(insert(pid, set()) for pid in sorted(pinned.difference(chosen.values())))
 
+    def rhythm_bans():
+        """T-206: ban the replaceable stops that break the day rhythm, pins last."""
+        conflicts = []
+        for day in range(1, request.days + 1):
+            order = sorted(
+                (i for i, s in enumerate(slots) if s.day == day),
+                key=lambda i: times[i][chosen[i]][0],
+            )
+            sessions = meal_sessions(
+                [(times[i][chosen[i]][0], slots[i].meal and slots[i].meal.meal) for i in order]
+            )
+            stops = [
+                Stop(by_id[chosen[i]], slots[i].meal is not None, session)
+                for i, session in zip(order, sessions, strict=True)
+            ]
+            conflicts += [
+                (order[n], "t:" + type_key(stops[n].place)) for n in rhythm_conflicts(stops)
+            ]
+        return sorted(conflicts, key=lambda pair: chosen[pair[0]] in pinned)
+
+    strict_calls = [0]
+
     @lru_cache(maxsize=256)
-    def solve(bans):
+    def solve(bans, strict):
+        # strict: the rhythm rules must hold too. A bounded search; the caller then
+        # retries without them so a thin catalog still gets the old schedule.
+        if strict:
+            strict_calls[0] += 1
+            if strict_calls[0] > _STRICT_SOLVES:
+                return False
         chosen.clear()
         owner.clear()
         for index in ordered:
@@ -532,8 +730,14 @@ def schedule(
             else:
                 continue
             conflicts.sort(key=lambda pair: chosen[pair[0]] in pinned)
-            return any(solve(bans | {conflict}) for conflict in conflicts)
+            return any(solve(bans | {conflict}, strict) for conflict in conflicts)
+        if strict and (soft := rhythm_bans()):
+            return any(solve(bans | {conflict}, True) for conflict in soft)
         return True
+
+    def solve_rhythm():
+        strict_calls[0] = 0
+        return (rhythm and solve(frozenset(), True)) or solve(frozenset(), False)
 
     available_districts = {p.district for p in places}
     canonical = {d.strip().casefold(): d for d in available_districts}
@@ -611,7 +815,7 @@ def schedule(
                     break
             domains[first:after] = restricted
             solve.cache_clear()
-            if not solve(frozenset()):
+            if not solve_rhythm():
                 continue
             if day == request.days:
                 reached = targets.intersection(by_id[pid].district for pid in chosen.values())
@@ -626,7 +830,7 @@ def schedule(
     def grouped_match(cover: bool) -> bool:
         if len(available_districts) == 1:
             solve.cache_clear()
-            return solve(frozenset())
+            return solve_rhythm()
         budget[0] = 0
         return group_days(1, frozenset(), cover)
 
@@ -771,3 +975,361 @@ def prefer_near_route_meals(
             items[i] = item.model_copy(
                 update={field: getattr(best, field) for field in PlaceResponse.model_fields}
             )
+
+
+# ---------------------------------------------------------------------------
+# T-206: activity slots. Each slot gets a short ranked candidate list; the AI only picks
+# one code per slot, and the backend keeps the times.
+# ---------------------------------------------------------------------------
+SLOT_CANDIDATES = 5
+_NOTE_MAX_CHARS = 300
+_OTHER_DISTRICT_KM = 3.0
+
+
+@dataclass
+class SlotChoice:
+    slot: Slot
+    candidates: list[PlaceResponse]  # ranked, top 1 = default pick
+    times: dict[str, tuple[int, int]]  # place_id -> (arrival, departure) minutes
+    kind: str | None = None  # kind actually used; "any" after a [SLOT_FALLBACK]
+
+
+@dataclass
+class SlotPlan:
+    choices: list[SlotChoice]
+    warnings: list[str]  # district_warning parts
+    meal_notes: list[str]  # [MEAL_CUISINE] parts
+
+    def slot_ids(self) -> list[str]:
+        ids, order = [], Counter()
+        for choice in self.choices:
+            order[choice.slot.day] += 1
+            ids.append(f"D{choice.slot.day}#{order[choice.slot.day]}")
+        return ids
+
+
+def _day_districts(bases: list[str], days: int) -> list[list[str]]:
+    """Home district(s) per day: one each, a second one when there are more districts."""
+    plan = [[bases[d % len(bases)]] for d in range(days)]
+    for n, extra in enumerate(bases[days : 2 * days]):
+        plan[n].append(extra)
+    return plan
+
+
+def slot_candidates(
+    slot: Slot,
+    places: Sequence[PlaceResponse],
+    request: TripConceptRequest,
+    *,
+    kind: str | None,
+    used: set[str],
+    taken_brands: set[str],
+    pinned: set[str],
+    district: str,
+    previous: tuple[float, float],
+    day_stops: Sequence[Stop],
+    exposure: Mapping[str, float],
+    intervals: Mapping[str, list[tuple[int, int]]],
+    cuisine_strict: bool = True,
+    limit: int = SLOT_CANDIDATES,
+    cost_cap: int | None = None,
+) -> tuple[list[PlaceResponse], dict[str, tuple[int, int]]]:
+    """Places for one slot: right kind (or meal), open at the slot time and still unused.
+
+    Ranked by pins, the day rhythm, the meal role, the per-stop budget, the slot's home
+    district, distance from the previous stop, this traveler's exposure and the score.
+    """
+    wanted = [p.meal for p in request.wanted_meals(slot.day)]
+    pref = slot.meal
+    times: dict[str, tuple[int, int]] = {}
+    for p in places:
+        if p.place_id in used or (p.place_id not in pinned and place_brand(p) in taken_brands):
+            continue
+        if pref:
+            if (
+                p.category != "food"
+                or is_dessert(p)
+                or (pref.area == "district" and p.district != pref.district)
+                or (cuisine_strict and not matches_cuisine(p, pref.cuisine))
+            ):
+                continue
+        else:
+            found = place_kind(p)
+            if found is None or (kind != "any" and found != kind):
+                continue
+            if not session_ok(p, slot.session or "afternoon"):
+                continue
+        time = _visit_time(slot, p, intervals[p.place_id], wanted)
+        if time:
+            times[p.place_id] = time
+
+    def rank(pid: str) -> tuple:
+        p = by_id[pid]
+        stop = Stop(p, pref is not None, slot.session or "", None if pref else kind)
+        km = haversine_km(previous[0], previous[1], p.latitude, p.longitude)
+        if p.district != district:
+            km += _OTHER_DISTRICT_KM
+        secondary = kind == "any" and place_kind(p) in ("cafe", "dessert")
+        roles = p.meal_roles or []
+        return (
+            pid not in pinned,
+            len(day_stops) in rhythm_conflicts([*day_stops, stop]),
+            bool(pref and roles and pref.meal not in roles),
+            secondary,
+            cost_cap is not None and p.estimated_cost > cost_cap,
+            round(km),
+            -interest_score(p, request.interests) if kind == "any" and request.interests else 0,
+            exposure.get(pid, 0),
+            -p.editorial_score,
+            p.estimated_cost,
+            pid,
+        )
+
+    by_id = {p.place_id: p for p in places}
+    ranked = sorted(times, key=rank)[:limit]
+    return [by_id[pid] for pid in ranked], {pid: times[pid] for pid in ranked}
+
+
+def plan_slots(
+    request: TripConceptRequest,
+    places: Sequence[PlaceResponse],
+    *,
+    exposure: Mapping[str, float] | None = None,
+    limit: int = SLOT_CANDIDATES,
+) -> SlotPlan:
+    """Candidates for every slot of the trip, in order; each slot reserves its top 1.
+
+    A kind without a candidate in the chosen districts falls back to `any`
+    ([SLOT_FALLBACK]); a meal without its cuisine uses any cuisine ([MEAL_CUISINE]).
+    """
+    exposure = exposure or {}
+    places = list({p.place_id: p for p in places}.values())
+    if not places:
+        raise NoSchedule("Không có địa điểm để xếp lịch.")
+    intervals = {p.place_id: opening_intervals(p.opening_hours) for p in places}
+    pinned = set(request.must_visit_ids).intersection(intervals)
+    canonical = {p.district.strip().casefold(): p.district for p in places}
+    bases = list(
+        dict.fromkeys(
+            canonical[d.strip().casefold()]
+            for d in coverage_targets(request)
+            if d.strip().casefold() in canonical
+        )
+    ) or [max(Counter(p.district for p in places).items(), key=lambda kv: kv[1])[0]]
+    inside = [p for p in places if p.district in bases]
+    centers = {
+        d: (
+            sum(p.latitude for p in inside if p.district == d)
+            / sum(p.district == d for p in inside),
+            sum(p.longitude for p in inside if p.district == d)
+            / sum(p.district == d for p in inside),
+        )
+        for d in bases
+    }
+    # Per person and stop, like the prompt's budget hint; a soft ranking key only.
+    stops = sum(len(activity_day_slots(request, d)[0]) for d in range(1, request.days + 1))
+    cost_cap = request.budget * 85 // 100 // max(1, request.member_count * stops)
+    used: set[str] = set()
+    brands: set[str] = set()
+    choices: list[SlotChoice] = []
+    skipped: list[str] = []
+    fallbacks: list[str] = []
+    meal_notes: list[str] = []
+    for day, homes in enumerate(_day_districts(bases, request.days), start=1):
+        slots, missing = activity_day_slots(request, day)
+        skipped += missing
+        previous = centers[homes[0]]
+        day_stops: list[Stop] = []
+        half = (len(slots) + 1) // 2
+        for n, slot in enumerate(slots):
+            district = homes[0] if n < half else homes[-1]
+            kind = None if slot.meal else slot.kind
+            common = dict(
+                used=used,
+                taken_brands=brands,
+                pinned=pinned,
+                district=district,
+                previous=previous,
+                day_stops=day_stops,
+                exposure=exposure,
+                intervals=intervals,
+                limit=limit,
+                cost_cap=cost_cap,
+            )
+            if slot.meal:
+                attempts = [(inside, True), (inside, False), (places, True), (places, False)]
+                for pool, strict in attempts:
+                    found, times = slot_candidates(
+                        slot, pool, request, kind=None, cuisine_strict=strict, **common
+                    )
+                    if found:
+                        break
+                if found and not matches_cuisine(found[0], slot.meal.cuisine):
+                    name = {"breakfast": "sáng", "lunch": "trưa", "dinner": "tối"}[slot.meal.meal]
+                    meal_notes.append(
+                        f"Ngày {day}, bữa {name} tại {found[0].district} "
+                        "dùng quán khác loại món đã chọn."
+                    )
+            else:
+                attempts = [(inside, kind), (inside, "any"), (places, kind), (places, "any")]
+                for pool, use in attempts:
+                    found, times = slot_candidates(slot, pool, request, kind=use, **common)
+                    if found:
+                        kind = use
+                        break
+                if found and kind == "any" and slot.kind != "any":
+                    fallbacks.append(
+                        f"Ngày {day}, buổi {SESSION_LABELS[slot.session]}: không có điểm "
+                        f"{KIND_LABELS[slot.kind]} phù hợp nên chọn hoạt động khác."
+                    )
+            if not found:
+                skipped.append(
+                    f"Ngày {day}, buổi {SESSION_LABELS.get(slot.session or '', '')}: "
+                    "bỏ một khung vì không có điểm mở cửa phù hợp."
+                )
+                continue
+            top = found[0]
+            used.add(top.place_id)
+            if (brand := place_brand(top)) and top.place_id not in pinned:
+                brands.add(brand)
+            previous = (top.latitude, top.longitude)
+            day_stops.append(Stop(top, slot.meal is not None, slot.session or "", kind))
+            choices.append(SlotChoice(slot, found, times, kind))
+    if not choices:
+        raise NoSchedule("Không đủ địa điểm mở cửa phù hợp với các khung đã chọn.")
+    _place_pins(choices, pinned.difference(used), places, request, intervals)
+    warnings = []
+    if skipped:
+        warnings.append("[SLOT_SKIPPED] " + " ".join(skipped))
+    if fallbacks:
+        warnings.append("[SLOT_FALLBACK] " + " ".join(fallbacks))
+    return SlotPlan(choices, warnings, meal_notes)
+
+
+def _place_pins(
+    choices: list[SlotChoice],
+    pins: set[str],
+    places: Sequence[PlaceResponse],
+    request: TripConceptRequest,
+    intervals: Mapping[str, list[tuple[int, int]]],
+) -> None:
+    """A must-visit place that matched no slot kind takes an open activity slot, `any` first."""
+    by_id = {p.place_id: p for p in places}
+    all_pins = set(request.must_visit_ids)
+    for pid in sorted(pins):
+        place = by_id[pid]
+        options = sorted(
+            (c for c in choices if not c.slot.meal and c.candidates[0].place_id not in all_pins),
+            key=lambda c: c.kind != "any",
+        )
+        for choice in options:
+            wanted = [p.meal for p in request.wanted_meals(choice.slot.day)]
+            if time := _visit_time(choice.slot, place, intervals[pid], wanted):
+                choice.candidates.insert(0, place)
+                choice.times[pid] = time
+                break
+
+
+def _clean_note(note: str) -> str:
+    text = " ".join(str(note or "").split())
+    return text[:_NOTE_MAX_CHARS]
+
+
+def ground_slot_plan(
+    plan: SlotPlan,
+    picks: Mapping[int, tuple[str, str]],
+    request: TripConceptRequest,
+) -> TripGenerationResponse:
+    """Build the itinerary from the plan; `picks` maps a slot index to (place_id, note).
+
+    A pick must be a candidate of that same slot and unused in the trip, else the slot
+    takes its first free candidate. A pinned top 1 always stays. Raises ValueError when
+    a slot has no free candidate left.
+    """
+    pinned = set(request.must_visit_ids)
+    used: set[str] = set()
+    brands: set[str] = set()
+    items: list[ItineraryItemResponse] = []
+    day_stops: dict[int, list[Stop]] = {}
+    order: Counter[int] = Counter()
+    for index, choice in enumerate(plan.choices):
+        slot = choice.slot
+        by_id = {p.place_id: p for p in choice.candidates}
+        pick_id, note = picks.get(index, ("", ""))
+        options = list(choice.candidates)
+        if pick_id in by_id and choice.candidates[0].place_id not in pinned:
+            options.insert(0, by_id[pick_id])
+        free = [
+            p
+            for p in options
+            if p.place_id not in used and (p.place_id in pinned or place_brand(p) not in brands)
+        ]
+        if not free:
+            raise ValueError("Every candidate of a slot is already used in the trip.")
+        stops = day_stops.setdefault(slot.day, [])
+
+        def stop_of(p: PlaceResponse) -> Stop:
+            return Stop(p, slot.meal is not None, slot.session or "", choice.kind)
+
+        place = free[0]
+        if place.place_id not in pinned:
+            place = next(
+                (p for p in free if len(stops) not in rhythm_conflicts([*stops, stop_of(p)])),
+                place,
+            )
+        stops.append(stop_of(place))
+        used.add(place.place_id)
+        if (brand := place_brand(place)) and place.place_id not in pinned:
+            brands.add(brand)
+        order[slot.day] += 1
+        start, end = map(hhmm, choice.times[place.place_id])
+        data = place.model_dump()
+        if place.place_id == pick_id and (text := _clean_note(note)):
+            data["description"] = text
+        items.append(
+            ItineraryItemResponse(
+                **data,
+                tags=place.tags,
+                catalog_category=place.catalog_category,
+                type_code=place.type_code,
+                day_number=slot.day,
+                order_index=order[slot.day],
+                start_time=start,
+                end_time=end,
+                time_slot=f"{start} - {end}",
+                meal=slot.meal.meal if slot.meal else None,
+                is_lunch=bool(slot.meal and slot.meal.meal == "lunch"),
+            )
+        )
+    return TripGenerationResponse(
+        itinerary_items=items,
+        district_warning=" ".join(plan.warnings) or None,
+        meal_warning=("[MEAL_CUISINE] " + " ".join(plan.meal_notes)) if plan.meal_notes else None,
+    )
+
+
+def schedule_slots(
+    request: TripConceptRequest,
+    places: Sequence[PlaceResponse],
+    *,
+    exposure: Mapping[str, float] | None = None,
+) -> TripGenerationResponse:
+    """The slot branch without AI: every slot takes its top candidate."""
+    return ground_slot_plan(plan_slots(request, places, exposure=exposure), {}, request)
+
+
+def slots_summary(request: TripConceptRequest) -> str:
+    """Compact text of the slot template and day overrides for the concept prompt."""
+
+    def describe(rows) -> str:
+        parts = []
+        for session in SESSIONS:
+            kinds = [r.kind for r in rows if r.session == session]
+            if kinds:
+                parts.append(f"{session} " + ">".join(kinds))
+        return "; ".join(parts) or "-"
+
+    text = [f"all days: {describe([s for s in request.activity_slots if s.day is None])}"]
+    for day in sorted({s.day for s in request.activity_slots if s.day is not None}):
+        text.append(f"D{day}: {describe(request.slots_for_day(day))}")
+    return " | ".join(text)
