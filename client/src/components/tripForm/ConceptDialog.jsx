@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAiModelLabel } from '../../context/NotificationContext.jsx';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
-import { compactHighlights, parseRouteOverviewDays, truncateSentence } from '../../lib/conceptFormat.js';
+import { compactHighlights, parseRouteOverviewDays, splitRouteSteps, truncateSentence } from '../../lib/conceptFormat.js';
 import { formatVnd } from '../../lib/format.js';
 import AiWaitingPanel from './AiWaitingPanel.jsx';
 
@@ -45,17 +45,22 @@ export default function ConceptDialog({
     }
   }, [submitting]);
 
-  const summaryInfo = truncateSentence(concept?.summary, 160);
+  const MAX_PREVIEW_DAYS = 3;
+  const summaryInfo = truncateSentence(concept?.summary, 125);
   const highlightInfo = compactHighlights(concept?.highlights, 3);
   const dayRoutes = parseRouteOverviewDays(concept?.route_overview);
-  const routeTextInfo = truncateSentence(concept?.route_overview, 155);
+  const fallbackSteps = dayRoutes.length === 0 ? splitRouteSteps(concept?.route_overview) : [];
+  const routeTextInfo = truncateSentence(fallbackSteps.join(' · ') || concept?.route_overview, 130);
   const hasExpandableDetails =
     summaryInfo.hasMore ||
     highlightInfo.hiddenCount > 0 ||
-    (dayRoutes.length === 0 && routeTextInfo.hasMore) ||
-    dayRoutes.some((day) => day.body.length > 105);
+    highlightInfo.visible.some((item) => item.length > 90) ||
+    dayRoutes.length > MAX_PREVIEW_DAYS ||
+    (dayRoutes.length === 0 && (fallbackSteps.length > 3 || routeTextInfo.hasMore)) ||
+    dayRoutes.some((day) => day.body.length > 88);
 
   const visibleHighlights = showDetails ? highlightInfo.all : highlightInfo.visible;
+  const visibleDays = showDetails ? dayRoutes : dayRoutes.slice(0, MAX_PREVIEW_DAYS);
   const tripDaysCount = Number(tripRequest?.days) || 0;
   const tripMembersCount = Number(tripRequest?.member_count) || 0;
   const tripBudgetVnd = Number(tripRequest?.budget) || 0;
@@ -66,14 +71,16 @@ export default function ConceptDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="trip-concept-title"
+      data-lenis-prevent
       className="modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-vn-ink/60 p-4 outline-none"
     >
       <section
         ref={panelRef}
         tabIndex={-1}
-        className="modal-panel w-full max-w-lg overflow-hidden rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-soft outline-none"
+        data-lenis-prevent
+        className="modal-panel flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-soft outline-none"
       >
-        <header className="flex items-start justify-between gap-3 border-b border-vn-rule/80 bg-vn-paper px-5 py-4 sm:px-6">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-vn-rule/80 bg-vn-paper px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-paper-hi px-2.5 py-0.5 text-[11px] font-bold text-vn-lacquer-deep">
               <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -98,7 +105,10 @@ export default function ConceptDialog({
           </button>
         </header>
 
-        <div className="max-h-[68dvh] space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6 sm:py-5">
+        <div
+          data-lenis-prevent
+          className="scrollbar-thin min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6 sm:py-5"
+        >
           {submitting ? (
             <AiWaitingPanel
               stage={submissionStage || 'generate'}
@@ -168,12 +178,15 @@ export default function ConceptDialog({
                     {t('form.concept.highlights')}
                   </h3>
                   <ul className="mt-1.5 space-y-1.5">
-                    {visibleHighlights.map((highlight, index) => (
-                      <li key={`${highlight}-${index}`} className="flex items-start gap-2 text-[13px] leading-snug text-vn-ink">
-                        <span className="mt-0.5 text-vn-lacquer" aria-hidden="true">•</span>
-                        <span>{highlight}</span>
-                      </li>
-                    ))}
+                    {visibleHighlights.map((highlight, index) => {
+                      const hlInfo = truncateSentence(highlight, 90);
+                      return (
+                        <li key={`${highlight}-${index}`} className="flex items-start gap-2 text-[13px] leading-snug text-vn-ink">
+                          <span className="mt-0.5 text-vn-lacquer" aria-hidden="true">•</span>
+                          <span>{showDetails ? hlInfo.full : hlInfo.preview}</span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 </section>
               )}
@@ -184,20 +197,48 @@ export default function ConceptDialog({
                     {t('form.concept.routeOverview')}
                   </h3>
                   {dayRoutes.length > 0 ? (
-                    <div className="mt-1.5 space-y-1.5">
-                      {dayRoutes.map((day, idx) => {
-                        const itemInfo = truncateSentence(day.body, 105);
+                    <ol className="mt-2 space-y-2">
+                      {visibleDays.map((day, idx) => {
+                        const itemInfo = truncateSentence(day.body, 88);
+                        const hasMultiSteps = showDetails && Array.isArray(day.steps) && day.steps.length > 1;
                         return (
-                          <div
+                          <li
                             key={`${day.label}-${idx}`}
-                            className="rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2 text-xs leading-relaxed text-vn-ink-2"
+                            className="flex items-start gap-2.5 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2.5 text-xs leading-relaxed text-vn-ink-2"
                           >
-                            <span className="mr-1.5 font-bold text-vn-lacquer-deep">{day.label}:</span>
-                            <span>{showDetails ? itemInfo.full : itemInfo.preview}</span>
-                          </div>
+                            <span className="mt-0.5 shrink-0 rounded-md bg-vn-lacquer/10 px-2 py-0.5 text-[11px] font-bold text-vn-lacquer-deep">
+                              {day.label}
+                            </span>
+                            {hasMultiSteps ? (
+                              <ul className="min-w-0 flex-1 space-y-1">
+                                {day.steps.map((stepText, stepIdx) => (
+                                  <li key={`${stepIdx}-${stepText.slice(0, 12)}`} className="flex items-start gap-1.5">
+                                    <span className="mt-1 h-1 w-1 shrink-0 rounded-full bg-vn-lacquer-soft" aria-hidden="true" />
+                                    <span className="min-w-0 flex-1">{stepText}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <span className="min-w-0 flex-1">{showDetails ? itemInfo.full : itemInfo.preview}</span>
+                            )}
+                          </li>
                         );
                       })}
-                    </div>
+                    </ol>
+                  ) : fallbackSteps.length > 1 ? (
+                    <ol className="mt-2 space-y-1.5">
+                      {(showDetails ? fallbackSteps : fallbackSteps.slice(0, MAX_PREVIEW_DAYS)).map((stepText, idx) => (
+                        <li
+                          key={`${idx}-${stepText.slice(0, 12)}`}
+                          className="flex items-start gap-2 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2 text-xs leading-relaxed text-vn-ink-2"
+                        >
+                          <span className="mt-0.5 shrink-0 font-bold tabular-nums text-vn-lacquer-deep">
+                            {idx + 1}.
+                          </span>
+                          <span className="min-w-0 flex-1">{stepText}</span>
+                        </li>
+                      ))}
+                    </ol>
                   ) : (
                     <p className="mt-1.5 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2 text-xs leading-relaxed text-vn-ink-2">
                       {showDetails ? routeTextInfo.full : routeTextInfo.preview}
@@ -237,7 +278,7 @@ export default function ConceptDialog({
           )}
         </div>
 
-        <footer className="flex flex-col-reverse gap-2 border-t border-vn-rule/80 bg-vn-paper/60 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
+        <footer className="flex shrink-0 flex-col-reverse gap-2 border-t border-vn-rule/80 bg-vn-paper/60 px-5 py-4 sm:flex-row sm:justify-end sm:px-6">
           <button type="button" onClick={handleDismiss} className="btn-secondary min-h-11">
             {submitting ? t('form.wait.cancel') : t('form.concept.later')}
           </button>

@@ -212,11 +212,13 @@ export function AiWaitingOverlay({ stage, images, t, onCancel }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="trip-wait-title"
+      data-lenis-prevent
       className="modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-vn-ink/60 p-4"
     >
       <section
         ref={panelRef}
         tabIndex={-1}
+        data-lenis-prevent
         className="modal-panel max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-vn-rule bg-vn-paper-hi p-5 shadow-soft outline-none sm:p-6"
       >
         <AiWaitingPanel stage={stage} images={images} t={t} headingRef={headingRef} />

@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { _resetBodyScrollLockForTests, lockBodyScroll } from '../src/hooks/useFocusTrap.js';
 import { compactHighlights, parseRouteOverviewDays, truncateSentence } from '../src/lib/conceptFormat.js';
 import {
   computeMidpointBearingDeg,
@@ -102,6 +103,64 @@ test('conceptFormat condenses verbose summaries, highlights, and day routes clea
   assert.equal(days.length, 2);
   assert.equal(days[0].label, 'Ngày 1');
   assert.match(days[1].body, /Quận 5/);
+
+  const arrowDays = parseRouteOverviewDays(
+    'Ngày 1: Bảo tàng Chứng tích Chiến tranh -> Ngày 2: Dinh Độc Lập -> Ngày 3: Việt Nam Quốc Tự -> Ngày 4: Công viên Đầm Sen -> Ngày 5: Thư giãn & mua sắm'
+  );
+  assert.equal(arrowDays.length, 5);
+  assert.deepEqual(
+    arrowDays.map((d) => d.label),
+    ['Ngày 1', 'Ngày 2', 'Ngày 3', 'Ngày 4', 'Ngày 5']
+  );
+  assert.equal(arrowDays[0].body, 'Bảo tàng Chứng tích Chiến tranh');
+  assert.equal(arrowDays[4].body, 'Thư giãn & mua sắm');
+
+  const unicodeArrowAndSemi = parseRouteOverviewDays('Day 1: District 1 → Day 2: District 3; Day 3: District 5');
+  assert.equal(unicodeArrowAndSemi.length, 3);
+  assert.equal(unicodeArrowAndSemi[0].body, 'District 1');
+  assert.equal(unicodeArrowAndSemi[1].body, 'District 3');
+
+  const geminiDistrictGrouped = parseRouteOverviewDays(
+    'Quận 1: Sáng tham quan Dinh Độc Lập -> Chiều ăn vặt Cô Hiền -> Tối Cộng Cà Phê. Quận 3: Sáng Bảo tàng Chứng tích Chiến tranh -> Tối cà phê Phê La. Quận 5: Sáng Chợ Lớn -> Tối Gờ cafe.'
+  );
+  assert.equal(geminiDistrictGrouped.length, 3);
+  assert.deepEqual(
+    geminiDistrictGrouped.map((d) => d.label),
+    ['Quận 1', 'Quận 3', 'Quận 5']
+  );
+  assert.equal(geminiDistrictGrouped[0].steps.length, 3);
+  assert.equal(geminiDistrictGrouped[0].steps[1], 'Chiều ăn vặt Cô Hiền');
+  assert.equal(geminiDistrictGrouped[0].body.includes('->'), false);
+
+  const rangedDays = parseRouteOverviewDays(
+    'Ngày 1-2: Khám phá Quận 1. Ngày 3: Bảo tàng Quận 3. Ngày 4-5: Chợ Lớn và thư giãn.'
+  );
+  assert.equal(rangedDays.length, 3);
+  assert.equal(rangedDays[0].label, 'Ngày 1-2');
+  assert.equal(rangedDays[0].body, 'Khám phá Quận 1');
+  assert.equal(rangedDays[2].label, 'Ngày 4-5');
+});
+
+test('ConceptDialog & lockBodyScroll lock html/body scroll and pause Lenis', () => {
+  const dialogSrc = readText('../src/components/tripForm/ConceptDialog.jsx');
+  const appSrc = readText('../src/App.jsx');
+
+  assert.match(dialogSrc, /data-lenis-prevent/);
+  assert.match(dialogSrc, /min-h-0 flex-1 .*overflow-y-auto/);
+  assert.match(appSrc, /hcmc-scroll-lock/);
+  assert.match(appSrc, /lenis\.stop\(\)/);
+
+  _resetBodyScrollLockForTests();
+  const fakeDoc = {
+    body: { style: { overflow: '' } },
+    documentElement: { style: { overflow: 'auto' } }
+  };
+  const unlock = lockBodyScroll(fakeDoc);
+  assert.equal(fakeDoc.body.style.overflow, 'hidden');
+  assert.equal(fakeDoc.documentElement.style.overflow, 'hidden');
+  unlock();
+  assert.equal(fakeDoc.body.style.overflow, '');
+  assert.equal(fakeDoc.documentElement.style.overflow, 'auto');
 });
 
 test('tripMapRouteStyle marks checked-in legs as solid emerald and unvisited legs as animated dashed', () => {

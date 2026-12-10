@@ -92,6 +92,11 @@ function SmoothScroll() {
       lerp: 0.12,
       wheelMultiplier: 1
     });
+    const onScrollLock = (event) => {
+      if (event?.detail?.locked) lenis.stop();
+      else lenis.start();
+    };
+    window.addEventListener('hcmc-scroll-lock', onScrollLock);
     let frameId;
     const raf = (time) => {
       lenis.raf(time);
@@ -99,6 +104,7 @@ function SmoothScroll() {
     };
     frameId = requestAnimationFrame(raf);
     return () => {
+      window.removeEventListener('hcmc-scroll-lock', onScrollLock);
       cancelAnimationFrame(frameId);
       lenis.destroy();
     };

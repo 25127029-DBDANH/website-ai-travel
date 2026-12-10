@@ -1,4 +1,7 @@
-const DAY_MARKER_RE = /(?:^|(?<=[.!?]\s+|\n))\s*(?:Ngày\s+\d+|Day\s+\d+|\d+\s*日目|\d+\s*일차|第\s*\d+\s*天)\s*[:：–—-]?\s*/gi;
+const DAY_OR_ZONE_MARKER_RE =
+  /(?:^|(?<=(?:[.!?;|•·\n,]|->|→|=>|➜)\s*))\s*(?:(?:Ngày\s+\d+(?:\s*[–—-]\s*\d+)?|Day\s+\d+(?:\s*[–—-]\s*\d+)?|\d+\s*日目|\d+\s*일차|第\s*\d+\s*天)\s*[:：–—-]?|(?:Quận\s+\d+|District\s+\d+|TP\.?\s*Thủ Đức|Thủ Đức|Bình Thạnh|Phú Nhuận|Tân Bình|Tân Phú|Gò Vấp|Bình Tân|Chợ Lớn|Cho Lon|Binh Thanh|Phu Nhuan|Thu Duc|\d+\s*区|\d+\s*군)\s*[:：])\s*/gi;
+
+const ARROW_SPLIT_RE = /\s*(?:->|→|=>|➜)\s*/;
 
 export function truncateSentence(text, maxChars = 165) {
   const full = String(text || '').trim().replace(/\s+/g, ' ');
@@ -28,10 +31,24 @@ export function compactHighlights(highlights = [], maxItems = 3) {
   };
 }
 
+export function splitRouteSteps(text) {
+  const cleaned = String(text || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[.。]+$/, '')
+    .trim();
+  if (!cleaned) return [];
+  const parts = cleaned
+    .split(ARROW_SPLIT_RE)
+    .map((part) => part.replace(/\s*(?:->|→|=>|➜|[;|•·,])\s*$/, '').trim())
+    .filter(Boolean);
+  return parts;
+}
+
 export function parseRouteOverviewDays(routeOverview) {
   const text = String(routeOverview || '').trim();
   if (!text) return [];
-  const matches = [...text.matchAll(DAY_MARKER_RE)];
+  const matches = [...text.matchAll(DAY_OR_ZONE_MARKER_RE)];
   if (matches.length === 0) return [];
 
   const days = [];
@@ -41,9 +58,17 @@ export function parseRouteOverviewDays(routeOverview) {
     const bodyStart = startIdx + match[0].length;
     const bodyEnd = i + 1 < matches.length ? (matches[i + 1].index ?? text.length) : text.length;
     const label = match[0].trim().replace(/[:：–—-]+$/, '').trim();
-    const body = text.slice(bodyStart, bodyEnd).trim().replace(/\s+/g, ' ');
-    if (label && body) {
-      days.push({ label, body });
+    const rawBody = text
+      .slice(bodyStart, bodyEnd)
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/\s*(?:->|→|=>|➜|[;|•·,])\s*$/, '')
+      .replace(/\.\s*$/, '')
+      .trim();
+    if (label && rawBody) {
+      const steps = splitRouteSteps(rawBody);
+      const body = steps.join(' · ') || rawBody;
+      days.push({ label, body, steps });
     }
   }
   return days;
