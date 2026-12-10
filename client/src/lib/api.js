@@ -2513,7 +2513,8 @@ export const api = {
   // không trừ lượt đổi điểm). Chạy không backend thì trả null: modal tự gọi /ai/swap như trước.
   prefetchSwapOptions: async (tripId, { signal } = {}) => {
     const id = String(tripId ?? '').trim();
-    if (!isBackendEnabled() || !id) return null;
+    // /trip/demo is built on the fly (id "demo"), not stored, so the backend would answer 404.
+    if (!isBackendEnabled() || !id || id === 'demo') return null;
     return postAiRequest('/ai/swap-prefetch', { trip_id: id }, { signal });
   },
 
