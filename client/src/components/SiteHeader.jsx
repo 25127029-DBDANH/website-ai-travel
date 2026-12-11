@@ -27,6 +27,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const location = useLocation();
 
   const isLanding = variant === 'landing';
+  const isPlan = location.pathname === '/plan';
   const isMyTrips = location.pathname === '/trips';
   const isPricing = location.pathname === '/pricing';
   const isSettings = location.pathname === '/settings';
@@ -218,15 +219,13 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
-          {isLanding && onJumpPlan ? (
-            <a href="#plan" onClick={onJumpPlan} className={ctaClass}>
-              {ctaContent}
-            </a>
-          ) : (
-            <Link to="/#plan" className={ctaClass}>
-              {ctaContent}
-            </Link>
-          )}
+          <Link
+            to="/plan"
+            aria-current={isPlan ? 'page' : undefined}
+            className={ctaClass}
+          >
+            {ctaContent}
+          </Link>
 
           <span aria-hidden="true" className="hidden h-5 w-px bg-vn-rule/80 min-[641px]:block" />
 

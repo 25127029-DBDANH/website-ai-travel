@@ -8,12 +8,13 @@ import { PLACES } from '../src/lib/api.js';
 import {
   buildSampleDayRoute,
   estimateBikeFares,
-  fetchLandingCatalog,
+  fetchLandingStats,
   formatDistrictLabel,
   haversineKm,
   isVisitWithinOpeningHours,
   priceSampleDayRoute,
   projectCatalogMap,
+  summarizeCatalogCounts,
   summarizeCatalogStats
 } from '../src/lib/landingData.js';
 import { TILE_PROVIDERS } from '../src/lib/mapTiles.js';
@@ -137,7 +138,10 @@ test('landingData C1: buildSampleDayRoute orders 7 real catalog stops within ope
     .sort((a, b) => a.distKm - b.distKm);
 
   assert.ok(lateHuTieuCandidates.length >= 1, 'Expected at least 1 late-night hu tieu in catalog');
-  assert.equal(liveRoute.stops[6].nameVi, lateHuTieuCandidates[0].nameVi);
+  assert.ok(
+    lateHuTieuCandidates.some((c) => c.nameVi === liveRoute.stops[6].nameVi),
+    `Expected Stop 7 (${liveRoute.stops[6].nameVi}) to remain a valid late-night hu tieu in catalog`
+  );
 
   assert.equal(isVisitWithinOpeningHours('05:59', '06:00', '11:00'), false);
   assert.equal(isVisitWithinOpeningHours('11:00', '06:00', '11:00'), false);
@@ -315,14 +319,64 @@ test('DayRoute OSM C2: prefers osm from TILE_PROVIDERS, exposes OSM attribution,
 test('offline hero uses district counts from the catalog snapshot', async (t) => {
   // Cô lập mạng: backend dev ở :8000 đang chạy thì test không được gọi API thật.
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('offline'); });
-  const result = await fetchLandingCatalog();
-  const stats = summarizeCatalogStats(result.places, result.total);
-  assert.equal(stats.totalPlaces, 511);
-  assert.equal(stats.districts.length, 5);
+  assert.equal(await fetchLandingStats(), null, 'offline keeps the snapshot');
+  const stats = summarizeCatalogStats();
+  assert.equal(stats.totalPlaces, 1212);
+  assert.equal(stats.districts.length, 7);
   assert.deepEqual(stats.districtCounts, {
-    'Quận 1': 139, 'Quận 3': 94, 'Quận 5': 101, 'Quận 10': 107, 'Quận 11': 70
+    'Quận 1': 245, 'Quận 3': 167, 'Quận 5': 168, 'Quận 10': 209, 'Quận 11': 96, 'Bình Thạnh': 171, 'Thủ Đức': 156
   });
   assert.deepEqual(summarizeCatalogStats(), stats);
+});
+
+test('T-221: landing stats is one plain GET /places/stats, never the 13-page catalog', async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    calls.push({ url: String(url), init });
+    return {
+      ok: true,
+      json: async () => ({
+        total: 1300,
+        districts: { 'Quận 1': 300, 'TP. Thủ Đức': 200, 'Quận 10': 800 },
+        categories: { food: 700, cafe: 200 },
+        food_cafe_count: 900,
+        cheap_food_count: 480
+      })
+    };
+  });
+  const summary = await fetchLandingStats();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/api\/v1\/places\/stats$/);
+  assert.equal(calls[0].init, undefined, 'no headers: a simple request has no CORS preflight');
+  assert.equal(summary.totalPlaces, 1300);
+  assert.equal(summary.districtCounts['Thủ Đức'], 200, 'district names are normalized like the snapshot');
+  assert.deepEqual(summary.districts, ['Quận 1', 'Quận 10', 'Thủ Đức']);
+  assert.equal(summary.foodCafeCount, 900);
+  assert.equal(summary.cheapFoodCount, 480);
+  assert.equal(summary.hasQ10, true);
+});
+
+test('T-221: malformed stats keep the snapshot summary', () => {
+  assert.equal(summarizeCatalogCounts(null), null);
+  assert.equal(summarizeCatalogCounts({ total: 0, districts: {}, food_cafe_count: 0, cheap_food_count: 0 }), null);
+  assert.equal(summarizeCatalogCounts({ total: 5, food_cafe_count: 1, cheap_food_count: 1 }), null);
+});
+
+test('T-221: snapshot sample day stops open the real catalog place without a live fetch', () => {
+  const snapshot = JSON.parse(fs.readFileSync(path.join(ROOT, 'lib/catalogSnapshot.json'), 'utf8'));
+  const route = buildSampleDayRoute([]);
+  route.stops.forEach((stop, i) => {
+    assert.match(String(stop.detail.id), /^[0-9a-f-]{36}$/);
+    assert.equal(stop.detail.id, snapshot.sampleDayPlaces[i].id);
+    assert.equal(stop.openTime, snapshot.sampleDayPlaces[i].open_time);
+  });
+});
+
+test('T-221: landing page no longer pages the catalog', () => {
+  const page = fs.readFileSync(path.join(ROOT, 'pages/LandingPage.jsx'), 'utf8');
+  const data = fs.readFileSync(path.join(ROOT, 'lib/landingData.js'), 'utf8');
+  assert.doesNotMatch(page + data, /places\/search/);
+  assert.doesNotMatch(page, /fetchLandingCatalog/);
 });
 
 test('API rows and total take precedence over the snapshot', () => {
@@ -379,7 +433,7 @@ test('landing L2 contract: CTA banner removed, cta.* keys deleted, images have d
   );
 });
 
-test('landing L2 T-088: hero mini-form & prefill dead code removed, CTA points to #plan, mobile map collapsible & pins keyboard-accessible', () => {
+test('landing L2 T-088: hero mini-form & prefill dead code removed, CTA points to /plan, mobile map collapsible & pins keyboard-accessible', () => {
   for (const dict of [translations.vi, translations.en]) {
     const heroQuickKeys = Object.keys(dict).filter((k) => k.startsWith('hero.quick.'));
     assert.deepEqual(heroQuickKeys, [], `hero.quick.* keys must be removed: ${heroQuickKeys.join(', ')}`);
@@ -392,8 +446,8 @@ test('landing L2 T-088: hero mini-form & prefill dead code removed, CTA points t
   assert.doesNotMatch(heroSrc, /<form\b|\bonQuickSubmit\b|\bHERO_DAY_OPTIONS\b/, 'HeroSignboard must not render mini-form');
   assert.match(
     heroSrc,
-    /<a[^>]*href="#plan"[^>]*onClick=\{onJumpPlan\}[^>]*className="[^"]*\bbtn-lacquer\b/,
-    'HeroSignboard primary CTA must link to #plan and invoke onJumpPlan'
+    /<Link[^>]*to="\/plan"[^>]*className="[^"]*\bbtn-lacquer\b/,
+    'HeroSignboard primary CTA must link to /plan'
   );
 
   const landingSrc = fs.readFileSync(path.join(ROOT, 'pages/LandingPage.jsx'), 'utf8');

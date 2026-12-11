@@ -301,11 +301,13 @@ def _brand_request(**overrides):
 
 
 def _ai_plan(first_cafe: str, second_cafe: str) -> ItineraryPlanResponse:
+    # T-206: one cafe per session and never two cafes in a row, so a plan the
+    # day-rhythm rules accept puts the two cafes on both sides of lunch.
     stops = [
         (first_cafe, "08:00", "09:00"),
-        (second_cafe, "09:30", "10:30"),
+        ("museum", "09:30", "10:30"),
         ("lunch", "11:30", "12:30"),
-        ("museum", "14:00", "15:30"),
+        (second_cafe, "14:00", "15:00"),
         ("dinner", "18:00", "19:00"),
     ]
     return ItineraryPlanResponse(
@@ -325,7 +327,8 @@ async def test_ai_plan_with_two_branches_of_one_brand_is_repaired(monkeypatch):
         service, "_generate", AsyncMock(return_value=_ai_plan("chain_a", "local_cafe"))
     )
     accepted = await service.generate_itinerary(_brand_request(), places)
-    assert [i.place_id for i in accepted.itinerary_items][:2] == ["chain_a", "local_cafe"]
+    ids = [i.place_id for i in accepted.itinerary_items]
+    assert [ids[0], ids[3]] == ["chain_a", "local_cafe"]
 
     monkeypatch.setattr(
         service, "_generate", AsyncMock(return_value=_ai_plan("chain_a", "chain_b"))

@@ -21,6 +21,10 @@ from app.core.request_ip import _client_ip
 from app.db.models import Place
 from app.db.session import get_db
 from app.schemas.transit import (
+    AlternativePlace,
+    AlternativesRequest,
+    AlternativesResponse,
+    AlternativeTarget,
     ProviderEstimate,
     ReplacedStopInfo,
     TransitAdaptRequest,
@@ -28,12 +32,14 @@ from app.schemas.transit import (
     TransitEstimateRequest,
     TransitEstimateResponse,
 )
+from app.services.adaptive_alternatives import Alternative, budget_targets, find_alternatives
 from app.services.contingency_service import (
     RUSH_HOUR_BUFFER_MINUTES,
     adapt_transit_info,
     get_rain_transport_modes,
     is_rush_hour,
 )
+from app.services.places_service import search_places
 from app.utils.transit_calculator import (
     WALK_THRESHOLD_KM,
     VehicleFare,
@@ -251,6 +257,24 @@ def _recalculate_non_rain_fare(
         default_mode,
         cars=cars_needed_for_group(member_count),
     )
+
+
+def _leg_in_rush(item: dict[str, Any], payload: TransitAdaptRequest) -> bool:
+    """With `is_traffic`, only a leg arriving in [17:00, 19:00) is slowed (T-220, T-215 #7).
+
+    Stops without a start time keep the old day-wide buffer; a rush `current_time`
+    without `is_traffic` still slows every leg, as before.
+    """
+    if not payload.is_traffic:
+        return True
+    raw = item.get("start_time") or item.get("time_slot")
+    match = re.search(r"(\d{1,2}):(\d{2})", str(raw or ""))
+    if not match:
+        return True
+    hours, minutes = int(match.group(1)), int(match.group(2))
+    if hours > 23 or minutes > 59:
+        return True
+    return is_rush_hour(time(hours, minutes))
 
 
 def _sync_transit_label(transit: dict[str, Any]) -> None:
@@ -573,11 +597,12 @@ async def adapt_itinerary(
                     transit_dict.pop("original_fare_vnd", None)
                     transit_dict.pop("original_mode", None)
 
+        leg_rush = rush_active and _leg_in_rush(item_copy, payload)
         item_copy["transit_info"] = _apply_transit_flags(
             transit_dict,
             is_raining=payload.is_raining,
-            rush_active=rush_active,
-            effective_time=effective_time,
+            rush_active=leg_rush,
+            effective_time=effective_time if leg_rush else None,
             default_transport_mode=payload.default_transport_mode,
             member_count=payload.member_count,
         )
@@ -618,3 +643,99 @@ async def adapt_itinerary(
         replaced_stops=replaced_stops,
         summary_message=summary_msg,
     )
+
+
+# Catalog rows the planner trusts (endpoints/ai.py _load_catalog uses the same floor).
+_ALTERNATIVE_MIN_RATING = 4.0
+
+
+def _alternative_out(alt: Alternative) -> AlternativePlace:
+    p = alt.place
+    return AlternativePlace(
+        place_id=p.place_id,
+        place_name=p.place_name,
+        category=p.category,
+        description=p.description,
+        address=p.address,
+        district=p.district,
+        latitude=p.latitude,
+        longitude=p.longitude,
+        estimated_cost=p.estimated_cost,
+        photo_url=p.photo_url,
+        editorial_score=p.editorial_score,
+        is_indoor=p.is_indoor,
+        opening_hours=p.opening_hours,
+        distance_km=alt.distance_km,
+        savings_vnd=alt.savings_vnd,
+        match=alt.match,
+    )
+
+
+@router.post(
+    "/alternatives",
+    response_model=AlternativesResponse,
+    summary="Gợi ý điểm thay thế từ catalog cho Trời mưa / Giờ cao điểm / Tối ưu chi phí",
+)
+async def adaptive_alternatives(
+    payload: AlternativesRequest,
+    request: Request,
+    db: DBSession,
+) -> AlternativesResponse:
+    """Real catalog places of the same type, open at the visit time, near the day's route.
+
+    - rain: indoor only. rush: closer to the previous stop than the current one.
+    - budget: cheaper only; without `target_order_index` the stops with the biggest
+      saving come first. `savings_vnd` = (current price - new price) x members.
+    """
+    from app.api.v1.endpoints.ai import _to_place_response  # local: avoids an import cycle
+
+    client_ip = request.client.host if request.client else "unknown"
+    check_transit_rate_limit(client_ip)
+    if payload.mode != "budget" and payload.target_order_index is None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="target_order_index là bắt buộc với chế độ rain / rush.",
+        )
+
+    rows = await search_places(db, limit=None)
+    catalog = [
+        place
+        for place in (_to_place_response(row) for row in rows)
+        if place.editorial_score >= _ALTERNATIVE_MIN_RATING
+    ]
+    items = [item.model_dump() for item in payload.items]
+    options = dict(
+        districts=payload.districts, member_count=payload.member_count, limit=payload.limit
+    )
+    if payload.mode == "budget" and payload.target_order_index is None:
+        pairs = budget_targets(items, payload.day_number, catalog, **options)
+    else:
+        order_index = int(payload.target_order_index or 0)
+        stop = next(
+            (
+                it
+                for it in items
+                if _coerce_day_number(it.get("day_number")) == payload.day_number
+                and it.get("order_index") == order_index
+            ),
+            None,
+        )
+        if stop is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trip item not found")
+        alternatives = find_alternatives(
+            payload.mode, items, payload.day_number, order_index, catalog, **options
+        )
+        pairs = [(stop, alternatives)]
+
+    targets = [
+        AlternativeTarget(
+            day_number=payload.day_number,
+            order_index=int(stop.get("order_index") or 0),
+            place_name=stop.get("place_name"),
+            estimated_cost=int(stop.get("estimated_cost") or 0),
+            distance_from="previous" if payload.mode == "rush" else "stop",
+            alternatives=[_alternative_out(alt) for alt in alternatives],
+        )
+        for stop, alternatives in pairs
+    ]
+    return AlternativesResponse(mode=payload.mode, targets=targets)

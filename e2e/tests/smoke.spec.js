@@ -2,8 +2,21 @@ import { Buffer } from 'node:buffer';
 import { expect, test } from './fixtures.js';
 import snapshot from '../../client/src/lib/catalogSnapshot.json' with { type: 'json' };
 
-// Số địa điểm theo quận lấy từ snapshot để crawl thêm dữ liệu không làm vỡ E2E (T-134).
-const DISTRICT_COUNTS = ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11'].map((d) => snapshot.districts[d]);
+// Số địa điểm theo quận lấy từ snapshot để crawl thêm dữ liệu không làm vỡ E2E (T-134, T-200).
+const DISTRICT_ORDER = ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11', 'Bình Thạnh', 'Thủ Đức'];
+const DISTRICT_EN = {
+  'Quận 1': 'District 1',
+  'Quận 3': 'District 3',
+  'Quận 5': 'District 5',
+  'Quận 10': 'District 10',
+  'Quận 11': 'District 11',
+  'Bình Thạnh': 'Binh Thanh',
+  'Thủ Đức': 'Thu Duc'
+};
+const ACTIVE_DISTRICTS = DISTRICT_ORDER.filter((d) => Object.hasOwn(snapshot.districts, d));
+const DISTRICT_LABELS_EN = ACTIVE_DISTRICTS.map((d) => DISTRICT_EN[d] || d);
+const DISTRICT_COUNTS = ACTIVE_DISTRICTS.map((d) => snapshot.districts[d]);
+const DISTRICT_TRIGGER_RE = new RegExp(`${ACTIVE_DISTRICTS.length} districts`, 'i');
 
 const TRANSPARENT_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
@@ -45,8 +58,8 @@ test.describe('Smoke checks', () => {
       page.getByRole('heading', { level: 1, name: /SAIGON/i })
     ).toBeVisible();
     await expect(page.locator('input[name="hero_days"], input[name="hero_budget"]')).toHaveCount(0);
-    const heroCta = page.getByRole('region', { name: /SAIGON/i }).getByRole('link', { name: 'Plan my trip now' });
-    await expect(heroCta).toHaveAttribute('href', '#plan');
+    const heroCta = page.getByRole('region', { name: 'SAIGON', exact: true }).getByRole('link', { name: 'Plan my trip now' });
+    await expect(heroCta).toHaveAttribute('href', '/plan');
     await expect(
       page.getByRole('heading', { level: 2, name: /One day out in Saigon/i })
     ).toBeVisible();
@@ -70,7 +83,8 @@ test.describe('Smoke checks', () => {
     await expect(page.getByRole('link', { name: 'My Trips' })).toBeVisible();
 
     await heroCta.click();
-    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeFocused();
+    await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeVisible();
     expect(pageErrors, 'Unexpected uncaught page errors on /').toEqual([]);
     expect(consoleErrors, 'Unexpected console.error logs on /').toEqual([]);
   });
@@ -129,7 +143,7 @@ test.describe('Smoke checks', () => {
   test('district totals and social notices on the landing page', async ({ page }) => {
     await page.goto('/');
     const zones = page.locator('#khu');
-    await expect(zones.locator('dt')).toHaveText(['District 1', 'District 3', 'District 5', 'District 10', 'District 11']);
+    await expect(zones.locator('dt')).toHaveText(DISTRICT_LABELS_EN);
     await expect(zones.locator('dd')).toHaveText(DISTRICT_COUNTS.map((n) => `${n} places`));
     await expect(page.locator('#cach-dung, a[href="#cach-dung"]')).toHaveCount(0);
     const footer = page.getByRole('contentinfo');
@@ -161,10 +175,10 @@ test.describe('Smoke checks', () => {
 
   test('hero lists district coverage on hover, click toggle, and focus', async ({ page }) => {
     await page.goto('/');
-    const trigger = page.getByRole('button', { name: /5 districts/i });
+    const trigger = page.getByRole('button', { name: DISTRICT_TRIGGER_RE });
     const list = page.locator('#hero-districts');
     await trigger.hover();
-    await expect(list.getByRole('listitem')).toHaveCount(5);
+    await expect(list.getByRole('listitem')).toHaveCount(ACTIVE_DISTRICTS.length);
     await expect(list.getByText(String(DISTRICT_COUNTS[0]), { exact: true })).toBeVisible();
     await trigger.click();
     await expect(list).toBeHidden();
@@ -194,7 +208,7 @@ test.describe('Smoke checks', () => {
     });
     test('tap opens and closes district counts', async ({ page }) => {
       await page.goto('/');
-      const trigger = page.getByRole('button', { name: /5 districts/i });
+      const trigger = page.getByRole('button', { name: DISTRICT_TRIGGER_RE });
       await trigger.tap();
       await expect(page.locator('#hero-districts')).toBeVisible();
       await trigger.tap();
@@ -217,8 +231,9 @@ test.describe('Smoke checks', () => {
     await page.waitForTimeout(1100);
     const angleAfter = await landmark.getAttribute('data-angle');
     expect(angleAfter, 'Reduced motion must keep Landmark 81 angle fixed').toBe(angleBefore);
-    await page.getByRole('link', { name: 'Plan my trip now', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeFocused();
+    await page.getByRole('region', { name: 'SAIGON', exact: true }).getByRole('link', { name: 'Plan my trip now', exact: true }).click();
+    await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeVisible();
   });
 
   test('hero centers noAccount under CTA at 1440/390/360 and Landmark 81 auto-rotates without caption', async ({ page }) => {
@@ -359,7 +374,8 @@ test.describe('Smoke checks', () => {
     await expect(stops.first()).toBeVisible();
     expect(await stops.count()).toBeGreaterThanOrEqual(1);
     await expect(
-      itinerary.getByRole('heading', { level: 3, name: 'Nhà thờ Đức Bà Sài Gòn' })
+      // First demo stop is a real catalog place since T-221 (no demo-* ids any more).
+      itinerary.getByRole('heading', { level: 3, name: 'Nhà hát Thành phố Hồ Chí Minh' })
     ).toBeVisible();
 
     await expect(page.getByText('Day 1 Map')).toBeVisible();

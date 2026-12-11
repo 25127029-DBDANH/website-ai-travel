@@ -1,80 +1,72 @@
 import { useReducedMotion } from 'motion/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import TripForm from '../components/TripForm.jsx';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import DayRouteStory from '../components/landing/DayRouteStory.jsx';
 import HeroSignboard from '../components/landing/HeroSignboard.jsx';
 import LandingFooter from '../components/landing/LandingFooter.jsx';
 import LandingHeader from '../components/landing/LandingHeader.jsx';
 import ZonesSection from '../components/landing/ZonesSection.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
-import { PLACES } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
-import { fetchLandingCatalog, summarizeCatalogStats } from '../lib/landingData.js';
+import { fetchLandingStats, summarizeCatalogStats } from '../lib/landingData.js';
 
 const FAQ_NUMBERS = [1, 2, 3, 4, 5];
+// The sample day route reads the build-time snapshot (real ids, hours, photos), so the
+// landing page never pages the whole catalog (T-221).
+const NO_LIVE_PLACES = [];
+const SNAPSHOT_SUMMARY = summarizeCatalogStats();
 
 export default function LandingPage() {
   const { t } = useI18n();
   const location = useLocation();
+  const navigate = useNavigate();
   const reduced = useReducedMotion();
 
-  const [catalogState, setCatalogState] = useState(() => ({
-    places: [],
-    total: null
-  }));
-  const [focusTrigger, setFocusTrigger] = useState(0);
+  const [liveSummary, setLiveSummary] = useState(null);
   const [openFaqs, setOpenFaqs] = useState(() => ({ 0: true }));
   const [showMobileBar, setShowMobileBar] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetchLandingCatalog().then((res) => {
-      if (cancelled || !res) return;
-      setCatalogState((prev) =>
-        prev.places === res.places && prev.total === res.total
-          ? prev
-          : { places: res.places, total: res.total }
-      );
+    fetchLandingStats().then((summary) => {
+      if (!cancelled && summary) setLiveSummary(summary);
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const catalogSummary = useMemo(
-    () => summarizeCatalogStats(catalogState.places, catalogState.total),
-    [catalogState.places, catalogState.total]
-  );
+  const catalogSummary = liveSummary ?? SNAPSHOT_SUMMARY;
 
-  // Chỉ cuộn và focus khi URL thực sự có hash (vd /#plan); mở / giữ nguyên đầu trang.
+  // Chuyển hướng đường dẫn cũ /#plan sang trang /plan riêng biệt; các hash khác cuộn bình thường.
   useEffect(() => {
     if (!location.hash) return undefined;
+    if (location.hash === '#plan') {
+      navigate('/plan', { replace: true });
+      return undefined;
+    }
     const targetId = location.hash.slice(1);
     const target = document.getElementById(targetId);
     if (!target) return undefined;
     const rafId = requestAnimationFrame(() => {
       target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
-      if (targetId === 'plan') {
-        setFocusTrigger((n) => n + 1);
-      }
     });
     return () => cancelAnimationFrame(rafId);
-  }, [location.hash, reduced]);
+  }, [location.hash, navigate, reduced]);
 
-  // Thanh nút nổi dưới màn hình điện thoại: chỉ hiện khi đã qua hero và chưa tới #plan.
+  // Thanh nút nổi dưới màn hình điện thoại: hiện sau khi cuộn qua phần đầu hero.
   useEffect(() => {
     let ticking = false;
     const updateBar = () => {
       ticking = false;
       const heroEl = document.getElementById('hero-heading')?.closest('section');
       const planEl = document.getElementById('plan');
-      if (!heroEl || !planEl) {
+      if (!heroEl) {
         setShowMobileBar(false);
         return;
       }
       const pastHero = window.scrollY > heroEl.offsetHeight * 0.78;
-      const beforePlan = planEl.getBoundingClientRect().top > window.innerHeight * 0.45;
+      const beforePlan = !planEl || planEl.getBoundingClientRect().top > window.innerHeight * 0.55;
       const next = pastHero && beforePlan;
       setShowMobileBar((prev) => (prev === next ? prev : next));
     };
@@ -92,31 +84,15 @@ export default function LandingPage() {
     };
   }, []);
 
-  const scrollToPlan = useCallback(() => {
-    document.getElementById('plan')?.scrollIntoView({
-      behavior: reduced ? 'auto' : 'smooth',
-      block: 'start'
-    });
-  }, [reduced]);
-
-  const handleJumpPlan = useCallback(
-    (event) => {
-      event?.preventDefault();
-      scrollToPlan();
-      setFocusTrigger((n) => n + 1);
-    },
-    [scrollToPlan]
-  );
-
   return (
     <div className="min-h-screen bg-vn-paper text-vn-ink selection:bg-vn-lacquer selection:text-white">
-      <LandingHeader onJumpPlan={handleJumpPlan} />
+      <LandingHeader />
 
       <main id="main-content" tabIndex={-1} className="outline-none">
-        <HeroSignboard catalogSummary={catalogSummary} onJumpPlan={handleJumpPlan} />
+        <HeroSignboard catalogSummary={catalogSummary} />
 
         <DayRouteStory
-          catalogPlaces={catalogState.places.length ? catalogState.places : PLACES}
+          catalogPlaces={NO_LIVE_PLACES}
           totalPlaces={catalogSummary.totalPlaces}
         />
 
@@ -161,7 +137,7 @@ export default function LandingPage() {
                     }}
                     className="border-b border-vn-rule last:border-b-0"
                   >
-                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 rounded-lg py-5 font-serif text-[21px] font-normal leading-[1.25] text-vn-ink touch-manipulation select-none sm:text-[24px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
+                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 rounded-lg py-5 text-[20px] font-semibold leading-[1.25] text-vn-ink touch-manipulation select-none sm:text-[22px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
                       <span>{t(`landing.faq.q${qNum}.q`)}</span>
                       <span aria-hidden="true" className="faq-pm" />
                     </summary>
@@ -182,24 +158,30 @@ export default function LandingPage() {
         >
           <div aria-hidden="true" className="landing-backdrop landing-backdrop--plan" />
           <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-10">
-            <div className="mb-8 inline-block max-w-[54ch] rounded-2xl border border-vn-paper/15 bg-vn-ink/[0.78] px-5 py-4 shadow-[0_20px_44px_-22px_rgba(0,0,0,0.7)] sm:mb-10 sm:px-7 sm:py-5">
+            <div className="max-w-[54ch] rounded-2xl border border-vn-paper/15 bg-vn-ink/[0.84] px-6 py-6 shadow-[0_20px_44px_-22px_rgba(0,0,0,0.7)] sm:px-8 sm:py-7">
               <h2
                 id="plan-heading"
-                className="editorial-h2 text-[clamp(34px,5vw,60px)] text-vn-paper-hi"
+                className="editorial-h2 text-[clamp(30px,4.5vw,52px)] text-vn-paper-hi"
               >
                 {t('form.title')}
               </h2>
-              <p className="mt-3 text-[17.5px] leading-[1.6] text-vn-paper">
+              <p className="mt-3 text-[16.5px] leading-[1.6] text-vn-paper">
                 {t('form.subtitle')}
               </p>
+              <div className="mt-5">
+                <Link to="/plan" className="btn-lacquer w-full sm:w-auto sm:whitespace-nowrap">
+                  {t('hero.cta')}
+                  <span aria-hidden="true" className="btn-lacquer-arrow">
+                    →
+                  </span>
+                </Link>
+              </div>
             </div>
-
-            <TripForm focusTrigger={focusTrigger} />
           </div>
         </section>
       </main>
 
-      <LandingFooter catalogSummary={catalogSummary} onJumpPlan={handleJumpPlan} />
+      <LandingFooter catalogSummary={catalogSummary} />
 
       <div
         aria-hidden={!showMobileBar}
@@ -208,17 +190,16 @@ export default function LandingPage() {
           showMobileBar ? 'visible translate-y-0' : 'invisible pointer-events-none translate-y-full'
         )}
       >
-        <a
-          href="#plan"
+        <Link
+          to="/plan"
           tabIndex={showMobileBar ? 0 : -1}
-          onClick={handleJumpPlan}
           className="btn-lacquer w-full"
         >
           {t('landing.nav.planShort')}
           <span aria-hidden="true" className="btn-lacquer-arrow">
             →
           </span>
-        </a>
+        </Link>
       </div>
     </div>
   );

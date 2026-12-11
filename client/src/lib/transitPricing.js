@@ -227,7 +227,7 @@ export function recalculateDayTransits(
     const currIdx = dayIndices[pos];
     const currItem = nextItems[currIdx];
     const origin = pos > 0 ? nextItems[prevIdx] : resolvePointCoords(startPoint);
-    if (pos === 0 && !currItem?.transit_info) continue;
+    if (pos === 0 && !origin && !currItem?.transit_info) continue;
     // Tuyệt đối giữ nguyên điểm và chặng đã check-in ("Đã đến")
     if (currItem?.visited) continue;
     nextItems[currIdx] = {

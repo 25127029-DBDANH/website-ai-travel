@@ -136,7 +136,7 @@ export default function PaywallModal() {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Crown className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
-                  <p className="font-serif text-base font-bold text-vn-ink">
+                  <p className="text-base font-bold text-vn-ink">
                     {t('billing.paywall.recommended', { plan: upgradeName })}
                   </p>
                 </div>

@@ -28,7 +28,7 @@ async function openStepByStepWizard(page) {
 async function advanceFromWhenWhereToVibe(page) {
   const nextButton = page.getByRole('button', { name: 'Next', exact: true });
   await nextButton.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Meals', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Day plan', exact: true })).toBeVisible();
   await nextButton.click();
   await expect(
     page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })
@@ -36,7 +36,11 @@ async function advanceFromWhenWhereToVibe(page) {
 
   await nextButton.click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Budget', exact: true })
+  ).toBeVisible();
+  await nextButton.click();
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'Options', exact: true })
   ).toBeVisible();
 }
 
@@ -45,7 +49,7 @@ test('402 IP-scope paywall displays sign-in guidance and preserves form state af
 }) => {
   test.setTimeout(90_000);
 
-  await page.goto('/', { waitUntil: 'load' });
+  await page.goto('/plan', { waitUntil: 'load' });
   await openStepByStepWizard(page);
 
   const twoDaysButton = page.getByRole('button', { name: '2 days, 1 night', exact: true });
@@ -101,17 +105,19 @@ test('402 IP-scope paywall displays sign-in guidance and preserves form state af
   await paywall.getByRole('button', { name: 'Maybe later', exact: true }).click();
   await expect(paywall).toBeHidden();
 
-  // Form stays on landing page with District 3 and 2 days preserved.
-  await expect(page).toHaveURL(/\/(?:#.*)?$/);
+  // Form stays on /plan with District 3 and 2 days preserved.
+  await expect(page).toHaveURL(/\/plan(?:#.*)?$/);
   await expect(
-    page.getByRole('heading', { level: 3, name: 'Budget & interests', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Options', exact: true })
   ).toBeVisible();
 
   const back = page.getByRole('button', { name: 'Back', exact: true });
   await back.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Budget', exact: true })).toBeVisible();
+  await back.click();
   await expect(page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })).toBeVisible();
   await back.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Meals', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Day plan', exact: true })).toBeVisible();
   await back.click();
   await expect(page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })).toBeVisible();
   await expect(twoDaysButton).toHaveAttribute('aria-pressed', 'true');
@@ -197,7 +203,7 @@ test('register, upgrade to Plus via mock checkout, verify Settings + header badg
   });
 
   await test.step('Create a 10-day trip successfully on Plus plan (Free allows up to 7 days)', async () => {
-    await page.goto('/', { waitUntil: 'load' });
+    await page.goto('/plan', { waitUntil: 'load' });
     await openStepByStepWizard(page);
 
     await page.getByRole('button', { name: '2 days, 1 night', exact: true }).click();

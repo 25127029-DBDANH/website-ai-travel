@@ -18,7 +18,11 @@ from sqlalchemy import Select, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Place
+from app.services.activity_kinds import CONCRETE_KINDS, SESSIONS, kind_of, session_ok
 from app.services.interests import INTEREST_DEFINITIONS, matches_any, remember_catalog_fields
+
+# The AI planner only uses places rated at least this (endpoints/ai.py _load_catalog).
+_PLANNER_MIN_RATING = 4.0
 
 
 def _apply_place_filters(
@@ -88,6 +92,36 @@ async def active_districts(db: AsyncSession) -> list[dict]:
     return [dict(row) for row in (await db.execute(query)).mappings()]
 
 
+async def catalog_stats(db: AsyncSession) -> dict[str, Any]:
+    """Landing-page counts in one query (T-221); same rules as catalogSnapshot.json."""
+    rows = await db.execute(
+        select(Place.district, Place.category, Place.entry_fee_vnd).where(
+            Place.is_active.is_(True)
+        )
+    )
+    total = food_cafe = cheap_food = 0
+    districts: dict[str, int] = {}
+    categories: dict[str, int] = {}
+    for district, category, fee in rows:
+        total += 1
+        if district:
+            districts[district] = districts.get(district, 0) + 1
+        key = (category or "").lower()
+        if key:
+            categories[key] = categories.get(key, 0) + 1
+        if key in ("food", "cafe"):
+            food_cafe += 1
+            if (fee or 0) <= 100_000:
+                cheap_food += 1
+    return {
+        "total": total,
+        "districts": districts,
+        "categories": categories,
+        "food_cafe_count": food_cafe,
+        "cheap_food_count": cheap_food,
+    }
+
+
 async def count_interest_matches(
     db: AsyncSession, *, interests: list[str], districts: list[str]
 ) -> dict[str, Any]:
@@ -125,6 +159,38 @@ async def count_interest_matches(
         if len(samples) < 6:
             samples.append({field: row[field] for field in ("id", "name_vi", "photo_url")})
     return {"count": count, "samples": samples}
+
+
+async def count_activity_availability(
+    db: AsyncSession, *, districts: list[str]
+) -> dict[str, dict[str, dict[str, int]]]:
+    """Active places per activity kind and session (T-206), for the day-plan form.
+
+    Counts the rows the planner can use (active, rated >= 4.0) in the given districts,
+    or the whole city when none is given. A session counts a place by its best_times.
+    """
+    stmt = select(Place.type_code, Place.category, Place.best_times).where(
+        Place.is_active.is_(True), Place.average_rating >= _PLANNER_MIN_RATING
+    )
+    if districts:
+        stmt = stmt.where(Place.district.in_(districts))
+    kinds = {kind: dict.fromkeys(SESSIONS, 0) for kind in CONCRETE_KINDS}
+    for row in (await db.execute(stmt)).mappings():
+        place = _Row(row["type_code"], row["category"], row["best_times"])
+        kind = kind_of(place)
+        if kind is None:
+            continue
+        for session in SESSIONS:
+            if session_ok(place, session):
+                kinds[kind][session] += 1
+    return {"kinds": kinds}
+
+
+class _Row:
+    __slots__ = ("type_code", "category", "best_times")
+
+    def __init__(self, type_code: str | None, category: str | None, best_times: Any) -> None:
+        self.type_code, self.category, self.best_times = type_code, category, best_times
 
 
 async def search_places(

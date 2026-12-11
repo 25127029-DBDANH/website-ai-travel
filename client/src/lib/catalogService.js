@@ -128,7 +128,7 @@ export const PLACES_CATALOG = [
     suitable_for: ['solo', 'couple', 'friends', 'family'],
     rating: 4.6,
     editorial_score: 4.6,
-    photo_url: photo('pho.png')
+    photo_url: photo('pho.jpg')
   },
   {
     place_id: 'banh-mi-huynh-hoa',
@@ -146,7 +146,7 @@ export const PLACES_CATALOG = [
     suitable_for: ['solo', 'couple', 'friends'],
     rating: 4.5,
     editorial_score: 4.5,
-    photo_url: photo('banh-mi.png')
+    photo_url: photo('banh-mi.jpg')
   },
   {
     place_id: 'com-tam-ba-ghien',
@@ -164,7 +164,7 @@ export const PLACES_CATALOG = [
     suitable_for: ['solo', 'couple', 'friends', 'family'],
     rating: 4.6,
     editorial_score: 4.6,
-    photo_url: photo('pho.png')
+    photo_url: photo('pho.jpg')
   },
   {
     place_id: 'dimsum-tien-phat',
@@ -182,7 +182,7 @@ export const PLACES_CATALOG = [
     suitable_for: ['couple', 'friends', 'family'],
     rating: 4.5,
     editorial_score: 4.5,
-    photo_url: photo('banh-mi.png')
+    photo_url: photo('banh-mi.jpg')
   },
   {
     place_id: 'pho-am-thuc-vinh-khanh',
@@ -200,7 +200,7 @@ export const PLACES_CATALOG = [
     suitable_for: ['friends', 'couple'],
     rating: 4.5,
     editorial_score: 4.4,
-    photo_url: photo('pho.png')
+    photo_url: photo('pho.jpg')
   },
   {
     place_id: 'cafe-chung-cu-nguyen-hue',

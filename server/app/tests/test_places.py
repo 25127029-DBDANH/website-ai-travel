@@ -21,14 +21,22 @@ from app.utils.time import utc_now
 
 
 def test_places_count_and_distribution():
-    assert len(PLACES) == 511
+    assert len(PLACES) == 1212
     assert Counter(p["district"] for p in PLACES) == {
-        "Quận 1": 139,
-        "Quận 3": 94,
-        "Quận 5": 101,
-        "Quận 10": 107,
-        "Quận 11": 70,
+        "Quận 1": 245,
+        "Quận 3": 167,
+        "Quận 5": 168,
+        "Quận 10": 209,
+        "Quận 11": 96,
+        "Bình Thạnh": 171,
+        "Thủ Đức": 156,
     }
+
+
+def test_catalog_names_unique():
+    """T-199: Place.id = uuid5(name); a repeated name makes seed_places fail (UNIQUE places.id)."""
+    names = Counter(p["name"] for p in PLACES)
+    assert not [n for n, k in names.items() if k > 1]
 
 
 def test_places_required_fields():
@@ -363,8 +371,8 @@ async def test_seed_preserves_identity_for_rename_and_retires_rejected_places(te
         await seed_places(session)
         rows = (await session.scalars(select(Place))).all()
 
-    assert sum(place.is_active for place in rows) == 511
-    assert len(rows) == 511 + len(rejected)
+    assert sum(place.is_active for place in rows) == 1212
+    assert len(rows) == 1212 + len(rejected)
     old = {place.id: place for place in rows}
     assert old["old-0"].is_active
     assert old["old-0"].name == old["old-0"].name_vi == "A Little - Cafe And More"

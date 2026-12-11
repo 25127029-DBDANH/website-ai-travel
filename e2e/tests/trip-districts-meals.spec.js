@@ -13,7 +13,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       await route.continue();
     });
 
-    await page.goto('/');
+    await page.goto('/plan');
     await page.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
     await page.getByRole('button', { name: 'Trong ngày', exact: true }).click();
     await page.locator('#trip-day-start').fill('10:00');
@@ -25,14 +25,18 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
 
     const next = page.getByRole('button', { name: 'Tiếp', exact: true });
     await next.click();
-    const lunch = page.getByRole('group', { name: 'Bữa trưa', exact: true });
-    await lunch.getByRole('switch', { name: 'Có ăn' }).uncheck();
-    const dinner = page.getByRole('group', { name: 'Bữa tối', exact: true });
+    // T-209: bữa ăn chỉ còn công tắc; món + khu vực nằm trong "Tuỳ chỉnh thêm" của buổi.
+    await page.getByRole('switch', { name: 'Bữa trưa', exact: true }).uncheck();
+    const evening = page.getByRole('region', { name: 'Buổi tối' });
+    await evening.locator('summary', { hasText: 'Tuỳ chỉnh thêm' }).click();
+    const dinner = evening.getByRole('group', { name: 'Bữa tối', exact: true });
     await dinner.getByRole('combobox', { name: 'Ăn gì' }).selectOption({ label: 'Món Hoa' });
     await dinner.getByRole('radio', { name: 'Ở quận…' }).check();
     await dinner.getByRole('combobox', { name: 'Quận cho bữa ăn' }).selectOption('Quận 5');
     await next.click();
     await expect(page.getByRole('heading', { name: 'Thông tin đoàn', exact: true })).toBeVisible();
+    await next.click();
+    await expect(page.getByRole('heading', { name: 'Ngân sách', exact: true })).toBeVisible();
     await next.click();
     await page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Concept chuyến đi của bạn' });
@@ -47,6 +51,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
         { meal: 'lunch', want: false, cuisine: 'any', area: 'near_route' },
         { meal: 'dinner', want: true, cuisine: 'chinese', area: 'district', district: 'Quận 5' }
       ]);
+      // T-207: bước "Lịch từng buổi" gửi khung gợi ý điền sẵn cho mẫu chung.
+      expect(requests[stage].activity_slots.length).toBeGreaterThan(0);
+      expect(requests[stage].activity_slots.every(row => row.day === null)).toBeTruthy();
     }
     const { itinerary_items: stops } = await response.json();
     expect(stops.length).toBe(requests.generate.places_per_day);

@@ -16,6 +16,7 @@ import uvicorn
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -50,10 +51,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         ai_provider=ai_provider,
         daily_token_budget=settings.AI_DAILY_TOKEN_BUDGET,
     )
+    # One create_tables() is enough: it already runs create_all + ensure_schema (T-221).
     await create_tables()
     await upgrade_trip_ownership_schema(engine)
     try:
-        await create_tables()
         from app.db.hcmc_data import seed_places
 
         await seed_places()
@@ -68,19 +69,6 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             await ai_provider.aclose()
         await engine.dispose()
 
-
-# ---------------------------------------------------------------------------
-# FastAPI app
-# ---------------------------------------------------------------------------
-app = FastAPI(
-    title="🧭 Sài Gòn Guide — AI Travel Planner API",
-    description="Backend API for the HCMC AI Travel Planner — CSC10014 Group 7",
-    version="2.0.0",
-    docs_url=None if settings.APP_ENV.strip().lower() == "production" else "/docs",
-    redoc_url=None if settings.APP_ENV.strip().lower() == "production" else "/redoc",
-    openapi_url=None if settings.APP_ENV.strip().lower() == "production" else "/openapi.json",
-    lifespan=lifespan,
-)
 
 # ---------------------------------------------------------------------------
 # CORS
@@ -101,9 +89,10 @@ def _resolve_cors_origin_regex(raw_regex: str | None) -> str | None:
     """
     if not raw_regex:
         return None
-    pattern = f"^(?:{raw_regex.strip()})$"
-    if not pattern:
+    cleaned = raw_regex.strip()
+    if not cleaned:
         return None
+    pattern = f"^(?:{cleaned})$"
     try:
         re.compile(pattern)
     except re.error as exc:
@@ -147,10 +136,10 @@ def configure_cors(
             "Idempotency-Key",
             "X-Session-ID",
         ],
+        # Browsers may reuse a preflight for 24 h (Chrome caps it at 2 h) instead of
+        # paying an extra OPTIONS round-trip before each request with custom headers.
+        max_age=86400,
     )
-
-
-configure_cors(app)
 
 
 class SecurityHeadersMiddleware:
@@ -179,18 +168,9 @@ class SecurityHeadersMiddleware:
         await self.application(scope, receive, send_with_security_headers)
 
 
-app.add_middleware(SecurityHeadersMiddleware)
-
 # ---------------------------------------------------------------------------
-# Router (already prefixed with /api/v1)
+# Global exception handlers — return consistent JSON error responses
 # ---------------------------------------------------------------------------
-app.include_router(api_router)
-
-
-# ---------------------------------------------------------------------------
-# Global exception handler — return consistent JSON error responses
-# ---------------------------------------------------------------------------
-@app.exception_handler(PlanLimitReachedError)
 async def plan_limit_reached_handler(request: Request, exc: PlanLimitReachedError):
     return JSONResponse(
         status_code=402,
@@ -205,7 +185,6 @@ async def plan_limit_reached_handler(request: Request, exc: PlanLimitReachedErro
     )
 
 
-@app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
@@ -219,7 +198,6 @@ async def global_exception_handler(request: Request, exc: Exception):
 # ---------------------------------------------------------------------------
 # Root & Health endpoints
 # ---------------------------------------------------------------------------
-@app.get("/")
 async def root():
     return {"status": "ok", "app": "Sài Gòn Guide API", "version": "2.0.0"}
 
@@ -229,7 +207,6 @@ def _get_commit() -> str | None:
     return commit or None
 
 
-@app.get("/health", tags=["Health"])
 async def health_check():
     return {
         "status": "healthy",
@@ -240,7 +217,6 @@ async def health_check():
     }
 
 
-@app.get("/health/ready", tags=["Health"])
 async def readiness_check(db: AsyncSession = Depends(get_db)):
     try:
         await db.execute(text("SELECT 1"))
@@ -270,6 +246,41 @@ async def readiness_check(db: AsyncSession = Depends(get_db)):
         "places": int(places_count),
         "commit": _get_commit(),
     }
+
+
+# ---------------------------------------------------------------------------
+# FastAPI app factory
+# ---------------------------------------------------------------------------
+def create_app() -> FastAPI:
+    is_production = settings.APP_ENV.strip().lower() == "production"
+    application = FastAPI(
+        title="🧭 Sài Gòn Guide — AI Travel Planner API",
+        description="Backend API for the HCMC AI Travel Planner — CSC10014 Group 7",
+        version="2.0.0",
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
+        lifespan=lifespan,
+    )
+
+    # Added before CORS so CORS stays outside GZip; SecurityHeadersMiddleware wraps both.
+    # Catalog JSON is ~400 KB per 100 places raw; responses under 1 KB are not worth the CPU.
+    application.add_middleware(GZipMiddleware, minimum_size=1000)
+    configure_cors(application)
+    application.add_middleware(SecurityHeadersMiddleware)
+
+    application.include_router(api_router)
+
+    application.add_exception_handler(PlanLimitReachedError, plan_limit_reached_handler)
+    application.add_exception_handler(Exception, global_exception_handler)
+
+    application.add_api_route("/", root, methods=["GET"])
+    application.add_api_route("/health", health_check, methods=["GET"], tags=["Health"])
+    application.add_api_route("/health/ready", readiness_check, methods=["GET"], tags=["Health"])
+    return application
+
+
+app = create_app()
 
 
 if __name__ == "__main__":

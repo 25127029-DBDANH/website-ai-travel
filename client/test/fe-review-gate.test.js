@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { selectBudgetTargetStop } from '../src/lib/itineraryAdaptive.js';
+import { rankBudgetOptions } from '../src/lib/itineraryAdaptive.js';
 import { _resetBodyScrollLockForTests, lockBodyScroll } from '../src/hooks/useFocusTrap.js';
 
 const readSrc = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
@@ -109,8 +109,10 @@ test('PlaceDrawer closes before confirm-visited modal and CheckinModal/Itinerary
   assert.ok(checkin.includes('max-h-[90dvh]'));
   assert.ok(checkin.includes('overflow-y-auto'));
   assert.ok(checkin.includes('htmlFor={noteInputId}'));
-  assert.ok(checkin.includes('ALLOWED_IMAGE_TYPES'));
-  assert.ok(checkin.includes('MAX_PHOTO_BYTES'));
+  // T-213: kiểm loại ảnh + giới hạn ảnh gốc 20 MB nằm ở lib/checkinPhoto.js, modal vẫn chặn trước khi xử lý.
+  assert.ok(checkin.includes('isAllowedCheckinFile(file)'));
+  assert.ok(checkin.includes('file.size > MAX_CHECKIN_SOURCE_BYTES'));
+  assert.ok(checkin.includes('prepareCheckinPhoto(file)'));
   assert.ok(checkin.includes("e.target.value = ''"));
   assert.ok(checkin.includes('const [reading, setReading] = useState(false)'));
   assert.ok(checkin.includes('disabled={saving || reading}'));
@@ -120,9 +122,10 @@ test('PlaceDrawer closes before confirm-visited modal and CheckinModal/Itinerary
   assert.ok(panel.includes('allDayVisited'));
   assert.ok(panel.includes('hasUnvisitedTransitLeg'));
   assert.ok(panel.includes('disabled={allDayVisited || !hasUnvisitedTransitLeg}'));
-  assert.ok(panel.includes('selectBudgetTargetStop(dayItems, budgetOptions)'));
-  const candidate = { order_index: 1, place_id: 'cafe', estimated_cost: 55000 };
-  assert.equal(selectBudgetTargetStop([candidate]), null);
-  const moreExpensive = { ...candidate, estimated_cost: 55001 };
-  assert.equal(selectBudgetTargetStop([moreExpensive]), moreExpensive);
+  assert.ok(panel.includes('rankBudgetOptions(currentAlternatives.targets, dayItems, budgetOptions)'));
+  const stop = { day_number: 1, order_index: 1, place_id: 'cafe', estimated_cost: 55000 };
+  const same = { place_id: 'same', estimated_cost: 55000 };
+  assert.equal(rankBudgetOptions([{ order_index: 1, alternatives: [same] }], [stop]), null);
+  const cheaper = { place_id: 'cheaper', estimated_cost: 54999 };
+  assert.equal(rankBudgetOptions([{ order_index: 1, alternatives: [cheaper] }], [stop]).choices[0].netSavings, 1);
 });

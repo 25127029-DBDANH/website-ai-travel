@@ -22,6 +22,10 @@ import {
 } from '../src/lib/tripFormLogic.js';
 import { DISTRICTS, hasParsedTripContent } from '../src/lib/tripOptions.js';
 import { formatVnd } from '../src/lib/format.js';
+import { sessionKinds, slotsFromTemplate, suggestedActivitySlots } from '../src/lib/activityKinds.js';
+
+// T-207: kind của mẫu chung theo buổi, để so ngắn gọn.
+const plan = (form) => ['morning', 'afternoon', 'evening'].map((s) => sessionKinds(form.activity_slots, null, s));
 
 const NOW = new Date('2026-11-24T02:00:00Z');
 
@@ -51,16 +55,17 @@ test('parseTripSentence: handles 7 Vietnamese sample sentences including triệu
   assert.equal(s2.transportation, 'public');
   assert.deepEqual(s2.preferences, ['culture', 'nature']);
 
-  // 3. Weekend couple + "k" budget + Thảo Điền (unsupported district) + grab car + nightlife
+  // 3. Weekend couple + "k" budget + Thảo Điền (Thủ Đức catalog district) + grab car + nightlife
   const s3 = parseTripSentence(
     'Cuối tuần cặp đôi ở Thảo Điền 800k, thích cà phê và nightlife, đi grab car',
     NOW
   );
   assert.equal(s3.days, 2);
   assert.equal(s3.companions, 'couple');
-  assert.equal(s3.district, null);
-  assert.deepEqual(s3.districts, []);
-  assert.deepEqual(s3.unsupported_districts, ['Thủ Đức']);
+  assert.equal(s3.district, 'Thủ Đức');
+  assert.deepEqual(s3.districts, ['Thủ Đức']);
+  assert.equal(s3.start_location, 'Thủ Đức, TP. Hồ Chí Minh');
+  assert.deepEqual(s3.unsupported_districts, []);
   assert.equal(s3.budget, 800_000);
   assert.equal(s3.transportation, 'grab_car');
   assert.deepEqual(s3.preferences, ['cafe', 'nightlife']);
@@ -224,8 +229,9 @@ test('applyParsedToForm fills fields and reverts untouched fields on re-parse', 
   assert.equal(first.form.group_size, 4);
   assert.equal(first.form.budget, 3_000_000);
   assert.deepEqual(first.form.dietary, ['vegetarian']);
-  // T-044: preferences cũ của parser được map ngược sang interests (food → 2 key, cafe → 1 key).
-  assert.deepEqual(first.form.interests, ['street_food', 'cafe_hopping', 'local_classics']);
+  // T-207: preferences của parser thành gợi ý kind cho mẫu chung (food → dessert, cafe → cafe).
+  assert.deepEqual(plan(first.form), [['sightseeing'], ['dessert'], ['cafe']]);
+  assert.equal(first.form.activity_slots_custom, true);
 
   // Second parse without budget reverts previous untouched parse cleanly
   const second = applyParsedToForm(
@@ -238,7 +244,12 @@ test('applyParsedToForm fills fields and reverts untouched fields on re-parse', 
   assert.equal(second.form.group_size, 1);
   assert.equal(second.form.budget, 3_000_000);
   assert.deepEqual(second.form.dietary, []);
-  assert.deepEqual(second.form.interests, ['cafe_hopping']);
+  assert.deepEqual(plan(second.form), [['sightseeing'], ['cafe'], ['night']]);
+
+  // Câu thứ ba không nói sở thích → trả mẫu về gợi ý mặc định (nhóm chưa bị sửa tay).
+  const third = applyParsedToForm(second.form, parseTripSentence('4 ngày đi một mình', NOW), second.parse);
+  assert.deepEqual(third.form.activity_slots, suggestedActivitySlots());
+  assert.equal(third.form.activity_slots_custom, false);
 });
 
 test('buildAiRequest produces payload conforming to server TripConceptRequest schema', () => {
@@ -249,11 +260,17 @@ test('buildAiRequest produces payload conforming to server TripConceptRequest sc
     group_size: 5,
     budget: 5_000_000.4,
     transport_mode: 'metro_walking',
+    // Field cũ bị bỏ qua: interests / pace giờ suy ra từ activity_slots (T-207).
     interests: ['street_food', 'cafe_hopping', 'history'],
     pace_override: 'relaxed',
+    activity_slots: [
+      ...slotsFromTemplate({ morning: ['sightseeing'], afternoon: ['dessert', 'cafe'], evening: [] }),
+      { day: 2, session: 'evening', kind: 'night' }
+    ],
+    activity_slots_custom: true,
     custom_notes: 'Đi cùng người lớn tuổi',
     dietary: ['vegetarian', 'no_seafood'],
-    avoid_districts: ['Quận 10', 'Quận 11', 'Bình Thạnh']
+    avoid_districts: ['Quận 10', 'Quận 11', 'Quận 7']
   };
 
   const req = buildAiRequest(form);
@@ -261,38 +278,47 @@ test('buildAiRequest produces payload conforming to server TripConceptRequest sc
   assert.equal(req.budget, 5_000_000);
   assert.equal(req.days, 2);
   assert.deepEqual(req.districts, ['Thủ Đức']);
-  assert.equal(req.places_per_day, 3);
+  // 2 bữa (trưa, tối trong khung mặc định 08:30–22:00) + 3 khung mẫu chung = 5 điểm/ngày.
+  assert.equal(req.places_per_day, 5);
   assert.equal(req.companion, 'friends');
   assert.equal(req.member_count, 5);
   assert.equal(req.transport_mode, 'public');
-  assert.deepEqual(req.preferences, ['food', 'cafe', 'culture']);
-  assert.equal(req.pace, 'relaxed');
-  assert.equal(req.vibe_energy, 25);
+  assert.deepEqual(req.preferences, ['culture', 'food', 'cafe', 'nightlife']);
+  assert.equal(req.pace, 'moderate');
+  assert.equal(req.vibe_energy, 50);
   assert.equal(req.vibe_spend, 20);
-  assert.deepEqual(req.interests, ['street_food', 'cafe_hopping', 'history']);
+  assert.deepEqual(req.interests, ['history', 'museums_art', 'street_food', 'cafe_hopping', 'nightlife_street']);
+  assert.deepEqual(req.activity_slots, [
+    { day: null, session: 'morning', kind: 'sightseeing' },
+    { day: null, session: 'afternoon', kind: 'dessert' },
+    { day: null, session: 'afternoon', kind: 'cafe' },
+    { day: 2, session: 'evening', kind: 'night' }
+  ]);
   assert.equal(req.special_notes, 'Đi cùng người lớn tuổi');
   assert.ok(req.special_notes.length <= 500);
   assert.deepEqual(req.dietary, ['vegetarian', 'no_seafood']);
   assert.deepEqual(req.avoid_districts, ['Quận 10', 'Quận 11']);
 });
 
-test('validateTripForm requires start_location, positive budget, and at least one preference', () => {
+test('validateTripForm requires start_location, positive budget, and at least one activity per day', () => {
   const valid = validateTripForm(defaultTripForm());
   assert.equal(valid.valid, true);
 
   const invalid = validateTripForm(
-    { ...defaultTripForm('   '), days: 15, interests: [], budget: 0 },
+    { ...defaultTripForm('   '), days: 15, activity_slots: [], budget: 0 },
     '0'
   );
   assert.equal(invalid.valid, false);
   assert.equal(invalid.errors.start_location, 'start');
   assert.equal(invalid.errors.days, 'days');
   assert.equal(invalid.errors.budget, 'budget');
-  assert.equal(invalid.errors.interests, 'interests');
-  // Quá 5 sở thích hoặc key lạ cũng không hợp lệ.
-  const tooMany = ['street_food', 'history', 'markets', 'parks', 'riverside', 'chinatown'];
-  assert.equal(validateTripForm({ ...defaultTripForm(), interests: tooMany }).errors.interests, 'interests');
-  assert.equal(validateTripForm({ ...defaultTripForm(), interests: ['food'] }).errors.interests, 'interests');
+  // T-207: sở thích không còn hỏi; thay bằng luật khung hoạt động.
+  assert.equal(invalid.errors.interests, undefined);
+  assert.equal(invalid.errors.activity_slots, 'activity_empty_day');
+  const three = [0, 1, 2].map(() => ({ day: null, session: 'afternoon', kind: 'cafe' }));
+  assert.equal(validateTripForm({ ...defaultTripForm(), activity_slots: three }).errors.activity_slots, 'activity_max');
+  const nightMorning = [{ day: null, session: 'morning', kind: 'night' }];
+  assert.equal(validateTripForm({ ...defaultTripForm(), activity_slots: nightMorning }).errors.activity_slots, 'activity_night');
 });
 
 test('TripForm i18n keys exist in both vi and en and TripForm uses no decorative gradients', () => {
@@ -353,14 +379,14 @@ test('T-168: 8 regression sentences cover Q10/Q11, unsupported districts, multi-
   assert.equal(f1.form.start_location, 'Quận 10, TP. Hồ Chí Minh');
   assert.ok(describeFilledFields(f1.parse.keys, f1.form, tVi, formatVnd, 'vi').some((b) => b.includes('Quận 10, Quận 11')));
 
-  // 2. Unsupported districts (Bình Thạnh, Thủ Đức, Q4, Q7, Phú Nhuận) -> never filled, reported via missingParsedLabels
-  const p2 = parseTripSentence('Muốn đi Bình Thạnh và Thủ Đức', NOW);
+  // 2. Unsupported districts (Q4, Q7, Phú Nhuận) -> never filled, reported via missingParsedLabels
+  const p2 = parseTripSentence('Muốn đi Quận 7 và Phú Nhuận', NOW);
   assert.equal(p2.district, null);
   assert.deepEqual(p2.districts, []);
   assert.equal(p2.start_location, null);
-  assert.deepEqual(p2.unsupported_districts, ['Bình Thạnh', 'Thủ Đức']);
+  assert.deepEqual(p2.unsupported_districts, ['Quận 7', 'Phú Nhuận']);
   assert.equal(hasParsedTripContent(p2), false);
-  assert.ok(missingParsedLabels(p2, tVi).some((msg) => msg.includes('Bình Thạnh, Thủ Đức')));
+  assert.ok(missingParsedLabels(p2, tVi).some((msg) => msg.includes('Quận 7, Phú Nhuận')));
   const f2 = applyParsedToForm(defaultTripForm(), p2);
   assert.equal(f2.form.districts, null);
   assert.equal(f2.form.start_location, 'Quận 1, TP. Hồ Chí Minh');
@@ -383,7 +409,7 @@ test('T-168: 8 regression sentences cover Q10/Q11, unsupported districts, multi-
   assert.equal(p4.companions, 'family');
   assert.deepEqual(p4.preferences, ['food']);
   const f4 = applyParsedToForm(defaultTripForm(), p4);
-  assert.deepEqual(f4.form.interests, ['street_food', 'local_classics']);
+  assert.deepEqual(plan(f4.form), [['sightseeing'], ['dessert'], ['night']]);
 
   const p4b = parseTripSentence('Không muốn đi chùa, ko thích mua sắm, không cần cà phê, tránh quán bar', NOW);
   assert.deepEqual(p4b.preferences, []);
@@ -401,7 +427,7 @@ test('T-168: 8 regression sentences cover Q10/Q11, unsupported districts, multi-
   assert.deepEqual(f5.form.districts, ['Quận 5']);
   assert.equal(f5.form.companions, 'couple');
   assert.equal(f5.form.group_size, 2);
-  assert.deepEqual(f5.form.interests, defaultTripForm().interests);
+  assert.deepEqual(f5.form.activity_slots, defaultTripForm().activity_slots);
 
   const p5b = parseTripSentence('Cặp đôi đi Bùi Viện và Nguyễn Huệ 1 ngày', NOW);
   assert.deepEqual(p5b.districts, ['Quận 1']);
@@ -468,37 +494,65 @@ test('T-168: 8 regression sentences cover Q10/Q11, unsupported districts, multi-
   assert.equal(f8.form.companions, 'friends');
   assert.equal(f8.form.group_size, 4);
   assert.equal(f8.form.budget, 3_000_000);
-  assert.deepEqual(f8.form.interests, ['street_food', 'nightlife_street', 'local_classics']);
+  assert.deepEqual(plan(f8.form), [['sightseeing'], ['dessert'], ['night']]);
 });
 
-test('T-168: single district source accepts Q10/Q11 and strips Bình Thạnh across parser, request, and StepFinetune', () => {
-  assert.deepEqual(DISTRICTS, ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11']);
+test('T-200: 7 active districts accept Bình Thạnh & Thủ Đức and strip unsupported Q7 across parser, request, and StepFinetune', () => {
+  const expectedSeven = ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11', 'Bình Thạnh', 'Thủ Đức'];
+  assert.deepEqual(DISTRICTS, expectedSeven);
   assert.deepEqual(
     CATALOG_DISTRICTS.map((d) => d.name),
-    ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11']
+    expectedSeven
   );
 
-  // Parser & applyParsedToForm accept Q10/Q11 in avoid_districts and ignore Bình Thạnh
-  const parsedAvoid = parseTripSentence('2 ngày ở Quận 1, tránh Quận 10, Quận 11 và Bình Thạnh', NOW);
-  assert.deepEqual(parsedAvoid.avoid_districts, ['Quận 10', 'Quận 11']);
+  // Parser & applyParsedToForm accept Q10, Bình Thạnh, Thủ Đức in avoid_districts and ignore Quận 7
+  const parsedAvoid = parseTripSentence('2 ngày ở Quận 1, tránh Quận 10, Bình Thạnh và Quận 7', NOW);
+  assert.deepEqual(parsedAvoid.avoid_districts, ['Quận 10', 'Bình Thạnh']);
   const appliedAvoid = applyParsedToForm(defaultTripForm(), parsedAvoid);
-  assert.deepEqual(appliedAvoid.form.avoid_districts, ['Quận 10', 'Quận 11']);
+  assert.deepEqual(appliedAvoid.form.avoid_districts, ['Quận 10', 'Bình Thạnh']);
 
-  // buildAiRequest keeps Q10/Q11 and drops Bình Thạnh
+  // buildAiRequest keeps active districts (incl. Bình Thạnh, Thủ Đức) and drops Quận 7
   const req = buildAiRequest({
     ...defaultTripForm(),
-    avoid_districts: ['Quận 10', 'Bình Thạnh', 'Quận 11']
+    avoid_districts: ['Quận 10', 'Quận 7', 'Bình Thạnh', 'Thủ Đức']
   });
-  assert.deepEqual(req.avoid_districts, ['Quận 10', 'Quận 11']);
+  assert.deepEqual(req.avoid_districts, ['Quận 10', 'Bình Thạnh', 'Thủ Đức']);
 
-  // StepFinetune receives districtRows from TripForm -> StepVibe and does not reference CATALOG_DISTRICTS
+  // StepFinetune receives districtRows directly from TripForm and does not reference CATALOG_DISTRICTS
   const stepFinetuneSrc = readFileSync(new URL('../src/components/tripForm/StepFinetune.jsx', import.meta.url), 'utf8');
-  const stepVibeSrc = readFileSync(new URL('../src/components/tripForm/StepVibe.jsx', import.meta.url), 'utf8');
   const tripFormSrc = readFileSync(new URL('../src/components/TripForm.jsx', import.meta.url), 'utf8');
   assert.equal(stepFinetuneSrc.includes('CATALOG_DISTRICTS'), false);
   assert.ok(stepFinetuneSrc.includes('districtRows'));
-  assert.ok(stepVibeSrc.includes('districtRows={districtRows}'));
   assert.ok(tripFormSrc.includes('districtRows={districtRows}'));
+});
+
+test('T-200: parser ticks Bình Thạnh & Thủ Đức (accented/unaccented/prefixed) and never ticks Quận 7', () => {
+  const btTd = parseTripSentence('Bình Thạnh và Thủ Đức, 2 người', NOW);
+  assert.equal(btTd.district, 'Bình Thạnh');
+  assert.deepEqual(btTd.districts, ['Bình Thạnh', 'Thủ Đức']);
+  assert.equal(btTd.group_size, 2);
+  assert.deepEqual(btTd.unsupported_districts, []);
+  const appliedBtTd = applyParsedToForm(defaultTripForm(), btTd);
+  assert.deepEqual(appliedBtTd.form.districts, ['Bình Thạnh', 'Thủ Đức']);
+  assert.equal(appliedBtTd.form.group_size, 2);
+
+  for (const variant of [
+    'Đi q. bình thạnh và tp thủ đức 2 ngày',
+    'Di q. binh thanh va tp. thu duc 2 ngay',
+    '3 days in Binh Thanh and Thu Duc City'
+  ]) {
+    const parsed = parseTripSentence(variant, NOW);
+    assert.deepEqual(parsed.districts, ['Bình Thạnh', 'Thủ Đức'], `Failed variant: ${variant}`);
+    assert.deepEqual(parsed.unsupported_districts, [], `Unexpected unsupported for: ${variant}`);
+  }
+
+  const q7 = parseTripSentence('Quận 7', NOW);
+  assert.equal(q7.district, null);
+  assert.deepEqual(q7.districts, []);
+  assert.deepEqual(q7.unsupported_districts, ['Quận 7']);
+  assert.equal(hasParsedTripContent(q7), false);
+  const appliedQ7 = applyParsedToForm(defaultTripForm(), q7);
+  assert.equal(appliedQ7.form.districts, null);
 });
 
 test('T-168b: per-person budget without headcount multiplies by existing form group_size and describes it in badge', () => {
@@ -573,10 +627,13 @@ test('T-184: hand-typed start_location never gets the old coordinates back on re
   const start = { ...defaultTripForm(), start_location: 'Nhà riêng', start_lat: 10.8, start_lng: 106.7 };
   const first = applyParsedToForm(start, parseTripSentence('2 ngày ở Quận 5, thích ăn uống', NOW));
   assert.equal(first.form.start_location, 'Quận 5, TP. Hồ Chí Minh');
-  assert.equal(first.form.start_lat, null);
+  // T-218 #9: a district-level start resolves to that district's centre, never the old pin.
+  assert.equal(first.form.start_lat, 10.754);
+  assert.equal(first.form.start_lng, 106.6634);
 
   // User types a new address (no geocode yet): coordinates must not jump back to "Nhà riêng".
-  const typed = { ...first.form, start_location: 'Chợ Bến Thành' };
+  // (Typing in StartAddressField clears the coordinates, as the field does.)
+  const typed = { ...first.form, start_location: 'Chợ Bến Thành', start_lat: null, start_lng: null };
   const second = applyParsedToForm(typed, parseTripSentence('3 ngày thích cà phê', NOW), first.parse);
   assert.equal(second.form.start_location, 'Chợ Bến Thành');
   assert.equal(second.form.start_lat, null);

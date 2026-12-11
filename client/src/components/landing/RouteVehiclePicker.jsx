@@ -8,7 +8,7 @@ function VehicleImage({ model, className }) {
     <img
       src={`${vehicleDir}/${model}.webp`}
       srcSet={`${vehicleDir}/${model}.webp 1x, ${vehicleDir}/${model}@2x.webp 2x`}
-      alt="" width="36" height="20" draggable={false} className={className}
+      alt="" width="36" height="20" loading="lazy" decoding="async" draggable={false} className={className}
     />
   );
 }

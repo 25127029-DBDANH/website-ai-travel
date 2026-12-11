@@ -4,6 +4,7 @@ Author  : Ngô Tấn Đạt (Member 3 — Places & Interactive Map)
 
 Endpoints:
     GET  /api/v1/places/search          — search & filter places
+    GET  /api/v1/places/stats           — catalog counts for the landing page (T-221)
     GET  /api/v1/places/{place_id}      — get place detail from the local catalog
     GET  /api/v1/places/nearby          — find nearby places (for Swap feature)
 """
@@ -12,13 +13,16 @@ from __future__ import annotations
 
 from typing import Annotated, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.session import get_db
+from app.db.session import get_db_readonly
+from app.services.catalog_cache import catalog_json
 from app.services.places_service import (
     active_districts,
+    catalog_stats,
+    count_activity_availability,
     count_interest_matches,
     get_nearby_places,
     get_place_by_id,
@@ -30,7 +34,8 @@ router = APIRouter(prefix="/places", tags=["Places"])
 # ---------------------------------------------------------------------------
 # Dependency alias
 # ---------------------------------------------------------------------------
-DBSession = Annotated[AsyncSession, Depends(get_db)]
+# Every endpoint here only reads, so none pays for a COMMIT round-trip (T-221).
+DBSession = Annotated[AsyncSession, Depends(get_db_readonly)]
 
 
 # ---------------------------------------------------------------------------
@@ -38,6 +43,7 @@ DBSession = Annotated[AsyncSession, Depends(get_db)]
 # ---------------------------------------------------------------------------
 @router.get("/search", summary="Tìm kiếm địa điểm TP.HCM")
 async def search_places_endpoint(
+    request: Request,
     db: DBSession,
     q: Optional[str] = Query(None, description="Từ khoá tìm kiếm (tên địa điểm / mô tả)"),
     district: Optional[str] = Query(None, description='Lọc theo quận/huyện, vd: "Quận 1"'),
@@ -57,16 +63,37 @@ async def search_places_endpoint(
     - **category**: lọc theo loại địa điểm
     - **is_indoor**: `true` = trong nhà (bảo tàng, mall…), `false` = ngoài trời
     """
-    places, total = await search_places_with_count(
-        db,
-        q=q,
-        district=district,
-        category=category,
-        is_indoor=is_indoor,
-        limit=limit,
-        offset=offset,
-    )
-    return {"total": total, "results": places}
+
+    async def produce() -> dict:
+        places, total = await search_places_with_count(
+            db,
+            q=q,
+            district=district,
+            category=category,
+            is_indoor=is_indoor,
+            limit=limit,
+            offset=offset,
+        )
+        return {"total": total, "results": places}
+
+    return await catalog_json(request, produce)
+
+
+# ---------------------------------------------------------------------------
+# GET /api/v1/places/stats — one light request instead of paging the whole catalog
+# ---------------------------------------------------------------------------
+class CatalogStats(BaseModel):
+    total: int
+    districts: dict[str, int]
+    categories: dict[str, int]
+    food_cafe_count: int
+    cheap_food_count: int
+
+
+@router.get("/stats", response_model=CatalogStats, summary="Số liệu catalog cho trang chủ")
+async def places_stats(request: Request, db: DBSession):
+    """Tổng số điểm, số điểm theo quận/loại, số quán ăn + cà phê và số quán ≤ 100.000 ₫."""
+    return await catalog_json(request, lambda: catalog_stats(db))
 
 
 # ---------------------------------------------------------------------------
@@ -106,8 +133,8 @@ class DistrictCount(BaseModel):
 @router.get(
     "/districts", response_model=list[DistrictCount], summary="Quận có địa điểm đang hoạt động"
 )
-async def list_districts(db: DBSession):
-    return await active_districts(db)
+async def list_districts(request: Request, db: DBSession):
+    return await catalog_json(request, lambda: active_districts(db))
 
 
 @router.get("/match-count", summary="Đếm địa điểm theo sở thích và quận")
@@ -123,16 +150,45 @@ async def match_count(
     )
 
 
+class SessionCounts(BaseModel):
+    morning: int
+    afternoon: int
+    evening: int
+
+
+class ActivityAvailability(BaseModel):
+    kinds: dict[str, SessionCounts]
+
+
+@router.get(
+    "/activity-availability",
+    response_model=ActivityAvailability,
+    summary="Đếm địa điểm theo loại hoạt động và buổi",
+)
+async def activity_availability(
+    request: Request,
+    db: DBSession,
+    districts: str = Query("", description="Các quận, phân cách bằng dấu phẩy; rỗng = cả TP"),
+):
+    """Số điểm mỗi loại hoạt động (8 loại, trừ `any`) theo buổi sáng/chiều/tối (T-206)."""
+    wanted = [name.strip() for name in districts.split(",") if name.strip()]
+    return await catalog_json(request, lambda: count_activity_availability(db, districts=wanted))
+
+
 # ---------------------------------------------------------------------------
 # GET /api/v1/places/{place_id}  (must come AFTER static routes like /search and /nearby)
 # ---------------------------------------------------------------------------
 @router.get("/{place_id}", summary="Chi tiết một địa điểm")
-async def get_place_detail(place_id: str, db: DBSession):
+async def get_place_detail(place_id: str, request: Request, db: DBSession):
     """Trả về thông tin chi tiết của một địa điểm trong catalog TP.HCM."""
-    place = await get_place_by_id(db, place_id)
-    if not place:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Không tìm thấy địa điểm với id={place_id}",
-        )
-    return place
+
+    async def produce() -> dict:
+        place = await get_place_by_id(db, place_id)
+        if not place:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Không tìm thấy địa điểm với id={place_id}",
+            )
+        return place
+
+    return await catalog_json(request, produce)

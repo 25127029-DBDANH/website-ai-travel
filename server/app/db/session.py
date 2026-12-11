@@ -115,6 +115,16 @@ async def create_tables() -> None:
 # ---------------------------------------------------------------------------
 # FastAPI dependency: yields a DB session, ensures cleanup on error
 # ---------------------------------------------------------------------------
+async def get_db_readonly() -> AsyncGenerator[AsyncSession, None]:
+    """Session for read-only GET endpoints (T-221): no COMMIT round-trip.
+
+    Closing the session rolls back the implicit read transaction, so a GET pays only
+    for its own SELECTs. Never write through this dependency.
+    """
+    async with AsyncSessionLocal() as session:
+        yield session
+
+
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency that provides an async SQLAlchemy session."""
     async with AsyncSessionLocal() as session:

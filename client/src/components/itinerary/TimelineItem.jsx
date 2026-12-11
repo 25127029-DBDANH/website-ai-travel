@@ -5,18 +5,15 @@ import {
   Loader2,
   RefreshCw
 } from 'lucide-react';
-import { useState } from 'react';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { api } from '../../lib/api.js';
-import { isPlanLimitError } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
-import { formatSwapError } from '../../lib/errors.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatClockTime } from '../../lib/preferences.js';
 import CategoryTile from '../CategoryTile.jsx';
 import StopSwapModal from './StopSwapModal.jsx';
 import { useStopPhoto } from './useStopPhoto.js';
+import { useStopSwap } from './useStopSwap.js';
 
 export default function TimelineItem({
   item,
@@ -31,13 +28,8 @@ export default function TimelineItem({
   const { lang, t } = useI18n();
   const prefCtx = usePreferences();
   const timeFormat = prefCtx?.prefs?.timeFormat || '24h';
-  const [showSwapModal, setShowSwapModal] = useState(false);
-  const [selectedReplacement, setSelectedReplacement] = useState(null);
-  const [alternatives, setAlternatives] = useState([]);
-  const [loadingAlternatives, setLoadingAlternatives] = useState(false);
-  const [swapError, setSwapError] = useState('');
-  const [swapReason, setSwapReason] = useState('');
-  const [swapSource, setSwapSource] = useState(null);
+  // T-216: phương án đổi tìm sẵn hiện ngay khi mở modal; "Thêm lựa chọn" mới gọi AI.
+  const swap = useStopSwap({ item, tripId, onSwap });
 
   const isAccepted = Boolean(item.is_accepted);
   const isVisited = Boolean(item.visited);
@@ -45,53 +37,9 @@ export default function TimelineItem({
   const rawTimeSlot = item.time_slot || `${item.start_time || '08:30'} - ${item.end_time || '10:15'}`;
   const timeSlot = formatClockTime(rawTimeSlot, timeFormat);
 
-  const loadSwapSuggestions = async (reason = null) => {
-    setLoadingAlternatives(true);
-    setSwapError('');
-    try {
-      const resolvedTripId = tripId || item.trip_id || undefined;
-      const result = await api.suggestPlaceSwaps({
-        ...(resolvedTripId ? { trip_id: String(resolvedTripId) } : {}),
-        current_item: item,
-        reason: reason?.trim() || null
-      });
-      const alts = result.alternatives || [];
-      setAlternatives(alts);
-      setSwapSource(result.source || 'gemini');
-      setSelectedReplacement(alts[0] || null);
-    } catch (requestError) {
-      setSwapSource(null);
-      if (isPlanLimitError(requestError)) {
-        setShowSwapModal(false);
-        setSwapError('');
-      } else {
-        setSwapError(formatSwapError(t, requestError, 'itinerary.swap.loadError'));
-      }
-    } finally {
-      setLoadingAlternatives(false);
-    }
-  };
-
-  const handleOpenSwapModal = async (e) => {
+  const handleOpenSwapModal = (e) => {
     e?.stopPropagation?.();
-    setAlternatives([]);
-    setSelectedReplacement(null);
-    setSwapError('');
-    setSwapReason('');
-    setSwapSource(null);
-    setShowSwapModal(true);
-    await loadSwapSuggestions();
-  };
-
-  const handleConfirmSwap = async () => {
-    if (!selectedReplacement || !onSwap) return;
-    setSwapError('');
-    try {
-      await onSwap(item, selectedReplacement);
-      setShowSwapModal(false);
-    } catch (requestError) {
-      setSwapError(formatSwapError(t, requestError, 'itinerary.swap.applyError'));
-    }
+    swap.open();
   };
 
   const handleNameClick = (e) => {
@@ -144,7 +92,7 @@ export default function TimelineItem({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
                   className={cn(
-                    'rounded-lg px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums',
+                    'rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums',
                     isVisited
                       ? 'bg-vn-jade-ink text-white'
                       : 'bg-vn-ink text-vn-paper-hi'
@@ -228,22 +176,7 @@ export default function TimelineItem({
         </div>
       </article>
 
-      <StopSwapModal
-        open={showSwapModal}
-        onClose={() => setShowSwapModal(false)}
-        item={item}
-        swapReason={swapReason}
-        onSwapReasonChange={setSwapReason}
-        onSearchReason={loadSwapSuggestions}
-        alternatives={alternatives}
-        selectedReplacement={selectedReplacement}
-        onSelectReplacement={setSelectedReplacement}
-        loadingAlternatives={loadingAlternatives}
-        swapError={swapError}
-        swapSource={swapSource}
-        swapping={swapping}
-        onConfirmSwap={handleConfirmSwap}
-      />
+      <StopSwapModal item={item} swap={swap} swapping={swapping} />
     </>
   );
 }

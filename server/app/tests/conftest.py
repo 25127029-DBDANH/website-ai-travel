@@ -50,12 +50,24 @@ def fake_ai_uses_place_ids(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _reset_rate_limit() -> None:
+def _reset_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.core import rate_limit
+    from app.core.config import settings
+    from app.core.request_ip import reset_request_ip_warnings
     from app.services.geo_service import reset_geo_rate_limit
 
     rate_limit.reset()
     reset_geo_rate_limit()
+    reset_request_ip_warnings()
+    monkeypatch.setattr(settings, "JWT_SECRET", "test-only-jwt-secret-minimum-32-bytes")
+
+
+@pytest.fixture(autouse=True)
+def _reset_catalog_cache() -> None:
+    """Each test seeds its own places, so never serve a previous test's cached JSON."""
+    from app.services.catalog_cache import clear_catalog_cache
+
+    clear_catalog_cache()
 
 
 @pytest_asyncio.fixture
@@ -85,7 +97,7 @@ async def client(
     test_database: tuple[Any, async_sessionmaker[AsyncSession]],
 ) -> AsyncIterator[AsyncClient]:
     """Run requests in-process with an isolated SQLite database."""
-    from app.db.session import get_db
+    from app.db.session import get_db, get_db_readonly
 
     engine, session_factory = test_database
     application = importlib.import_module("main").app
@@ -100,6 +112,7 @@ async def client(
                 raise
 
     application.dependency_overrides[get_db] = override_get_db
+    application.dependency_overrides[get_db_readonly] = override_get_db
     transport = ASGITransport(app=application)
     async with AsyncClient(
         transport=transport,
@@ -109,6 +122,7 @@ async def client(
             yield test_client
         finally:
             application.dependency_overrides.pop(get_db, None)
+            application.dependency_overrides.pop(get_db_readonly, None)
 
 
 @pytest_asyncio.fixture
