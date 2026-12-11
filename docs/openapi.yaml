@@ -968,6 +968,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SmartSwapResponse'
+        '404':
+          description: SWAP_NO_ALTERNATIVES
         '422':
           description: Validation Error
           content:
@@ -975,6 +977,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
         '402': *id001
+  /api/v1/ai/swap-prefetch:
+    post:
+      tags:
+      - AI
+      summary: Tìm sẵn phương án đổi cho mọi điểm của lịch (1 lượt AI)
+      description: 'T-212: 2-3 options per stop, saved with the trip. Not counted in
+        swaps_per_trip.'
+      operationId: prefetch_place_swaps_api_v1_ai_swap_prefetch_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwapPrefetchRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SwapPrefetchResponse'
+        '402':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanLimitErrorOut'
+          description: Payment Required
+        '404':
+          description: NOT_FOUND
+        '429':
+          description: AI_SWAP_PREFETCH_RATE_LIMITED (header Retry-After)
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/transit/estimate:
     post:
       tags:
@@ -2366,6 +2417,7 @@ components:
         reason:
           anyOf:
           - type: string
+            maxLength: 300
           - type: 'null'
           title: Reason
         trip_id:
@@ -2374,6 +2426,13 @@ components:
             maxLength: 64
           - type: 'null'
           title: Trip Id
+        exclude_place_ids:
+          items:
+            type: string
+            maxLength: 64
+          type: array
+          maxItems: 300
+          title: Exclude Place Ids
       type: object
       required:
       - current_item
@@ -2386,13 +2445,21 @@ components:
             $ref: '#/components/schemas/SmartSwapOption'
           type: array
           maxItems: 3
-          minItems: 2
+          minItems: 1
           title: Alternatives
+        source:
+          type: string
+          enum:
+          - gemini
+          - fallback
+          title: Source
+          default: gemini
       type: object
       required:
       - alternatives
       title: SmartSwapResponse
-      description: Hai hoặc ba lựa chọn thay thế để người dùng chọn.
+      description: Một đến ba lựa chọn thay thế; chỉ còn 1 khi danh mục hết điểm cùng
+        loại.
     SubscriptionOut:
       properties:
         id:
@@ -2429,6 +2496,78 @@ components:
       - expires_at
       title: SubscriptionOut
       description: Active or historical subscription summary.
+    SwapPrefetchItem:
+      properties:
+        day_number:
+          type: integer
+          title: Day Number
+        order_index:
+          type: integer
+          title: Order Index
+        place_id:
+          type: string
+          title: Place Id
+        alternatives:
+          items:
+            $ref: '#/components/schemas/SmartSwapOption'
+          type: array
+          maxItems: 3
+          title: Alternatives
+        source:
+          type: string
+          enum:
+          - gemini
+          - fallback
+          title: Source
+          default: fallback
+      type: object
+      required:
+      - day_number
+      - order_index
+      - place_id
+      title: SwapPrefetchItem
+    SwapPrefetchRequest:
+      properties:
+        trip_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Trip Id
+        language:
+          type: string
+          enum:
+          - vi
+          - en
+          - zh
+          - ko
+          - ja
+          title: Language
+          default: vi
+      type: object
+      required:
+      - trip_id
+      title: SwapPrefetchRequest
+      description: Find 2–3 alternatives for every stop of a saved trip in one AI call
+        (T-212).
+    SwapPrefetchResponse:
+      properties:
+        trip_id:
+          type: string
+          title: Trip Id
+        items:
+          items:
+            $ref: '#/components/schemas/SwapPrefetchItem'
+          type: array
+          title: Items
+        ai_called:
+          type: boolean
+          title: Ai Called
+          default: false
+      type: object
+      required:
+      - trip_id
+      - items
+      title: SwapPrefetchResponse
     SystemStatusOut:
       properties:
         ai:

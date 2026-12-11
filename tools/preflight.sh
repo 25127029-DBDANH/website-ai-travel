@@ -138,7 +138,8 @@ run_playwright() {
     in_dir e2e npm ci --no-audit --no-fund >&2 || return 1
     in_dir e2e npx --no-install playwright install chromium >&2 || return 1
   fi
-  CI=1 E2E_BASE_URL="$preview" in_dir e2e npx --no-install playwright test || {
+  # T-216/PR #140: a test that only passes on retry hid a real 404 (CI went red). Flaky = fail here.
+  CI=1 E2E_BASE_URL="$preview" in_dir e2e npx --no-install playwright test --fail-on-flaky-tests || {
     printf 'Báo cáo: %s/e2e/playwright-report/  |  Trace: %s/e2e/test-results/\n' "$root" "$root" >&2
     return 1
   }

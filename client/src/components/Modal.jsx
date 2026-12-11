@@ -5,13 +5,13 @@ import { useFocusTrap } from '../hooks/useFocusTrap.js';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { cn } from '../lib/cn.js';
 
-export default function Modal({ open, onClose, title, children, footer, className }) {
+export default function Modal({ open, onClose, title, children, footer, className, initialFocusRef }) {
   const { t } = useI18n();
   const reduced = useReducedMotion();
   const titleId = useId();
   const dialogRef = useRef(null);
 
-  useFocusTrap({ active: open, containerRef: dialogRef, onClose });
+  useFocusTrap({ active: open, containerRef: dialogRef, onClose, initialFocusRef });
 
   return (
     <AnimatePresence>

@@ -21,6 +21,7 @@ import {
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
 import { namesMatch } from './placeDetail.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
+import { swapExcludeIds } from './swapOptions.js';
 import {
   AUTO_WALK_MAX_KM,
   carsNeededForGroup,
@@ -169,6 +170,8 @@ async function postAiRequest(path, payload, { signal } = {}) {
     else if (response.status === 429) code = 'AI_RATE_LIMITED';
     else if (response.status === 408 || response.status === 504) code = 'AI_SERVICE_TIMEOUT';
     else if (response.status === 502 || response.status === 503) code = 'AI_UNAVAILABLE';
+    // T-216: giữ mã nghiệp vụ của 404 (SWAP_NO_ALTERNATIVES, NOT_FOUND) để giao diện báo đúng.
+    else if (response.status === 404 && /^[A-Z][A-Z0-9_]{2,63}$/.test(parsed.code)) code = parsed.code;
     throw new ApiError(parsed.message, code, response.status);
   }
   return result;
@@ -2481,11 +2484,15 @@ export const api = {
     }
     return postAiRequest('/ai/generate', payload, { signal });
   },
+  // T-216: "Thêm lựa chọn" gửi exclude_place_ids (phương án đã hiện + các điểm khác của lịch)
+  // để backend không trả lại; hết điểm cùng loại thì backend trả 404 SWAP_NO_ALTERNATIVES.
   suggestPlaceSwaps: async (payload = {}) => {
+    const excludeIds = swapExcludeIds(null, [], payload.exclude_place_ids);
     if (!isBackendEnabled()) {
       const current = payload.current_item || {};
+      const excluded = new Set(excludeIds);
       const alternatives = PLACES
-        .filter((p) => p.place_name !== current.place_name)
+        .filter((p) => p.place_name !== current.place_name && !excluded.has(p.place_id))
         .sort((a, b) => Number(b.district === current.district) - Number(a.district === current.district))
         .slice(0, 3)
         .map((p) => ({
@@ -2494,9 +2501,21 @@ export const api = {
           suggested_duration: 60,
           replacement_reason: `Cùng khu vực ${p.district}; chi phí dự kiến ${(p.estimated_cost || 0).toLocaleString('vi-VN')} VND.`,
         }));
+      if (!alternatives.length) {
+        throw new ApiError('SWAP_NO_ALTERNATIVES', 'SWAP_NO_ALTERNATIVES', 404);
+      }
       return { alternatives };
     }
-    return postAiRequest('/ai/swap', payload);
+    return postAiRequest('/ai/swap', { ...payload, exclude_place_ids: excludeIds });
+  },
+
+  // T-216: tìm sẵn 2–3 phương án đổi cho mọi điểm của lịch đã lưu (backend gom 1 lượt AI và
+  // không trừ lượt đổi điểm). Chạy không backend thì trả null: modal tự gọi /ai/swap như trước.
+  prefetchSwapOptions: async (tripId, { signal } = {}) => {
+    const id = String(tripId ?? '').trim();
+    // /trip/demo is built on the fly (id "demo"), not stored, so the backend would answer 404.
+    if (!isBackendEnabled() || !id || id === 'demo') return null;
+    return postAiRequest('/ai/swap-prefetch', { trip_id: id }, { signal });
   },
 
   // =====================================================================
