@@ -234,11 +234,6 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
   await introHeading.scrollIntoViewIfNeeded();
   await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
   await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
-  const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
-  await nextBtn.click();
-  await nextBtn.click();
-  await nextBtn.click();
-  await nextBtn.click();
 
   await walkQuickFillToOptions(page);
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });

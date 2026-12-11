@@ -45,7 +45,8 @@ test.describe('Old browser compatibility (Safari 14 / Chrome 90)', () => {
     await daySection.scrollIntoViewIfNeeded();
     await expect(daySection.locator('[data-stop] [id^=day-name-]').first()).toBeVisible();
 
-    // Mở trang form theo từng bước để chạy activityKinds.js + tripFormLogic.js
+    // Mở trang form theo từng bước để chạy activityKinds.js + tripFormLogic.js (#141: form ở /plan)
+    await page.goto('/plan', { waitUntil: 'load' });
     const wizardBtn = page.getByRole('button', { name: 'Tự chọn từng bước', exact: true });
     await wizardBtn.scrollIntoViewIfNeeded();
     await wizardBtn.click();
