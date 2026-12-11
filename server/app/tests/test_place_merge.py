@@ -162,10 +162,28 @@ def test_indoor_signals(name, label, expected):
     assert merge.indoor_status(name, label, "nha_sach") == (expected, False)
 
 
+def test_new_eateries_are_indoor_unless_outdoor_signal():
+    # T-177: 27 new eateries were saved as outdoor and broke the catalog contract.
+    assert merge.indoor_status("Hủ Tiếu Vĩnh Viễn", "Restaurant", "mon_viet") == (True, False)
+    assert merge.indoor_status("Ốc vỉa hè", "Restaurant", "mon_viet") == (False, False)
+    # T-199: "Phố", "Chợ", "Ốc", "Chè", "Street" in a shop name do not make it outdoor.
+    for name in ("Phở Gà Phố Cổ", "Hủ tiếu mì Chợ Lớn", "Ốc Ghe", "Ben Nghe Street Food"):
+        assert merge.indoor_status(name, "Restaurant", "mon_viet") == (True, False), name
+    assert merge.indoor_status("Chè Tâm Tâm", "Dessert shop", "an_vat") == (True, False)
+
+
 def test_clean_name_preserves_branch():
     assert merge.clean_name("Ngọc Thạch Quán Q1 ( đặc sản chè Hà Nội )") == "Ngọc Thạch Quán Q1"
     assert merge.clean_name("Trạm Ốc | Ốc Ngon Quận 3") == "Trạm Ốc"
     assert merge.clean_name("Chè (Quận 1)... ( đặc sản Sài Gòn ) | Review") == "Chè (Quận 1)"
+
+
+def test_same_name_branch_gets_district():
+    """T-199: Place.id = uuid5(name), so two branches must not share a catalog name."""
+    places = [dict(name="GoGi House", district="Quận 5")]
+    new = merge.unique_name(dict(name="GoGi House", district="Quận 10"), places)
+    assert new["name"] == "GoGi House (Quận 10)"
+    assert merge.unique_name(dict(name="Khác", district="Quận 1"), places)["name"] == "Khác"
 
 
 @pytest.mark.parametrize(

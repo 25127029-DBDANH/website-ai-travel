@@ -160,7 +160,9 @@ test('TripForm uses original baseline defaults (decoupled from quick settings) a
   assert.equal(form.group_size, 1);
   assert.equal('budget_preset' in form, false);
   assert.equal(form.budget, 3_000_000);
-  assert.equal(form.pace_override, null);
+  // T-207: nhịp độ không còn trong form; "Lịch từng buổi" bắt đầu bằng gợi ý điền sẵn.
+  assert.equal('pace_override' in form, false);
+  assert.equal(form.activity_slots_custom, false);
   assert.equal(form.day_start, '');
   assert.equal(form.day_end, '');
 
@@ -171,7 +173,7 @@ test('TripForm uses original baseline defaults (decoupled from quick settings) a
 
   const draftRaw = serializeDraft({
     form: { ...form, start_location: 'Quận 5, TP. Hồ Chí Minh', budget: 1_500_000 },
-    step: 'vibe',
+    step: 'budget',
     sentence: ''
   });
   const parsedDraft = parseDraft(draftRaw);

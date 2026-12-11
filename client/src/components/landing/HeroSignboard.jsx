@@ -1,11 +1,13 @@
 import { motion, useScroll, useTransform } from 'motion/react';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Link } from 'react-router-dom';
 import { usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { drawHeroPhotos } from '../../lib/heroPhotoRotation.js';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { localeTag, useI18n } from '../../i18n/I18nContext.jsx';
 import { badgeKeys, deckKeys, copyFrame } from '../../i18n/translations.js';
 import { cn } from '../../lib/cn.js';
+import { sizedPhotoUrl, thumbnailSrcSet } from '../../lib/itineraryPhoto.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 
 const Landmark81Tower = lazy(() => import('./Landmark81Tower.jsx').catch(() => ({ default: LandmarkPlaceholder })));
@@ -146,12 +148,25 @@ const PHOTO_FRAMES = [
   }
 ];
 
+// Frames render at most ~280 CSS px wide; the catalog stores 800x600 originals (up to
+// 677 KB). Google's lh3 CDN resizes for free, srcSet covers 2x screens (T-214 #5).
+const HERO_SIZES = '(min-width: 640px) 280px, 50vw';
+function heroImage(url) {
+  return { src: sizedPhotoUrl(url, 480, 360) || url, srcSet: thumbnailSrcSet(url) || undefined };
+}
+
 async function preloadHeroPhoto(photo, priority) {
   const image = new Image();
   image.fetchPriority = priority;
   let timeout;
   try {
-    image.src = photo.photo_url;
+    // Same srcset/sizes as the <img>, so the decoded file is the one the frame shows.
+    const { src, srcSet } = heroImage(photo.photo_url);
+    if (srcSet) {
+      image.sizes = HERO_SIZES;
+      image.srcset = srcSet;
+    }
+    image.src = src;
     return await Promise.race([
       image.decode().then(() => true),
       new Promise(resolve => { timeout = setTimeout(() => resolve(false), 8000); })
@@ -240,11 +255,11 @@ function HeroPhotos({ autoRotateOff, hidden, drifts }) {
             >
               <span className={cn('relative block overflow-hidden rounded-[2px]', slot.aspect)}>
                 <span className="quick-hero-photo absolute inset-0">
-                  <img src={previous?.photo_url || slot.fallback} alt="" width={slot.width} height={slot.height}
+                  <img {...heroImage(previous?.photo_url || slot.fallback)} sizes={HERO_SIZES} alt="" width={slot.width} height={slot.height}
                     fetchpriority={!photo && index === 0 ? 'high' : undefined}
                     className="absolute inset-0 h-full w-full object-cover" />
                   {photo && (
-                    <img key={photo.no} src={photo.photo_url} alt="" width={slot.width} height={slot.height}
+                    <img key={photo.no} {...heroImage(photo.photo_url)} sizes={HERO_SIZES} alt="" width={slot.width} height={slot.height}
                       fetchpriority={index === 0 ? 'high' : undefined}
                       className="hero-photo-current absolute inset-0 h-full w-full object-cover" />
                   )}
@@ -308,7 +323,7 @@ function DistrictPopover({ summary }) {
       <ul id="hero-districts" hidden={!open}
         onPointerDown={() => { pointerPress.current = true; }}
         onPointerUp={() => { pointerPress.current = false; }}
-        className="absolute left-0 top-full z-10 m-0 mt-1 w-44 list-none rounded-md border border-vn-rule bg-vn-paper-hi p-3 text-sm font-normal normal-case tracking-normal text-vn-ink shadow-lg before:absolute before:-top-2 before:inset-x-0 before:h-2 before:content-['']"
+        className="absolute left-0 top-full z-10 m-0 mt-1 min-w-48 w-max max-w-[calc(100vw-2rem)] list-none rounded-md border border-vn-rule bg-vn-paper-hi p-3 text-sm font-normal normal-case tracking-normal text-vn-ink shadow-lg before:absolute before:-top-2 before:inset-x-0 before:h-2 before:content-['']"
       >
         {summary.districts.map((district) => (
           <li key={district} className="flex justify-between gap-3 py-1">
@@ -437,12 +452,12 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
 
             <div className="mt-4 flex flex-col items-center gap-3 border-t border-vn-rule/80 pt-3.5 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:pt-4">
               <div className="inline-flex w-full flex-col items-center gap-2 sm:w-fit sm:shrink-0">
-                <a href="#plan" onClick={onJumpPlan} className="btn-lacquer w-full sm:w-auto sm:whitespace-nowrap">
+                <Link to="/plan" className="btn-lacquer w-full sm:w-auto sm:whitespace-nowrap">
                   {t('hero.cta')}
                   <span aria-hidden="true" className="btn-lacquer-arrow">
                     →
                   </span>
-                </a>
+                </Link>
                 <span className="w-full text-center text-[14.5px] font-medium text-vn-ink">
                   {t('hero.noAccount')}
                 </span>

@@ -5,14 +5,25 @@ const FOCUSABLE =
 
 let bodyScrollLockCount = 0;
 let savedBodyOverflow = '';
+let savedHtmlOverflow = '';
+
+function dispatchScrollLock(locked) {
+  if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('hcmc-scroll-lock', { detail: { locked } }));
+  }
+}
 
 export function lockBodyScroll(doc = typeof document !== 'undefined' ? document : null) {
   if (!doc?.body?.style) return () => {};
+  const htmlStyle = doc.documentElement?.style;
   if (bodyScrollLockCount === 0) {
     savedBodyOverflow = doc.body.style.overflow;
+    if (htmlStyle) savedHtmlOverflow = htmlStyle.overflow;
   }
   bodyScrollLockCount += 1;
   doc.body.style.overflow = 'hidden';
+  if (htmlStyle) htmlStyle.overflow = 'hidden';
+  if (bodyScrollLockCount === 1) dispatchScrollLock(true);
   let released = false;
   return () => {
     if (released) return;
@@ -20,6 +31,8 @@ export function lockBodyScroll(doc = typeof document !== 'undefined' ? document 
     bodyScrollLockCount = Math.max(0, bodyScrollLockCount - 1);
     if (bodyScrollLockCount === 0) {
       doc.body.style.overflow = savedBodyOverflow;
+      if (htmlStyle) htmlStyle.overflow = savedHtmlOverflow;
+      dispatchScrollLock(false);
     }
   };
 }
@@ -27,6 +40,7 @@ export function lockBodyScroll(doc = typeof document !== 'undefined' ? document 
 export function _resetBodyScrollLockForTests() {
   bodyScrollLockCount = 0;
   savedBodyOverflow = '';
+  savedHtmlOverflow = '';
 }
 
 export function useFocusTrap({

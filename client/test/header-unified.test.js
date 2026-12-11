@@ -31,11 +31,11 @@ test('SiteHeader keeps unified desktop hierarchy, aria-current, WCAG 2.5.3, and 
   assert.match(src, /\bz-40\b/);
   assert.equal(src.includes('transition-all'), false, 'SiteHeader must not use transition-all');
 
-  // Desktop order: Logo -> nav(/trips, /pricing) -> CTA(#plan) -> LanguageSelect -> NotificationBell -> QuickSettingsMenu -> Account(/settings + planBadge)
+  // Desktop order: Logo -> nav(/trips, /pricing) -> CTA(/plan) -> LanguageSelect -> NotificationBell -> QuickSettingsMenu -> Account(/settings + planBadge)
   const idxNav = src.indexOf('<nav');
   const idxTrips = src.indexOf('to="/trips"');
   const idxPricing = src.indexOf('to="/pricing"');
-  const idxCta = src.indexOf('to="/#plan"');
+  const idxCta = src.indexOf('to="/plan"');
   const idxLang = src.indexOf('<LanguageSelect');
   const idxBell = src.indexOf('<NotificationBell />');
   const idxQuick = src.indexOf('<QuickSettingsMenu');

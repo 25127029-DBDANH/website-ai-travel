@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.js';
 
 const sections = [
-  ['Xếp lịch', '#plan'],
+  ['Xếp lịch', '/plan'],
   ['Một ngày', '#mot-ngay'],
   ['Đi theo khu', '#khu']
 ];
@@ -21,7 +21,7 @@ const routes = [
     path: '/pricing',
     links: [
       ['Sài Gòn Guide', '/'],
-      ...sections.map(([name, hash]) => [name, `/${hash}`]),
+      ...sections.map(([name, target]) => [name, target.startsWith('/') ? target : `/${target}`]),
       ['Chuyến đi của tôi', '/trips'],
       ['group7@gmail.com', 'mailto:phamgiah602@gmail.com'],
       ['(+84) 034xxxxxxx', 'tel:+840348940290']

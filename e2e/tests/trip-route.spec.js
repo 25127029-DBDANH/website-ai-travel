@@ -25,6 +25,9 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6xkAAAAASUVORK5CYII=', 'base64') }));
     await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: [stop] } }));
+    // T-216: the trip page prefetches swap options in the background; t114 only exists in this mock.
+    await page.route('**/api/v1/ai/swap-prefetch', route => route.request().method() === 'OPTIONS'
+      ? route.fallback() : route.fulfill({ json: { trip_id: 't114', items: [] } }));
     await page.route('**/api/v1/places/nearby**', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: { places: [] } }));
     // The stop has no photo, so its timeline card asks the catalog once (T-144).
@@ -46,7 +49,7 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
       } });
     });
     await page.goto('/trip/t114');
-    const path = page.locator('.leaflet-overlay-pane path');
+    const path = page.locator('.trip-leg-line');
     const markers = page.locator('.trip-map-marker');
     await expect(markers).toHaveCount(2);
     await expect(path).toHaveCount(1);
@@ -92,13 +95,18 @@ test('three legs share numbers and colors between map and itinerary', async ({ p
   const paths = page.locator('.trip-leg-line');
   const badges = page.locator('.trip-leg-marker .trip-leg-badge');
   await expect(paths).toHaveCount(3);
-  await expect(paths.first()).not.toHaveAttribute('stroke-dasharray', /.+/);
-  await expect(badges).toHaveText(['1', '2', '3']);
-  const strokes = await paths.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).stroke));
-  expect(new Set(strokes).size).toBe(3);
+  await expect(page.locator('.trip-leg-line[data-leg-index="0"]')).toHaveAttribute('stroke-dasharray', /.+/);
+  await expect(badges).toHaveText(['→1', '→2', '→3']);
+  const strokes = [];
+  for (let i = 0; i < 3; i++) {
+    strokes.push(
+      await page.locator(`.trip-leg-line[data-leg-index="${i}"]`).evaluate((node) => getComputedStyle(node).stroke)
+    );
+  }
+  expect(new Set(strokes).size).toBe(2);
   for (const [i, color] of strokes.entries()) {
     const badge = page.locator(`#stop-1-${i + 1} .trip-leg-badge`);
-    await expect(badge.locator('[aria-hidden]')).toHaveText(String(i + 1));
+    await expect(badge.locator('[aria-hidden]')).toHaveText(`→${i + 1}`);
     await expect(badge).toHaveCSS('background-color', color);
     await expect(badges.nth(i)).toHaveCSS('background-color', color);
   }
@@ -129,8 +137,8 @@ test('hovering the second list badge highlights its map leg', async ({ page }) =
   });
   expect(topmost).toBe('badge');
   await badge.hover({ timeout: 5000 });
-  await expect(paths.nth(1)).toHaveAttribute('stroke-width', '6');
-  await expect(paths.first()).toHaveAttribute('stroke-width', '4');
+  await expect(page.locator('.trip-leg-line[data-leg-index="1"]')).toHaveAttribute('stroke-width', '5');
+  await expect(page.locator('.trip-leg-line[data-leg-index="0"]')).toHaveAttribute('stroke-width', '5.5');
 });
 
 test('a very short leg hides its map badge so it does not cover the pins', async ({ page }) => {

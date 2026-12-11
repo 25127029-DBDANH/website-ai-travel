@@ -38,9 +38,17 @@ def test_import_without_duckdb(monkeypatch: pytest.MonkeyPatch) -> None:
     assert callable(reloaded.district_of)
 
 
-def test_load_boundary_polygons_reads_five_districts() -> None:
+def test_load_boundary_polygons_reads_seven_districts() -> None:
     polygons = overture.load_boundary_polygons(BOUNDARIES_DIR)
-    assert set(polygons.keys()) == {"Quận 1", "Quận 3", "Quận 5", "Quận 10", "Quận 11"}
+    assert set(polygons.keys()) == {
+        "Quận 1",
+        "Quận 3",
+        "Quận 5",
+        "Quận 10",
+        "Quận 11",
+        "Bình Thạnh",
+        "Thủ Đức",
+    }
     for district, geom in polygons.items():
         assert len(geom) >= 1, f"{district} phải có ít nhất 1 polygon"
         outer_ring = geom[0][0]
@@ -70,7 +78,11 @@ def test_load_boundary_polygons_missing_or_empty_dir(tmp_path: Path) -> None:
         (10.7534, 106.6612, "Quận 5"),  # Chùa Bà Thiên Hậu
         (10.7731, 106.6708, "Quận 10"),  # Việt Nam Quốc Tự (244 Đường 3/2)
         (10.7676, 106.6366, "Quận 11"),  # Đầm Sen
-        (10.7520, 106.6500, None),  # Chợ Lớn / Bình Tây cũ (Quận 6, ngoài 5 quận)
+        (10.7950, 106.7219, "Bình Thạnh"),  # Landmark 81
+        (10.8030, 106.6990, "Bình Thạnh"),  # Lăng Ông Bà Chiểu
+        (10.8022, 106.7404, "Thủ Đức"),  # Vincom Mega Mall Thảo Điền
+        (10.8665, 106.8030, "Thủ Đức"),  # Suối Tiên
+        (10.7520, 106.6500, None),  # Chợ Lớn / Bình Tây cũ (Quận 6, ngoài 7 quận)
         (10.7700, 106.6775, "Quận 3"),  # Điểm ranh phía đông Lý Thái Tổ -> Quận 3
         # Giá trị không hữu hạn -> None
         (math.nan, 106.6980, None),

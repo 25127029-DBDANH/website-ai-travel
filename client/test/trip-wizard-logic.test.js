@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseTripSentence } from '../src/lib/sentenceParser.js';
-import { applyParsedToForm, buildAiRequest, defaultTripForm, derivePace } from '../src/lib/tripFormLogic.js';
+import { slotsFromTemplate } from '../src/lib/activityKinds.js';
+import { applyParsedToForm, buildAiRequest, defaultTripForm } from '../src/lib/tripFormLogic.js';
 import {
   autoAdjustments,
   DRAFT_VERSION,
-  firstIncompleteStep,
   normalizePlaceResult,
   parseDraft,
+  QUICK_FILL_STEP,
   serializeDraft,
   stepStatus,
   validateStep,
@@ -17,15 +18,21 @@ import { suggestTransport } from '../src/lib/tripOptions.js';
 
 const NOW = new Date('2026-11-24T02:00:00Z'); // 2026-11-24 (Tue) in Asia/Ho_Chi_Minh
 
-test('WIZARD_STEPS defines the 5 steps in order, first one optional', () => {
+test('WIZARD_STEPS defines the 6 steps in order, first and last optional', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['start', 'when_where', 'meals', 'who', 'vibe']
+    ['start', 'when_where', 'day_plan', 'who', 'budget', 'options']
   );
   assert.equal(WIZARD_STEPS[0].optional, true);
+  assert.equal(WIZARD_STEPS[5].optional, true);
+  // T-207: bước "Lịch từng buổi" gồm bữa ăn + khung hoạt động; Ngân sách và Tuỳ chọn tách làm 2 bước riêng.
+  assert.deepEqual(WIZARD_STEPS.find((s) => s.id === 'day_plan').fields, ['meals', 'activity_slots']);
+  assert.deepEqual(WIZARD_STEPS.find((s) => s.id === 'budget').fields, ['budget']);
+  assert.equal(WIZARD_STEPS.find((s) => s.id === 'options').fields.includes('interests'), false);
+  assert.equal(WIZARD_STEPS.find((s) => s.id === 'options').fields.includes('pace_override'), false);
   assert.ok(WIZARD_STEPS.find((s) => s.id === 'when_where').fields.includes('day_start'));
   assert.ok(WIZARD_STEPS.find((s) => s.id === 'who').fields.includes('transport_mode'));
-  assert.ok(WIZARD_STEPS.find((s) => s.id === 'vibe').fields.includes('must_visit'));
+  assert.ok(WIZARD_STEPS.find((s) => s.id === 'options').fields.includes('must_visit'));
 });
 
 test('validateStep validates every step including travel_date bounds and >= 4h daily window', () => {
@@ -57,72 +64,80 @@ test('validateStep validates every step including travel_date bounds and >= 4h d
   assert.equal(validateStep('who', { ...base, companions: 'family', group_size: 1 }).group_size, 'group_size');
   assert.equal(validateStep('who', { ...base, companions: 'friends', group_size: 21 }).group_size, 'group_size');
 
-  // Page 4: vibe (budget, interests 1–5, plus collapsed advanced options)
-  assert.deepEqual(validateStep('vibe', base), {});
-  assert.equal(validateStep('vibe', { ...base, interests: [] }).interests, 'interests');
-  assert.equal(validateStep('vibe', { ...base, budget: 0 }).budget, 'budget');
-  assert.equal(validateStep('vibe', base, { budgetDraft: '' }).budget, 'budget');
-  assert.equal(validateStep('vibe', base, { budgetDraft: '-50000' }).budget, 'budget');
+  // Page 3: day_plan (T-207) — mỗi ngày phải còn ≥ 1 hoạt động.
+  assert.deepEqual(validateStep('day_plan', base), {});
+  assert.equal(validateStep('day_plan', { ...base, activity_slots: [] }).activity_slots, 'activity_empty_day');
+
+  // Page 5: budget
+  assert.deepEqual(validateStep('budget', base), {});
+  assert.equal(validateStep('budget', { ...base, budget: 0 }).budget, 'budget');
+  assert.equal(validateStep('budget', base, { budgetDraft: '' }).budget, 'budget');
+  assert.equal(validateStep('budget', base, { budgetDraft: '-50000' }).budget, 'budget');
+
+  // Page 6: options
+  assert.deepEqual(validateStep('options', base), {});
   const sixPlaces = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `Place ${i}`, district: 'Quận 1' }));
-  assert.equal(validateStep('vibe', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
-  assert.equal(validateStep('vibe', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
+  assert.equal(validateStep('options', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
+  assert.equal(validateStep('options', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
   assert.equal(
-    validateStep('vibe', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'] }).avoid_districts,
+    validateStep('options', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'] }).avoid_districts,
     'avoid_districts'
   );
 });
 
-test('stepStatus and firstIncompleteStep jump to vibe when complete or first missing step after quick fill', () => {
+// T-213: trước đây điền nhanh nhảy thẳng tới bước còn thiếu hoặc bước cuối (firstIncompleteStep).
+// GĐ đổi: câu mô tả chỉ điền sẵn, người dùng vẫn đi qua từng trang từ trang đầu của wizard.
+test('stepStatus flags missing pages; quick fill only pre-fills and always opens the first wizard page', () => {
   const base = defaultTripForm();
   assert.deepEqual(stepStatus(base, { now: NOW }), {
     start: 'complete',
     when_where: 'complete',
-    meals: 'complete',
+    day_plan: 'complete',
     who: 'complete',
-    vibe: 'complete'
+    budget: 'complete',
+    options: 'complete'
   });
+  assert.equal(stepStatus({ ...base, budget: 0 }, { now: NOW }).budget, 'incomplete');
+  assert.equal(stepStatus({ ...base, start_location: '' }, { now: NOW }).when_where, 'incomplete');
+  assert.equal(stepStatus({ ...base, day_start: '09:00' }, { now: NOW }).when_where, 'incomplete');
 
-  assert.equal(firstIncompleteStep({ ...base, budget: 0 }), 'vibe');
-  assert.equal(firstIncompleteStep({ ...base, start_location: '' }), 'when_where');
-  assert.equal(firstIncompleteStep({ ...base, day_start: '09:00' }), 'when_where');
-  assert.equal(firstIncompleteStep(base), 'vibe');
+  // Trang mở sau khi điền nhanh = trang đầu ngay sau phần mô tả, dù câu đủ hay thiếu thông tin.
+  assert.equal(QUICK_FILL_STEP, 'when_where');
+  assert.equal(QUICK_FILL_STEP, WIZARD_STEPS[WIZARD_STEPS.findIndex((s) => s.id === 'start') + 1].id);
 
-  // Full quick-fill sentence -> step with "Build now" + live summary
+  // Câu đầy đủ điền sẵn trường ở nhiều trang; mọi trang vẫn hợp lệ nên "Tiếp" đi qua được hết.
   const fullParsed = parseTripSentence('2 ngày ở Quận 1 với gia đình 4 người, 3 triệu, thích ăn uống và cà phê', NOW);
-  assert.equal(firstIncompleteStep(applyParsedToForm(base, fullParsed).form, fullParsed), 'vibe');
+  const full = applyParsedToForm(base, fullParsed);
+  for (const key of ['days', 'districts', 'activity_slots', 'companions', 'group_size', 'budget']) {
+    assert.ok(full.parse.keys.includes(key), `expected ${key} to be pre-filled`);
+  }
+  assert.ok(Object.values(stepStatus(full.form, { now: NOW })).every((value) => value === 'complete'));
 
-  // Missing group info -> who
-  const noGroupParsed = parseTripSentence('2 ngày ở Quận 1, 2 triệu, thích cà phê', NOW);
-  assert.equal(firstIncompleteStep(applyParsedToForm(base, noGroupParsed).form, noGroupParsed), 'who');
-
-  // Missing days -> stays on when_where
+  // Câu thiếu số ngày / đoàn: chỉ điền phần đọc được, phần còn lại giữ mặc định để người dùng tự xem.
   const missingDaysParsed = parseTripSentence('Muốn đi ăn vặt và cà phê ở Quận 1', NOW);
-  assert.equal(firstIncompleteStep(applyParsedToForm(base, missingDaysParsed).form, missingDaysParsed), 'when_where');
+  const partial = applyParsedToForm(base, missingDaysParsed);
+  assert.equal(partial.parse.keys.includes('days'), false);
+  assert.equal(partial.parse.keys.includes('companions'), false);
+  assert.equal(partial.form.days, base.days);
 });
 
-test('autoAdjustments eases pace for children/elderly, swaps walk for limited mobility, suggests transport', () => {
-  const packed = { ...defaultTripForm(), pace_override: 'packed' };
+test('autoAdjustments keeps the day plan, swaps walk for limited mobility, suggests transport', () => {
+  // T-207: nhịp độ suy ra từ "Lịch từng buổi" nên bật trẻ nhỏ / người lớn tuổi không còn tự hạ nhịp
+  // (người dùng tự bớt khung). Chỉ còn gợi ý phương tiện.
+  const busy = {
+    ...defaultTripForm(),
+    activity_slots: slotsFromTemplate({ morning: ['sightseeing', 'park'], afternoon: ['cafe', 'shopping'], evening: ['night'] }),
+    activity_slots_custom: true
+  };
 
-  const withChildren = autoAdjustments(packed, { ...packed, has_children: true });
-  assert.equal(withChildren.form.pace_override, null);
-  assert.equal(derivePace(withChildren.form), 'relaxed');
-  assert.deepEqual(withChildren.notices, ['form.notice.paceRelaxed']);
+  const withChildren = autoAdjustments(busy, { ...busy, has_children: true });
+  assert.deepEqual(withChildren.form.activity_slots, busy.activity_slots);
+  assert.deepEqual(withChildren.notices, []);
 
-  // Elderly also triggers the grab_car suggestion.
-  const withElderly = autoAdjustments(packed, { ...packed, has_elderly: true });
-  assert.equal(withElderly.form.pace_override, null);
-  assert.equal(derivePace(withElderly.form), 'relaxed');
+  // Elderly triggers the grab_car suggestion only.
+  const withElderly = autoAdjustments(busy, { ...busy, has_elderly: true });
   assert.equal(withElderly.form.transport_mode, 'grab_car');
-  assert.deepEqual(withElderly.notices, ['form.notice.paceRelaxed', 'form.notice.transportSuggested']);
-
-  // User explicitly setting packed pace when has_children was already true is respected
-  const explicit = autoAdjustments(
-    { ...defaultTripForm(), has_children: true, pace_override: null },
-    { ...defaultTripForm(), has_children: true, pace_override: 'packed' }
-  );
-  assert.equal(explicit.form.pace_override, 'packed');
-  assert.equal(derivePace(explicit.form), 'packed');
-  assert.deepEqual(explicit.notices, []);
+  assert.deepEqual(withElderly.notices, ['form.notice.transportSuggested']);
 
   // Limited mobility disables walk and switches to grab_car (even if chosen manually)
   const walking = { ...defaultTripForm(), transport_mode: 'walk', transport_manual: true };
@@ -202,27 +217,37 @@ test('serializeDraft and parseDraft round-trip valid drafts and return null on c
     days: 4,
     travel_date: '2026-12-25',
     has_children: true,
-    interests: ['history', 'markets'],
-    pace_override: 'packed',
-    template_pace: 'moderate',
-    avoid_districts: ['Quận 10', 'Quận 11', 'Bình Thạnh'],
+    activity_slots: [
+      { day: null, session: 'morning', kind: 'sightseeing' },
+      { day: null, session: 'evening', kind: 'night' },
+      { day: 2, session: 'afternoon', kind: 'cinema' },
+      { day: 9, session: 'morning', kind: 'park' }
+    ],
+    activity_slots_custom: true,
+    avoid_districts: ['Quận 10', 'Quận 11', 'Bình Thạnh', 'Quận 7'],
     must_visit: [{ id: 'p-1', name: 'Dinh Độc Lập', district: 'Quận 1' }]
   };
-  const serialized = serializeDraft({ form, step: 'vibe', sentence: '4 ngày 25/12 có con nhỏ' });
+  const serialized = serializeDraft({ form, step: 'options', sentence: '4 ngày 25/12 có con nhỏ' });
   const parsed = parseDraft(serialized);
 
   assert.ok(parsed);
-  assert.equal(DRAFT_VERSION, 5);
+  assert.equal(DRAFT_VERSION, 7);
   assert.equal(parsed.version, DRAFT_VERSION);
-  assert.equal(parsed.step, 'vibe');
+  assert.equal(parsed.step, 'options');
   assert.equal(parsed.sentence, '4 ngày 25/12 có con nhỏ');
   assert.equal(parsed.form.days, 4);
   assert.equal(parsed.form.travel_date, '2026-12-25');
   assert.equal(parsed.form.has_children, true);
-  assert.deepEqual(parsed.form.interests, ['history', 'markets']);
-  assert.equal(parsed.form.pace_override, 'packed');
-  assert.equal(parsed.form.template_pace, 'moderate');
-  assert.deepEqual(parsed.form.avoid_districts, ['Quận 10', 'Quận 11']);
+  // Ngày 9 vượt số ngày (4) nên bị bỏ; còn lại giữ nguyên thứ tự hợp đồng.
+  assert.deepEqual(parsed.form.activity_slots, [
+    { day: null, session: 'morning', kind: 'sightseeing' },
+    { day: null, session: 'evening', kind: 'night' },
+    { day: 2, session: 'afternoon', kind: 'cinema' }
+  ]);
+  assert.equal(parsed.form.activity_slots_custom, true);
+  assert.equal('interests' in parsed.form, false);
+  assert.equal('pace_override' in parsed.form, false);
+  assert.deepEqual(parsed.form.avoid_districts, ['Quận 10', 'Quận 11', 'Bình Thạnh']);
   assert.equal('vibe_energy' in parsed.form, false);
   assert.equal('vibe_spend' in parsed.form, false);
   assert.deepEqual(parsed.form.must_visit, [{ id: 'p-1', name: 'Dinh Độc Lập', district: 'Quận 1' }]);

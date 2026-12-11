@@ -16,6 +16,7 @@ import uvicorn
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,10 +50,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         ai_provider=ai_provider,
         daily_token_budget=settings.AI_DAILY_TOKEN_BUDGET,
     )
+    # One create_tables() is enough: it already runs create_all + ensure_schema (T-221).
     await create_tables()
     await upgrade_trip_ownership_schema(engine)
     try:
-        await create_tables()
         from app.db.hcmc_data import seed_places
 
         await seed_places()
@@ -140,9 +141,15 @@ def configure_cors(
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Browsers may reuse a preflight for 24 h (Chrome caps it at 2 h) instead of
+        # paying an extra OPTIONS round-trip before each request with custom headers.
+        max_age=86400,
     )
 
 
+# Added before CORS so CORS stays the outermost middleware. Catalog JSON is ~400 KB per
+# 100 places raw; responses under 1 KB are not worth the CPU.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 configure_cors(app)
 
 # ---------------------------------------------------------------------------

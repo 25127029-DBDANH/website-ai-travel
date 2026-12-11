@@ -106,10 +106,30 @@ export function suggestTransport(form) {
   return null;
 }
 
-// Single source of truth: derived from catalogSnapshot.json (5 active HCMC districts).
-export const CATALOG_DISTRICTS = Object.entries(snapshot.districts).map(([name, count]) => ({
+export const ACTIVE_DISTRICTS = Object.freeze([
+  'Quận 1',
+  'Quận 3',
+  'Quận 5',
+  'Quận 10',
+  'Quận 11',
+  'Bình Thạnh',
+  'Thủ Đức'
+]);
+
+// Fallback list of 7 active HCMC districts merged with catalogSnapshot.json counts
+// (live counts come from GET /api/v1/places/districts).
+const snapshotDistrictEntries = Object.entries(snapshot.districts || {});
+const snapshotDistrictCounts = new Map(snapshotDistrictEntries);
+const activeDistrictNames = [
+  ...ACTIVE_DISTRICTS,
+  ...snapshotDistrictEntries
+    .map(([name]) => name)
+    .filter((name) => !ACTIVE_DISTRICTS.includes(name))
+];
+
+export const CATALOG_DISTRICTS = activeDistrictNames.map((name) => ({
   name,
-  count
+  count: snapshotDistrictCounts.get(name) ?? 0
 }));
 
 export const DISTRICTS = CATALOG_DISTRICTS.map((item) => item.name);

@@ -14,6 +14,7 @@ from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 from statistics import median
+from uuid import NAMESPACE_URL, uuid5
 
 from crawl_gmaps import CACHE as CRAWL_CACHE
 from crawl_gmaps import CSV_PATH, SERVER, slugify
@@ -95,6 +96,14 @@ def price_fields(result, category, catalog):
     )
 
 
+def _snapshot_value(place, key):
+    if key == "id":  # the stable id seed_places() gives the row (hcmc_data._load_catalog)
+        return str(uuid5(NAMESPACE_URL, f"hcmc-places/{place['name']}"))
+    if key == "photo_url":  # the cover photo seed_places() stores (photo_urls[0])
+        return (place.get("photo_urls") or [None])[0]
+    return place[key]
+
+
 def snapshot_for(places, prior):
     def counts(key):
         return dict(Counter(p[key] for p in places))
@@ -116,7 +125,8 @@ def snapshot_for(places, prior):
             p["category"] in ("food", "cafe") and p["entry_fee_vnd"] <= 100000 for p in places
         ),
         sampleDayPlaces=[
-            {k: by_name[s["name_vi"]][k] for k in s} for s in prior["sampleDayPlaces"]
+            {k: _snapshot_value(by_name[s["name_vi"]], k) for k in s}
+            for s in prior["sampleDayPlaces"]
         ],
     )
 
@@ -162,8 +172,16 @@ def clean_name(name):
     return name.strip().rstrip(". \t\n")
 
 
+# Outdoor words the food/cafe catalog contract accepts (test_places_food_and_cafe_realistic_data).
+FOOD_OUTDOOR = re.compile(r"\b(chợ đêm|vỉa hè|xe đẩy|lộ thiên|công viên|bờ kè|lề đường)\b")
+
+
 def indoor_status(name, maps_label, group):
     label = f"{name} {maps_label}".casefold()
+    if group in GROUPS and GROUPS[group].category in ("food", "cafe"):
+        # T-177/T-199: eateries and cafes are roofed shops unless the name says otherwise.
+        # "Phố", "Chợ", "Ốc", "Chè" in a shop name (Phở Gà Phố Cổ, Hủ tiếu mì Chợ Lớn) are not.
+        return not FOOD_OUTDOOR.search(name.casefold()), False
     if group == "cho_dem" or re.search(
         r"\b(phố|street|walking|market|chợ|vỉa hè|ốc|bánh tráng|chè|đường sách|"
         r"xe đẩy|lộ thiên|công viên|bờ kè|lề đường)\b",
@@ -262,6 +280,13 @@ def catalog_entry(candidate, result, catalog, used_photos):
     )
 
 
+def unique_name(new, places):
+    """T-199: Place.id is uuid5(name), so another branch with the same name gets its district."""
+    if any(p["name"] == new["name"] for p in places):
+        new["name"] = f"{new['name']} ({new['district']})"
+    return new
+
+
 def label_new_rows(places, old_count):
     """T-171b: new rows get rule labels (no AI) so the catalog never holds unlabelled rows."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -316,7 +341,7 @@ def main(argv=None):
                 ]
             ):
                 print(f"review\tis_indoor\t{new['name_vi']}")
-            places.append(new)
+            places.append(unique_name(new, places))
             used_photos.update(map(photo_canonical_key, new["photo_urls"]))
 
     def stats(items):

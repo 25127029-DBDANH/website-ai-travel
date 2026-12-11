@@ -20,7 +20,9 @@ Khi máy có Gitleaks, preflight quét cả thay đổi đã stage lẫn commit 
 ## 1. Tạo Database trên Neon Postgres
 
 - [ ] Đăng nhập [Neon Console](https://console.neon.tech) → **New Project**.
-- [ ] Đặt tên project (ví dụ `saigon-guide-db`), chọn Postgres **16**, chọn Region **AWS Asia Pacific (Singapore) `ap-southeast-1`** (cùng vùng với Render để giảm độ trễ).
+- [ ] Đặt tên project (ví dụ `saigon-guide-db`), chọn Postgres **16**, chọn Region **AWS US West 2 (Oregon) `us-west-2`**, cùng vùng với Render (`render.yaml`: `region: oregon`).
+  - Lý do (đo T-214, 10/12/2026): Render Oregon ↔ Neon Singapore tốn ~200 ms **mỗi** câu SQL, cộng lại thêm khoảng **+1 s mỗi request** có DB (`/health/ready` 1,45 s so với `/health` 0,35–0,75 s; `POST /trips/` 5,1 s). Cùng vùng thì mỗi câu SQL còn vài ms.
+  - Không chuyển Render sang Singapore: Gemini có thể trả `400 FAILED_PRECONDITION` theo vùng (ghi chú ở `render.yaml`).
 - [ ] Trong hộp **Connect**, bật tùy chọn **Connection pooling** và sao chép chuỗi kết nối (có hậu tố `-pooler`):
   ```text
   postgresql://USER:PASS@ep-xxx-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require
@@ -116,7 +118,8 @@ Branch Protection chặn merge PR khi check CI chưa xanh; sau khi merge vào `m
 
 | Sự cố | Nguyên nhân | Cách khắc phục |
 | --- | --- | --- |
-| Request đầu tiên chậm ~50 giây rồi mới phản hồi | Gói **Render Free** tự đưa service vào trạng thái ngủ sau ~15 phút không có truy cập | Bình thường với gói Free. Gọi trước `GET /health` trước khi demo hoặc nâng lên gói paid nếu cần luôn thức. |
+| Request đầu tiên chậm ~50 giây rồi mới phản hồi | Gói **Render Free** tự đưa service vào trạng thái ngủ sau ~15 phút không có truy cập | Bình thường với gói Free. Trang web tự gọi `GET /health` một lần khi người dùng bắt đầu điền form (T-221), nên phần khởi động chạy song song lúc gõ. Trước khi demo có thể tự mở `/health`. Không thêm cron giữ ấm (gói Free giới hạn 750 giờ/tháng). |
+| Sửa tay bảng `places` (SQL console) mà API vẫn trả dữ liệu cũ | `/api/v1/places/*` được cache trong RAM của tiến trình (T-221); seed lúc khởi động bỏ qua khi `places_catalog.json` không đổi (hash trong bảng `app_meta`) | Restart service trên Render để xoá cache. Muốn ghi đè lại từ `places_catalog.json` thì chạy `seed_places(force=True)` hoặc xoá dòng `places_catalog_sha256` trong `app_meta` rồi restart. |
 | Lỗi Google `origin_mismatch` / `The given origin is not allowed` | Origin đang mở chưa có trong *Authorized JavaScript origins*, có dấu `/` cuối, hoặc đang mở `127.0.0.1` | Kiểm tra đúng scheme + host + port (không `/` cuối), local mở `http://localhost:5173`, đợi 5–10 phút sau khi lưu, kiểm tra email có trong *Test users*. |
 | Lỗi **CORS** trên trình duyệt (`Blocked by CORS policy`) | `CORS_ORIGINS` trên Render thiếu domain Vercel hoặc dư dấu `/` cuối | Cập nhật chính xác `CORS_ORIGINS` trên Render (dạng `https://app.vercel.app`) rồi redeploy backend. |
 | Lỗi `asyncpg` liên quan `sslmode` / `channel_binding` | `asyncpg` không tự nhận query parameter `?sslmode=require&channel_binding=require` từ URL Neon | Đảm bảo backend đã gộp phần chuẩn hóa URL Neon + SSL context trong `server/app/db/session.py` (T-013) và dùng chuỗi pooled hợp lệ từ Neon. |
@@ -146,7 +149,7 @@ flowchart LR
     Gate -- "Pass & chỉ đổi FE/docs" --> FE["deploy-frontend: Vercel CLI (pull → build --prod → deploy --prebuilt --prod)"]
     BE --> FE
     FE --> Smoke["post-deploy.yml: /health/ready + smoke_api --prod + Vercel SPA + CORS"]
-    BE -.-> Neon[("Neon Postgres Singapore")]
+    BE -.-> Neon[("Neon Postgres us-west-2 (Oregon)")]
 ```
 
 ### Secrets và Variables cần cấu hình trên GitHub

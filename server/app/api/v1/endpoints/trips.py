@@ -5,6 +5,7 @@ Author  : Đỗ Nguyễn An Khang (Backend Lead & Auth Service)
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import secrets
@@ -13,14 +14,19 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.core.dependencies import TripOwner, get_current_user, get_owner
 from app.db.models import Trip, User
 from app.db.session import get_db
 from app.schemas.trip import (
+    COMPANION_MAX_JSON_CHARS,
     BudgetSummary,
     CloneResponse,
     ShareResponse,
+    TripCompanion,
+    TripCompanionPatch,
+    TripCompanionResponse,
     TripCreate,
     TripDetailOut,
     TripItemUpdate,
@@ -63,6 +69,37 @@ def _parse_prefs(trip: Trip) -> list[str]:
         return json.loads(trip.preferences) if trip.preferences else []
     except (json.JSONDecodeError, TypeError):
         return []
+
+
+def _parse_companion(trip: Trip) -> TripCompanion:
+    """Owner companion data (T-218). Invalid or legacy JSON degrades to empty sections."""
+    raw = getattr(trip, "companion_json", None)
+    if not raw:
+        return TripCompanion()
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, TypeError):
+        return TripCompanion()
+    if not isinstance(data, dict):
+        return TripCompanion()
+    try:
+        return TripCompanion.model_validate(data)
+    except ValueError:
+        # Keep each valid section instead of dropping everything.
+        kept: dict = {}
+        for key in TripCompanion.model_fields:
+            if key not in data:
+                continue
+            try:
+                TripCompanion.model_validate({key: data[key]})
+            except ValueError:
+                continue
+            kept[key] = data[key]
+        return TripCompanion.model_validate(kept)
+
+
+def _dump_companion(companion: TripCompanion) -> str:
+    return json.dumps(companion.model_dump(mode="json"), ensure_ascii=False, separators=(",", ":"))
 
 
 def _public_items(items: list[dict]) -> list[dict]:
@@ -121,10 +158,19 @@ def _clone_items(items: list[dict]) -> list[dict]:
     return cloned
 
 
+def _clone_companion(source: Trip) -> str | None:
+    """A copy keeps the day anchors (a plan), not expenses or packing (execution state)."""
+    companion = _parse_companion(source)
+    if not companion.anchors:
+        return None
+    kept = TripCompanion(anchors=companion.anchors, anchor_transit_vnd=companion.anchor_transit_vnd)
+    return _dump_companion(kept)
+
+
 def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
     """Return the shared-trip view used by both public reads and clones."""
     public_items = [_with_meal(item) for item in _public_items(_parse_items(trip))]
-    public_trip = _trip_out(trip, public_items).model_copy(
+    public_trip = _trip_out(trip).model_copy(
         update={
             "budget": 0,
             "total_estimated": 0,
@@ -141,6 +187,11 @@ def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
 
 
 def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
+    """Single source of a trip's estimated total (detail page, My Trips list, clones).
+
+    `anchor_transit_cost` is the owner's start/return-anchor leg cost, computed by the
+    client from the same leg pricing it shows and stored with the companion data.
+    """
     member_count = trip.member_count or (1 if trip.companion == "solo" else 4)
     activities_unit = sum(int(it.get("estimated_cost", 0) or 0) for it in items)
     activities_total = activities_unit * member_count
@@ -156,6 +207,10 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
             else:
                 transit_total += fare
     transit_total = 0 if trip.transport_mode == "self_drive" else transit_total + len(items) * 5000
+    anchor_transit = (
+        0 if trip.transport_mode == "self_drive" else _parse_companion(trip).anchor_transit_vnd
+    )
+    transit_total = max(0, transit_total + anchor_transit)
 
     total = activities_total + transit_total
     target = trip.budget or 0
@@ -176,17 +231,19 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
         per_person_estimated=(2 * total + member_count) // (2 * member_count),
         percentage=pct,
         health=health,
+        anchor_transit_cost=anchor_transit,
     )
 
 
-def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
-    if items is None:
-        items = _parse_items(trip)
+def _trip_out(trip: Trip) -> TripOut:
+    # Only stored columns: list endpoints defer itinerary_json, never touch it here (T-221).
     return TripOut(
         id=trip.id,
         title=trip.title,
         days=trip.days,
         budget=trip.budget,
+        # T-218: every write stores _compute_budget(...).total_estimated in this column, so
+        # the list matches the detail page without parsing itinerary_json (deferred, T-221).
         total_estimated=trip.total_estimated,
         place_count=trip.place_count,
         status=trip.status,
@@ -211,25 +268,64 @@ def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
     )
 
 
+# Catalog `name` keys of the public demo (T-221): real place_id + photo, so /trip/demo
+# no longer fires 4x GET /places/demo-N (404) + 4x search fallbacks. Food sits in the
+# 12:00 slot of each day. test_trips.py checks every name still exists in the catalog.
+DEMO_PLACE_NAMES = (
+    "HCMC Opera House",
+    "Saigon Central Post Office",
+    "Cơm Tấm Dì Út",
+    "Reunification Palace",
+    "HCMC Fine Arts Museum",
+    "Ben Thanh Market",
+    "Cơm Niêu Sài Gòn",
+    "FAHASA - Nguyen Hue Bookstore",
+    "War Remnants Museum",
+    "The Golden Dragon Water Puppet Theater",
+    "Cơm tấm Sao Mai",
+    "Tao Dan Park",
+)
+_LH3_SIZE = re.compile(r"=[wsh]\d+[^=/]*$")
+
+
+def _demo_photo(url: str | None) -> str | None:
+    """Timeline cards are 480x360 at most; Google's lh3 CDN resizes for free."""
+    if url and url.startswith("https://lh3.googleusercontent.com/"):
+        return _LH3_SIZE.sub("", url) + "=w480-h360-k-no"
+    return url
+
+
+@functools.cache
+def _demo_catalog_rows() -> tuple[dict, ...]:
+    from app.db.hcmc_data import PLACES
+
+    by_name = {row["name"]: row for row in PLACES}
+    return tuple(by_name[name] for name in DEMO_PLACE_NAMES if name in by_name)
+
+
 def _demo_trip_response() -> TripDetailOut:
     """Build the read-only itinerary used by the public /trip/demo page."""
     places = [
-        ("Nhà thờ Đức Bà Sài Gòn", "culture", "Quận 1", 10.7797, 106.6990, 0, False),
-        ("Bưu điện Trung tâm Sài Gòn", "culture", "Quận 1", 10.7798, 106.6993, 0, True),
-        ("Dinh Độc Lập", "culture", "Quận 1", 10.7769, 106.6956, 40000, True),
-        ("Cơm Tấm Ba Ghiền", "food", "Phú Nhuận", 10.7925, 106.6710, 55000, True),
-        ("Bảo tàng Mỹ thuật TP.HCM", "culture", "Quận 1", 10.7698, 106.6995, 30000, True),
-        ("Chợ Bến Thành", "shopping", "Quận 1", 10.7726, 106.6982, 0, True),
-        ("Phố đi bộ Nguyễn Huệ", "sightseeing", "Quận 1", 10.7741, 106.7030, 0, False),
-        ("Cơm Niêu Sài Gòn", "food", "Quận 1", 10.7765, 106.6980, 95000, True),
-        ("Bảo tàng Chứng tích Chiến tranh", "culture", "Quận 3", 10.7794, 106.6927, 40000, True),
-        ("Hồ Con Rùa", "sightseeing", "Quận 3", 10.7821, 106.6965, 0, False),
-        ("Quán Bụi — Hương Vị Đồng Quê", "food", "Quận 1", 10.7810, 106.7040, 90000, True),
-        ("Công viên Tao Đàn", "park", "Quận 1", 10.7747, 106.6920, 0, False),
+        (
+            row["id"],
+            row.get("name_vi") or row["name"],
+            row["category"],
+            row["district"],
+            row["latitude"],
+            row["longitude"],
+            int(row.get("entry_fee_vnd") or 0),
+            bool(row.get("is_indoor")),
+            row.get("address"),
+            _demo_photo(row.get("photo_url")),
+            row.get("average_rating") or 4.6,
+        )
+        for row in _demo_catalog_rows()
     ]
     time_slots = (("08:00", "09:30"), ("10:00", "11:30"), ("12:00", "13:30"), ("15:00", "16:30"))
     items: list[dict] = []
-    for index, (name, category, district, latitude, longitude, cost, indoor) in enumerate(places):
+    for index, place in enumerate(places):
+        place_id, name, category, district, latitude, longitude, cost, indoor = place[:8]
+        address, photo_url, rating = place[8:]
         day_number, order_index = divmod(index, 4)
         start_time, end_time = time_slots[order_index]
         transit = (
@@ -246,16 +342,17 @@ def _demo_trip_response() -> TripDetailOut:
         )
         items.append(
             {
-                "place_id": f"demo-{index + 1}",
+                "place_id": place_id,
                 "place_name": name,
                 "category": category,
                 "description": f"Điểm tham quan tiêu biểu tại {district}, TP. Hồ Chí Minh.",
-                "address": f"{district}, TP. Hồ Chí Minh",
+                "address": address or f"{district}, TP. Hồ Chí Minh",
+                "photo_url": photo_url,
                 "district": district,
                 "latitude": latitude,
                 "longitude": longitude,
                 "estimated_cost": cost,
-                "editorial_score": 4.6,
+                "editorial_score": rating,
                 "is_indoor": indoor,
                 "day_number": day_number + 1,
                 "order_index": order_index + 1,
@@ -389,16 +486,12 @@ async def create_trip(
         cover_photo=cover_photo,
         cover_place_name=cover_place_name,
     )
-
-    # Compute budget
+    # Every field the budget reads is set above, so price it before the INSERT: one
+    # flush instead of flush + refresh + UPDATE + refresh (T-221). The flush fills the
+    # Python-side defaults (id, created_at) used below.
+    trip.total_estimated = _compute_budget(trip, items).total_estimated
     db.add(trip)
     await db.flush()
-    await db.refresh(trip)
-
-    budget = _compute_budget(trip, items)
-    trip.total_estimated = budget.total_estimated
-    await db.flush()
-    await db.refresh(trip)
 
     # T-174: every distinct place of the saved plan counts once as shown to this owner.
     await safe_record_shown(db, _exposure_key(owner), (item.get("place_id") for item in items))
@@ -422,7 +515,7 @@ async def create_trip(
     # Commit here so the follow-up GET can always see the newly created trip.
     await db.commit()
 
-    return _trip_out(trip, items)
+    return _trip_out(trip)
 
 
 # ---------------------------------------------------------------------------
@@ -433,8 +526,13 @@ async def list_my_trips(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ):
+    # The list never shows stops: leave the (possibly multi-MB, check-in photos)
+    # itinerary_json column out of the SELECT (T-221).
     result = await db.execute(
-        select(Trip).where(_owner_filter(owner)).order_by(Trip.created_at.desc())
+        select(Trip)
+        .options(defer(Trip.itinerary_json))
+        .where(_owner_filter(owner))
+        .order_by(Trip.created_at.desc())
     )
     trips = result.scalars().all()
     return TripListOut(trips=[_trip_out(t) for t in trips])
@@ -459,7 +557,7 @@ async def get_trip(
     items = _parse_items(trip)
     budget = _compute_budget(trip, items)
 
-    trip_data = _trip_out(trip, items)
+    trip_data = _trip_out(trip)
     # Add extra fields the frontend expects
     trip_dict = trip_data.model_dump()
 
@@ -467,6 +565,7 @@ async def get_trip(
         trip=TripOut(**trip_dict),
         itinerary_items=[_with_meal(item) for item in items],
         budget_summary=budget,
+        companion=_parse_companion(trip),
     )
 
 
@@ -622,6 +721,54 @@ async def update_trip_item(
 
 
 # ---------------------------------------------------------------------------
+# GET/PATCH /{trip_id}/companion — expenses, day anchors, packing (T-218)
+# ---------------------------------------------------------------------------
+@router.get("/{trip_id}/companion", response_model=TripCompanionResponse)
+async def get_trip_companion(
+    trip_id: str,
+    owner: TripOwner = Depends(get_owner),
+    db: AsyncSession = Depends(get_db),
+):
+    trip = await _get_owned_trip(trip_id, owner, db)
+    return TripCompanionResponse(
+        companion=_parse_companion(trip),
+        budget_summary=_compute_budget(trip, _parse_items(trip)),
+    )
+
+
+@router.patch("/{trip_id}/companion", response_model=TripCompanionResponse)
+async def update_trip_companion(
+    trip_id: str,
+    payload: TripCompanionPatch,
+    owner: TripOwner = Depends(get_owner),
+    db: AsyncSession = Depends(get_db),
+):
+    """Replace only the sections sent; the itinerary itself is never touched here."""
+    trip = await _get_owned_trip(trip_id, owner, db)
+    current = _parse_companion(trip)
+    updates = {
+        key: getattr(payload, key)
+        for key in payload.model_fields_set
+        if getattr(payload, key) is not None
+    }
+    merged = current.model_copy(update=updates)
+    serialized = _dump_companion(TripCompanion.model_validate(merged.model_dump(mode="json")))
+    if len(serialized) > COMPANION_MAX_JSON_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="COMPANION_TOO_LARGE",
+        )
+    trip.companion_json = serialized
+    items = _parse_items(trip)
+    budget = _compute_budget(trip, items)
+    trip.total_estimated = budget.total_estimated
+    trip.updated_at = utc_now()
+    await db.flush()
+    await db.commit()
+    return TripCompanionResponse(companion=_parse_companion(trip), budget_summary=budget)
+
+
+# ---------------------------------------------------------------------------
 # DELETE /{trip_id}
 # ---------------------------------------------------------------------------
 @router.delete("/{trip_id}")
@@ -672,6 +819,7 @@ async def clone_trip(
         itinerary_json=json.dumps(_clone_items(_parse_items(source))),
         cover_photo=source.cover_photo,
         cover_place_name=source.cover_place_name,
+        companion_json=_clone_companion(source),
     )
     db.add(new_trip)
     await db.flush()

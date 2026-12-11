@@ -5,6 +5,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field, Json, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from app.services.activity_kinds import ActivityKind, Session, kind_allows_session
 from app.services.interests import catalog_fields_for
 
 InterestKey = Literal[
@@ -93,6 +94,23 @@ class MealPreference(BaseModel):
         return self
 
 
+class ActivitySlot(BaseModel):
+    """One activity slot of the day plan (T-206). `day: null` is the template for every day."""
+
+    day: int | None = Field(default=None, ge=1, le=14)
+    session: Session
+    kind: ActivityKind
+
+    @model_validator(mode="after")
+    def _night_only_in_evening(self) -> "ActivitySlot":
+        if not kind_allows_session(self.kind, self.session):
+            raise ValueError("Hoạt động về đêm chỉ xếp được vào buổi tối.")
+        return self
+
+
+MAX_SLOTS_PER_SESSION = 2
+
+
 class TripConceptRequest(BaseModel):
     """Thông tin form gửi lên để AI đề xuất concept chuyến đi."""
 
@@ -102,7 +120,8 @@ class TripConceptRequest(BaseModel):
     start_lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
     budget: int = Field(gt=0)
     days: int = Field(ge=1, le=14)
-    districts: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=5)
+    # T-199: catalog có 7 quận (thêm Bình Thạnh, Thủ Đức), cho chọn tối đa cả 7.
+    districts: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=7)
     meals: list[MealPreference] = Field(default_factory=list, max_length=3)
     places_per_day: int = Field(ge=3, le=6)
     companion: Literal["solo", "couple", "friends", "family"]
@@ -130,6 +149,9 @@ class TripConceptRequest(BaseModel):
     must_visit_ids: list[Annotated[str, Field(max_length=64)]] = Field(
         default_factory=list, max_length=5
     )
+    # T-206: when present, these slots decide each day's activities; places_per_day,
+    # pace and interests stay only for old clients and the concept wording.
+    activity_slots: list[ActivitySlot] = Field(default_factory=list, max_length=60)
 
     @field_validator("travel_date")
     @classmethod
@@ -189,7 +211,19 @@ class TripConceptRequest(BaseModel):
                 and (pref.district not in self.districts or pref.district in self.avoid_districts)
             ):
                 raise ValueError("Quận của bữa ăn phải thuộc các quận đi và không bị tránh.")
+        per_session: dict[tuple[int | None, str], int] = {}
+        for slot in self.activity_slots:
+            if slot.day is not None and slot.day > self.days:
+                raise ValueError("activity_slots day cannot exceed trip days.")
+            key = (slot.day, slot.session)
+            per_session[key] = per_session.get(key, 0) + 1
+            if per_session[key] > MAX_SLOTS_PER_SESSION:
+                raise ValueError(
+                    f"Mỗi buổi tối đa {MAX_SLOTS_PER_SESSION} hoạt động trong activity_slots."
+                )
         for day in range(1, self.days + 1):
+            if self.activity_slots:
+                break  # the slots set the stop count; places_per_day no longer applies
             if len(self.wanted_meals(day)) >= self.places_per_day:
                 raise ValueError(
                     f"Ngày {day} cần thêm điểm dừng hoặc bớt bữa ăn để còn ít nhất một điểm chơi."
@@ -205,6 +239,11 @@ class TripConceptRequest(BaseModel):
             else max(_DEFAULT_DAY_END_MINUTES, min(1439, start + _MIN_DAY_WINDOW_MINUTES))
         )
         return start, end
+
+    def slots_for_day(self, day: int) -> list[ActivitySlot]:
+        """Day N rows replace the template completely; otherwise the template applies."""
+        own = [s for s in self.activity_slots if s.day == day]
+        return own or [s for s in self.activity_slots if s.day is None]
 
     def wanted_meals(self, day: int) -> list[MealPreference]:
         start, end = self.day_bounds(day)
@@ -325,6 +364,20 @@ class ItineraryPlanResponse(BaseModel):
     itinerary_items: list[ItineraryPlanItem]
 
 
+class SlotPlanItem(BaseModel):
+    """AI pick for one slot (T-206): the slot id, one candidate code and a short note."""
+
+    slot: str
+    place_id: str
+    note: str = ""
+
+
+class SlotPlanResponse(BaseModel):
+    """Lean AI schema for the slot branch; times always come from the backend."""
+
+    items: list[SlotPlanItem]
+
+
 class TripGenerationResponse(BaseModel):
     """Danh sách các điểm theo ngày, sẵn sàng cho giao diện lịch trình."""
 
@@ -345,8 +398,12 @@ class SmartSwapRequest(BaseModel):
 
     language: OutputLanguage = "vi"
     current_item: ItineraryItemResponse
-    reason: str | None = None
+    reason: str | None = Field(default=None, max_length=300)
     trip_id: str | None = Field(default=None, max_length=64)
+    # T-212 "Thêm lựa chọn": options already shown and the trip's other stops.
+    exclude_place_ids: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=300
+    )
 
 
 class SmartSwapOption(PlaceResponse):
@@ -356,7 +413,48 @@ class SmartSwapOption(PlaceResponse):
 
 
 class SmartSwapResponse(BaseModel):
-    """Hai hoặc ba lựa chọn thay thế để người dùng chọn."""
+    """Một đến ba lựa chọn thay thế; chỉ còn 1 khi danh mục hết điểm cùng loại."""
 
-    alternatives: list[SmartSwapOption] = Field(min_length=2, max_length=3)
+    alternatives: list[SmartSwapOption] = Field(min_length=1, max_length=3)
     source: Literal["gemini", "fallback"] = "gemini"
+
+
+class SwapPick(BaseModel):
+    """One AI pick: a candidate code of that stop and a short reason."""
+
+    id: str
+    why: str = ""
+
+
+class SwapStopPicks(BaseModel):
+    stop: str
+    options: list[SwapPick] = Field(default_factory=list)
+
+
+class SwapPicksResponse(BaseModel):
+    """Lean AI schema for Smart Swap (T-212): codes only, the backend adds place data."""
+
+    stops: list[SwapStopPicks] = Field(default_factory=list)
+
+
+class SwapPrefetchRequest(BaseModel):
+    """Find 2–3 alternatives for every stop of a saved trip in one AI call (T-212)."""
+
+    trip_id: str = Field(min_length=1, max_length=64)
+    language: OutputLanguage = "vi"
+
+
+class SwapPrefetchItem(BaseModel):
+    day_number: int
+    order_index: int
+    place_id: str
+    alternatives: list[SmartSwapOption] = Field(default_factory=list, max_length=3)
+    source: Literal["gemini", "fallback"] = "fallback"
+
+
+class SwapPrefetchResponse(BaseModel):
+    trip_id: str
+    items: list[SwapPrefetchItem]
+    # True when this request called the AI; False when every stop came from the cache
+    # or the catalog (cooldown, AI unavailable).
+    ai_called: bool = False

@@ -138,7 +138,7 @@ export default function RecoveryCodePanel({
           ref={codeRef}
           tabIndex={0}
           aria-label={`${t('recovery.panel.codeLabel')}: ${formattedCode}`}
-          className="mt-2 select-all break-words font-mono text-lg font-extrabold tracking-[0.12em] text-vn-ink sm:text-2xl sm:tracking-[0.14em]"
+          className="mt-2 select-all break-words text-lg font-extrabold tabular-nums tracking-[0.12em] text-vn-ink sm:text-2xl sm:tracking-[0.14em]"
         >
           {formattedCode}
         </p>

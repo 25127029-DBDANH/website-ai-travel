@@ -14,6 +14,9 @@ TRANSIT_MAX_REQUESTS = 60
 TRANSIT_WINDOW_SECONDS = 60
 AI_CONCEPT_MAX_REQUESTS = 10
 AI_SWAP_MAX_REQUESTS = 15
+# T-212: a trip page asks once on load and again after each change; the per-trip AI
+# cooldown lives in swap_service, this only stops a client from hammering the endpoint.
+AI_SWAP_PREFETCH_MAX_REQUESTS = 20
 AI_RATE_WINDOW_SECONDS = 60
 
 Key = tuple[str, ...]
@@ -135,7 +138,11 @@ def check_transit_rate_limit(client_ip: str) -> None:
 
 def check_ai_rate_limit(action: str, owner_key: str | None, client_ip: str) -> None:
     """Apply per-user/session and per-IP sliding-window rate limits on AI concept and swap."""
-    limit = AI_CONCEPT_MAX_REQUESTS if action == "concept" else AI_SWAP_MAX_REQUESTS
+    # Read the module constants at call time so tests (and ops) can tune them.
+    limit = {
+        "concept": AI_CONCEPT_MAX_REQUESTS,
+        "swap_prefetch": AI_SWAP_PREFETCH_MAX_REQUESTS,
+    }.get(action, AI_SWAP_MAX_REQUESTS)
     keys: list[Key] = [("ai", action, "ip", client_ip)]
     if owner_key:
         keys.append(("ai", action, "owner", owner_key))

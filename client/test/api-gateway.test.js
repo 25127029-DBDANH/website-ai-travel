@@ -311,7 +311,10 @@ test('applyRainMode preserves walk mode on disable and optimizeBudget stays stri
 
     // Lock remaining Day 1 stop -> optimizeBudget(id, 1) must 409 without mutating Day 2
     await api.toggleVisited(trip.id, 1, 2);
-    await assert.rejects(() => api.optimizeBudget(trip.id, 1), (err) => err.code === 'ITEM_VISITED_LOCKED');
+    await assert.rejects(
+      () => api.optimizeBudget(trip.id, 1, 2, { place_id: 'cheap', place_name: 'Cheap', estimated_cost: 0 }),
+      (err) => err.code === 'ITEM_VISITED_LOCKED'
+    );
     const afterFailedOpt = await api.getTrip(trip.id);
     assert.equal(afterFailedOpt.itinerary_items.find((it) => it.day_number === 2).place_name, 'Phở Đắt');
   } finally {
@@ -564,7 +567,7 @@ test('applyRainMode recalculates walk to grab_bike once leg reaches 0.5 km and a
       (err) => err.code === 'NO_APPLICABLE_STOPS' && err.status === 409
     );
 
-    // 3. optimizeBudget refuses to swap a 0 VND (or <= 55k) stop for a 55k replacement -> 409 BUDGET_ALREADY_OPTIMAL
+    // 3. optimizeBudget refuses a replacement that is not cheaper than the stop -> 409 BUDGET_ALREADY_OPTIMAL
     const cheapTrip = await api.createTrip({
       title: 'Already Cheap Test',
       days: 1,
@@ -587,7 +590,7 @@ test('applyRainMode recalculates walk to grab_bike once leg reaches 0.5 km and a
       ]
     });
     await assert.rejects(
-      () => api.optimizeBudget(cheapTrip.id, 1),
+      () => api.optimizeBudget(cheapTrip.id, 1, 1, { place_id: 'p-catalog', place_name: 'Catalog', estimated_cost: 0 }),
       (err) => err.code === 'BUDGET_ALREADY_OPTIMAL' && err.status === 409
     );
     const unchangedCheap = await api.getTrip(cheapTrip.id);

@@ -1,3 +1,19 @@
+import { isDayLocked } from './billing.js';
+import { formatDistrictLabel } from './landingData.js';
+import {
+  activitySlotsPayload,
+  derivedDayLoad,
+  formActivitySlots,
+  interestsFromSlots,
+  kindsFromInterests,
+  kindsFromPreferences,
+  preferencesFromSlots,
+  slotKinds,
+  slotsFromTemplate,
+  suggestedActivitySlots,
+  templateFromKinds,
+  validateActivitySlots
+} from './activityKinds.js';
 import { applicableMealDays, mealPreference } from './mealPlanning.js';
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 import { preferenceOptions } from '../i18n/translations.js';
@@ -22,6 +38,7 @@ import {
   TRIP_OPTION_VALUES
 } from './tripOptions.js';
 import { isValidSouthVnCoord } from './geoApi.js';
+import { knownStartCoords } from './startLocation.js';
 
 export { AI_TRANSPORT_MODE, CATALOG_DISTRICTS, clampGroupSize, PLACES_PER_DAY_BY_PACE };
 
@@ -68,18 +85,15 @@ export function spendFromBudget(budget, days = 1, groupSize = 1) {
   return 80;
 }
 
-// Nhịp độ tự suy ra khi người dùng chưa chỉnh tay (pace_override = null).
-export function autoDerivedPace(form) {
-  if (!form || typeof form !== 'object') return 'moderate';
-  if (form.has_children || form.has_elderly || form.mobility === 'limited') return 'relaxed';
-  if (TRIP_OPTION_VALUES.pace.includes(form.template_pace)) return form.template_pace;
-  return 'moderate';
+// T-207: nhịp độ không còn chọn tay; suy ra từ số bữa muốn ăn + số khung hoạt động của mẫu chung.
+export function dayLoad(form) {
+  if (!form || typeof form !== 'object') return derivedDayLoad({}, 0);
+  const wantedMeals = requestedMeals(form).filter((pref) => pref.want).length;
+  return derivedDayLoad(form, wantedMeals);
 }
 
-// Nhịp độ hiệu lực: ưu tiên pace_override nếu người dùng đã tự chọn.
 export function derivePace(form) {
-  if (TRIP_OPTION_VALUES.pace.includes(form?.pace_override)) return form.pace_override;
-  return autoDerivedPace(form);
+  return dayLoad(form).pace;
 }
 
 export function sanitizeInterests(list) {
@@ -119,31 +133,46 @@ export function interestsFromPreferences(preferences) {
   return result;
 }
 
-// Chuyển field cũ (draft v1/v2, form cũ) sang field mới. Không ghi đè field mới đã có.
+function legacyPace(form) {
+  if (TRIP_OPTION_VALUES.pace.includes(form.pace_override)) return form.pace_override;
+  if (TRIP_OPTION_VALUES.pace.includes(form.pace)) return form.pace;
+  if (
+    form.vibe_energy !== undefined &&
+    form.vibe_energy !== null &&
+    form.vibe_energy !== '' &&
+    Number.isFinite(Number(form.vibe_energy))
+  ) {
+    return paceFromEnergy(Number(form.vibe_energy));
+  }
+  return null;
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((item, index) => item === b[index]);
+
+// Chuyển field cũ (draft v1–v5, form cũ) sang field mới. Không ghi đè field mới đã có.
+// T-207: sở thích / nhịp độ cũ → mẫu chung của "Lịch từng buổi".
 export function migrateLegacyForm(form) {
   if (!form || typeof form !== 'object') return form;
   const next = { ...form };
-  if (!Array.isArray(next.interests)) {
-    const fromPrefs = interestsFromPreferences(next.preferences);
-    next.interests = fromPrefs.length ? fromPrefs : [...DEFAULT_INTERESTS];
-  }
-  if (!TRIP_OPTION_VALUES.pace.includes(next.pace_override)) {
-    if (TRIP_OPTION_VALUES.pace.includes(next.pace)) {
-      next.pace_override = next.pace;
-    } else if (
-      next.vibe_energy !== undefined &&
-      next.vibe_energy !== null &&
-      next.vibe_energy !== '' &&
-      Number.isFinite(Number(next.vibe_energy))
-    ) {
-      next.pace_override = paceFromEnergy(Number(next.vibe_energy));
+  if (!Array.isArray(next.activity_slots)) {
+    const interests = Array.isArray(next.interests)
+      ? sanitizeInterests(next.interests)
+      : interestsFromPreferences(next.preferences);
+    const pace = legacyPace(next);
+    const userInterests = interests.length > 0 && !sameList(interests, DEFAULT_INTERESTS);
+    const kinds = userInterests ? kindsFromInterests(interests) : [];
+    if (kinds.length > 0 || pace === 'packed') {
+      next.activity_slots = slotsFromTemplate(templateFromKinds(kinds, pace));
+      next.activity_slots_custom = true;
     } else {
-      next.pace_override = null;
+      next.activity_slots = suggestedActivitySlots();
+      next.activity_slots_custom = false;
     }
   }
-  if (!TRIP_OPTION_VALUES.pace.includes(next.template_pace)) {
-    next.template_pace = null;
-  }
+  next.activity_slots_custom = Boolean(next.activity_slots_custom);
+  delete next.interests;
+  delete next.pace_override;
+  delete next.template_pace;
   // quick_notes trùng ý đã bỏ: ac_preferred → prefer_indoor, limited_walking → mobility.
   const quickNotes = Array.isArray(next.quick_notes) ? next.quick_notes : [];
   if (quickNotes.includes('ac_preferred')) next.prefer_indoor = true;
@@ -165,7 +194,7 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta
           return t('form.field.start_location', { value: form.start_location.split(',')[0] });
         case 'districts':
           return Array.isArray(form.districts) && form.districts.length
-            ? `${t('form.districts.title')}: ${form.districts.join(', ')}`
+            ? `${t('form.districts.title')}: ${form.districts.map((d) => formatDistrictLabel(d, lang)).join(', ')}`
             : null;
         case 'days':
           return t('form.field.days', { value: form.days });
@@ -181,18 +210,16 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta
           }
           return t('form.field.budget', { value: formattedTotal });
         }
-        case 'interests':
-          return t('form.field.preferences', {
-            value: (form.interests || []).map((key) => t(`form.interest.${key}`)).join(', ')
-          });
+        case 'activity_slots': {
+          const kinds = slotKinds(formActivitySlots(form)).filter((kind) => kind !== 'any');
+          return kinds.length
+            ? t('form.field.dayPlan', { value: kinds.map((kind) => t(`form.activity.${kind}`)).join(', ') })
+            : null;
+        }
         case 'transport_mode':
           return t('form.field.transport_mode', {
             value: t(`form.option.transport_mode.${form.transport_mode}`)
           });
-        case 'pace_override':
-          return form.pace_override
-            ? t('form.field.pace', { value: t(`form.option.pace.${form.pace_override}`) })
-            : null;
         case 'dietary':
           return t('form.field.dietary', {
             value: form.dietary.map((item) => t(`form.option.dietary.${item}`)).join(', ')
@@ -204,7 +231,9 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta
         case 'has_elderly':
           return form.has_elderly ? t('form.field.has_elderly') : null;
         case 'avoid_districts':
-          return t('form.field.avoid_districts', { value: form.avoid_districts.join(', ') });
+          return t('form.field.avoid_districts', {
+            value: form.avoid_districts.map((d) => formatDistrictLabel(d, lang)).join(', ')
+          });
         default:
           return null;
       }
@@ -216,23 +245,34 @@ export function missingParsedLabels(parsed, t) {
   return [
     !parsed.days ? t('form.sentence.missingDays') : null,
     !parsed.budget ? t('form.sentence.missingBudget') : null,
-    parsed.preferences.length === 0 ? t('form.sentence.missingPreferences') : null,
     parsed.unsupported_districts?.length
       ? t('form.sentence.unsupportedDistricts', { districts: parsed.unsupported_districts.join(', ') })
       : null
   ].filter(Boolean);
 }
 
+export function hasValidStartCoords(form) {
+  return (
+    form?.start_lat !== null &&
+    form?.start_lat !== undefined &&
+    form?.start_lng !== null &&
+    form?.start_lng !== undefined &&
+    isValidSouthVnCoord(form.start_lat, form.start_lng)
+  );
+}
+
 export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
   const days = 3;
   const group_size = 1;
+  // T-218 #9: the default "Quận 1" (or any district-level start) comes with coordinates.
+  const startCoords = knownStartCoords(startLocation);
   return {
     ...defaultTripOptions(),
     start_location: startLocation,
     districts: null, // Follow the starting address until the first manual selection.
     meals: [],
-    start_lat: null,
-    start_lng: null,
+    start_lat: startCoords?.lat ?? null,
+    start_lng: startCoords?.lng ?? null,
     days,
     travel_date: '',
     day_start: '',
@@ -246,9 +286,9 @@ export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
     must_visit: [],
     group_size,
     budget: DEFAULT_BUDGET_VND,
-    interests: [...DEFAULT_INTERESTS],
-    pace_override: null,
-    template_pace: null
+    // T-207: khung hoạt động theo buổi (mẫu chung + ghi đè ngày). Chưa đụng → gợi ý điền sẵn.
+    activity_slots: suggestedActivitySlots(),
+    activity_slots_custom: false
   };
 }
 
@@ -294,6 +334,9 @@ export function daysPatch(current, nextDays) {
       (entry) => Number(entry?.day_number) >= 1 && Number(entry?.day_number) <= days
     );
   }
+  if (Array.isArray(current.activity_slots) && current.activity_slots.some((row) => row?.day > days)) {
+    patch.activity_slots = current.activity_slots.filter((row) => row?.day === null || row?.day <= days);
+  }
   return patch;
 }
 
@@ -331,10 +374,10 @@ export function districtFromStartLocation(startLocation) {
   const numbered = value.match(/\b(?:quận|quan|district|q\.?)\s*(1[0-2]|[1-9])\b/);
   if (numbered) return ['2', '9'].includes(numbered[1]) ? 'Thủ Đức' : `Quận ${numbered[1]}`;
   const matches = [
-    [/thủ\s*đức|thảo\s*điền/, 'Thủ Đức'],
-    [/bình\s*thạnh/, 'Bình Thạnh'],
-    [/phú\s*nhuận/, 'Phú Nhuận'],
-    [/chợ\s*lớn/, 'Quận 5']
+    [/thủ\s*đức|thu\s*duc|thảo\s*điền|thao\s*dien/, 'Thủ Đức'],
+    [/bình\s*thạnh|binh\s*thanh/, 'Bình Thạnh'],
+    [/phú\s*nhuận|phu\s*nhuan/, 'Phú Nhuận'],
+    [/chợ\s*lớn|cho\s*lon/, 'Quận 5']
   ];
   return matches.find(([pattern]) => pattern.test(value))?.[1] || 'Quận 1';
 }
@@ -367,10 +410,7 @@ export function validateMeals(form, districtRows) {
   if (wanted.some(pref => pref.area === 'district' && form.avoid_districts?.includes(pref.district))) {
     return { meals: 'avoided' };
   }
-  const capacity = PLACES_PER_DAY_BY_PACE[derivePace(form)] - 1;
-  for (let day = 1; day <= Math.min(form.days, 14); day++) {
-    if (wanted.filter(pref => applicable[pref.meal].includes(day)).length > capacity) return { meals: 'capacity' };
-  }
+  // T-207: bỏ kiểm "capacity" theo nhịp độ; số điểm/ngày giờ = số bữa + số khung hoạt động.
   return {};
 }
 
@@ -401,12 +441,14 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
       parsed.start_location && parsedDistricts[0] === parsed.district
         ? parsed.start_location
         : `${parsedDistricts[0]}, TP. Hồ Chí Minh`;
-    patch.start_lat = null;
-    patch.start_lng = null;
+    const coords = knownStartCoords(patch.start_location);
+    patch.start_lat = coords?.lat ?? null;
+    patch.start_lng = coords?.lng ?? null;
   } else if (parsed.start_location && !parsed.district && !(parsed.districts?.length > 0)) {
     patch.start_location = parsed.start_location;
-    patch.start_lat = null;
-    patch.start_lng = null;
+    const coords = knownStartCoords(patch.start_location);
+    patch.start_lat = coords?.lat ?? null;
+    patch.start_lng = coords?.lng ?? null;
   }
   if (parsed.days) patch.days = parsed.days;
   if (parsed.travel_date) patch.travel_date = parsed.travel_date;
@@ -415,16 +457,16 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
   if (parsed.budget) {
     patch.budget = parsed.budget;
   }
-  if (parsed.preferences?.length) {
-    const interests = interestsFromPreferences(parsed.preferences);
-    if (interests.length) patch.interests = interests;
+  // T-207: sở thích / nhịp độ trong câu → gợi ý kind cho mẫu chung "Lịch từng buổi".
+  const parsedKinds = kindsFromPreferences(parsed.preferences);
+  const parsedPace = TRIP_OPTION_VALUES.pace.includes(parsed.pace) ? parsed.pace : null;
+  if (parsedKinds.length > 0 || parsedPace === 'packed') {
+    patch.activity_slots = slotsFromTemplate(templateFromKinds(parsedKinds, parsedPace));
+    patch.activity_slots_custom = true;
   }
   if (parsed.transportation) {
     patch.transport_mode = normalizeTransportMode(parsed.transportation);
     patch.transport_manual = true;
-  }
-  if (parsed.pace && TRIP_OPTION_VALUES.pace.includes(parsed.pace)) {
-    patch.pace_override = parsed.pace;
   }
   const dietary = (parsed.dietary || []).filter((value) => FORM_DIETARY.includes(value));
   if (dietary.length) patch.dietary = dietary;
@@ -458,21 +500,41 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
 
 const sameValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Undo the previous parse for fields the user has not touched since, then apply the new one.
+// Fields parsedPatch writes together. A re-parse reverts a group only when every field of it
+// still holds the previous parse's value; one hand edit keeps the whole group (T-184).
+export const PARSE_REVERT_GROUPS = [
+  ['companions', 'group_size'],
+  ['start_location', 'start_lat', 'start_lng'],
+  ['transport_mode', 'transport_manual'],
+  ['activity_slots', 'activity_slots_custom']
+];
+
+// A per-person budget was computed from group_size, so it joins the people group.
+function revertGroups(keys, lastParse) {
+  const groups = PARSE_REVERT_GROUPS.map((group) => [...group]);
+  if (lastParse.budget_per_person) groups[0].push('budget');
+  const grouped = new Set(groups.flat());
+  return [
+    ...groups.map((group) => group.filter((key) => keys.includes(key))).filter((group) => group.length),
+    ...keys.filter((key) => !grouped.has(key)).map((key) => [key])
+  ];
+}
+
+// Undo the previous parse for field groups the user has not touched since, then apply the new one.
 export function applyParsedToForm(form, parsed, lastParse = null, districtRows) {
   const base = { ...form };
   if (lastParse) {
-    const revertKeys = lastParse.revertKeys || lastParse.keys;
-    for (const key of revertKeys) {
-      if (sameValue(base[key], lastParse.after[key])) {
-        base[key] = lastParse.before[key];
+    for (const group of revertGroups(lastParse.revertKeys || lastParse.keys, lastParse)) {
+      if (group.every((key) => sameValue(base[key], lastParse.after[key]))) {
+        for (const key of group) base[key] = lastParse.before[key];
       }
     }
   }
 
   const patch = parsedPatch(parsed, districtRows, base);
   const displayKeys = Object.keys(patch).filter(
-    (key) => key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng'
+    (key) =>
+      key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng' && key !== 'activity_slots_custom'
   );
   const next = { ...base, ...patch };
   const revertKeys = Object.keys(patch);
@@ -552,7 +614,7 @@ export function normalizeDaySchedules(daySchedules, days = 14) {
     if (!dayStart && !dayEnd) continue;
     byDay.set(dayNumber, { day_number: dayNumber, day_start: dayStart, day_end: dayEnd });
   }
-  return [...byDay.values()].toSorted((a, b) => a.day_number - b.day_number);
+  return [...byDay.values()].sort((a, b) => a.day_number - b.day_number);
 }
 
 export function getInvalidScheduleDays(daySchedules, days = 14) {
@@ -605,14 +667,19 @@ export function isValidInterestList(interests) {
   );
 }
 
-export function validateTripForm(form, budgetDraft = null, now = new Date(), districtRows) {
+export function validateTripForm(form, budgetDraft = null, now = new Date(), districtRows, maxDays = null) {
   const errors = { ...validateDistricts(form), ...validateMeals(form, districtRows) };
   const start = String(form.start_location || '').trim();
   if (!start || start.length > 200) {
     errors.start_location = 'start';
+  } else if (!hasValidStartCoords(form)) {
+    // T-218 #9: an address without coordinates gives a plan without a first leg.
+    errors.start_location = 'start_coords';
   }
   if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
     errors.days = 'days';
+  } else if (isDayLocked(form.days, maxDays)) {
+    errors.days = 'days_locked';
   }
   if (!isValidTravelDate(form.travel_date, now)) {
     errors.travel_date = 'travel_date';
@@ -631,9 +698,7 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
     errors.budget = 'budget';
   }
 
-  if (!isValidInterestList(form.interests)) {
-    errors.interests = 'interests';
-  }
+  Object.assign(errors, validateActivitySlots(form));
 
   Object.assign(errors, validateDayHours(form.day_start, form.day_end));
   Object.assign(errors, validateDaySchedules(form.day_schedules, form.days));
@@ -657,22 +722,20 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
 }
 
 export function buildAiRequest(rawForm, districtRows) {
-  const legacyPreferences = Array.isArray(rawForm?.preferences) ? rawForm.preferences : [];
   const form = migrateLegacyForm(rawForm);
   const start_location = String(form.start_location || '').trim();
   const companion = normalizeCompanion(form.companions);
   const member_count = clampGroupSize(companion, form.group_size);
-  const interests = sanitizeInterests(form.interests);
-  const pace = derivePace(form);
+  // T-207: interests / preferences / pace / places_per_day suy ra từ "Lịch từng buổi".
+  const slots = formActivitySlots(form);
+  const interests = interestsFromSlots(slots);
+  const { pace, places_per_day } = dayLoad(form);
   const vibe_energy = ENERGY_FOR_PACE[pace] ?? 50;
   const transport_mode = normalizeTransportMode(form.transport_mode);
   const days = Math.min(14, Math.max(1, Math.round(Number(form.days) || 1)));
   const budget = Math.round(Number(form.budget) || 0);
   const vibe_spend = spendFromBudget(budget, days, member_count);
-  let preferences = preferencesFromInterests(interests);
-  if (preferences.length === 0) {
-    preferences = legacyPreferences.filter((pref) => preferenceOptions.includes(pref));
-  }
+  const preferences = preferencesFromSlots(slots).filter((pref) => preferenceOptions.includes(pref));
   const dietary = (form.dietary || []).filter((item) => TRIP_OPTION_VALUES.dietary.includes(item));
   const allowed = allowedDistricts(districtRows);
   const avoid_districts = (form.avoid_districts || [])
@@ -685,7 +748,7 @@ export function buildAiRequest(rawForm, districtRows) {
     days,
     districts: selectedDistricts(form),
     meals: requestedMeals(form),
-    places_per_day: PLACES_PER_DAY_BY_PACE[pace] || 4,
+    places_per_day,
     companion,
     member_count,
     transport_mode,
@@ -696,7 +759,8 @@ export function buildAiRequest(rawForm, districtRows) {
     vibe_spend,
     special_notes: buildSpecialNotes(form.custom_notes),
     dietary,
-    avoid_districts
+    avoid_districts,
+    activity_slots: activitySlotsPayload(form)
   };
 
   if (

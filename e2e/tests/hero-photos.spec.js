@@ -1,7 +1,9 @@
 import { test, expect } from './fixtures.js';
 import { heroPhotoPool } from '../../client/src/data/heroPhotoPool.js';
 
-const firstPhotoUrls = new Set(heroPhotoPool.map(photo => photo.photo_url));
+// Frames load a resized copy (=w480-h360…, T-221): compare photos without the size suffix.
+const photoKey = url => String(url).replace(/=[wsh]\d+[^=/]*$/, '');
+const firstPhotoUrls = new Set(heroPhotoPool.map(photo => photoKey(photo.photo_url)));
 
 const viewports = [{ width: 390, height: 844 }, { width: 1280, height: 800 }];
 const photos = page => page.locator('[aria-labelledby="hero-heading"] .hero-photo-button');
@@ -51,16 +53,17 @@ for (const viewport of viewports) {
       await page.clock.install();
       let brokenUrl;
       await page.route('https://lh3.googleusercontent.com/**', async route => {
-        if (!firstPhotoUrls.has(route.request().url())) return route.continue();
-        brokenUrl ??= route.request().url();
-        if (route.request().url() === brokenUrl) return route.abort();
+        const key = photoKey(route.request().url());
+        if (!firstPhotoUrls.has(key)) return route.continue();
+        brokenUrl ??= key;
+        if (key === brokenUrl) return route.abort();
         return route.continue();
       });
       await page.goto('/');
       await expect(photos(page).locator('.hero-photo-current')).toHaveCount(4);
       const initial = await sources(page);
       expect(brokenUrl).toBeTruthy();
-      expect(initial).not.toContain(brokenUrl);
+      expect(initial.map(photoKey)).not.toContain(brokenUrl);
       await page.clock.fastForward(21000);
       expect(await sources(page)).toEqual(initial);
     });

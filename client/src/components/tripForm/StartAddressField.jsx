@@ -2,7 +2,8 @@ import { Loader2, LocateFixed, MapPin, X } from 'lucide-react';
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import { geoApi, isValidSouthVnCoord } from '../../lib/geoApi.js';
-import { isImeComposing } from '../../lib/tripWizardLogic.js';
+import { knownStartCoords } from '../../lib/startLocation.js';
+import { deriveAddressPopupState, isImeComposing } from '../../lib/tripWizardLogic.js';
 import { FieldError, HIGHLIGHT_RING } from './controls.jsx';
 
 const StartAddressMap = lazy(() => import('./StartAddressMap.jsx'));
@@ -16,6 +17,11 @@ export default function StartAddressField({
   lang = 'vi',
   error,
   highlighted = false,
+  inputId = 'trip-start',
+  label = null,
+  hint = null,
+  placeholder = null,
+  required = true,
   onChange,
   t
 }) {
@@ -24,6 +30,7 @@ export default function StartAddressField({
   const inputRef = useRef(null);
   const searchAbortRef = useRef(null);
   const reverseAbortRef = useRef(null);
+  const resolveAbortRef = useRef(null);
   const shouldSearchRef = useRef(false);
 
   const [suggestions, setSuggestions] = useState([]);
@@ -33,6 +40,7 @@ export default function StartAddressField({
   const [searchStatus, setSearchStatus] = useState(''); // '' | 'empty' | 'error' | 'rate_limited'
   const [locating, setLocating] = useState(false);
   const [reversing, setReversing] = useState(false);
+  const [resolving, setResolving] = useState(false);
   const [geoNotice, setGeoNotice] = useState('');
 
   const hasCoords =
@@ -56,9 +64,47 @@ export default function StartAddressField({
     () => () => {
       searchAbortRef.current?.abort();
       reverseAbortRef.current?.abort();
+      resolveAbortRef.current?.abort();
     },
     []
   );
+
+  // T-218 #9: a typed address that was never picked from the list is geocoded when the
+  // field loses focus (district names resolve locally). If that fails, say so here: the
+  // step then blocks with an inline error instead of saving a plan without a first leg.
+  const resolveTypedAddress = async () => {
+    if (hasCoords) return;
+    const typed = String(value || '');
+    const trimmed = typed.trim();
+    if (trimmed.length < 3) return;
+    const known = knownStartCoords(trimmed);
+    if (known) {
+      setGeoNotice('');
+      onChange({ start_location: typed, start_lat: known.lat, start_lng: known.lng });
+      return;
+    }
+    resolveAbortRef.current?.abort();
+    const controller = new AbortController();
+    resolveAbortRef.current = controller;
+    setResolving(true);
+    try {
+      const results = await geoApi.searchAddresses(trimmed, { limit: 1, lang, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const best = results.find((item) => isValidSouthVnCoord(item.lat, item.lng));
+      if (best) {
+        shouldSearchRef.current = false;
+        setGeoNotice(t('form.address.autoResolved', { label: best.label }));
+        onChange({ start_location: typed, start_lat: best.lat, start_lng: best.lng });
+      } else {
+        setGeoNotice(t('form.address.unresolved'));
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) return;
+      setGeoNotice(t('form.address.unresolved'));
+    } finally {
+      if (!controller.signal.aborted) setResolving(false);
+    }
+  };
 
   // Debounced address autocomplete (>= 3 chars, 350 ms, AbortController).
   useEffect(() => {
@@ -75,6 +121,9 @@ export default function StartAddressField({
       return undefined;
     }
 
+    setSuggestions([]);
+    setListOpen(true);
+    setActiveIndex(-1);
     setSearching(true);
     setSearchStatus('');
 
@@ -113,6 +162,8 @@ export default function StartAddressField({
   const handleSelectSuggestion = (item) => {
     shouldSearchRef.current = false;
     searchAbortRef.current?.abort();
+    resolveAbortRef.current?.abort();
+    setResolving(false);
     setListOpen(false);
     setActiveIndex(-1);
     setSuggestions([]);
@@ -157,6 +208,8 @@ export default function StartAddressField({
   };
 
   const handleUseMyLocation = () => {
+    resolveAbortRef.current?.abort();
+    setResolving(false);
     setGeoNotice('');
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
       setGeoNotice(t('form.address.geoUnsupported'));
@@ -227,14 +280,18 @@ export default function StartAddressField({
 
   const listboxId = `${baseId}-address-listbox`;
   const optionId = (idx) => `${baseId}-address-opt-${idx}`;
-  const hasSuggestionPopup = listOpen && suggestions.length > 0;
-  const showPopup = hasSuggestionPopup || (listOpen && Boolean(searchStatus));
+  const hintId = `${inputId}-hint`;
+  const errorId = `${inputId}-error`;
+  const popupState = deriveAddressPopupState({ listOpen, suggestions, searching, searchStatus });
+  const hasSuggestionPopup = popupState === 'suggestions';
+  const showPopup = popupState !== 'closed';
 
   return (
     <div ref={rootRef} className={cn('min-w-0', highlighted && HIGHLIGHT_RING)}>
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="trip-start" className="label mb-0">
-          {t('form.address.label')} <span aria-hidden="true" className="text-rose-600">*</span>
+        <label htmlFor={inputId} className="label mb-0">
+          {label || t('form.address.label')}{' '}
+          {required ? <span aria-hidden="true" className="text-rose-600">*</span> : null}
         </label>
         <button
           type="button"
@@ -251,8 +308,8 @@ export default function StartAddressField({
         </button>
       </div>
 
-      <p id="trip-start-hint" className="mb-2 text-xs leading-relaxed text-vn-ink-2">
-        {t('form.address.hint')}
+      <p id={hintId} className="mb-2 text-xs leading-relaxed text-vn-ink-2">
+        {hint ?? t('form.address.hint')}
       </p>
 
       <div className="relative">
@@ -262,7 +319,7 @@ export default function StartAddressField({
         />
         <input
           ref={inputRef}
-          id="trip-start"
+          id={inputId}
           type="text"
           role="combobox"
           autoComplete="off"
@@ -272,31 +329,41 @@ export default function StartAddressField({
           value={value}
           onChange={(event) => {
             shouldSearchRef.current = true;
+            resolveAbortRef.current?.abort();
+            setResolving(false);
             setGeoNotice('');
+            setSearchStatus('');
+            // District names resolve while typing so the map does not appear (and move the
+            // buttons below) at the moment the user clicks away.
+            const known = knownStartCoords(event.target.value);
             onChange({
               start_location: event.target.value,
-              start_lat: null,
-              start_lng: null
+              start_lat: known?.lat ?? null,
+              start_lng: known?.lng ?? null
             });
           }}
           onFocus={() => {
             if (suggestions.length > 0) setListOpen(true);
           }}
+          onBlur={(event) => {
+            if (rootRef.current?.contains(event.relatedTarget)) return;
+            resolveTypedAddress();
+          }}
           onKeyDown={handleInputKeyDown}
-          placeholder={t('form.address.placeholder')}
+          placeholder={placeholder || t('form.address.placeholder')}
           aria-autocomplete="list"
           aria-expanded={hasSuggestionPopup}
           aria-controls={hasSuggestionPopup ? listboxId : undefined}
           aria-activedescendant={hasSuggestionPopup && activeIndex >= 0 ? optionId(activeIndex) : undefined}
-          aria-required="true"
+          aria-required={required ? 'true' : undefined}
           aria-invalid={Boolean(error) || undefined}
-          aria-describedby={error ? 'trip-start-error' : 'trip-start-hint'}
+          aria-describedby={error ? errorId : hintId}
           className={cn(
             'input pl-10 pr-10',
             error && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
           )}
         />
-        {searching ? (
+        {searching || resolving ? (
           <Loader2
             className="pointer-events-none absolute right-3.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-vn-lacquer-deep"
             aria-hidden="true"
@@ -308,6 +375,8 @@ export default function StartAddressField({
             onClick={() => {
               shouldSearchRef.current = false;
               searchAbortRef.current?.abort();
+              resolveAbortRef.current?.abort();
+              setResolving(false);
               setSuggestions([]);
               setListOpen(false);
               setActiveIndex(-1);
@@ -373,18 +442,20 @@ export default function StartAddressField({
                 aria-live="polite"
                 className="px-3.5 py-2.5 text-xs font-medium text-vn-ink-2"
               >
-                {searchStatus === 'rate_limited'
-                  ? t('form.address.rateLimited')
-                  : searchStatus === 'error'
-                    ? t('form.address.searchError')
-                    : t('form.address.noResults')}
+                {popupState === 'searching'
+                  ? t('form.address.searching')
+                  : popupState === 'rate_limited'
+                    ? t('form.address.rateLimited')
+                    : popupState === 'error'
+                      ? t('form.address.searchError')
+                      : t('form.address.noResults')}
               </p>
             )}
           </div>
         ) : null}
       </div>
 
-      <FieldError id="trip-start-error" message={error} />
+      <FieldError id={errorId} message={error} />
 
       {geoNotice ? (
         <p role="status" aria-live="polite" className="mt-1.5 text-xs font-medium text-amber-800">

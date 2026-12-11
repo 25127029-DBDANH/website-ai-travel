@@ -49,7 +49,7 @@ function SignInCard() {
       <span className="grid h-14 w-14 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
         <SettingsIcon className="h-7 w-7" />
       </span>
-      <h1 className="mt-5 font-serif text-xl font-bold text-vn-ink">
+      <h1 className="mt-5 text-xl font-bold text-vn-ink">
         {t('settings.signIn.title')}
       </h1>
       <p className="mt-2 text-sm leading-relaxed text-vn-muted">{t('settings.signIn.body')}</p>
@@ -453,7 +453,7 @@ export default function SettingsPage() {
           <>
             <div className="page-hero !p-5">
               <div>
-                <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-paper-hi">
+                <h1 className="text-2xl font-bold tracking-tight text-vn-paper-hi">
                   {t('settings.title')}
                 </h1>
                 <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle', { model: aiModel })}</p>
@@ -493,7 +493,7 @@ export default function SettingsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2
                         id="settings-billing-heading"
-                        className="font-serif text-lg font-bold text-vn-ink"
+                        className="text-lg font-bold text-vn-ink"
                       >
                         {t('billing.settings.title')}
                       </h2>
@@ -1185,7 +1185,7 @@ export default function SettingsPage() {
                                 autoComplete="one-time-code"
                                 spellCheck={false}
                                 enterKeyHint="done"
-                                className="input font-mono tracking-[0.2em]"
+                                className="input font-semibold tabular-nums tracking-[0.2em]"
                                 value={verifyCode}
                                 onChange={(event) => {
                                   setVerifyCode(event.target.value.replace(/\D/g, '').slice(0, 6));

@@ -609,7 +609,7 @@ export default function PricingPage() {
                       </button>
                     ) : actionState.kind === 'free_plan_trip' ? (
                       <Link
-                        to="/#plan"
+                        to="/plan"
                         className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-vn-rule bg-vn-paper-hi px-5 py-3 text-sm font-semibold text-vn-ink transition-colors hover:border-vn-ink-2 hover:bg-vn-paper"
                       >
                         {t('billing.pricing.planTrip')}
@@ -737,7 +737,7 @@ export default function PricingPage() {
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 className="font-serif text-lg font-bold text-vn-ink">
+              <h2 className="text-lg font-bold text-vn-ink">
                 {t('billing.pricing.trustTitle')}
               </h2>
               <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-vn-ink-2">

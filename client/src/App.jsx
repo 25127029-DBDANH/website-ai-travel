@@ -18,6 +18,7 @@ const BillingCheckoutPage = lazy(() => import('./pages/BillingCheckoutPage.jsx')
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage.jsx'));
 const MyTripsPage = lazy(() => import('./pages/MyTripsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
+const PlanTripPage = lazy(() => import('./pages/PlanTripPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
@@ -91,6 +92,11 @@ function SmoothScroll() {
       lerp: 0.12,
       wheelMultiplier: 1
     });
+    const onScrollLock = (event) => {
+      if (event?.detail?.locked) lenis.stop();
+      else lenis.start();
+    };
+    window.addEventListener('hcmc-scroll-lock', onScrollLock);
     let frameId;
     const raf = (time) => {
       lenis.raf(time);
@@ -98,6 +104,7 @@ function SmoothScroll() {
     };
     frameId = requestAnimationFrame(raf);
     return () => {
+      window.removeEventListener('hcmc-scroll-lock', onScrollLock);
       cancelAnimationFrame(frameId);
       lenis.destroy();
     };
@@ -124,6 +131,7 @@ function Application() {
                 <Suspense fallback={<RouteFallback />}>
                   <Routes>
                     <Route path="/" element={<LandingPage />} />
+                    <Route path="/plan" element={<PlanTripPage />} />
                     <Route path="/trips" element={<MyTripsPage />} />
                     <Route path="/trip/:id" element={<TripPage />} />
                     <Route path="/s/:token" element={<SharedTripPage />} />

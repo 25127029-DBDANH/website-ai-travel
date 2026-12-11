@@ -146,20 +146,83 @@
   }
 
   .trip-map-pin {
-    @apply grid h-7 w-7 place-items-center rounded-full border-2 border-vn-paper-hi bg-vn-ink text-[11px] font-extrabold leading-none text-vn-paper-hi shadow-md transition-[transform,background-color] duration-200 ease-out-strong;
+    @apply grid h-7 w-7 place-items-center rounded-lg border-2 border-vn-paper-hi bg-vn-ink text-[11px] font-extrabold leading-none text-vn-paper-hi shadow-md transition-[transform,background-color] duration-200 ease-out-strong;
   }
 
-  .trip-map-pin--active {
-    @apply bg-vn-lacquer ring-4 ring-vn-lacquer-soft/70;
-    transform: scale(1.18);
-    animation: pin-pulse 1.6s ease-out infinite;
+  .trip-map-pin--anchor {
+    @apply h-7 w-7 rounded-lg;
+  }
+
+  .trip-map-pin--end {
+    @apply border-vn-paper-hi bg-vn-jade-ink text-white;
+  }
+
+  .trip-map-pin--stop {
+    position: relative;
+    display: inline-flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: 30px;
+    height: 38px;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .trip-map-pin-body {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50% 50% 50% 0;
+    transform: rotate(-45deg);
+    border: 2.5px solid #ffffff;
+    box-shadow: 0 3px 8px rgba(29, 25, 21, 0.34);
+    transition: transform 180ms var(--ease-out-strong), box-shadow 180ms var(--ease-out-strong);
+  }
+
+  .trip-map-pin-label {
+    transform: rotate(45deg);
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .trip-map-pin-check {
+    position: absolute;
+    top: -3px;
+    right: -4px;
+    display: grid;
+    place-items: center;
+    width: 15px;
+    height: 15px;
+    border-radius: 9999px;
+    border: 1.5px solid #ffffff;
+    background-color: #059669;
+    color: #ffffff;
+    font-size: 9px;
+    font-weight: 900;
+    line-height: 1;
+    box-shadow: 0 1px 4px rgba(29, 25, 21, 0.32);
+  }
+
+  .trip-map-pin--next .trip-map-pin-body {
+    box-shadow: 0 0 0 4px rgba(192, 57, 43, 0.28), 0 4px 10px rgba(29, 25, 21, 0.38);
+    transform: rotate(-45deg) scale(1.1);
+  }
+
+  .trip-map-pin--active .trip-map-pin-body {
+    box-shadow: 0 0 0 5px rgba(29, 25, 21, 0.2), 0 5px 12px rgba(29, 25, 21, 0.4);
+    transform: rotate(-45deg) scale(1.18);
   }
 }
 
 @layer utilities {
   /* Ảnh chụp skyline + lớp phủ màu đặc (không gradient) để chữ tối đọc được. */
   .bg-mesh {
-    background: #F4EEE2 url('/images/background.png') center / cover no-repeat;
+    background: #F4EEE2 url('/images/background.jpg') center / cover no-repeat;
     box-shadow: inset 0 0 0 100vmax rgba(244, 238, 226, 0.78);
   }
 
@@ -254,6 +317,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .trip-map-pin--active,
+  .trip-map-pin--next,
+  .trip-leg-line--animated,
   .pin-active-halo,
   .saigon-sign.is-lit::after {
     animation: none;
@@ -331,38 +396,34 @@
 }
 
 .saigon-sign-word {
-  font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  font-weight: 900;
-  font-variation-settings: "opsz" 60;
-  letter-spacing: -0.012em;
-  line-height: 0.92;
+  font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 0.96;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
   .editorial-h2 {
-    font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", serif;
-    font-weight: 400;
-    font-variation-settings: "opsz" 144;
+    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+    font-weight: 700;
     letter-spacing: -0.02em;
-    line-height: 1.04;
+    line-height: 1.12;
     text-wrap: balance;
   }
 
   .editorial-h3 {
-    font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", serif;
-    font-weight: 400;
-    font-variation-settings: "opsz" 96;
+    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+    font-weight: 700;
     letter-spacing: -0.015em;
-    line-height: 1.08;
+    line-height: 1.16;
   }
 
   .editorial-deck {
-    font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", serif;
-    font-style: italic;
-    font-weight: 400;
-    font-variation-settings: "opsz" 96;
-    line-height: 1.14;
+    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 1.28;
     text-wrap: balance;
   }
 
@@ -808,7 +869,7 @@ details[open] .faq-pm::after {
   flex: 1;
 }
 .quick-dialog-heading h2 {
-  @apply m-0 font-serif text-xl font-bold leading-tight text-vn-ink;
+  @apply m-0 text-xl font-bold leading-tight text-vn-ink;
 }
 .quick-close-btn {
   @apply inline-flex shrink-0 items-center justify-center rounded-full border border-vn-rule bg-vn-paper text-vn-ink;
@@ -866,7 +927,7 @@ details[open] .faq-pm::after {
   flex: 1;
 }
 .quick-panel-title {
-  @apply m-0 flex items-center gap-2 font-serif text-lg font-bold leading-snug text-vn-ink;
+  @apply m-0 flex items-center gap-2 text-lg font-bold leading-snug text-vn-ink;
 }
 .quick-panel-icon {
   @apply shrink-0 text-vn-lacquer-deep;
@@ -1285,7 +1346,8 @@ details[open] .faq-pm::after {
   box-sizing: content-box;
   padding-inline: .14em;
   border-radius: .1em;
-  font-family: monospace;
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   text-align: center;
   perspective: 6em;
 }
@@ -1321,16 +1383,77 @@ details[open] .faq-pm::after {
   to { transform: rotateX(90deg); visibility: hidden; }
 }
 
-.trip-leg-badge {
-  display: inline-grid;
-  place-items: center;
-  min-width: 22px;
+@keyframes trip-dash-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.trip-map-leaflet .leaflet-tile-pane {
+  filter: saturate(0.62) brightness(1.03) contrast(0.96);
+}
+
+.leaflet-container,
+.leaflet-popup-content,
+.leaflet-tooltip {
+  font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+}
+
+.trip-leg-line--animated {
+  animation: trip-dash-flow 1.35s linear infinite;
+}
+
+.trip-leg-line--next {
+  animation-duration: 0.9s;
+}
+
+.trip-leg-badge-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
   height: 22px;
+}
+
+.trip-leg-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 28px;
+  height: 20px;
+  padding: 0 6px;
   flex-shrink: 0;
-  border: 2px solid white;
-  border-radius: 50%;
+  border: 1.5px solid white;
+  border-radius: 6px;
+  box-shadow: 0 2px 6px rgba(29, 25, 21, 0.28);
   color: white;
-  font: 700 12px/1 sans-serif;
+  font: 700 10.5px/1 "Be Vietnam Pro", Inter, sans-serif;
+  letter-spacing: -0.01em;
+}
+
+.trip-leg-dir {
+  position: absolute;
+  inset: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.trip-leg-dir-arrow {
+  display: inline-block;
+  font-size: 10px;
+  line-height: 1;
+  text-shadow:
+    -1px 0 0 #fff,
+    1px 0 0 #fff,
+    0 -1px 0 #fff,
+    0 1px 0 #fff;
 }
 
 .trip-leg-marker { pointer-events: none; }

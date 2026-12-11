@@ -46,7 +46,7 @@ function catalogUrls(place) {
 /**
  * Ordered, de-duplicated photo URLs for one itinerary stop.
  * Real photos first (the trip snapshot, then the stop's own gallery, then the live
- * catalog row), generic placeholders such as /images/pho.png last. The check-in
+ * catalog row), generic placeholders such as /images/pho.jpg last. The check-in
  * photo is NOT included: callers that show it keep their own branch for it.
  */
 export function stopPhotoCandidates(item, catalogPlace = null) {

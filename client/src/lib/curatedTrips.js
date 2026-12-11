@@ -14,7 +14,7 @@ export const CURATED_TRIPS = [
     days: 1,
     budget: 550000,
     districts: 'Quận 1, 3, 4, Phú Nhuận',
-    cover_photo: photo('pho.png'),
+    cover_photo: photo('pho.jpg'),
     description: 'Trải nghiệm trọn vẹn văn hóa ăn uống vỉa hè Sài Gòn: từ bát phở sáng thơm phức, ly cafe vợt 60 năm, đĩa cơm tấm sườn nướng đến đại tiệc ốc đêm nhộn nhịp.',
     highlights: ['Phở Hòa Pasteur', 'Cà phê Vợt Phan Đình Phùng', 'Cơm tấm Ba Ghiền', 'Bánh mì Huỳnh Hoa', 'Ốc Vĩnh Khánh Q4'],
     items: [
@@ -39,7 +39,7 @@ export const CURATED_TRIPS = [
         address: '260C Pasteur, Phường 8, Quận 3',
         estimated_cost: 95000,
         is_indoor: true,
-        photo_url: photo('pho.png'),
+        photo_url: photo('pho.jpg'),
         description: 'Tô phở tái gầu nước trong ngọt thanh đậm chất Sài Gòn xưa.'
       },
       {
@@ -51,7 +51,7 @@ export const CURATED_TRIPS = [
         address: '84 Đặng Văn Ngữ, Phú Nhuận',
         estimated_cost: 90000,
         is_indoor: true,
-        photo_url: photo('pho.png'),
+        photo_url: photo('pho.jpg'),
         description: 'Đĩa cơm tấm sườn nướng khổng lồ thơm lừng nức tiếng đạt Michelin Bib Gourmand.'
       },
       {
@@ -63,7 +63,7 @@ export const CURATED_TRIPS = [
         address: '26 Lê Thị Riêng, Quận 1',
         estimated_cost: 68000,
         is_indoor: true,
-        photo_url: photo('banh-mi.png'),
+        photo_url: photo('banh-mi.jpg'),
         description: 'Ổ bánh mì chả lụa pate dày cộp trứ danh để nạp năng lượng buổi chiều.'
       },
       {
@@ -75,7 +75,7 @@ export const CURATED_TRIPS = [
         address: 'Đường Vĩnh Khánh, Quận 4',
         estimated_cost: 180000,
         is_indoor: false,
-        photo_url: photo('pho.png'),
+        photo_url: photo('pho.jpg'),
         description: 'Ăn tối hải sản và các món ốc móng tay xào rau muống, sò huyết nướng mọi bên phố ẩm thực sầm uất.'
       }
     ]
@@ -101,7 +101,7 @@ export const CURATED_TRIPS = [
         address: '18 Ký Hòa, Phường 11, Quận 5',
         estimated_cost: 140000,
         is_indoor: true,
-        photo_url: photo('banh-mi.png'),
+        photo_url: photo('banh-mi.jpg'),
         description: 'Thưởng thức bữa sáng điểm tâm Hong Kong với há cảo tôm tươi, bánh bao kim sa và trà nóng.'
       },
       {
@@ -249,7 +249,7 @@ export const CURATED_TRIPS = [
         address: '260C Pasteur, Quận 3',
         estimated_cost: 95000,
         is_indoor: true,
-        photo_url: photo('pho.png'),
+        photo_url: photo('pho.jpg'),
         description: 'Bữa trưa dinh dưỡng dễ ăn cho cả nhà trong không gian phòng lạnh sạch sẽ.'
       },
       {

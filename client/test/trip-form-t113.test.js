@@ -31,15 +31,15 @@ globalThis.localStorage = {
 test('T-113: wizard structure, legacy draft migration, and removed UI/i18n artifacts', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['start', 'when_where', 'meals', 'who', 'vibe']
+    ['start', 'when_where', 'day_plan', 'who', 'budget', 'options']
   );
-  assert.deepEqual(SUBMIT_STEP_IDS, ['vibe']);
-  assert.equal(DRAFT_VERSION, 5);
+  assert.deepEqual(SUBMIT_STEP_IDS, ['options']);
+  assert.equal(DRAFT_VERSION, 7);
 
   const legacyForm = { ...defaultTripForm(), transport_mode: 'self_drive' };
   delete legacyForm.day_schedules;
   const v4 = parseDraft(JSON.stringify({ version: 4, form: legacyForm, step: 'when_where' }));
-  assert.equal(v4.version, 5);
+  assert.equal(v4.version, DRAFT_VERSION);
   assert.deepEqual(v4.form.day_schedules, []);
   assert.equal(v4.step, 'when_where');
   assert.equal(v4.form.transport_mode, 'self_drive');
@@ -59,7 +59,7 @@ test('T-113: wizard structure, legacy draft migration, and removed UI/i18n artif
       }
     })
   );
-  assert.equal(migrated.step, 'vibe');
+  assert.equal(migrated.step, 'options');
   assert.equal(migrated.form.start_lat, 10.7542);
   assert.equal(migrated.form.start_lng, 106.6789);
   assert.equal(migrated.form.transport_mode, 'self_drive');
@@ -242,9 +242,14 @@ test('T-113: AI and trip payloads carry start_lat, start_lng, and self_drive whi
   assert.equal(tripPayload.start_lng, 106.6782);
   assert.equal(tripPayload.transport_mode, 'self_drive');
 
-  const withoutCoords = buildAiRequest(defaultTripForm('Quận 1, TP. Hồ Chí Minh'));
+  const withoutCoords = buildAiRequest(defaultTripForm('51 Nguyễn Trãi, Quận 5'));
   assert.equal('start_lat' in withoutCoords, false);
   assert.equal('start_lng' in withoutCoords, false);
+
+  // T-218 #9: the default "Quận 1" start carries coordinates, so the plan has a first leg.
+  const defaultStart = buildAiRequest(defaultTripForm('Quận 1, TP. Hồ Chí Minh'));
+  assert.equal(defaultStart.start_lat, 10.7769);
+  assert.equal(defaultStart.start_lng, 106.7009);
 });
 
 test('T-113: OptionSelect keyboard state machine skips disabled options and styles.css disables CJK fake italic', () => {

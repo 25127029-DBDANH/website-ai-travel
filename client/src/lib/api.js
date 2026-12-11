@@ -2,6 +2,7 @@
 // Google Calendar sync, and VITE_USE_BACKEND toggle between FastAPI Backend (Khang/Lam/Đạt) and Mock Data.
 // Authors: Diệp Bảo Danh (API Gateway Lead), Đỗ Nguyễn An Khang (Auth & Trip CRUD), Lê Hữu Lam (Gemini AI), Ngô Tấn Đạt (Places)
 import { getInitialLanguage, matchNavigatorLanguage } from '../i18n/localeTag.js';
+import { normalizeAvailability } from './activityKinds.js';
 import { mockDistrictPlaces, mockMealItinerary } from './mockMealItinerary.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
 import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
@@ -14,12 +15,13 @@ import {
   normalizePlanLimitError
 } from './billing.js';
 import {
-  BUDGET_REPLACEMENT_COST, BUDGET_REPLACEMENT_PLACE_ID, effectiveLegFare, estimateLocalLegTransit,
-  finalizeLegTransit, resolveHcmcPoint, selectBudgetTargetStop
+  applyRushSchedule, effectiveLegFare, estimateLocalLegTransit, finalizeLegTransit, legArrivesInRush,
+  resolveHcmcPoint, toCatalogReplacement, unshiftRushSchedule
 } from './itineraryAdaptive.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
 import { namesMatch } from './placeDetail.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
+import { swapExcludeIds } from './swapOptions.js';
 import {
   AUTO_WALK_MAX_KM,
   carsNeededForGroup,
@@ -53,6 +55,19 @@ export function setUseBackend(enabled) {
 export function isBackendEnabled() {
   if (typeof runtimeUseBackendOverride === 'boolean') return runtimeUseBackendOverride;
   return USE_BACKEND;
+}
+
+// Render Free sleeps after 15 idle minutes and needs 30-50 s to boot. Ping /health once
+// when the visitor starts the trip form, so the boot overlaps with typing (T-221). A plain
+// GET without headers: no CORS preflight, and failures are ignored.
+let backendWarmRequested = false;
+export function warmBackend(fetchImpl = globalThis.fetch) {
+  if (backendWarmRequested || !isBackendEnabled() || typeof fetchImpl !== 'function') return false;
+  backendWarmRequested = true;
+  Promise.resolve()
+    .then(() => fetchImpl(`${API_BASE}/health`, { cache: 'no-store' }))
+    .catch(() => {});
+  return true;
 }
 
 export class ApiError extends Error {
@@ -168,6 +183,8 @@ async function postAiRequest(path, payload, { signal } = {}) {
     else if (response.status === 429) code = 'AI_RATE_LIMITED';
     else if (response.status === 408 || response.status === 504) code = 'AI_SERVICE_TIMEOUT';
     else if (response.status === 502 || response.status === 503) code = 'AI_UNAVAILABLE';
+    // T-216: giữ mã nghiệp vụ của 404 (SWAP_NO_ALTERNATIVES, NOT_FOUND) để giao diện báo đúng.
+    else if (response.status === 404 && /^[A-Z][A-Z0-9_]{2,63}$/.test(parsed.code)) code = parsed.code;
     throw new ApiError(parsed.message, code, response.status);
   }
   return result;
@@ -198,7 +215,9 @@ async function request(method, path, body, optionsOrHeaders = null) {
     }
   }
   if (signal?.aborted) throw createAbortError();
-  const headers = { 'Content-Type': 'application/json' };
+  // Content-Type only when there is a JSON body: on a GET it makes the request
+  // "non-simple" and costs a CORS preflight (OPTIONS) on every read (T-214 #3).
+  const headers = body != null ? { 'Content-Type': 'application/json' } : {};
   const token = getAuthToken();
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (
@@ -457,7 +476,7 @@ export const PLACES = [
     latitude: 10.7752,
     longitude: 106.6925,
     estimated_cost: 68000,
-    photo_url: photo('banh-mi.png'),
+    photo_url: photo('banh-mi.jpg'),
     editorial_score: 4.8,
     is_indoor: false,
     opening_hours: ['06:00 - 22:00'],
@@ -473,7 +492,7 @@ export const PLACES = [
     latitude: 10.7765,
     longitude: 106.6980,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['10:00 - 22:00'],
@@ -489,7 +508,7 @@ export const PLACES = [
     latitude: 10.7810,
     longitude: 106.7040,
     estimated_cost: 90000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.5,
     is_indoor: true,
     opening_hours: ['09:00 - 22:30'],
@@ -505,7 +524,7 @@ export const PLACES = [
     latitude: 10.7730,
     longitude: 106.6970,
     estimated_cost: 85000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['10:30 - 22:30'],
@@ -521,7 +540,7 @@ export const PLACES = [
     latitude: 10.7602,
     longitude: 106.6780,
     estimated_cost: 90000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['06:00 - 01:00'],
@@ -603,7 +622,7 @@ export const PLACES = [
     latitude: 10.7760,
     longitude: 106.6900,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['06:00 - 22:00'],
@@ -619,7 +638,7 @@ export const PLACES = [
     latitude: 10.7720,
     longitude: 106.6895,
     estimated_cost: 85000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.5,
     is_indoor: true,
     opening_hours: ['09:00 - 22:00'],
@@ -683,7 +702,7 @@ export const PLACES = [
     latitude: 10.7870,
     longitude: 106.6850,
     estimated_cost: 110000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['11:00 - 22:30'],
@@ -765,7 +784,7 @@ export const PLACES = [
     latitude: 10.7555,
     longitude: 106.6610,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['06:00 - 12:30'],
@@ -781,7 +800,7 @@ export const PLACES = [
     latitude: 10.7580,
     longitude: 106.6555,
     estimated_cost: 75000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.8,
     is_indoor: true,
     opening_hours: ['14:00 - 23:00'],
@@ -895,7 +914,7 @@ export const PLACES = [
     latitude: 10.8010,
     longitude: 106.6975,
     estimated_cost: 45000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: false,
     opening_hours: ['16:00 - 23:30'],
@@ -943,7 +962,7 @@ export const PLACES = [
     latitude: 10.8250,
     longitude: 106.7260,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.5,
     is_indoor: true,
     opening_hours: ['10:00 - 22:00'],
@@ -975,7 +994,7 @@ export const PLACES = [
     latitude: 10.7995,
     longitude: 106.6910,
     estimated_cost: 55000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['11:00 - 20:00'],
@@ -1009,7 +1028,7 @@ export const PLACES = [
     latitude: 10.7615,
     longitude: 106.7005,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: false,
     opening_hours: ['15:00 - 23:30'],
@@ -1025,7 +1044,7 @@ export const PLACES = [
     latitude: 10.7635,
     longitude: 106.7040,
     estimated_cost: 50000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['06:00 - 22:00'],
@@ -1041,7 +1060,7 @@ export const PLACES = [
     latitude: 10.7585,
     longitude: 106.7050,
     estimated_cost: 35000,
-    photo_url: photo('banh-mi.png'),
+    photo_url: photo('banh-mi.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['13:00 - 21:00'],
@@ -1089,7 +1108,7 @@ export const PLACES = [
     latitude: 10.7610,
     longitude: 106.6985,
     estimated_cost: 35000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: false,
     opening_hours: ['10:00 - 21:00'],
@@ -1123,7 +1142,7 @@ export const PLACES = [
     latitude: 10.7925,
     longitude: 106.6710,
     estimated_cost: 55000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['07:00 - 21:00'],
@@ -1139,7 +1158,7 @@ export const PLACES = [
     latitude: 10.7965,
     longitude: 106.6850,
     estimated_cost: 80000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['08:00 - 23:00'],
@@ -1203,7 +1222,7 @@ export const PLACES = [
     latitude: 10.7920,
     longitude: 106.6745,
     estimated_cost: 65000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['06:00 - 13:00, 16:00 - 21:00'],
@@ -1235,7 +1254,7 @@ export const PLACES = [
     latitude: 10.8030,
     longitude: 106.6820,
     estimated_cost: 30000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['11:30 - 18:30'],
@@ -1349,7 +1368,7 @@ export const PLACES = [
     latitude: 10.8520,
     longitude: 106.7640,
     estimated_cost: 45000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['06:30 - 21:30'],
@@ -1431,7 +1450,7 @@ export const PLACES = [
     latitude: 10.7285,
     longitude: 106.7080,
     estimated_cost: 130000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.7,
     is_indoor: true,
     opening_hours: ['11:00 - 23:00'],
@@ -1463,7 +1482,7 @@ export const PLACES = [
     latitude: 10.7260,
     longitude: 106.7115,
     estimated_cost: 95000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['10:00 - 21:30'],
@@ -1495,7 +1514,7 @@ export const PLACES = [
     latitude: 10.7410,
     longitude: 106.7040,
     estimated_cost: 45000,
-    photo_url: photo('pho.png'),
+    photo_url: photo('pho.jpg'),
     editorial_score: 4.6,
     is_indoor: true,
     opening_hours: ['11:00 - 21:00'],
@@ -1716,7 +1735,11 @@ function cacheBackendTrip(trip, items) {
   const state = readState();
   const existing = state.trips?.[trip.id]?.trip || {};
   const cachedTrip = { ...existing, ...trip };
-  state.trips = { ...state.trips, [trip.id]: { trip: cachedTrip, items: items || [] } };
+  const companion = state.trips?.[trip.id]?.companion;
+  state.trips = {
+    ...state.trips,
+    [trip.id]: { trip: cachedTrip, items: items || [], ...(companion ? { companion } : {}) }
+  };
   save(state);
   return { trip: cachedTrip, items: items || [] };
 }
@@ -1725,7 +1748,8 @@ function cacheBackendItems(tripId, items, tripUpdates = {}) {
   const state = readState();
   const existing = state.trips?.[tripId]?.trip || { id: tripId };
   const trip = { ...existing, ...tripUpdates };
-  state.trips = { ...state.trips, [tripId]: { trip, items } };
+  const companion = state.trips?.[tripId]?.companion;
+  state.trips = { ...state.trips, [tripId]: { trip, items, ...(companion ? { companion } : {}) } };
   save(state);
   return { items, budget_summary: budgetFor(trip, items) };
 }
@@ -1736,7 +1760,25 @@ function getLocalTripData(tripId) {
     trip: entry.trip,
     itinerary_items: entry.items || [],
     budget_summary: summarize(entry.trip, entry.items || []),
+    companion: entry.companion || null,
   };
+}
+
+// T-218: offline (no backend) copy of PATCH /trips/{id}/companion: each section sent
+// replaces that section.
+const COMPANION_SECTIONS = ['expenses', 'anchors', 'packing', 'anchor_transit_vnd'];
+
+function updateLocalCompanion(tripId, patch = {}) {
+  const state = readState();
+  const entry = state.trips?.[tripId];
+  if (!entry) throw new ApiError('Trip not found', 'NOT_FOUND', 404);
+  const next = { ...(entry.companion || {}) };
+  for (const key of COMPANION_SECTIONS) {
+    if (patch[key] !== undefined && patch[key] !== null) next[key] = patch[key];
+  }
+  state.trips = { ...state.trips, [tripId]: { ...entry, companion: next } };
+  save(state);
+  return { companion: next, budget_summary: summarize(entry.trip, entry.items || []) };
 }
 
 async function getBackendTrip(tripId) {
@@ -1877,10 +1919,38 @@ function nextId() {
 }
 
 // ---------------- GOOGLE CALENDAR (.ICS) EXPORT ----------------
+export function resolveTripStartDate(trip) {
+  const raw = trip?.travel_date ?? trip?.start_date;
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return null;
+  const [year, month, day] = trimmed.split('-').map(Number);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return trimmed;
+}
+
 export function generateIcsContent(trip, items) {
   const pad = (n) => String(n).padStart(2, '0');
-  const now = new Date();
-  const baseDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const startDate = resolveTripStartDate(trip);
+  let baseYear;
+  let baseMonth;
+  let baseDay;
+  if (startDate) {
+    [baseYear, baseMonth, baseDay] = startDate.split('-').map(Number);
+  } else {
+    const now = new Date();
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    baseYear = tomorrow.getFullYear();
+    baseMonth = tomorrow.getMonth() + 1;
+    baseDay = tomorrow.getDate();
+  }
 
   const lines = [
     'BEGIN:VCALENDAR',
@@ -1893,16 +1963,15 @@ export function generateIcsContent(trip, items) {
   ];
 
   items.forEach((item, index) => {
-    const dayOffset = (Number(item.day_number) || 1) - 1;
-    const eventDate = new Date(baseDate);
-    eventDate.setDate(eventDate.getDate() + dayOffset);
+    const dayOffset = Math.max(0, (Number(item.day_number) || 1) - 1);
+    const eventDate = new Date(Date.UTC(baseYear, baseMonth - 1, baseDay + dayOffset));
 
     const [startH, startM] = (item.start_time || '09:00').split(':').map(Number);
     const [endH, endM] = (item.end_time || '10:30').split(':').map(Number);
 
-    const y = eventDate.getFullYear();
-    const m = pad(eventDate.getMonth() + 1);
-    const d = pad(eventDate.getDate());
+    const y = eventDate.getUTCFullYear();
+    const m = pad(eventDate.getUTCMonth() + 1);
+    const d = pad(eventDate.getUTCDate());
 
     const dtStart = `${y}${m}${d}T${pad(startH)}${pad(startM)}00`;
     const dtEnd = `${y}${m}${d}T${pad(endH)}${pad(endM)}00`;
@@ -2105,7 +2174,8 @@ async function applyDayAdaptation(tripId, day, options) {
 
   const defaultTransportMode = trip?.transport_mode || 'grab_bike';
   const memberCount = trip?.member_count || 1;
-  let items = originalItems;
+  // T-220: work on the planned times; the rush-hour delay is re-applied after adapting.
+  let items = unshiftRushSchedule(originalItems, dayNumber);
   if (swap) {
     items = replaceStopAt(items, dayNumber, options.target.order_index, options.replacement);
     items = recalculateDayTransits(items, dayNumber, {
@@ -2128,11 +2198,12 @@ async function applyDayAdaptation(tripId, day, options) {
   if (!Array.isArray(adapted)) {
     adapted = dayItems.map((item) => item.visited || !item.transit_info ? item : {
       ...item, transit_info: applyLocalAdaptiveTransit(item.transit_info, {
-        isRaining, isTraffic, defaultTransportMode, memberCount
+        isRaining, isTraffic: isTraffic && legArrivesInRush(item), defaultTransportMode, memberCount
       })
     });
   }
-  return saveBackendItems(tripId, mergeAdaptedDayItems(items, dayNumber, adapted));
+  const merged = mergeAdaptedDayItems(items, dayNumber, adapted);
+  return saveBackendItems(tripId, applyRushSchedule(merged, dayNumber));
 }
 
 export const snapshotDistricts = Object.entries(snapshot.districts)
@@ -2165,6 +2236,13 @@ export function resetMatchCountSupport() {
   matchCountUnsupported = false;
 }
 
+// T-207: số điểm theo loại hoạt động × buổi. 404 (backend cũ) → nhớ là không hỗ trợ, form vẫn dùng được.
+let availabilityUnsupported = false;
+
+export function resetActivityAvailabilitySupport() {
+  availabilityUnsupported = false;
+}
+
 export function normalizeMatchCount(data) {
   const count = Number(data?.count);
   if (!data || !Number.isInteger(count) || count < 0) return null;
@@ -2184,6 +2262,7 @@ export async function downloadIcsFile(trip, items) {
   const safeTripId =
     rawTripId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 64) || 'chuyen-di';
   const safeItems = Array.isArray(items) ? items : [];
+  const startDate = resolveTripStartDate(trip);
 
   if (isBackendEnabled() && typeof fetch === 'function') {
     try {
@@ -2204,6 +2283,7 @@ export async function downloadIcsFile(trip, items) {
           body: JSON.stringify({
             id: safeTripId,
             title: trip?.title || 'Chuyến đi Sài Gòn',
+            ...(startDate ? { start_date: startDate } : {}),
             items: safeItems.map((it) => ({
               place_name: String(it.place_name || 'Điểm tham quan'),
               day_number: Math.max(1, Number(it.day_number) || 1),
@@ -2217,8 +2297,9 @@ export async function downloadIcsFile(trip, items) {
           })
         });
       } else if (trip?.id) {
+        const query = startDate ? `?start_date=${encodeURIComponent(startDate)}` : '';
         res = await fetch(
-          `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}`,
+          `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}${query}`,
           {
             method: 'GET',
             headers
@@ -2473,11 +2554,15 @@ export const api = {
     }
     return postAiRequest('/ai/generate', payload, { signal });
   },
+  // T-216: "Thêm lựa chọn" gửi exclude_place_ids (phương án đã hiện + các điểm khác của lịch)
+  // để backend không trả lại; hết điểm cùng loại thì backend trả 404 SWAP_NO_ALTERNATIVES.
   suggestPlaceSwaps: async (payload = {}) => {
+    const excludeIds = swapExcludeIds(null, [], payload.exclude_place_ids);
     if (!isBackendEnabled()) {
       const current = payload.current_item || {};
+      const excluded = new Set(excludeIds);
       const alternatives = PLACES
-        .filter((p) => p.place_name !== current.place_name)
+        .filter((p) => p.place_name !== current.place_name && !excluded.has(p.place_id))
         .sort((a, b) => Number(b.district === current.district) - Number(a.district === current.district))
         .slice(0, 3)
         .map((p) => ({
@@ -2486,9 +2571,21 @@ export const api = {
           suggested_duration: 60,
           replacement_reason: `Cùng khu vực ${p.district}; chi phí dự kiến ${(p.estimated_cost || 0).toLocaleString('vi-VN')} VND.`,
         }));
+      if (!alternatives.length) {
+        throw new ApiError('SWAP_NO_ALTERNATIVES', 'SWAP_NO_ALTERNATIVES', 404);
+      }
       return { alternatives };
     }
-    return postAiRequest('/ai/swap', payload);
+    return postAiRequest('/ai/swap', { ...payload, exclude_place_ids: excludeIds });
+  },
+
+  // T-216: tìm sẵn 2–3 phương án đổi cho mọi điểm của lịch đã lưu (backend gom 1 lượt AI và
+  // không trừ lượt đổi điểm). Chạy không backend thì trả null: modal tự gọi /ai/swap như trước.
+  prefetchSwapOptions: async (tripId, { signal } = {}) => {
+    const id = String(tripId ?? '').trim();
+    // /trip/demo is built on the fly (id "demo"), not stored, so the backend would answer 404.
+    if (!isBackendEnabled() || !id || id === 'demo') return null;
+    return postAiRequest('/ai/swap-prefetch', { trip_id: id }, { signal });
   },
 
   // =====================================================================
@@ -2534,6 +2631,23 @@ export const api = {
       }
       if (!res.ok) return null;
       return normalizeMatchCount(await res.json());
+    } catch {
+      return null;
+    }
+  },
+  activityAvailability: async ({ districts = [] } = {}) => {
+    if (!isBackendEnabled() || availabilityUnsupported) return null;
+    const params = new URLSearchParams();
+    const cleanDistricts = (Array.isArray(districts) ? districts : []).filter(Boolean);
+    if (cleanDistricts.length) params.set('districts', cleanDistricts.join(','));
+    try {
+      const res = await fetch(`${API_BASE}/api/v1/places/activity-availability?${params.toString()}`);
+      if (res.status === 404) {
+        availabilityUnsupported = true;
+        return null;
+      }
+      if (!res.ok) return null;
+      return normalizeAvailability(await res.json());
     } catch {
       return null;
     }
@@ -2639,6 +2753,20 @@ export const api = {
   },
 
   getTrip: getBackendTrip,
+
+  // T-218: expenses, day anchors and packing of a trip (owner only, never shared).
+  getTripCompanion: async (id) => {
+    if (!isBackendEnabled()) {
+      const local = getLocalTripData(id);
+      return { companion: local.companion, budget_summary: local.budget_summary };
+    }
+    return request('GET', `/api/v1/trips/${id}/companion`);
+  },
+
+  updateTripCompanion: async (id, patch = {}) => {
+    if (!isBackendEnabled()) return updateLocalCompanion(id, patch);
+    return request('PATCH', `/api/v1/trips/${id}/companion`, patch);
+  },
 
   updateTrip: async (id, updates) => {
     if (!isBackendEnabled()) {
@@ -3133,64 +3261,47 @@ export const api = {
   applyTrafficMode: (tripId, day, enabled, options) =>
     applyDayAdaptation(tripId, day, { ...options, isTraffic: enabled }),
 
-  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách (tổng chi phí vé + di chuyển)
-  optimizeBudget: async (tripId, dayNumber = null, targetOrderIndex = null) => {
+  // T-220: gợi ý thay thế cho Trời mưa / Giờ cao điểm / Tối ưu chi phí, lấy từ catalog thật
+  // (cùng loại, mở cửa đúng giờ ghé, trong quận đã chọn hoặc gần điểm trước/sau). Không gọi AI.
+  // Tắt backend thì không có catalog để gợi ý: trả danh sách rỗng, không bịa địa điểm.
+  getAdaptiveAlternatives: async ({
+    mode, dayNumber, targetOrderIndex = null, items = [], memberCount = 1, districts = [], limit = 3
+  } = {}) => {
+    if (!isBackendEnabled()) return { mode, targets: [] };
+    return request('POST', '/api/v1/transit/alternatives', {
+      mode,
+      day_number: Number(dayNumber),
+      ...(targetOrderIndex != null ? { target_order_index: Number(targetOrderIndex) } : {}),
+      items,
+      districts,
+      member_count: Math.max(1, Number(memberCount) || 1),
+      limit
+    });
+  },
+
+  // Tối ưu chi phí: thay 1 điểm bằng điểm catalog cùng loại, rẻ hơn (tổng vé + di chuyển phải giảm)
+  optimizeBudget: async (tripId, dayNumber, targetOrderIndex, replacement) => {
     const data = await getBackendTrip(tripId);
     const items = (data.itinerary_items || []).map((it) => ({ ...it }));
-    const targetDay = dayNumber != null ? Number(dayNumber) : null;
     const memberCount = Math.max(1, Number(data.trip?.member_count || 1));
     const defaultTransportMode = data.trip?.transport_mode || 'grab_bike';
 
     const startPoint = { lat: data.trip?.start_lat, lng: data.trip?.start_lng };
     const options = { memberCount, defaultTransportMode, startPoint };
-    const dayEntries = items
-      .map((it, idx) => ({ it, idx }))
-      .filter(({ it }) => targetDay == null || Number(it.day_number) === targetDay)
-      .sort((a, b) => {
-        const dayDiff = Number(a.it.day_number ?? 0) - Number(b.it.day_number ?? 0);
-        if (dayDiff !== 0) return dayDiff;
-        const orderDiff = Number(a.it.order_index ?? 0) - Number(b.it.order_index ?? 0);
-        return orderDiff !== 0 ? orderDiff : a.idx - b.idx;
-      });
-
-    let picked = null;
-    if (targetOrderIndex != null) {
-      picked = dayEntries.find(({ it }) => Number(it.order_index) === Number(targetOrderIndex));
-      if (!picked) {
-        throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
-      }
-      if (picked.it.visited) {
-        throw new ApiError(
-          'Điểm dừng đã check-in không thể thay đổi.',
-          'ITEM_VISITED_LOCKED',
-          409
-        );
-      }
-    } else {
-      const unvisited = dayEntries.filter(({ it }) => !it.visited);
-      if (unvisited.length === 0) {
-        throw new ApiError(
-          'Điểm dừng đã check-in không thể thay đổi.',
-          'ITEM_VISITED_LOCKED',
-          409
-        );
-      }
-      if (!unvisited.some(({ it }) => Number(it.estimated_cost) > BUDGET_REPLACEMENT_COST && it.place_id !== BUDGET_REPLACEMENT_PLACE_ID)) {
-        throw new ApiError('Stops already cost less than the replacement', 'BUDGET_ALREADY_OPTIMAL', 409);
-      }
-      for (const day of new Set(unvisited.map(({ it }) => it.day_number))) {
-        const target = selectBudgetTargetStop(items.filter((it) => it.day_number === day), options);
-        if (target) {
-          picked = dayEntries.find(({ it }) => it === target);
-          break;
-        }
-      }
-      if (!picked) throw new ApiError('Swap would not reduce total cost', 'BUDGET_NO_SAVINGS', 409);
-    }
-
-    const targetIdx = picked.idx;
+    const targetIdx = items.findIndex(
+      (it) => Number(it.day_number) === Number(dayNumber) && Number(it.order_index) === Number(targetOrderIndex)
+    );
+    if (targetIdx === -1) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
     const original = items[targetIdx];
-    if (Number(original.estimated_cost || 0) <= BUDGET_REPLACEMENT_COST || original.place_id === BUDGET_REPLACEMENT_PLACE_ID) {
+    if (original.visited) {
+      throw new ApiError('Điểm dừng đã check-in không thể thay đổi.', 'ITEM_VISITED_LOCKED', 409);
+    }
+    const place = toCatalogReplacement(replacement);
+    if (!place.place_id) {
+      throw new ApiError('Replacement place is required', 'BUDGET_NO_SAVINGS', 409);
+    }
+    const newCost = Math.max(0, Number(place.estimated_cost) || 0);
+    if (newCost >= Number(original.estimated_cost || 0)) {
       throw new ApiError('Stop already costs less than the replacement', 'BUDGET_ALREADY_OPTIMAL', 409);
     }
     const neighbors = findDayAdjacentStops(items, targetIdx);
@@ -3203,23 +3314,8 @@ export const api = {
       effectiveLegFare(original.transit_info, memberCount) +
       (checkNext ? effectiveLegFare(nextStop.transit_info, memberCount) : 0);
 
-    const replacedStop = {
-      ...original,
-      place_id: 'p-com-tam-ba-ghien',
-      place_name: 'Cơm Tấm Ba Ghiền',
-      category: 'food',
-      estimated_cost: 55000,
-      editorial_score: 4.7,
-      is_indoor: true,
-      is_lunch: true,
-      visited: false,
-      description:
-        'Quán cơm tấm sườn nướng than hoa trứ danh Sài Gòn đạt chứng nhận Michelin Bib Gourmand giá bình dân.',
-      address: '84 Đặng Văn Ngữ, Phường 10, Phú Nhuận',
-      district: 'Phú Nhuận',
-      latitude: 10.7925,
-      longitude: 106.671
-    };
+    // Keeps the stop's time, meal and order; only the place changes.
+    const replacedStop = { ...stripCheckinFields(original), ...place, estimated_cost: newCost };
 
     if (prevStop) {
       replacedStop.transit_info = await recomputeLegTransit(
@@ -3235,7 +3331,7 @@ export const api = {
       : nextStop?.transit_info;
 
     const afterTotal =
-      55000 * memberCount +
+      newCost * memberCount +
       effectiveLegFare(replacedStop.transit_info, memberCount) +
       (checkNext ? effectiveLegFare(nextTransitAfter, memberCount) : 0);
 

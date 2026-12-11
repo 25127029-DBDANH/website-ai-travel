@@ -16,11 +16,11 @@ globalThis.window = {
 
 const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
 const {
-  buildRainAlternatives,
   estimateBudgetSwapImpact,
   normalizeDistrict,
-  selectBudgetTargetStop,
-  selectRainTargetStop
+  rankBudgetOptions,
+  selectRainTargetStop,
+  toCatalogReplacement
 } = await import('../src/lib/itineraryAdaptive.js');
 const { translations } = await import('../src/i18n/translations.js');
 const { translateApiError } = await import('../src/lib/errors.js');
@@ -546,10 +546,16 @@ test('optimizeBudget only swaps unvisited stop on target day, recomputes transit
   ]);
 
   try {
-    const res = await api.optimizeBudget('mock-trip-budget', 2);
+    const catalogPlace = {
+      place_id: 'p-catalog-pho', place_name: 'Phở bình dân', category: 'food', estimated_cost: 40000,
+      latitude: 10.8, longitude: 106.69, distance_km: 1.7, savings_vnd: 55000, match: 'meal'
+    };
+    const res = await api.optimizeBudget('mock-trip-budget', 2, 2, catalogPlace);
     assert.equal(res.items[0].place_id, 'p-d1-expensive', 'Day 1 must remain untouched');
     assert.equal(res.items[1].place_id, 'p-d2-visited-food', 'Visited stop on Day 2 must remain untouched');
-    assert.equal(res.items[2].place_id, 'p-com-tam-ba-ghien');
+    assert.equal(res.items[2].place_id, 'p-catalog-pho');
+    assert.equal(res.items[2].estimated_cost, 40000);
+    assert.equal('savings_vnd' in res.items[2], false, 'suggestion metadata is not saved on the stop');
     assert.equal(res.items[2].visited, false);
     assert.ok(res.items[2].transit_info.distance_km > 2.0, 'Transit to swapped spot must be recalculated');
 
@@ -566,7 +572,7 @@ test('optimizeBudget only swaps unvisited stop on target day, recomputes transit
       }
     ]);
     await assert.rejects(
-      () => api.optimizeBudget('mock-trip-budget-locked', 2),
+      () => api.optimizeBudget('mock-trip-budget-locked', 2, 1, { place_id: 'p-x', estimated_cost: 0 }),
       (err) => err instanceof ApiError && err.status === 409 && err.code === 'ITEM_VISITED_LOCKED'
     );
   } finally {
@@ -599,11 +605,11 @@ test('source scan: RidePickerModal exposes loading/error/unavailable live status
     new URL('../src/components/itinerary/ItineraryPanel.jsx', import.meta.url),
     'utf8'
   );
-  const budgetMatch = panelSrc.match(/const handleConfirmBudgetOptimization[\s\S]{0,360}/);
-  assert.ok(budgetMatch, 'handleConfirmBudgetOptimization must exist');
+  const budgetMatch = panelSrc.match(/const handleSelectBudgetChoice[\s\S]{0,420}/);
+  assert.ok(budgetMatch, 'handleSelectBudgetChoice must exist');
   assert.ok(
     budgetMatch[0].includes('else if (onSwap)'),
-    'handleConfirmBudgetOptimization must use a single write path (onOptimizeBudget else if onSwap)'
+    'handleSelectBudgetChoice must use a single write path (onOptimizeBudget else if onSwap)'
   );
   assert.equal(
     panelSrc.includes('targetOutdoor'),
@@ -653,52 +659,21 @@ test('rain modal targets same-district indoor stops only (District 3 never recom
   assert.equal(target.place_id, 'p-ho-con-rua');
   assert.equal(target.district, 'Quận 3');
 
-  const q1FallbackOnly = [
-    { place_id: 'p-q1-museum', place_name: 'Bảo tàng Mỹ thuật TP.HCM', district: 'Quận 1', is_indoor: true }
-  ];
-  // Offline / searchPlaces error must NEVER fall back to Quận 1 when target stop is Quận 3
-  assert.deepEqual(
-    buildRainAlternatives({
-      targetStop: target,
-      allItems: dayItems,
-      searchResults: null,
-      fallbackAlternatives: q1FallbackOnly,
-      lang: 'vi'
-    }),
-    []
-  );
-
-  // Mixed searchPlaces results must be filtered strictly to target District 3
-  const mixedResults = [
+  // T-220: suggestions come from the catalog endpoint; the client never invents places.
+  const catalogAlternatives = [
     {
-      id: 'p-bao-tang-q1',
-      name_vi: 'Bảo tàng Lịch sử',
-      district: 'Quận 1',
-      latitude: 10.788,
-      longitude: 106.704,
-      is_indoor: true,
-      entry_fee_vnd: 30000
-    },
-    {
-      id: 'p-bao-tang-chung-tich',
-      name_vi: 'Bảo tàng Chứng tích Chiến tranh',
+      place_id: 'p-bao-tang-chung-tich',
+      place_name: 'Bảo tàng Chứng tích Chiến tranh',
       district: 'Quận 3',
       latitude: 10.7794,
       longitude: 106.6927,
       is_indoor: true,
-      entry_fee_vnd: 40000
+      estimated_cost: 40000,
+      distance_km: 0.45,
+      match: 'kind'
     }
   ];
-  const alternatives = buildRainAlternatives({
-    targetStop: target,
-    allItems: dayItems,
-    searchResults: mixedResults,
-    fallbackAlternatives: q1FallbackOnly,
-    lang: 'vi'
-  });
-  assert.equal(alternatives.length, 1);
-  assert.equal(alternatives[0].place_id, 'p-bao-tang-chung-tich');
-  assert.equal(alternatives[0].district, 'Quận 3');
+  let alternativesBody = null;
 
   let persistedItems = [...dayItems];
   const putPayloads = [];
@@ -725,6 +700,17 @@ test('rain modal targets same-district indoor stops only (District 3 never recom
           duration_min: 6,
           estimated_fare_vnd: 13800,
           label: '🚕 6 min ride (~₫13,800)'
+        })
+      };
+    }
+    if (String(url).includes('/api/v1/transit/alternatives')) {
+      alternativesBody = parsedBody;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          mode: 'rain',
+          targets: [{ day_number: 1, order_index: 2, distance_from: 'stop', alternatives: catalogAlternatives }]
         })
       };
     }
@@ -757,13 +743,21 @@ test('rain modal targets same-district indoor stops only (District 3 never recom
   };
 
   try {
-    await api.swapPlace(tripId, target.day_number, target.order_index, alternatives[0]);
+    const res = await api.getAdaptiveAlternatives({
+      mode: 'rain', dayNumber: 1, targetOrderIndex: target.order_index, items: dayItems, memberCount: 2
+    });
+    assert.equal(alternativesBody.mode, 'rain');
+    assert.equal(alternativesBody.target_order_index, 2);
+    assert.equal(alternativesBody.member_count, 2);
+    const alternatives = res.targets[0].alternatives;
+    await api.swapPlace(tripId, target.day_number, target.order_index, toCatalogReplacement(alternatives[0]));
     await api.applyRainMode(tripId, 1, true, { replaceOutdoor: false, isTraffic: false });
     assert.equal(putPayloads.length, 2);
     const finalItems = putPayloads[1].itinerary_items;
     assert.equal(finalItems[0].visited, true);
     assert.equal(finalItems[1].place_id, 'p-bao-tang-chung-tich');
     assert.equal(finalItems[1].district, 'Quận 3');
+    assert.equal('distance_km' in finalItems[1], false, 'suggestion metadata is not saved on the stop');
     assert.equal(finalItems[1].transit_info.is_rain_mode, true);
   } finally {
     globalThis.fetch = realFetch;
@@ -771,7 +765,7 @@ test('rain modal targets same-district indoor stops only (District 3 never recom
   }
 });
 
-test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order neighbors, and blocks <= 55k swaps', async () => {
+test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order neighbors, and blocks swaps that are not cheaper', async () => {
   const realFetch = globalThis.fetch;
   const tripId = 'trip-budget-order-21';
   // Stored in out-of-order array [order_index: 2, order_index: 1]
@@ -807,8 +801,10 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
     }
   ];
 
-  const modalTarget = selectBudgetTargetStop(persistedItems);
-  assert.equal(modalTarget.order_index, 1, 'Modal must pick order_index=1 first even when stored as [2, 1]');
+  const catalogAlt = { place_id: 'p-catalog-com', place_name: 'Cơm bình dân', category: 'food', estimated_cost: 40000, latitude: 10.8, longitude: 106.69 };
+  const plan = rankBudgetOptions([{ order_index: 1, alternatives: [catalogAlt] }], persistedItems, { memberCount: 1 });
+  const modalTarget = plan.stop;
+  assert.equal(modalTarget.order_index, 1, 'Modal must pick order_index=1 even when stored as [2, 1]');
 
   const putPayloads = [];
   setUseBackend(true);
@@ -846,12 +842,12 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
   };
 
   try {
-    await api.optimizeBudget(tripId, 1, modalTarget.order_index);
+    await api.optimizeBudget(tripId, 1, modalTarget.order_index, plan.choices[0].alt);
     assert.equal(putPayloads.length, 1);
     const saved = putPayloads[0].itinerary_items;
     const stop1 = saved.find((it) => it.order_index === 1);
     const stop2 = saved.find((it) => it.order_index === 2);
-    assert.equal(stop1.place_id, 'p-com-tam-ba-ghien', 'PUT must replace order_index=1 shown by modal');
+    assert.equal(stop1.place_id, 'p-catalog-com', 'PUT must replace order_index=1 shown by modal');
     assert.equal(stop1.visited, false);
     assert.equal(stop2.place_id, 'p-quan-2', 'order_index=2 must remain intact');
     assert.equal(stop2.transit_info.distance_km, 4.2, 'True-order next leg (1 -> 2) must be recalculated');
@@ -862,16 +858,17 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
     setUseBackend(true);
   }
 
-  // Free / <= 55,000 VND stops must never be replaced with a 55,000 VND meal
+  // A stop is never replaced by a place that costs the same or more
   const cheapStops = [
     { day_number: 1, order_index: 1, place_id: 'p-free', place_name: 'Công viên miễn phí', estimated_cost: 0, visited: false },
     { day_number: 1, order_index: 2, place_id: 'p-45k', place_name: 'Bánh mì 45k', category: 'food', estimated_cost: 45000, visited: false }
   ];
-  assert.equal(selectBudgetTargetStop(cheapStops), null);
+  const sameCost = { place_id: 'p-same-45k', estimated_cost: 45000, latitude: 10.77, longitude: 106.7 };
+  assert.equal(rankBudgetOptions([{ order_index: 2, alternatives: [sameCost] }], cheapStops), null);
   await seedMockTrip('trip-cheap-only', cheapStops);
   try {
     await assert.rejects(
-      () => api.optimizeBudget('trip-cheap-only', 1),
+      () => api.optimizeBudget('trip-cheap-only', 1, 2, sameCost),
       (err) => err instanceof ApiError && err.status === 409 && err.code === 'BUDGET_ALREADY_OPTIMAL'
     );
   } finally {
@@ -1041,10 +1038,14 @@ test('optimizeBudget rejects swap that increases total cost (ticket + transit) f
   ];
 
   // Net savings must be negative (60k + 0 + 0 = 60k vs 55k + Phú Nhuận rides > 100k)
-  const impact = estimateBudgetSwapImpact(q1DayStops, 1, { memberCount: 1, defaultTransportMode: 'grab_bike' });
+  const farAlt = { place_id: 'p-phu-nhuan-55k', estimated_cost: 55000, latitude: 10.7925, longitude: 106.671 };
+  const impact = estimateBudgetSwapImpact(q1DayStops, 1, {
+    memberCount: 1, defaultTransportMode: 'grab_bike', replacementCost: 55000,
+    replacementLocation: { latitude: farAlt.latitude, longitude: farAlt.longitude }
+  });
   assert.ok(impact.netSavings < 0, `Expected net increase in cost, got netSavings=${impact.netSavings}`);
   assert.equal(
-    selectBudgetTargetStop(q1DayStops, { memberCount: 1, defaultTransportMode: 'grab_bike' }),
+    rankBudgetOptions([{ order_index: 2, alternatives: [farAlt] }], q1DayStops, { memberCount: 1, defaultTransportMode: 'grab_bike' }),
     null
   );
 
@@ -1083,7 +1084,7 @@ test('optimizeBudget rejects swap that increases total cost (ticket + transit) f
 
   try {
     await assert.rejects(
-      () => api.optimizeBudget('trip-q1-walk-trap', 1, 2),
+      () => api.optimizeBudget('trip-q1-walk-trap', 1, 2, farAlt),
       (err) => err instanceof ApiError && err.status === 409 && err.code === 'BUDGET_NO_SAVINGS'
     );
     assert.equal(putCalled, false, 'PUT must not be called when net swap cost increases');
@@ -1093,24 +1094,22 @@ test('optimizeBudget rejects swap that increases total cost (ticket + transit) f
   }
 });
 
-test('source scan: ItineraryPanel resets stale rainAlternatives while loading and guards empty day', () => {
+test('source scan: ItineraryPanel clears stale alternatives while loading and guards empty day', () => {
   const panelSrc = readFileSync(
     new URL('../src/components/itinerary/ItineraryPanel.jsx', import.meta.url),
     'utf8'
   );
   assert.ok(
-    /setRainAlternatives\(\[\]\);\s*setRainAlternativesLoading\(true\);\s*api\s*\.searchPlaces/.test(panelSrc),
-    'ItineraryPanel must clear rainAlternatives and set loading state before calling api.searchPlaces'
+    /setAlternatives\(\{ key: adaptiveKey, loading: true, targets: \[\] \}\);\s*api\s*\.getAdaptiveAlternatives/.test(panelSrc),
+    'ItineraryPanel must clear old suggestions and show loading before asking the catalog'
   );
   assert.ok(
     panelSrc.includes('dayItems.length > 0 && dayItems.every((it) => it.visited)'),
     'ItineraryPanel must guard [].every with dayItems.length > 0'
   );
   assert.ok(
-    /api\s*\.searchPlaces\(\{\s*district:\s*rainTargetStop\.district\s*\|\|\s*'',\s*is_indoor:\s*true/.test(
-      panelSrc
-    ),
-    'ItineraryPanel must pass is_indoor: true when searching rain alternatives'
+    panelSrc.includes('items: items.map(toAlternativeRequestItem)'),
+    'ItineraryPanel must send slim stops (no check-in photos) to /transit/alternatives'
   );
 });
 
@@ -1149,13 +1148,17 @@ test('modal and save stay in parity for both 1-person and 4-person trips using t
   ];
 
   // At 4.16 km, each rider saves 95,000 − 55,000 − 24,168 VND.
-  const onePersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 1 });
-  const fourPersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 4 });
+  const catalogAlt = { place_id: 'p-catalog-com-tam', place_name: 'Cơm tấm', estimated_cost: 55000, latitude: 10.7925, longitude: 106.671 };
+  const swapAt = { replacementCost: 55000, replacementLocation: { latitude: 10.7925, longitude: 106.671 } };
+  const onePersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 1, ...swapAt });
+  const fourPersonImpact = estimateBudgetSwapImpact(stops, 1, { memberCount: 4, ...swapAt });
   assert.equal(onePersonImpact.netSavings, 15832);
   assert.equal(fourPersonImpact.netSavings, 63328);
 
-  const target4 = selectBudgetTargetStop(stops, { memberCount: 4 });
+  const plan4 = rankBudgetOptions([{ order_index: 2, alternatives: [catalogAlt] }], stops, { memberCount: 4 });
+  const target4 = plan4.stop;
   assert.equal(target4.place_id, 'p-q1-pho-95k');
+  assert.equal(plan4.choices[0].netSavings, 63328, 'modal shows the same saving the save path checks');
 
   // The saved fare and the modal must price the same replacement coordinates.
   let persistedItems = [...stops];
@@ -1195,9 +1198,9 @@ test('modal and save stay in parity for both 1-person and 4-person trips using t
   };
 
   try {
-    await api.optimizeBudget('trip-4p-parity', 1, target4.order_index);
+    await api.optimizeBudget('trip-4p-parity', 1, target4.order_index, catalogAlt);
     assert.equal(putPayloads.length, 1);
-    assert.equal(putPayloads[0].itinerary_items[1].place_id, 'p-com-tam-ba-ghien');
+    assert.equal(putPayloads[0].itinerary_items[1].place_id, 'p-catalog-com-tam');
     assert.equal(putPayloads[0].itinerary_items[1].transit_info.mode, 'grab_bike');
     assert.equal(putPayloads[0].itinerary_items[1].transit_info.estimated_fare_vnd, 24168);
   } finally {

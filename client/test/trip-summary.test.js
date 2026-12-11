@@ -3,7 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { computeSummaryExpenses, isDiningSummaryItem } from '../src/lib/tripSummary.js';
+import ja from '../src/i18n/locales/ja.js';
+import ko from '../src/i18n/locales/ko.js';
+import zh from '../src/i18n/locales/zh.js';
+import { translations } from '../src/i18n/translations.js';
+import { formatVnd } from '../src/lib/format.js';
+import {
+  computeSummaryExpenses,
+  formatStopUnitCost,
+  getSummaryProgressState,
+  initialExpenseActual,
+  isDiningSummaryItem,
+  shouldShowExpenseDiff
+} from '../src/lib/tripSummary.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -122,12 +134,82 @@ test('computeSummaryExpenses handles memberCount scaling, grab_car flat fare, ov
   });
 });
 
-test('TripSummaryView delegates expense calculation to computeSummaryExpenses and tracks memberCount', () => {
-  const src = fs.readFileSync(
-    path.resolve(__dirname, '../src/components/companion/TripSummaryView.jsx'),
+// T-213: bỏ hẳn tab "Tổng kết" vì thông tin đã có ở các tab trước (Lịch trình, Đi thực tế, Chi tiêu).
+test('trip page has no Summary tab: component, render branch and i18n keys are gone (T-213)', () => {
+  const tripPageSrc = fs.readFileSync(path.resolve(__dirname, '../src/pages/TripPage.jsx'), 'utf8');
+  assert.equal(fs.existsSync(path.resolve(__dirname, '../src/components/companion/TripSummaryView.jsx')), false);
+  assert.doesNotMatch(tripPageSrc, /TripSummaryView|setViewMode\('summary'\)|trip\.tabs\.summary/);
+  assert.equal((tripPageSrc.match(/role="tab"/g) || []).length, 3);
+  // "Hoàn thành chuyến đi" mở ảnh kỷ niệm thay cho trang tổng kết cũ.
+  assert.match(tripPageSrc, /onFinishTrip=\{\(\) => setShowRecapModal\(true\)\}/);
+
+  const dicts = { en: translations.en, vi: translations.vi, ja, ko, zh };
+  for (const [lang, dict] of Object.entries(dicts)) {
+    const stale = Object.keys(dict).filter((key) => key === 'trip.tabs.summary' || key.startsWith('companion.summary.'));
+    assert.deepEqual(stale, [], `${lang} still has Summary tab keys`);
+  }
+});
+
+test('getSummaryProgressState, onlyVisited, shouldShowExpenseDiff & formatStopUnitCost behave cleanly', () => {
+  assert.equal(getSummaryProgressState(0, 0), 'not_started');
+  assert.equal(getSummaryProgressState(0, 8), 'not_started');
+  assert.equal(getSummaryProgressState(3, 8), 'in_progress');
+  assert.equal(getSummaryProgressState(8, 8), 'completed');
+
+  assert.equal(initialExpenseActual(200000, false), 0);
+  assert.equal(initialExpenseActual(200000, true), 200000);
+
+  assert.equal(shouldShowExpenseDiff({ isRecorded: false }), false);
+  assert.equal(shouldShowExpenseDiff({ isRecorded: true }), true);
+
+  const unvisitedItems = [
+    { category: 'food', estimated_cost: 50000, visited: false, transit_info: { mode: 'grab_bike', estimated_fare_vnd: 20000 } }
+  ];
+  const zeroWhenNotStarted = computeSummaryExpenses(unvisitedItems, {
+    memberCount: 4,
+    initialBudget: 1000000,
+    onlyVisited: true,
+    returnLegs: [
+      { day_number: 1, visited: false, transit_info: { mode: 'grab_bike', estimated_fare_vnd: 20000 } }
+    ]
+  });
+  assert.deepEqual(zeroWhenNotStarted, {
+    activitiesCost: 0,
+    diningCost: 0,
+    transportCost: 0,
+    totalSpent: 0,
+    remaining: 1000000,
+    isUnderBudget: true
+  });
+
+  const withVisitedReturn = computeSummaryExpenses(unvisitedItems, {
+    memberCount: 2,
+    initialBudget: 500000,
+    onlyVisited: false,
+    returnLegs: [
+      { day_number: 1, visited: true, transit_info: { mode: 'grab_bike', estimated_fare_vnd: 15000 } }
+    ]
+  });
+  assert.equal(withVisitedReturn.transportCost, (20000 + 15000) * 2);
+
+  const tVi = (k) => translations.vi[k] || k;
+  const tEn = (k) => translations.en[k] || k;
+  assert.equal(formatStopUnitCost(0, 4, formatVnd, 'vi', tVi), translations.vi['itinerary.free']);
+  assert.equal(formatStopUnitCost(50000, 1, formatVnd, 'vi', tVi), formatVnd(50000, 'vi'));
+  assert.equal(
+    formatStopUnitCost(50000, 4, formatVnd, 'vi', tVi),
+    `${formatVnd(50000, 'vi')}/${translations.vi['itinerary.card.perPersonShort']}`
+  );
+  assert.equal(
+    formatStopUnitCost(50000, 4, formatVnd, 'en', tEn),
+    `${formatVnd(50000, 'en')}/${translations.en['itinerary.card.perPersonShort']}`
+  );
+
+  const expenseSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/companion/ExpenseTrackerView.jsx'),
     'utf8'
   );
-  assert.match(src, /import \{ computeSummaryExpenses \} from '\.\.\/\.\.\/lib\/tripSummary\.js';/);
-  assert.match(src, /computeSummaryExpenses\(items,\s*\{\s*memberCount,\s*initialBudget\s*\}\)/);
-  assert.match(src, /\[items,\s*memberCount,\s*initialBudget\]/);
+  assert.ok(expenseSrc.includes('initialExpenseActual('));
+  assert.ok(expenseSrc.includes('shouldShowExpenseDiff('));
+  assert.ok(expenseSrc.includes('companion.expense.noCheckinNotice'));
 });

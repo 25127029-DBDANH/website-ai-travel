@@ -1,16 +1,16 @@
+import { isDayLocked } from './billing.js';
 import { isValidSouthVnCoord } from './geoApi.js';
+import { knownStartCoords } from './startLocation.js';
+import { sanitizeActivitySlots, suggestedActivitySlots, validateActivitySlots } from './activityKinds.js';
 import {
   defaultTripForm,
-  derivePace,
   FORM_DIETARY,
-  isValidInterestList,
   isValidTravelDate,
   MAX_AVOID_DISTRICTS,
   MAX_MUST_VISIT,
   migrateLegacyForm,
   normalizeDaySchedules,
   rawSpecialNotes,
-  sanitizeInterests,
   validateDistricts,
   validateMeals,
   validateDayHours,
@@ -23,12 +23,14 @@ import {
 } from './tripOptions.js';
 
 export const DRAFT_STORAGE_KEY = 'saigon_guide_trip_draft_v1';
+// v7: split budget & options into separate steps (6 steps total) and review quick-fill step-by-step.
+// v6 (T-207): bước "Lịch từng buổi" (activity_slots) thay sở thích + nhịp độ.
 // v5 adds per-day windows to the v4 wizard.
 // v4 (T-113): 4 trang tinh gọn (start, when_where, who, vibe), bỏ budget_preset, thêm start_lat/start_lng & self_drive.
-export const DRAFT_VERSION = 5;
-const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4];
+export const DRAFT_VERSION = 7;
+const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4, 5, 6];
 
-// Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 4 trang.
+// Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 6 bước.
 export const INTRO_STEP = 'start';
 
 // Thứ tự = thứ tự hiển thị, để focus đúng ô lỗi đầu tiên.
@@ -40,11 +42,11 @@ export const ERROR_ELEMENT_IDS = [
   ['day_schedules', 'trip-day-1-start'],
   ['start_location', 'trip-start'],
   ['districts', 'trip-districts'],
-  ['meals', 'trip-meals'],
+  ['meals', 'trip-day-plan'],
+  ['activity_slots', 'trip-day-plan'],
   ['companions', 'trip-companions'],
   ['group_size', 'trip-group-size'],
   ['budget', 'trip-budget'],
-  ['interests', 'trip-interests'],
   ['must_visit', 'trip-must-visit'],
   ['avoid_districts', 'trip-avoid-districts'],
   ['special_notes', 'trip-special-notes']
@@ -53,14 +55,13 @@ export const ERROR_ELEMENT_IDS = [
 export const WIZARD_STEPS = [
   { id: 'start', optional: true, fields: [] },
   { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'day_schedules', 'start_location', 'districts'] },
-  { id: 'meals', fields: ['meals'] },
+  { id: 'day_plan', fields: ['meals', 'activity_slots'] },
   { id: 'who', fields: ['companions', 'group_size', 'transport_mode'] },
+  { id: 'budget', fields: ['budget'] },
   {
-    id: 'vibe',
+    id: 'options',
+    optional: true,
     fields: [
-      'budget',
-      'interests',
-      'pace_override',
       'must_visit',
       'avoid_districts',
       'dietary',
@@ -74,20 +75,27 @@ export const WIZARD_STEPS = [
 export const WIZARD_STEP_IDS = WIZARD_STEPS.map((step) => step.id);
 
 // Bước có nút "Tạo lịch trình ngay".
-export const SUBMIT_STEP_IDS = ['vibe'];
+export const SUBMIT_STEP_IDS = ['options'];
+
+// T-213: câu mô tả chỉ điền sẵn. Sau đó người dùng vẫn đi lần lượt từng trang, bắt đầu từ trang này,
+// để xem và bổ sung phần còn thiếu (không nhảy cóc tới bước cuối, không tự gửi).
+export const QUICK_FILL_STEP = 'when_where';
 
 export const LEGACY_STEP_MAP = {
   start: 'start',
   trip: 'when_where',
   when_where: 'when_where',
+  meals: 'day_plan',
+  day_plan: 'day_plan',
   group: 'who',
   who: 'who',
-  budget: 'vibe',
-  style: 'vibe',
-  review: 'vibe',
-  vibe: 'vibe',
-  constraints: 'vibe',
-  finetune: 'vibe'
+  budget: 'budget',
+  style: 'budget',
+  vibe: 'budget',
+  review: 'options',
+  constraints: 'options',
+  finetune: 'options',
+  options: 'options'
 };
 
 export function stepIndexOf(stepId) {
@@ -125,7 +133,7 @@ function budgetError(form, budgetDraft) {
   );
 }
 
-export function validateStep(stepId, form, { budgetDraft = null, now = new Date(), districtRows } = {}) {
+export function validateStep(stepId, form, { budgetDraft = null, now = new Date(), districtRows, maxDays = null } = {}) {
   const errors = {};
   if (!form || typeof form !== 'object') return errors;
 
@@ -133,13 +141,15 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
     case 'start':
       break;
 
-    case 'meals':
-      return validateMeals(form, districtRows);
+    case 'day_plan':
+      return { ...validateMeals(form, districtRows), ...validateActivitySlots(form) };
 
     case 'when_where': {
       Object.assign(errors, validateDistricts(form));
       if (!Number.isInteger(form.days) || form.days < 1 || form.days > 14) {
         errors.days = 'days';
+      } else if (isDayLocked(form.days, maxDays)) {
+        errors.days = 'days_locked';
       }
       if (!isValidTravelDate(form.travel_date, now)) {
         errors.travel_date = 'travel_date';
@@ -149,6 +159,15 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       const start = String(form.start_location || '').trim();
       if (!start || start.length > 200) {
         errors.start_location = 'start';
+      } else if (
+        form.start_lat === null ||
+        form.start_lat === undefined ||
+        form.start_lng === null ||
+        form.start_lng === undefined ||
+        !isValidSouthVnCoord(form.start_lat, form.start_lng)
+      ) {
+        // T-218 #9: warn here, before the next page, instead of saving a plan with no first leg.
+        errors.start_location = 'start_coords';
       }
       break;
     }
@@ -169,13 +188,14 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       break;
     }
 
-    case 'vibe': {
-      if (!isValidInterestList(form.interests)) {
-        errors.interests = 'interests';
-      }
+    case 'budget': {
       if (budgetError(form, budgetDraft)) {
         errors.budget = 'budget';
       }
+      break;
+    }
+
+    case 'options': {
       if (Array.isArray(form.must_visit) && form.must_visit.length > MAX_MUST_VISIT) {
         errors.must_visit = 'must_visit';
       }
@@ -204,24 +224,6 @@ export function stepStatus(form, options = {}) {
   return status;
 }
 
-// Bước nên mở sau khi điền nhanh / áp mẫu. Đủ thông tin thì về bước "vibe" — nơi có nút tạo ngay
-// và thẻ tóm tắt bên cạnh đóng vai trò "xem lại".
-export function firstIncompleteStep(form, parsed = null, options = {}) {
-  const status = stepStatus(form, options);
-  for (const step of WIZARD_STEPS) {
-    if (status[step.id] === 'incomplete') return step.id;
-  }
-
-  if (parsed && typeof parsed === 'object') {
-    if (!parsed.days) return 'when_where';
-    if (!parsed.companions && !parsed.group_size && !parsed.has_children && !parsed.has_elderly) {
-      return 'who';
-    }
-  }
-
-  return 'vibe';
-}
-
 export function findStepForErrors(errors) {
   if (!errors || typeof errors !== 'object') return null;
   const errorKeys = Object.keys(errors);
@@ -237,17 +239,7 @@ export function autoAdjustments(prev, next) {
   const adjusted = { ...next };
   const notices = [];
 
-  const careFlagTurnedOn =
-    (!prev?.has_children && Boolean(adjusted.has_children)) ||
-    (!prev?.has_elderly && Boolean(adjusted.has_elderly)) ||
-    (prev?.mobility !== 'limited' && adjusted.mobility === 'limited');
-
-  // Có trẻ nhỏ / người lớn tuổi / hạn chế đi bộ mà đang nhịp khám phá nhiều thì trả về tự động (thong thả).
-  if (careFlagTurnedOn && derivePace(prev) === 'packed') {
-    if (adjusted.pace_override === 'packed') adjusted.pace_override = null;
-    notices.push('form.notice.paceRelaxed');
-  }
-
+  // T-207: nhịp độ không còn chọn tay (suy ra từ "Lịch từng buổi") nên không tự hạ nhịp nữa.
   if (adjusted.mobility === 'limited' && adjusted.transport_mode === 'walk') {
     adjusted.transport_mode = 'grab_car';
     notices.push('form.notice.transportGrabCar');
@@ -303,7 +295,8 @@ export function parseDraft(raw, fallbackStartLocation) {
         .slice(0, MAX_MUST_VISIT)
     : [];
 
-  const interests = sanitizeInterests(f.interests);
+  const days = Number.isInteger(f.days) && f.days >= 1 && f.days <= 14 ? f.days : base.days;
+  const activitySlots = sanitizeActivitySlots(f.activity_slots, days);
   const hasValidCoords =
     f.start_lat !== null &&
     f.start_lat !== undefined &&
@@ -311,13 +304,16 @@ export function parseDraft(raw, fallbackStartLocation) {
     f.start_lng !== undefined &&
     isValidSouthVnCoord(f.start_lat, f.start_lng);
 
+  const fallbackCoords = hasValidCoords
+    ? null
+    : knownStartCoords(typeof f.start_location === 'string' ? f.start_location : base.start_location);
   const form = {
     ...base,
     districts: Array.isArray(f.districts) ? [...new Set(f.districts.filter(d => typeof d === 'string' && d.trim() && d.length <= 40))] : null,
     meals: Array.isArray(f.meals) ? f.meals.filter(entry => entry && typeof entry === 'object').slice(0, 3) : [],
     start_location: typeof f.start_location === 'string' ? f.start_location : base.start_location,
-    start_lat: hasValidCoords ? Number(f.start_lat) : null,
-    start_lng: hasValidCoords ? Number(f.start_lng) : null,
+    start_lat: hasValidCoords ? Number(f.start_lat) : (fallbackCoords?.lat ?? null),
+    start_lng: hasValidCoords ? Number(f.start_lng) : (fallbackCoords?.lng ?? null),
     days: Number.isInteger(f.days) && f.days >= 1 && f.days <= 14 ? f.days : base.days,
     travel_date: typeof f.travel_date === 'string' ? f.travel_date : '',
     companions: TRIP_OPTION_VALUES.companions.includes(f.companions) ? f.companions : base.companions,
@@ -332,9 +328,8 @@ export function parseDraft(raw, fallbackStartLocation) {
       Number.isFinite(Number(f.budget)) && Number(f.budget) >= 0
         ? Math.round(Number(f.budget))
         : base.budget,
-    interests: Array.isArray(f.interests) ? interests : base.interests,
-    pace_override: TRIP_OPTION_VALUES.pace.includes(f.pace_override) ? f.pace_override : null,
-    template_pace: TRIP_OPTION_VALUES.pace.includes(f.template_pace) ? f.template_pace : null,
+    activity_slots: activitySlots ?? suggestedActivitySlots(),
+    activity_slots_custom: Boolean(activitySlots && f.activity_slots_custom),
     day_start: typeof f.day_start === 'string' ? f.day_start : '',
     day_end: typeof f.day_end === 'string' ? f.day_end : '',
     day_schedules: normalizeDaySchedules(f.day_schedules, Number.isInteger(f.days) ? f.days : base.days),
@@ -474,4 +469,61 @@ export function stepOptionSelectKey(key, { open, activeIndex, selectedIndex, opt
     default:
       return { action: 'none', nextIndex: safeActive, preventDefault: false };
   }
+}
+
+export function deriveAddressPopupState({
+  listOpen = false,
+  suggestions = [],
+  searching = false,
+  searchStatus = ''
+} = {}) {
+  if (!listOpen) return 'closed';
+  if (Array.isArray(suggestions) && suggestions.length > 0) return 'suggestions';
+  if (searching) return 'searching';
+  if (searchStatus === 'rate_limited' || searchStatus === 'error' || searchStatus === 'empty') {
+    return searchStatus;
+  }
+  return 'closed';
+}
+
+export function resolveBudgetDraftState({ formBudget = 0, budgetDraft = null, focused = false } = {}) {
+  const trimmedDraft = budgetDraft !== null && budgetDraft !== undefined ? String(budgetDraft).trim() : null;
+  if (trimmedDraft === null) {
+    return { effectiveVnd: Math.max(0, Number(formBudget) || 0), inlineErrorKey: null };
+  }
+  if (trimmedDraft === '') {
+    return { effectiveVnd: 0, inlineErrorKey: focused ? null : 'budget' };
+  }
+  const draftNumber = Number(trimmedDraft);
+  if (!Number.isFinite(draftNumber) || draftNumber <= 0) {
+    return { effectiveVnd: 0, inlineErrorKey: 'budget' };
+  }
+  if (draftNumber > 1_000_000_000) {
+    return { effectiveVnd: Math.round(draftNumber), inlineErrorKey: 'budget_max' };
+  }
+  return { effectiveVnd: Math.round(draftNumber), inlineErrorKey: null };
+}
+
+export function isGroupCompanion(companions) {
+  return companions === 'friends' || companions === 'family';
+}
+
+export function isLargeGroupWalk(form) {
+  return form?.transport_mode === 'walk' && Number(form?.group_size) >= 6;
+}
+
+export function buildQuickSampleParsed(maxDays = 7) {
+  const safeDays = Math.max(1, Math.min(2, Number(maxDays) || 2));
+  return {
+    days: safeDays,
+    districts: ['Quận 1', 'Quận 3'],
+    district: 'Quận 1',
+    start_location: 'Quận 1, TP. Hồ Chí Minh',
+    companions: 'couple',
+    group_size: 2,
+    budget: 3_000_000,
+    preferences: ['culture', 'food', 'cafe'],
+    pace: 'moderate',
+    transportation: 'grab_bike'
+  };
 }

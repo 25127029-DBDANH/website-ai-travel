@@ -450,7 +450,7 @@ export default function PlaceDrawer({
                           ) : null}
 
                           {timeSlot ? (
-                            <span className="inline-flex items-center rounded-full bg-vn-ink px-2.5 py-0.5 font-mono text-[11px] font-semibold text-white tabular-nums">
+                            <span className="inline-flex items-center rounded-full bg-vn-ink px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">
                               {timeSlot}
                             </span>
                           ) : null}
@@ -546,7 +546,7 @@ export default function PlaceDrawer({
                             ) : null}
                           </div>
                           {stop.checkin_note ? (
-                            <p className="mt-1 italic text-emerald-800">“{stop.checkin_note}”</p>
+                            <p className="mt-1 text-emerald-800">“{stop.checkin_note}”</p>
                           ) : null}
                         </div>
                       ) : null}
