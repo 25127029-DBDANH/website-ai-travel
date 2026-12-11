@@ -5,6 +5,7 @@ Author  : Đỗ Nguyễn An Khang (Backend Lead & Auth Service)
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import secrets
@@ -13,6 +14,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.core.dependencies import TripOwner, get_current_user, get_owner
 from app.db.models import Trip, User
@@ -124,7 +126,7 @@ def _clone_items(items: list[dict]) -> list[dict]:
 def _public_trip_projection(trip: Trip) -> tuple[TripOut, list[dict]]:
     """Return the shared-trip view used by both public reads and clones."""
     public_items = [_with_meal(item) for item in _public_items(_parse_items(trip))]
-    public_trip = _trip_out(trip, public_items).model_copy(
+    public_trip = _trip_out(trip).model_copy(
         update={
             "budget": 0,
             "total_estimated": 0,
@@ -179,9 +181,8 @@ def _compute_budget(trip: Trip, items: list[dict]) -> BudgetSummary:
     )
 
 
-def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
-    if items is None:
-        items = _parse_items(trip)
+def _trip_out(trip: Trip) -> TripOut:
+    # Only stored columns: list endpoints defer itinerary_json, never touch it here (T-221).
     return TripOut(
         id=trip.id,
         title=trip.title,
@@ -211,25 +212,64 @@ def _trip_out(trip: Trip, items: list[dict] | None = None) -> TripOut:
     )
 
 
+# Catalog `name` keys of the public demo (T-221): real place_id + photo, so /trip/demo
+# no longer fires 4x GET /places/demo-N (404) + 4x search fallbacks. Food sits in the
+# 12:00 slot of each day. test_trips.py checks every name still exists in the catalog.
+DEMO_PLACE_NAMES = (
+    "HCMC Opera House",
+    "Saigon Central Post Office",
+    "Cơm Tấm Dì Út",
+    "Reunification Palace",
+    "HCMC Fine Arts Museum",
+    "Ben Thanh Market",
+    "Cơm Niêu Sài Gòn",
+    "FAHASA - Nguyen Hue Bookstore",
+    "War Remnants Museum",
+    "The Golden Dragon Water Puppet Theater",
+    "Cơm tấm Sao Mai",
+    "Tao Dan Park",
+)
+_LH3_SIZE = re.compile(r"=[wsh]\d+[^=/]*$")
+
+
+def _demo_photo(url: str | None) -> str | None:
+    """Timeline cards are 480x360 at most; Google's lh3 CDN resizes for free."""
+    if url and url.startswith("https://lh3.googleusercontent.com/"):
+        return _LH3_SIZE.sub("", url) + "=w480-h360-k-no"
+    return url
+
+
+@functools.cache
+def _demo_catalog_rows() -> tuple[dict, ...]:
+    from app.db.hcmc_data import PLACES
+
+    by_name = {row["name"]: row for row in PLACES}
+    return tuple(by_name[name] for name in DEMO_PLACE_NAMES if name in by_name)
+
+
 def _demo_trip_response() -> TripDetailOut:
     """Build the read-only itinerary used by the public /trip/demo page."""
     places = [
-        ("Nhà thờ Đức Bà Sài Gòn", "culture", "Quận 1", 10.7797, 106.6990, 0, False),
-        ("Bưu điện Trung tâm Sài Gòn", "culture", "Quận 1", 10.7798, 106.6993, 0, True),
-        ("Dinh Độc Lập", "culture", "Quận 1", 10.7769, 106.6956, 40000, True),
-        ("Cơm Tấm Ba Ghiền", "food", "Phú Nhuận", 10.7925, 106.6710, 55000, True),
-        ("Bảo tàng Mỹ thuật TP.HCM", "culture", "Quận 1", 10.7698, 106.6995, 30000, True),
-        ("Chợ Bến Thành", "shopping", "Quận 1", 10.7726, 106.6982, 0, True),
-        ("Phố đi bộ Nguyễn Huệ", "sightseeing", "Quận 1", 10.7741, 106.7030, 0, False),
-        ("Cơm Niêu Sài Gòn", "food", "Quận 1", 10.7765, 106.6980, 95000, True),
-        ("Bảo tàng Chứng tích Chiến tranh", "culture", "Quận 3", 10.7794, 106.6927, 40000, True),
-        ("Hồ Con Rùa", "sightseeing", "Quận 3", 10.7821, 106.6965, 0, False),
-        ("Quán Bụi — Hương Vị Đồng Quê", "food", "Quận 1", 10.7810, 106.7040, 90000, True),
-        ("Công viên Tao Đàn", "park", "Quận 1", 10.7747, 106.6920, 0, False),
+        (
+            row["id"],
+            row.get("name_vi") or row["name"],
+            row["category"],
+            row["district"],
+            row["latitude"],
+            row["longitude"],
+            int(row.get("entry_fee_vnd") or 0),
+            bool(row.get("is_indoor")),
+            row.get("address"),
+            _demo_photo(row.get("photo_url")),
+            row.get("average_rating") or 4.6,
+        )
+        for row in _demo_catalog_rows()
     ]
     time_slots = (("08:00", "09:30"), ("10:00", "11:30"), ("12:00", "13:30"), ("15:00", "16:30"))
     items: list[dict] = []
-    for index, (name, category, district, latitude, longitude, cost, indoor) in enumerate(places):
+    for index, place in enumerate(places):
+        place_id, name, category, district, latitude, longitude, cost, indoor = place[:8]
+        address, photo_url, rating = place[8:]
         day_number, order_index = divmod(index, 4)
         start_time, end_time = time_slots[order_index]
         transit = (
@@ -246,16 +286,17 @@ def _demo_trip_response() -> TripDetailOut:
         )
         items.append(
             {
-                "place_id": f"demo-{index + 1}",
+                "place_id": place_id,
                 "place_name": name,
                 "category": category,
                 "description": f"Điểm tham quan tiêu biểu tại {district}, TP. Hồ Chí Minh.",
-                "address": f"{district}, TP. Hồ Chí Minh",
+                "address": address or f"{district}, TP. Hồ Chí Minh",
+                "photo_url": photo_url,
                 "district": district,
                 "latitude": latitude,
                 "longitude": longitude,
                 "estimated_cost": cost,
-                "editorial_score": 4.6,
+                "editorial_score": rating,
                 "is_indoor": indoor,
                 "day_number": day_number + 1,
                 "order_index": order_index + 1,
@@ -389,16 +430,12 @@ async def create_trip(
         cover_photo=cover_photo,
         cover_place_name=cover_place_name,
     )
-
-    # Compute budget
+    # Every field the budget reads is set above, so price it before the INSERT: one
+    # flush instead of flush + refresh + UPDATE + refresh (T-221). The flush fills the
+    # Python-side defaults (id, created_at) used below.
+    trip.total_estimated = _compute_budget(trip, items).total_estimated
     db.add(trip)
     await db.flush()
-    await db.refresh(trip)
-
-    budget = _compute_budget(trip, items)
-    trip.total_estimated = budget.total_estimated
-    await db.flush()
-    await db.refresh(trip)
 
     # T-174: every distinct place of the saved plan counts once as shown to this owner.
     await safe_record_shown(db, _exposure_key(owner), (item.get("place_id") for item in items))
@@ -422,7 +459,7 @@ async def create_trip(
     # Commit here so the follow-up GET can always see the newly created trip.
     await db.commit()
 
-    return _trip_out(trip, items)
+    return _trip_out(trip)
 
 
 # ---------------------------------------------------------------------------
@@ -433,8 +470,13 @@ async def list_my_trips(
     owner: TripOwner = Depends(get_owner),
     db: AsyncSession = Depends(get_db),
 ):
+    # The list never shows stops: leave the (possibly multi-MB, check-in photos)
+    # itinerary_json column out of the SELECT (T-221).
     result = await db.execute(
-        select(Trip).where(_owner_filter(owner)).order_by(Trip.created_at.desc())
+        select(Trip)
+        .options(defer(Trip.itinerary_json))
+        .where(_owner_filter(owner))
+        .order_by(Trip.created_at.desc())
     )
     trips = result.scalars().all()
     return TripListOut(trips=[_trip_out(t) for t in trips])
@@ -459,7 +501,7 @@ async def get_trip(
     items = _parse_items(trip)
     budget = _compute_budget(trip, items)
 
-    trip_data = _trip_out(trip, items)
+    trip_data = _trip_out(trip)
     # Add extra fields the frontend expects
     trip_dict = trip_data.model_dump()
 

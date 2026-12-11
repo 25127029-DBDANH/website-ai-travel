@@ -163,7 +163,7 @@
 @layer utilities {
   /* Ảnh chụp skyline + lớp phủ màu đặc (không gradient) để chữ tối đọc được. */
   .bg-mesh {
-    background: #F4EEE2 url('/images/background.png') center / cover no-repeat;
+    background: #F4EEE2 url('/images/background.jpg') center / cover no-repeat;
     box-shadow: inset 0 0 0 100vmax rgba(244, 238, 226, 0.78);
   }
 

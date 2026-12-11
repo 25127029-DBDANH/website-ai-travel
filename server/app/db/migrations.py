@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 logger = logging.getLogger(__name__)
 
 # New tables created on databases that only run ensure_schema() (CREATE TABLE IF NOT EXISTS).
-TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures",)
+TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures", "app_meta")
 
 # Declarative list of additive columns: (table, column, sql_ddl_type)
 COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
@@ -62,6 +62,8 @@ INDEX_MIGRATIONS: tuple[tuple[str, str, str, bool], ...] = (
     ("ix_trips_travel_date", "trips", "travel_date", False),
     ("ix_places_group_key", "places", "group_key", False),
     ("ix_places_type_code", "places", "type_code", False),
+    # /places/search filters is_active and orders by average_rating (T-221).
+    ("ix_places_active_rating", "places", "is_active, average_rating", False),
     ("ix_notifications_recipient_created", "notifications", "recipient_key, created_at", False),
     ("ix_notifications_audience_created", "notifications", "audience, created_at", False),
     ("ix_subscriptions_user_status_expires", "subscriptions", "user_id, status, expires_at", False),
