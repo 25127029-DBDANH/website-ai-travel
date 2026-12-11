@@ -6,9 +6,9 @@ import { applyParsedToForm, buildAiRequest, defaultTripForm } from '../src/lib/t
 import {
   autoAdjustments,
   DRAFT_VERSION,
-  firstIncompleteStep,
   normalizePlaceResult,
   parseDraft,
+  QUICK_FILL_STEP,
   serializeDraft,
   stepStatus,
   validateStep,
@@ -85,7 +85,9 @@ test('validateStep validates every step including travel_date bounds and >= 4h d
   );
 });
 
-test('stepStatus and firstIncompleteStep point to budget or options when complete', () => {
+// T-213: trước đây điền nhanh nhảy thẳng tới bước còn thiếu hoặc bước cuối (firstIncompleteStep).
+// GĐ đổi: câu mô tả chỉ điền sẵn, người dùng vẫn đi qua từng trang từ trang đầu của wizard.
+test('stepStatus flags missing pages; quick fill only pre-fills and always opens the first wizard page', () => {
   const base = defaultTripForm();
   assert.deepEqual(stepStatus(base, { now: NOW }), {
     start: 'complete',
@@ -95,22 +97,28 @@ test('stepStatus and firstIncompleteStep point to budget or options when complet
     budget: 'complete',
     options: 'complete'
   });
+  assert.equal(stepStatus({ ...base, budget: 0 }, { now: NOW }).budget, 'incomplete');
+  assert.equal(stepStatus({ ...base, start_location: '' }, { now: NOW }).when_where, 'incomplete');
+  assert.equal(stepStatus({ ...base, day_start: '09:00' }, { now: NOW }).when_where, 'incomplete');
 
-  assert.equal(firstIncompleteStep({ ...base, budget: 0 }), 'budget');
-  assert.equal(firstIncompleteStep({ ...base, start_location: '' }), 'when_where');
-  assert.equal(firstIncompleteStep({ ...base, day_start: '09:00' }), 'when_where');
-  assert.equal(firstIncompleteStep(base), 'options');
+  // Trang mở sau khi điền nhanh = trang đầu ngay sau phần mô tả, dù câu đủ hay thiếu thông tin.
+  assert.equal(QUICK_FILL_STEP, 'when_where');
+  assert.equal(QUICK_FILL_STEP, WIZARD_STEPS[WIZARD_STEPS.findIndex((s) => s.id === 'start') + 1].id);
 
+  // Câu đầy đủ điền sẵn trường ở nhiều trang; mọi trang vẫn hợp lệ nên "Tiếp" đi qua được hết.
   const fullParsed = parseTripSentence('2 ngày ở Quận 1 với gia đình 4 người, 3 triệu, thích ăn uống và cà phê', NOW);
-  assert.equal(firstIncompleteStep(applyParsedToForm(base, fullParsed).form, fullParsed), 'options');
+  const full = applyParsedToForm(base, fullParsed);
+  for (const key of ['days', 'districts', 'activity_slots', 'companions', 'group_size', 'budget']) {
+    assert.ok(full.parse.keys.includes(key), `expected ${key} to be pre-filled`);
+  }
+  assert.ok(Object.values(stepStatus(full.form, { now: NOW })).every((value) => value === 'complete'));
 
-  // Missing group info -> who
-  const noGroupParsed = parseTripSentence('2 ngày ở Quận 1, 2 triệu, thích cà phê', NOW);
-  assert.equal(firstIncompleteStep(applyParsedToForm(base, noGroupParsed).form, noGroupParsed), 'who');
-
-  // Missing days -> stays on when_where
+  // Câu thiếu số ngày / đoàn: chỉ điền phần đọc được, phần còn lại giữ mặc định để người dùng tự xem.
   const missingDaysParsed = parseTripSentence('Muốn đi ăn vặt và cà phê ở Quận 1', NOW);
-  assert.equal(firstIncompleteStep(applyParsedToForm(base, missingDaysParsed).form, missingDaysParsed), 'when_where');
+  const partial = applyParsedToForm(base, missingDaysParsed);
+  assert.equal(partial.parse.keys.includes('days'), false);
+  assert.equal(partial.parse.keys.includes('companions'), false);
+  assert.equal(partial.form.days, base.days);
 });
 
 test('autoAdjustments keeps the day plan, swaps walk for limited mobility, suggests transport', () => {

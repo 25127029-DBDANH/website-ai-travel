@@ -15,7 +15,7 @@ import {
 } from '../src/lib/tripMapRouteStyle.js';
 import {
   buildQuickSampleParsed,
-  quickFillTargetStep,
+  QUICK_FILL_STEP,
   SUBMIT_STEP_IDS,
   WIZARD_STEPS
 } from '../src/lib/tripWizardLogic.js';
@@ -74,7 +74,7 @@ test('dedicated /plan route separates budget & options steps and quick-fill star
     ['start', 'when_where', 'day_plan', 'who', 'budget', 'options']
   );
   assert.deepEqual(SUBMIT_STEP_IDS, ['options']);
-  assert.equal(quickFillTargetStep(), 'when_where');
+  assert.equal(QUICK_FILL_STEP, 'when_where');
 
   const sampleDefault = buildQuickSampleParsed();
   assert.equal(sampleDefault.days, 2);

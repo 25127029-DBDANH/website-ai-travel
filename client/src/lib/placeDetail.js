@@ -1,8 +1,11 @@
 import { translateKey } from '../i18n/localeTag.js';
 import { googleMapsSearchUrl } from './externalApps.js';
 
+// .png names stay: trips saved before T-221 still store them (vercel.json rewrites them).
 const GENERIC_PHOTO_FILES = new Set([
+  'pho.jpg',
   'pho.png',
+  'banh-mi.jpg',
   'banh-mi.png',
   'cafe.jpg',
   'coffee.jpg',

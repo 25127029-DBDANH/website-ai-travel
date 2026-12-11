@@ -3,17 +3,10 @@
  * and tested directly in node:test suites.
  */
 
-import { itineraryMeal } from './mealPlanning.js';
 import {
-  AUTO_WALK_MAX_KM, computeLegTransit, estimateRoadDistanceKm, resolvePointCoords
+  applyRainFare, AUTO_WALK_MAX_KM, BRAND_FARE_RULES, calculateRuleFare, computeLegTransit, estimateRoadDistanceKm,
+  MIN_FARE_KM, resolvePointCoords, RUSH_HOUR_BUFFER_MIN
 } from './transitPricing.js';
-
-export const BUDGET_REPLACEMENT_COST = 55000;
-export const BUDGET_REPLACEMENT_PLACE_ID = 'p-com-tam-ba-ghien';
-export const BUDGET_REPLACEMENT_LOCATION = {
-  latitude: 10.7925,
-  longitude: 106.671
-};
 
 export function normalizeCandidateName(name) {
   return String(name || '')
@@ -64,134 +57,8 @@ export function selectRainTargetStop(dayItems) {
   return sorted.find((it) => !it.is_indoor && !it.visited) || null;
 }
 
-const MEAL_CATEGORIES = new Set(['food', 'restaurant', 'street_food']);
-const CAFE_CATEGORIES = new Set(['cafe', 'coffee']);
 const RUSH_START_MIN = 17 * 60;
 const RUSH_END_MIN = 19 * 60;
-
-export function stopSlotGroup(stop) {
-  if (!stop || typeof stop !== 'object') return 'general';
-  const cat = String(stop.category || '').trim().toLowerCase();
-  if (itineraryMeal(stop) || MEAL_CATEGORIES.has(cat)) return 'meal';
-  if (CAFE_CATEGORIES.has(cat)) return 'cafe';
-  return 'general';
-}
-
-export function resolveRainBudgetCap(
-  targetStop,
-  { maxCostPerPerson, tripBudget, dayCount = 1, memberCount = 1 } = {}
-) {
-  if (Number.isFinite(Number(maxCostPerPerson)) && Number(maxCostPerPerson) > 0) {
-    return Number(maxCostPerPerson);
-  }
-  const stopCost = Math.max(0, Number(targetStop?.estimated_cost ?? targetStop?.entry_fee_vnd ?? 0) || 0);
-  if (Number(tripBudget) > 0) {
-    const safeDays = Math.max(1, Number(dayCount) || 1);
-    const safeMembers = Math.max(1, Number(memberCount) || 1);
-    const perPersonPerDay = Number(tripBudget) / (safeDays * safeMembers);
-    return Math.max(Math.round(stopCost * 2.5), Math.round(perPersonPerDay * 0.45), 150_000);
-  }
-  if (stopCost > 0) {
-    return Math.max(Math.round(stopCost * 3), 250_000);
-  }
-  return Infinity;
-}
-
-export function buildRainAlternatives({
-  targetStop,
-  allItems = [],
-  searchResults = null,
-  fallbackAlternatives = [],
-  lang = 'vi',
-  maxCostPerPerson = null,
-  tripBudget = null,
-  dayCount = 1,
-  memberCount = 1
-}) {
-  if (!targetStop) return [];
-
-  const usedIds = new Set(allItems.map((it) => String(it.place_id || '')).filter(Boolean));
-  const usedNames = new Set(allItems.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
-  const targetDistrict = normalizeDistrict(targetStop.district);
-  const slotGroup = stopSlotGroup(targetStop);
-  const stopCost = Math.max(0, Number(targetStop?.estimated_cost ?? targetStop?.entry_fee_vnd ?? 0) || 0);
-  const budgetCap = resolveRainBudgetCap(targetStop, {
-    maxCostPerPerson,
-    tripBudget,
-    dayCount,
-    memberCount
-  });
-
-  const matchesSlotAndBudget = (candidate) => {
-    const cost = Number(candidate?.entry_fee_vnd ?? candidate?.estimated_cost ?? 0);
-    if (Number.isFinite(cost) && cost > budgetCap) return false;
-    if (slotGroup === 'meal') return stopSlotGroup(candidate) === 'meal';
-    if (slotGroup === 'cafe') return stopSlotGroup(candidate) === 'cafe';
-    return true;
-  };
-
-  const sameDistrictFallback = (fallbackAlternatives || []).filter((alt) => {
-    if (!alt) return false;
-    const altId = String(alt.place_id || '');
-    const altName = normalizeCandidateName(alt.place_name);
-    if (altId && usedIds.has(altId)) return false;
-    if (altName && usedNames.has(altName)) return false;
-    if (targetDistrict && normalizeDistrict(alt.district) !== targetDistrict) return false;
-    return matchesSlotAndBudget(alt);
-  });
-
-  if (!Array.isArray(searchResults)) {
-    return sameDistrictFallback;
-  }
-
-  const dynamic = searchResults
-    .filter((p) => {
-      if (!p || !p.is_indoor) return false;
-      const pid = String(p.id || p.place_id || '');
-      const pname = normalizeCandidateName(p.name_vi || p.name || p.place_name);
-      if (pid && usedIds.has(pid)) return false;
-      if (pname && usedNames.has(pname)) return false;
-      if (targetDistrict && p.district && normalizeDistrict(p.district) !== targetDistrict) {
-        return false;
-      }
-      return matchesSlotAndBudget(p);
-    })
-    .map((p) => {
-      const meters = approxRoadMeters(targetStop, p);
-      const cost = Number(p.entry_fee_vnd ?? p.estimated_cost ?? 0);
-      return {
-        item: {
-          place_id: String(p.id || p.place_id),
-          place_name: p.name_vi || p.name || p.place_name,
-          category: p.category || 'sightseeing',
-          description: p.description || '',
-          address: p.address || '',
-          district: p.district || targetStop.district || '',
-          latitude: p.latitude,
-          longitude: p.longitude,
-          estimated_cost: Number.isFinite(cost) ? cost : 0,
-          editorial_score: p.average_rating ?? p.editorial_score ?? 4.5,
-          photo_url: p.photo_url || null,
-          is_indoor: true,
-          distance_note:
-            meters != null
-              ? lang === 'vi'
-                ? `Cách ${meters}m · Trong nhà`
-                : `${meters}m away · Indoor`
-              : lang === 'vi'
-              ? 'Cùng quận · Trong nhà'
-              : 'Same district · Indoor'
-        },
-        costDiff: Math.abs((Number.isFinite(cost) ? cost : 0) - stopCost),
-        meters: meters ?? Infinity
-      };
-    })
-    .sort((a, b) => a.costDiff - b.costDiff || a.meters - b.meters)
-    .slice(0, 3)
-    .map((entry) => entry.item);
-
-  return dynamic.length > 0 ? dynamic : sameDistrictFallback;
-}
 
 function parseClockMinutes(clockText) {
   const match = String(clockText || '').match(/(\d{1,2}):(\d{2})/);
@@ -246,27 +113,6 @@ export function selectRushTargetLeg(dayItems) {
 
 export function selectRushTargetStop(dayItems) {
   return selectRushTargetLeg(dayItems)?.targetStop || null;
-}
-
-export function filterRushAlternatives(allItems = [], candidates = [], targetStop = null, anchorStop = null) {
-  const usedIds = new Set(allItems.map((it) => String(it.place_id || '')).filter(Boolean));
-  const usedNames = new Set(allItems.map((it) => normalizeCandidateName(it.place_name)).filter(Boolean));
-  const slotGroup = targetStop ? stopSlotGroup(targetStop) : 'general';
-  const anchorDistrict = normalizeDistrict((anchorStop || targetStop)?.district);
-
-  return (candidates || []).filter((alt) => {
-    if (!alt) return false;
-    if (usedIds.has(String(alt.place_id || ''))) return false;
-    if (usedNames.has(normalizeCandidateName(alt.place_name))) return false;
-    if (targetStop) {
-      if (slotGroup === 'meal' && stopSlotGroup(alt) !== 'meal') return false;
-      if (slotGroup === 'cafe' && stopSlotGroup(alt) !== 'cafe') return false;
-      if (anchorDistrict && alt.district && normalizeDistrict(alt.district) !== anchorDistrict) {
-        return false;
-      }
-    }
-    return true;
-  });
 }
 
 export function resolveEffectiveGoogleMapsMode({
@@ -332,8 +178,8 @@ export function estimateBudgetSwapImpact(
   sortedDayItems,
   targetIndex,
   {
-    replacementCost = BUDGET_REPLACEMENT_COST,
-    replacementLocation = BUDGET_REPLACEMENT_LOCATION,
+    replacementCost = 0,
+    replacementLocation = null,
     memberCount = 1,
     defaultTransportMode = 'grab_bike',
     startPoint = null
@@ -357,7 +203,7 @@ export function estimateBudgetSwapImpact(
 
   const options = { memberCount, defaultTransportMode };
   const newActivity = Number(replacementCost || 0) * members;
-  const replacedStop = { ...target, ...replacementLocation };
+  const replacedStop = { ...target, ...(replacementLocation || {}) };
   const newInTransit = prevStop
     ? estimateLocalLegTransit(prevStop, replacedStop, target.transit_info, options)
     : target.transit_info;
@@ -375,39 +221,185 @@ export function estimateBudgetSwapImpact(
   };
 }
 
-export function selectBudgetTargetStop(
-  dayItems,
-  {
-    replacementCost = BUDGET_REPLACEMENT_COST,
-    replacementId = BUDGET_REPLACEMENT_PLACE_ID,
-    replacementLocation = BUDGET_REPLACEMENT_LOCATION,
-    memberCount = 1,
-    defaultTransportMode = 'grab_bike',
-    startPoint = null
-  } = {}
-) {
+/**
+ * T-220: the first catalog option (server order: biggest ticket saving first) whose swap
+ * really lowers the day total (ticket + rides). Each choice keeps its net saving, so the
+ * modal never shows a negative or made-up number.
+ */
+export function rankBudgetOptions(targets, dayItems, options = {}) {
   const sorted = sortDayStops(dayItems);
-  const eligible = [];
-  for (let i = 0; i < sorted.length; i += 1) {
-    const it = sorted[i];
-    if (it.visited || it.place_id === replacementId || Number(it.estimated_cost || 0) <= replacementCost) continue;
-    const impact = estimateBudgetSwapImpact(sorted, i, {
-      replacementCost,
-      replacementLocation,
-      memberCount,
-      defaultTransportMode,
-      startPoint
-    });
-    if (impact.netSavings > 0) {
-      eligible.push(it);
+  for (const target of Array.isArray(targets) ? targets : []) {
+    const idx = sorted.findIndex((it) => Number(it.order_index) === Number(target?.order_index));
+    if (idx === -1 || sorted[idx].visited) continue;
+    const choices = (target.alternatives || [])
+      .map((alt) => {
+        const impact = estimateBudgetSwapImpact(sorted, idx, {
+          ...options,
+          replacementCost: Number(alt.estimated_cost) || 0,
+          replacementLocation: { latitude: alt.latitude, longitude: alt.longitude }
+        });
+        return { alt, netSavings: Math.round(impact.netSavings) };
+      })
+      .filter((choice) => choice.netSavings > 0)
+      .sort((x, y) => y.netSavings - x.netSavings);
+    if (choices.length > 0) return { stop: sorted[idx], choices };
+  }
+  return null;
+}
+
+const REQUEST_FIELDS = [
+  'day_number', 'order_index', 'place_id', 'place_name', 'category', 'district', 'latitude', 'longitude',
+  'start_time', 'end_time', 'time_slot', 'estimated_cost', 'is_indoor', 'visited', 'meal', 'is_lunch'
+];
+
+/** The fields /transit/alternatives needs; never check-in photos or notes. */
+export function toAlternativeRequestItem(item) {
+  const out = {};
+  for (const key of REQUEST_FIELDS) {
+    if (item?.[key] !== undefined && item[key] !== null) out[key] = item[key];
+  }
+  if (out.estimated_cost !== undefined) out.estimated_cost = Math.max(0, Math.round(Number(out.estimated_cost) || 0));
+  return out;
+}
+
+const REPLACEMENT_FIELDS = [
+  'place_id', 'place_name', 'category', 'description', 'address', 'district', 'latitude',
+  'longitude', 'estimated_cost', 'editorial_score', 'photo_url', 'is_indoor', 'opening_hours'
+];
+
+/** Only the place fields of a catalog suggestion; the stop keeps its own time and meal. */
+export function toCatalogReplacement(alt) {
+  const out = {};
+  for (const key of REPLACEMENT_FIELDS) {
+    if (alt?.[key] !== undefined) out[key] = alt[key];
+  }
+  return out;
+}
+
+/** "450 m" / "2.3 km" from a real coordinate distance in km; null when unknown. */
+export function formatAltDistance(km) {
+  if (km === null || km === undefined || km === '') return null;
+  const value = Number(km);
+  if (!Number.isFinite(value) || value < 0) return null;
+  if (value < 1) return `${Math.max(10, Math.round((value * 1000) / 10) * 10)} m`;
+  return `${value.toFixed(1)} km`;
+}
+
+/**
+ * T-215 #12: the chip shows the OSRM km, so its fare and min-fare badge are priced from that
+ * same km (Grab tariff, rain surge and car count kept). Before, the km came from OSRM but the
+ * price from the stored estimate: "2.2 km · base fare ≤ 2 km". A rush-hour leg keeps +20 min.
+ */
+export function routeLegTransit(transit, leg, fallbackMode) {
+  if (!leg) return transit;
+  const km = Number(leg.distance_km);
+  const osrmMin = Math.max(1, Math.round(Number(leg.duration_min) || 0));
+  const mode = transit?.mode || fallbackMode;
+  const next = {
+    ...transit,
+    mode,
+    distance_km: km,
+    duration_min: osrmMin + (transit?.is_rush_hour ? RUSH_HOUR_BUFFER_MIN : 0),
+    start_time: null
+  };
+  const storedFare = Number(transit?.estimated_fare_vnd);
+  if (!Number.isFinite(km) || !(storedFare > 0) || (mode !== 'grab_bike' && mode !== 'grab_car')) return next;
+  const grab = BRAND_FARE_RULES[0];
+  if (mode === 'grab_car') {
+    const perCar = calculateRuleFare(grab.car, km);
+    const cars = Math.max(1, Number(transit?.cars_needed) || 1);
+    next.estimated_fare_vnd = (transit?.is_rain_mode ? applyRainFare(perCar) : perCar) * cars;
+  } else {
+    next.estimated_fare_vnd = calculateRuleFare(grab.bike, km);
+  }
+  next.is_min_fare = km <= MIN_FARE_KM;
+  return next;
+}
+
+/** A leg is slowed by rush hour when its stop starts in 17:00-19:00 (unknown time: yes). */
+export function legArrivesInRush(stop) {
+  const start = parseStopStartMinutes(stop);
+  return start === null || (start >= RUSH_START_MIN && start < RUSH_END_MIN);
+}
+
+function clockText(minutes) {
+  const safe = Math.min(23 * 60 + 59, Math.max(0, Math.round(minutes)));
+  return `${String(Math.floor(safe / 60)).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`;
+}
+
+function shiftClockText(text, delta) {
+  if (typeof text !== 'string') return text;
+  return text.replace(/(\d{1,2}):(\d{2})/g, (_, h, m) => clockText(Number(h) * 60 + Number(m) + delta));
+}
+
+function shiftStopTimes(stop, delta) {
+  const next = { ...stop };
+  for (const key of ['start_time', 'end_time', 'time_slot']) {
+    if (typeof next[key] === 'string') next[key] = shiftClockText(next[key], delta);
+  }
+  if (next.transit_info && typeof next.transit_info === 'object') {
+    next.transit_info = { ...next.transit_info };
+    if (typeof next.transit_info.end_time === 'string' && next.transit_info.end_time) {
+      next.transit_info.end_time = shiftClockText(next.transit_info.end_time, delta);
     }
   }
-  if (eligible.length === 0) return null;
+  return next;
+}
 
-  return (
-    eligible.find((it) => it.category === 'food' && Number(it.estimated_cost || 0) >= 80000) ||
-    eligible.find((it) => it.category === 'food') ||
-    eligible.find((it) => Number(it.estimated_cost || 0) >= 80000) ||
-    eligible[0]
-  );
+/** Undo the rush-hour delay stored on a day's unvisited stops (`rush_shift_min`). */
+export function unshiftRushSchedule(items, dayNumber) {
+  return (items || []).map((it) => {
+    if (Number(it?.day_number) !== Number(dayNumber) || it.visited) return it;
+    const shift = Number(it.rush_shift_min) || 0;
+    const { rush_shift_min: _drop, ...rest } = it;
+    return shift ? shiftStopTimes(rest, -shift) : rest === it ? it : rest;
+  });
+}
+
+/**
+ * T-215 #7: after a rush-hour leg (+20 min), move the stop and every later unvisited stop of
+ * the day by the delay the schedule cannot absorb (free time between stops counts). Each
+ * moved stop remembers its delay in `rush_shift_min` so turning the mode off restores it.
+ */
+export function applyRushSchedule(items, dayNumber) {
+  const day = sortDayStops(items, dayNumber);
+  const shifts = new Map();
+  let prevEnd = null;
+  let delayed = false;
+  for (const stop of day) {
+    const start = parseStopStartMinutes(stop);
+    const end = parseStopEndMinutes(stop);
+    if (start === null) {
+      prevEnd = null;
+      continue;
+    }
+    const length = end !== null && end > start ? end - start : 0;
+    if (stop.visited) {
+      prevEnd = start + length;
+      continue;
+    }
+    if (stop.transit_info?.is_rush_hour) delayed = true;
+    let shift = 0;
+    if (delayed && prevEnd !== null) {
+      const travel = Math.max(0, Number(stop.transit_info?.duration_min) || 0);
+      shift = Math.max(0, prevEnd + travel - start);
+    }
+    if (shift > 0) shifts.set(stop, shift);
+    prevEnd = start + shift + length;
+  }
+  if (shifts.size === 0) return items;
+  return items.map((it) => {
+    const shift = shifts.get(it);
+    if (!shift) return it;
+    const moved = shiftStopTimes(it, shift);
+    const prevIdx = day.indexOf(it) - 1;
+    const prev = prevIdx >= 0 ? day[prevIdx] : null;
+    if (moved.transit_info && prev && typeof moved.transit_info.start_time === 'string' && moved.transit_info.start_time) {
+      const prevEndMin = parseStopEndMinutes(prev);
+      if (prevEndMin !== null) {
+        moved.transit_info.start_time = clockText(prevEndMin + (shifts.get(prev) || 0));
+      }
+    }
+    return { ...moved, rush_shift_min: shift };
+  });
 }

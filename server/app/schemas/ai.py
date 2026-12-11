@@ -398,8 +398,12 @@ class SmartSwapRequest(BaseModel):
 
     language: OutputLanguage = "vi"
     current_item: ItineraryItemResponse
-    reason: str | None = None
+    reason: str | None = Field(default=None, max_length=300)
     trip_id: str | None = Field(default=None, max_length=64)
+    # T-212 "Thêm lựa chọn": options already shown and the trip's other stops.
+    exclude_place_ids: list[Annotated[str, Field(max_length=64)]] = Field(
+        default_factory=list, max_length=300
+    )
 
 
 class SmartSwapOption(PlaceResponse):
@@ -409,7 +413,48 @@ class SmartSwapOption(PlaceResponse):
 
 
 class SmartSwapResponse(BaseModel):
-    """Hai hoặc ba lựa chọn thay thế để người dùng chọn."""
+    """Một đến ba lựa chọn thay thế; chỉ còn 1 khi danh mục hết điểm cùng loại."""
 
-    alternatives: list[SmartSwapOption] = Field(min_length=2, max_length=3)
+    alternatives: list[SmartSwapOption] = Field(min_length=1, max_length=3)
     source: Literal["gemini", "fallback"] = "gemini"
+
+
+class SwapPick(BaseModel):
+    """One AI pick: a candidate code of that stop and a short reason."""
+
+    id: str
+    why: str = ""
+
+
+class SwapStopPicks(BaseModel):
+    stop: str
+    options: list[SwapPick] = Field(default_factory=list)
+
+
+class SwapPicksResponse(BaseModel):
+    """Lean AI schema for Smart Swap (T-212): codes only, the backend adds place data."""
+
+    stops: list[SwapStopPicks] = Field(default_factory=list)
+
+
+class SwapPrefetchRequest(BaseModel):
+    """Find 2–3 alternatives for every stop of a saved trip in one AI call (T-212)."""
+
+    trip_id: str = Field(min_length=1, max_length=64)
+    language: OutputLanguage = "vi"
+
+
+class SwapPrefetchItem(BaseModel):
+    day_number: int
+    order_index: int
+    place_id: str
+    alternatives: list[SmartSwapOption] = Field(default_factory=list, max_length=3)
+    source: Literal["gemini", "fallback"] = "fallback"
+
+
+class SwapPrefetchResponse(BaseModel):
+    trip_id: str
+    items: list[SwapPrefetchItem]
+    # True when this request called the AI; False when every stop came from the cache
+    # or the catalog (cooldown, AI unavailable).
+    ai_called: bool = False

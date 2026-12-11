@@ -1,5 +1,6 @@
 import { isDayLocked } from './billing.js';
 import { isValidSouthVnCoord } from './geoApi.js';
+import { knownStartCoords } from './startLocation.js';
 import { sanitizeActivitySlots, suggestedActivitySlots, validateActivitySlots } from './activityKinds.js';
 import {
   defaultTripForm,
@@ -75,6 +76,10 @@ export const WIZARD_STEP_IDS = WIZARD_STEPS.map((step) => step.id);
 
 // Bước có nút "Tạo lịch trình ngay".
 export const SUBMIT_STEP_IDS = ['options'];
+
+// T-213: câu mô tả chỉ điền sẵn. Sau đó người dùng vẫn đi lần lượt từng trang, bắt đầu từ trang này,
+// để xem và bổ sung phần còn thiếu (không nhảy cóc tới bước cuối, không tự gửi).
+export const QUICK_FILL_STEP = 'when_where';
 
 export const LEGACY_STEP_MAP = {
   start: 'start',
@@ -154,6 +159,15 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       const start = String(form.start_location || '').trim();
       if (!start || start.length > 200) {
         errors.start_location = 'start';
+      } else if (
+        form.start_lat === null ||
+        form.start_lat === undefined ||
+        form.start_lng === null ||
+        form.start_lng === undefined ||
+        !isValidSouthVnCoord(form.start_lat, form.start_lng)
+      ) {
+        // T-218 #9: warn here, before the next page, instead of saving a plan with no first leg.
+        errors.start_location = 'start_coords';
       }
       break;
     }
@@ -208,28 +222,6 @@ export function stepStatus(form, options = {}) {
     status[step.id] = valid ? 'complete' : 'incomplete';
   }
   return status;
-}
-
-// Sau khi bấm "Tạo nhanh" ở bước 1, luôn mở bước 2 ("Thời gian & điểm xuất phát") để người dùng
-// rà soát từng mục (ngày đi, giờ đi, điểm xuất phát, hoạt động, đoàn, ngân sách, tuỳ chọn) trước khi tạo.
-export function quickFillTargetStep() {
-  return 'when_where';
-}
-
-export function firstIncompleteStep(form, parsed = null, options = {}) {
-  const status = stepStatus(form, options);
-  for (const step of WIZARD_STEPS) {
-    if (status[step.id] === 'incomplete') return step.id;
-  }
-
-  if (parsed && typeof parsed === 'object') {
-    if (!parsed.days) return 'when_where';
-    if (!parsed.companions && !parsed.group_size && !parsed.has_children && !parsed.has_elderly) {
-      return 'who';
-    }
-  }
-
-  return 'options';
 }
 
 export function findStepForErrors(errors) {
@@ -312,13 +304,16 @@ export function parseDraft(raw, fallbackStartLocation) {
     f.start_lng !== undefined &&
     isValidSouthVnCoord(f.start_lat, f.start_lng);
 
+  const fallbackCoords = hasValidCoords
+    ? null
+    : knownStartCoords(typeof f.start_location === 'string' ? f.start_location : base.start_location);
   const form = {
     ...base,
     districts: Array.isArray(f.districts) ? [...new Set(f.districts.filter(d => typeof d === 'string' && d.trim() && d.length <= 40))] : null,
     meals: Array.isArray(f.meals) ? f.meals.filter(entry => entry && typeof entry === 'object').slice(0, 3) : [],
     start_location: typeof f.start_location === 'string' ? f.start_location : base.start_location,
-    start_lat: hasValidCoords ? Number(f.start_lat) : null,
-    start_lng: hasValidCoords ? Number(f.start_lng) : null,
+    start_lat: hasValidCoords ? Number(f.start_lat) : (fallbackCoords?.lat ?? null),
+    start_lng: hasValidCoords ? Number(f.start_lng) : (fallbackCoords?.lng ?? null),
     days: Number.isInteger(f.days) && f.days >= 1 && f.days <= 14 ? f.days : base.days,
     travel_date: typeof f.travel_date === 'string' ? f.travel_date : '',
     companions: TRIP_OPTION_VALUES.companions.includes(f.companions) ? f.companions : base.companions,

@@ -1,6 +1,5 @@
 import {
   AlertCircle,
-  Award,
   CalendarDays,
   Camera,
   Compass,
@@ -15,7 +14,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ExpenseTrackerView from '../components/companion/ExpenseTrackerView.jsx';
 import LiveCompanionView from '../components/companion/LiveCompanionView.jsx';
 import TripRecapModal from '../components/companion/TripRecapModal.jsx';
-import TripSummaryView from '../components/companion/TripSummaryView.jsx';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import OverflowMenu from '../components/itinerary/OverflowMenu.jsx';
 import Modal from '../components/Modal.jsx';
@@ -25,6 +23,7 @@ import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useAiModelName } from '../context/NotificationContext.jsx';
+import { SwapOptionsProvider } from '../context/SwapOptionsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, ApiError } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
@@ -33,12 +32,21 @@ import { translateApiError } from '../lib/errors.js';
 import {
   adjustBudgetWithDayAnchors,
   applyDayAnchorsToItems,
+  clearLegacyDayAnchors,
   computeReturnLegs,
   readDayAnchors,
   resolveAllDayAnchors,
-  saveDayAnchors
+  sanitizeDayAnchors
 } from '../lib/dayAnchors.js';
 import { formatVnd } from '../lib/format.js';
+import {
+  clampAnchorTransit,
+  normalizeCompanion,
+  planLegacyAnchorMigration,
+  togglePacked
+} from '../lib/tripCompanion.js';
+
+const EMPTY_COMPANION = normalizeCompanion(null);
 
 function PageShell({ children }) {
   return (
@@ -77,7 +85,10 @@ export default function TripPage() {
   const [trip, setTrip] = useState(null);
   const [items, setItems] = useState([]);
   const [budget, setBudget] = useState(null);
-  const [dayAnchors, setDayAnchors] = useState(() => readDayAnchors(id));
+  // T-218: expenses, day anchors and packing are stored with the trip on the backend.
+  const [companion, setCompanion] = useState(EMPTY_COMPANION);
+  const [companionReady, setCompanionReady] = useState(false);
+  const dayAnchors = companion.anchors;
   const [activeDay, setActiveDay] = useState(1);
   const [loading, setLoading] = useState(true);
   const [swappingKey, setSwappingKey] = useState(null);
@@ -87,7 +98,7 @@ export default function TripPage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
 
-  // Chế độ xem: 'itinerary' | 'live' | 'expense' | 'summary'
+  // Chế độ xem: 'itinerary' | 'live' | 'expense'. T-213 bỏ tab "Tổng kết" (thông tin đã có ở các tab trước).
   const [viewMode, setViewMode] = useState('itinerary');
   const [showRecapModal, setShowRecapModal] = useState(false);
   const [confirmVisitedStop, setConfirmVisitedStop] = useState(null);
@@ -96,19 +107,65 @@ export default function TripPage() {
   const aiNoticeHandledRef = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
+  const idRef = useRef(id);
+  idRef.current = id;
+  const companionRef = useRef(EMPTY_COMPANION);
+  const companionQueueRef = useRef(Promise.resolve());
+  const canPersistCompanionRef = useRef(false);
 
-  useEffect(() => {
-    setDayAnchors(readDayAnchors(id));
-  }, [id]);
+  // Saves run one after another so an older PATCH never lands after a newer one.
+  const persistCompanion = useCallback((patch) => {
+    if (!canPersistCompanionRef.current) return Promise.resolve(false);
+    const tripId = idRef.current;
+    const run = companionQueueRef.current.then(async () => {
+      try {
+        const res = await api.updateTripCompanion(tripId, patch);
+        if (tripId === idRef.current && res?.budget_summary) setBudget(res.budget_summary);
+        return true;
+      } catch {
+        if (tripId === idRef.current) {
+          setToast({ message: tRef.current('trip.companion.saveError'), tone: 'error' });
+        }
+        return false;
+      }
+    });
+    companionQueueRef.current = run;
+    return run;
+  }, []);
+
+  const updateCompanion = useCallback(
+    (section, updater) => {
+      const prevValue = companionRef.current[section];
+      const nextValue = typeof updater === 'function' ? updater(prevValue) : updater;
+      const next = { ...companionRef.current, [section]: nextValue };
+      companionRef.current = next;
+      setCompanion(next);
+      return persistCompanion({ [section]: nextValue });
+    },
+    [persistCompanion]
+  );
 
   const updateDayAnchors = useCallback(
     (updater) => {
-      setDayAnchors((prev) => {
-        const nextRaw = typeof updater === 'function' ? updater(prev) : updater;
-        return saveDayAnchors(id, nextRaw);
-      });
+      updateCompanion('anchors', (prev) =>
+        sanitizeDayAnchors(typeof updater === 'function' ? updater(prev) : updater)
+      );
     },
-    [id]
+    [updateCompanion]
+  );
+
+  const handleExpenseStateChange = useCallback(
+    (updater) => {
+      updateCompanion('expenses', updater);
+    },
+    [updateCompanion]
+  );
+
+  const handleTogglePacked = useCallback(
+    (itemId) => {
+      updateCompanion('packing', (prev) => togglePacked(prev, itemId));
+    },
+    [updateCompanion]
   );
 
   const handleSetDayStart = useCallback(
@@ -239,6 +296,15 @@ export default function TripPage() {
     [trip, items, budget, effectiveItems, returnLegs]
   );
 
+  // My Trips reads the backend total; keep the anchor leg cost stored there equal to the
+  // one this page computes so both show the same number (T-218 #10).
+  const anchorTransitCost = clampAnchorTransit(effectiveBudget?.anchor_transit_cost);
+  useEffect(() => {
+    if (!companionReady || !trip || loading) return;
+    if (anchorTransitCost === companionRef.current.anchor_transit_vnd) return;
+    updateCompanion('anchor_transit_vnd', anchorTransitCost);
+  }, [companionReady, trip, loading, anchorTransitCost, updateCompanion]);
+
   const dismissToast = useCallback(() => setToast(null), []);
 
   const loadTrip = useCallback(async () => {
@@ -252,6 +318,25 @@ export default function TripPage() {
       setTrip(tripData.trip);
       setItems(tripData.itinerary_items || []);
       setBudget(tripData.budget_summary || null);
+
+      const persistable = tripData.trip?.source !== 'demo' && id !== 'demo';
+      let loadedCompanion = normalizeCompanion(tripData.companion);
+      const migration = persistable
+        ? planLegacyAnchorMigration(loadedCompanion.anchors, readDayAnchors(id))
+        : { upload: null, clearLegacy: false };
+      if (migration.upload) loadedCompanion = { ...loadedCompanion, anchors: migration.upload };
+      companionRef.current = loadedCompanion;
+      canPersistCompanionRef.current = persistable;
+      setCompanion(loadedCompanion);
+      setCompanionReady(persistable);
+      if (migration.upload) {
+        // One-time hand-off: the old key is removed only once the backend has the data.
+        persistCompanion({ anchors: migration.upload }).then((saved) => {
+          if (saved) clearLegacyDayAnchors(id);
+        });
+      } else if (migration.clearLegacy) {
+        clearLegacyDayAnchors(id);
+      }
     } catch (error) {
       if (token !== requestIdRef.current) return;
       if (error instanceof ApiError && error.status === 404) {
@@ -262,12 +347,16 @@ export default function TripPage() {
     } finally {
       if (token === requestIdRef.current) setLoading(false);
     }
-  }, [id]);
+  }, [id, persistCompanion]);
 
   useEffect(() => {
     setTrip(null);
     setItems([]);
     setBudget(null);
+    companionRef.current = EMPTY_COMPANION;
+    canPersistCompanionRef.current = false;
+    setCompanion(EMPTY_COMPANION);
+    setCompanionReady(false);
     setActiveDay(1);
     setSwappingKey(null);
     setToast(null);
@@ -360,13 +449,13 @@ export default function TripPage() {
   };
 
   // Tinh chỉnh AI: Giảm chi phí (bỏ qua các điểm đã check-in)
-  const handleOptimizeBudget = async (day = activeDay, targetOrderIndex = null) => {
+  const handleOptimizeBudget = async (day, targetOrderIndex, replacement) => {
     try {
-      const res = await api.optimizeBudget(id, day, targetOrderIndex);
+      const res = await api.optimizeBudget(id, day, targetOrderIndex, replacement);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: t('trip.toast.budgetOptimized'),
+        message: [t('trip.toast.swapped', { name: replacement.place_name }), t('trip.toast.budgetOptimized')].join(' '),
         tone: 'success'
       });
     } catch (err) {
@@ -515,245 +604,231 @@ export default function TripPage() {
       : t('trip.membersOne');
 
   return (
-    <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
-      <SiteHeader />
-      <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
-        <SaveTripPrompt hasItinerary={items.length > 0} />
+    // T-216: tìm sẵn phương án đổi điểm ở nền (sau khi lịch hiện ra và sau mỗi lần lịch đổi).
+    <SwapOptionsProvider key={trip.id || id} tripId={trip.id || id} items={items}>
+      <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
+        <SiteHeader />
+        <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
+          <SaveTripPrompt hasItinerary={items.length > 0} />
 
-        {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
-        <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
-              {displayTitle}
-            </h1>
-            <p className="mt-0.5 text-xs font-medium text-vn-muted">
-              {t('common.days', { count: Number(trip.days) || 1 })} · {memberLabel} ·{' '}
-              <span className="tabular-nums">{formatVnd(trip.budget, lang)}</span>
-            </p>
-          </div>
-
-          {/* 4 tab chế độ đồng nhất + menu "⋯" cho thao tác phụ */}
-          <div className="flex items-center gap-2">
-            <div
-              role="tablist"
-              aria-label={t('trip.viewsLabel')}
-              className="scrollbar-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1 sm:flex-none"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'itinerary'}
-                onClick={() => setViewMode('itinerary')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'itinerary'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <CalendarDays className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.itinerary')}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'live'}
-                onClick={() => setViewMode('live')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'live'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <Compass className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.live')}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'expense'}
-                onClick={() => setViewMode('expense')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'expense'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <Wallet className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.expense')}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'summary'}
-                onClick={() => setViewMode('summary')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'summary'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <Award className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.summary')}</span>
-              </button>
+          {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
+          <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
+                {displayTitle}
+              </h1>
+              <p className="mt-0.5 text-xs font-medium text-vn-muted">
+                {t('common.days', { count: Number(trip.days) || 1 })} · {memberLabel} ·{' '}
+                <span className="tabular-nums">{formatVnd(trip.budget, lang)}</span>
+              </p>
             </div>
 
-            <OverflowMenu
-              items={pageOverflowItems}
-              label={t('trip.actions.more')}
-            />
-          </div>
-        </div>
+            {/* 3 tab chế độ đồng nhất + menu "⋯" cho thao tác phụ */}
+            <div className="flex items-center gap-2">
+              <div
+                role="tablist"
+                aria-label={t('trip.viewsLabel')}
+                className="scrollbar-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1 sm:flex-none"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'itinerary'}
+                  onClick={() => setViewMode('itinerary')}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    viewMode === 'itinerary'
+                      ? 'bg-vn-lacquer text-white'
+                      : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
+                  )}
+                >
+                  <CalendarDays className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span>{t('trip.tabs.itinerary')}</span>
+                </button>
 
-        {/* Nội dung theo chế độ đang chọn */}
-        {viewMode === 'itinerary' && (
-          <div className="h-[calc(100dvh-190px)] min-h-[560px] w-full">
-            <ItineraryPanel
-              trip={trip}
-              items={effectiveItems}
-              budget={effectiveBudget}
-              status={trip.status}
-              activeDay={activeDay}
-              onSelectDay={setActiveDay}
-              onSwap={handleSwap}
-              onToggleAccept={handleToggleAccept}
-              onToggleRain={handleToggleRain}
-              onToggleTraffic={handleToggleTraffic}
-              onOptimizeBudget={handleOptimizeBudget}
-              onToggleVisited={handleToggleVisited}
-              onSaveCheckin={handleSaveCheckin}
-              onOpenLiveMode={() => setViewMode('live')}
-              onOpenExpenseTracker={() => setViewMode('expense')}
-              onOpenRecap={() => setShowRecapModal(true)}
-              onShare={() => setShareOpen(true)}
-              onDuplicate={handleDuplicate}
-              resolvedAnchors={resolvedAnchors}
-              returnLegs={returnLegs}
-              onSetDayStart={handleSetDayStart}
-              onResetDayStart={handleResetDayStart}
-              onSetDayEnd={handleSetDayEnd}
-              onClearDayEnd={handleClearDayEnd}
-              onToggleReturnVisited={handleToggleReturnVisited}
-              duplicating={duplicating}
-              swappingKey={swappingKey}
-              loading={false}
-            />
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'live'}
+                  onClick={() => setViewMode('live')}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    viewMode === 'live'
+                      ? 'bg-vn-lacquer text-white'
+                      : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
+                  )}
+                >
+                  <Compass className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span>{t('trip.tabs.live')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'expense'}
+                  onClick={() => setViewMode('expense')}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    viewMode === 'expense'
+                      ? 'bg-vn-lacquer text-white'
+                      : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
+                  )}
+                >
+                  <Wallet className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span>{t('trip.tabs.expense')}</span>
+                </button>
+
+              </div>
+
+              <OverflowMenu
+                items={pageOverflowItems}
+                label={t('trip.actions.more')}
+              />
+            </div>
           </div>
+
+          {/* Nội dung theo chế độ đang chọn */}
+          {viewMode === 'itinerary' && (
+            <div className="h-[calc(100dvh-190px)] min-h-[560px] w-full">
+              <ItineraryPanel
+                trip={trip}
+                items={effectiveItems}
+                budget={effectiveBudget}
+                status={trip.status}
+                activeDay={activeDay}
+                onSelectDay={setActiveDay}
+                onSwap={handleSwap}
+                onToggleAccept={handleToggleAccept}
+                onToggleRain={handleToggleRain}
+                onToggleTraffic={handleToggleTraffic}
+                onOptimizeBudget={handleOptimizeBudget}
+                onToggleVisited={handleToggleVisited}
+                onSaveCheckin={handleSaveCheckin}
+                onOpenLiveMode={() => setViewMode('live')}
+                onOpenExpenseTracker={() => setViewMode('expense')}
+                onOpenRecap={() => setShowRecapModal(true)}
+                onShare={() => setShareOpen(true)}
+                onDuplicate={handleDuplicate}
+                resolvedAnchors={resolvedAnchors}
+                returnLegs={returnLegs}
+                onSetDayStart={handleSetDayStart}
+                onResetDayStart={handleResetDayStart}
+                onSetDayEnd={handleSetDayEnd}
+                onClearDayEnd={handleClearDayEnd}
+                onToggleReturnVisited={handleToggleReturnVisited}
+                packedItems={companion.packing}
+                onTogglePacked={handleTogglePacked}
+                duplicating={duplicating}
+                swappingKey={swappingKey}
+                loading={false}
+              />
+            </div>
+          )}
+
+          {viewMode === 'live' && (
+            <div className="w-full">
+              <LiveCompanionView
+                trip={trip}
+                items={effectiveItems}
+                activeDay={activeDay}
+                onSelectDay={setActiveDay}
+                onToggleVisited={handleToggleVisited}
+                onSaveCheckin={handleSaveCheckin}
+                onSwap={handleSwap}
+                resolvedAnchors={resolvedAnchors}
+                returnLegs={returnLegs}
+                onSetDayStart={handleSetDayStart}
+                onResetDayStart={handleResetDayStart}
+                onSetDayEnd={handleSetDayEnd}
+                onClearDayEnd={handleClearDayEnd}
+                onToggleReturnVisited={handleToggleReturnVisited}
+                onFinishTrip={() => setShowRecapModal(true)}
+              />
+            </div>
+          )}
+
+          {viewMode === 'expense' && (
+            <div className="w-full">
+              <ExpenseTrackerView
+                trip={trip}
+                items={effectiveItems}
+                returnLegs={returnLegs}
+                expenseState={companion.expenses}
+                onExpenseStateChange={handleExpenseStateChange}
+                activeDay={activeDay}
+                dayCount={effectiveDayCount}
+              />
+            </div>
+          )}
+
+        </main>
+
+        {showRecapModal && (
+          <TripRecapModal
+            trip={trip}
+            items={effectiveItems}
+            onClose={() => setShowRecapModal(false)}
+          />
         )}
 
-        {viewMode === 'live' && (
-          <div className="w-full">
-            <LiveCompanionView
-              trip={trip}
-              items={effectiveItems}
-              activeDay={activeDay}
-              onSelectDay={setActiveDay}
-              onToggleVisited={handleToggleVisited}
-              onSaveCheckin={handleSaveCheckin}
-              onSwap={handleSwap}
-              resolvedAnchors={resolvedAnchors}
-              returnLegs={returnLegs}
-              onSetDayStart={handleSetDayStart}
-              onResetDayStart={handleResetDayStart}
-              onSetDayEnd={handleSetDayEnd}
-              onClearDayEnd={handleClearDayEnd}
-              onToggleReturnVisited={handleToggleReturnVisited}
-              onFinishTrip={() => setViewMode('summary')}
-            />
-          </div>
-        )}
-
-        {viewMode === 'expense' && (
-          <div className="w-full">
-            <ExpenseTrackerView trip={trip} items={effectiveItems} returnLegs={returnLegs} />
-          </div>
-        )}
-
-        {viewMode === 'summary' && (
-          <div className="w-full">
-            <TripSummaryView
-              trip={trip}
-              items={effectiveItems}
-              returnLegs={returnLegs}
-              resolvedAnchors={resolvedAnchors}
-              onBackToItinerary={() => setViewMode('itinerary')}
-              onOpenRecap={() => setShowRecapModal(true)}
-            />
-          </div>
-        )}
-      </main>
-
-      {showRecapModal && (
-        <TripRecapModal
-          trip={trip}
-          items={effectiveItems}
-          onClose={() => setShowRecapModal(false)}
+        <ShareDialog
+          open={shareOpen}
+          tripId={id}
+          onClose={() => setShareOpen(false)}
+          onToast={setToast}
         />
-      )}
 
-      <ShareDialog
-        open={shareOpen}
-        tripId={id}
-        onClose={() => setShareOpen(false)}
-        onToast={setToast}
-      />
-
-      <Modal
-        open={Boolean(confirmVisitedStop)}
-        onClose={() => setConfirmVisitedStop(null)}
-        title={t('itinerary.visitedConfirm.title')}
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setConfirmVisitedStop(null)}
-              className="btn-secondary !px-3.5 !py-2 text-xs"
-            >
-              {t('common.cancel')}
-            </button>
-            {viewMode !== 'live' ? (
+        <Modal
+          open={Boolean(confirmVisitedStop)}
+          onClose={() => setConfirmVisitedStop(null)}
+          title={t('itinerary.visitedConfirm.title')}
+          footer={
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  const target = confirmVisitedStop;
-                  setConfirmVisitedStop(null);
-                  if (target?.day_number) setActiveDay(target.day_number);
-                  setViewMode('live');
-                }}
+                onClick={() => setConfirmVisitedStop(null)}
                 className="btn-secondary !px-3.5 !py-2 text-xs"
               >
-                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t('itinerary.visitedConfirm.addPhotoFirst')}</span>
+                {t('common.cancel')}
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={async () => {
-                const target = confirmVisitedStop;
-                setConfirmVisitedStop(null);
-                if (target) await executeToggleVisited(target);
-              }}
-              className="btn-primary !px-3.5 !py-2 text-xs"
-            >
-              {t('itinerary.visitedConfirm.confirm')}
-            </button>
-          </>
-        }
-      >
-        <p className="text-xs leading-relaxed text-slate-700">
-          {t('itinerary.visitedConfirm.body', {
-            name: confirmVisitedStop?.place_name || ''
-          })}
-        </p>
-      </Modal>
+              {viewMode !== 'live' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = confirmVisitedStop;
+                    setConfirmVisitedStop(null);
+                    if (target?.day_number) setActiveDay(target.day_number);
+                    setViewMode('live');
+                  }}
+                  className="btn-secondary !px-3.5 !py-2 text-xs"
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('itinerary.visitedConfirm.addPhotoFirst')}</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = confirmVisitedStop;
+                  setConfirmVisitedStop(null);
+                  if (target) await executeToggleVisited(target);
+                }}
+                className="btn-primary !px-3.5 !py-2 text-xs"
+              >
+                {t('itinerary.visitedConfirm.confirm')}
+              </button>
+            </>
+          }
+        >
+          <p className="text-xs leading-relaxed text-slate-700">
+            {t('itinerary.visitedConfirm.body', {
+              name: confirmVisitedStop?.place_name || ''
+            })}
+          </p>
+        </Modal>
 
-      <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
-    </div>
+        <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
+      </div>
+    </SwapOptionsProvider>
   );
 }

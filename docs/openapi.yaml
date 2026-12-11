@@ -480,6 +480,86 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/trips/{trip_id}/companion:
+    get:
+      tags:
+      - trips
+      summary: Get Trip Companion
+      operationId: get_trip_companion_api_v1_trips__trip_id__companion_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: trip_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Trip Id
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripCompanionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - trips
+      summary: Update Trip Companion
+      description: Replace only the sections sent; the itinerary itself is never touched here.
+      operationId: update_trip_companion_api_v1_trips__trip_id__companion_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: trip_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Trip Id
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripCompanionPatch'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripCompanionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/trips/{trip_id}/clone:
     post:
       tags:
@@ -968,6 +1048,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SmartSwapResponse'
+        '404':
+          description: SWAP_NO_ALTERNATIVES
         '422':
           description: Validation Error
           content:
@@ -975,6 +1057,55 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
         '402': *id001
+  /api/v1/ai/swap-prefetch:
+    post:
+      tags:
+      - AI
+      summary: Tìm sẵn phương án đổi cho mọi điểm của lịch (1 lượt AI)
+      description: 'T-212: 2-3 options per stop, saved with the trip. Not counted in
+        swaps_per_trip.'
+      operationId: prefetch_place_swaps_api_v1_ai_swap_prefetch_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwapPrefetchRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SwapPrefetchResponse'
+        '402':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlanLimitErrorOut'
+          description: Payment Required
+        '404':
+          description: NOT_FOUND
+        '429':
+          description: AI_SWAP_PREFETCH_RATE_LIMITED (header Retry-After)
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/transit/estimate:
     post:
       tags:
@@ -1032,6 +1163,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '429':
+          description: Too Many Requests (TRANSIT_RATE_LIMITED)
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying
+              schema:
+                type: integer
+  /api/v1/transit/alternatives:
+    post:
+      tags:
+      - Transit & Adaptive
+      summary: Gợi ý điểm thay thế từ catalog cho Trời mưa / Giờ cao điểm / Tối ưu chi phí
+      description: "Real catalog places of the same type, open at the visit time, near the day's route.\n\n- rain: indoor only.\
+        \ rush: closer to the previous stop than the current one.\n- budget: cheaper only; without `target_order_index` the\
+        \ stops with the biggest\n  saving come first. `savings_vnd` = (current price - new price) x members."
+      operationId: adaptive_alternatives_api_v1_transit_alternatives_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlternativesRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AlternativesResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '404':
+          description: Stop not found in the given day (ITEM_NOT_FOUND)
         '429':
           description: Too Many Requests (TRANSIT_RATE_LIMITED)
           headers:
@@ -1397,6 +1565,157 @@ components:
       required:
       - kinds
       title: ActivityAvailability
+    CompanionAnchorEnd:
+      properties:
+        mode:
+          type: string
+          enum:
+          - return_start
+          - custom
+          title: Mode
+        label:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Label
+        lat:
+          anyOf:
+          - type: number
+            maximum: 12.0
+            minimum: 8.0
+          - type: 'null'
+          title: Lat
+        lng:
+          anyOf:
+          - type: number
+            maximum: 108.0
+            minimum: 104.0
+          - type: 'null'
+          title: Lng
+        visited:
+          type: boolean
+          title: Visited
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - mode
+      title: CompanionAnchorEnd
+    CompanionAnchorPoint:
+      properties:
+        mode:
+          type: string
+          const: custom
+          title: Mode
+          default: custom
+        label:
+          type: string
+          maxLength: 200
+          title: Label
+          default: ''
+        lat:
+          type: number
+          maximum: 12.0
+          minimum: 8.0
+          title: Lat
+        lng:
+          type: number
+          maximum: 108.0
+          minimum: 104.0
+          title: Lng
+      additionalProperties: false
+      type: object
+      required:
+      - lat
+      - lng
+      title: CompanionAnchorPoint
+    CompanionCustomExpense:
+      properties:
+        id:
+          type: string
+          pattern: ^custom-[A-Za-z0-9_-]{1,64}$
+          title: Id
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Name
+        amount:
+          type: integer
+          maximum: 1000000000.0
+          minimum: 0.0
+          title: Amount
+        category:
+          type: string
+          enum:
+          - transport
+          - food
+          - cafe
+          - sightseeing
+          - other
+          title: Category
+          default: other
+        day_number:
+          type: integer
+          maximum: 14.0
+          minimum: 1.0
+          title: Day Number
+          default: 1
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - amount
+      title: CompanionCustomExpense
+    CompanionDayAnchor:
+      properties:
+        start:
+          anyOf:
+          - $ref: '#/components/schemas/CompanionAnchorPoint'
+          - type: 'null'
+        end:
+          anyOf:
+          - $ref: '#/components/schemas/CompanionAnchorEnd'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      title: CompanionDayAnchor
+    CompanionExpenseOverride:
+      properties:
+        actual:
+          type: integer
+          maximum: 1000000000.0
+          minimum: 0.0
+          title: Actual
+      additionalProperties: false
+      type: object
+      required:
+      - actual
+      title: CompanionExpenseOverride
+    CompanionExpenses:
+      properties:
+        overrides:
+          additionalProperties:
+            $ref: '#/components/schemas/CompanionExpenseOverride'
+          type: object
+          title: Overrides
+        removed:
+          items:
+            type: string
+          type: array
+          maxItems: 400
+          title: Removed
+        custom:
+          items:
+            $ref: '#/components/schemas/CompanionCustomExpense'
+          type: array
+          maxItems: 100
+          title: Custom
+      additionalProperties: false
+      type: object
+      title: CompanionExpenses
     SessionCounts:
       properties:
         morning:
@@ -1559,6 +1878,10 @@ components:
           type: string
           title: Health
           default: under_budget
+        anchor_transit_cost:
+          type: integer
+          title: Anchor Transit Cost
+          default: 0
       type: object
       title: BudgetSummary
     CheckoutRequest:
@@ -2366,6 +2689,7 @@ components:
         reason:
           anyOf:
           - type: string
+            maxLength: 300
           - type: 'null'
           title: Reason
         trip_id:
@@ -2374,6 +2698,13 @@ components:
             maxLength: 64
           - type: 'null'
           title: Trip Id
+        exclude_place_ids:
+          items:
+            type: string
+            maxLength: 64
+          type: array
+          maxItems: 300
+          title: Exclude Place Ids
       type: object
       required:
       - current_item
@@ -2386,13 +2717,21 @@ components:
             $ref: '#/components/schemas/SmartSwapOption'
           type: array
           maxItems: 3
-          minItems: 2
+          minItems: 1
           title: Alternatives
+        source:
+          type: string
+          enum:
+          - gemini
+          - fallback
+          title: Source
+          default: gemini
       type: object
       required:
       - alternatives
       title: SmartSwapResponse
-      description: Hai hoặc ba lựa chọn thay thế để người dùng chọn.
+      description: Một đến ba lựa chọn thay thế; chỉ còn 1 khi danh mục hết điểm cùng
+        loại.
     SubscriptionOut:
       properties:
         id:
@@ -2429,6 +2768,78 @@ components:
       - expires_at
       title: SubscriptionOut
       description: Active or historical subscription summary.
+    SwapPrefetchItem:
+      properties:
+        day_number:
+          type: integer
+          title: Day Number
+        order_index:
+          type: integer
+          title: Order Index
+        place_id:
+          type: string
+          title: Place Id
+        alternatives:
+          items:
+            $ref: '#/components/schemas/SmartSwapOption'
+          type: array
+          maxItems: 3
+          title: Alternatives
+        source:
+          type: string
+          enum:
+          - gemini
+          - fallback
+          title: Source
+          default: fallback
+      type: object
+      required:
+      - day_number
+      - order_index
+      - place_id
+      title: SwapPrefetchItem
+    SwapPrefetchRequest:
+      properties:
+        trip_id:
+          type: string
+          maxLength: 64
+          minLength: 1
+          title: Trip Id
+        language:
+          type: string
+          enum:
+          - vi
+          - en
+          - zh
+          - ko
+          - ja
+          title: Language
+          default: vi
+      type: object
+      required:
+      - trip_id
+      title: SwapPrefetchRequest
+      description: Find 2–3 alternatives for every stop of a saved trip in one AI call
+        (T-212).
+    SwapPrefetchResponse:
+      properties:
+        trip_id:
+          type: string
+          title: Trip Id
+        items:
+          items:
+            $ref: '#/components/schemas/SwapPrefetchItem'
+          type: array
+          title: Items
+        ai_called:
+          type: boolean
+          title: Ai Called
+          default: false
+      type: object
+      required:
+      - trip_id
+      - items
+      title: SwapPrefetchResponse
     SystemStatusOut:
       properties:
         ai:
@@ -2473,6 +2884,73 @@ components:
       - end_time
       title: TransitInfoResponse
       description: Thông tin chặng di chuyển do backend bổ sung cho mỗi điểm.
+    TripCompanion:
+      properties:
+        expenses:
+          $ref: '#/components/schemas/CompanionExpenses'
+        anchors:
+          additionalProperties:
+            $ref: '#/components/schemas/CompanionDayAnchor'
+          type: object
+          title: Anchors
+        packing:
+          items:
+            type: string
+          type: array
+          maxItems: 30
+          title: Packing
+        anchor_transit_vnd:
+          type: integer
+          maximum: 100000000.0
+          minimum: -100000000.0
+          title: Anchor Transit Vnd
+          default: 0
+      type: object
+      title: TripCompanion
+      description: Owner-only companion data of a trip (never part of the public share view).
+    TripCompanionPatch:
+      properties:
+        expenses:
+          anyOf:
+          - $ref: '#/components/schemas/CompanionExpenses'
+          - type: 'null'
+        anchors:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/CompanionDayAnchor'
+            type: object
+          - type: 'null'
+          title: Anchors
+        packing:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 30
+          - type: 'null'
+          title: Packing
+        anchor_transit_vnd:
+          anyOf:
+          - type: integer
+            maximum: 100000000.0
+            minimum: -100000000.0
+          - type: 'null'
+          title: Anchor Transit Vnd
+      additionalProperties: false
+      type: object
+      title: TripCompanionPatch
+      description: 'Partial update: every section sent replaces that section, others are kept.'
+    TripCompanionResponse:
+      properties:
+        companion:
+          $ref: '#/components/schemas/TripCompanion'
+        budget_summary:
+          $ref: '#/components/schemas/BudgetSummary'
+      type: object
+      required:
+      - companion
+      - budget_summary
+      title: TripCompanionResponse
     TripConceptRequest:
       properties:
         language:
@@ -2692,6 +3170,10 @@ components:
           title: Itinerary Items
         budget_summary:
           $ref: '#/components/schemas/BudgetSummary'
+        companion:
+          anyOf:
+          - $ref: '#/components/schemas/TripCompanion'
+          - type: 'null'
       type: object
       required:
       - trip
@@ -3692,6 +4174,195 @@ components:
       - is_rush_hour
       - summary_message
       title: TransitAdaptResponse
+    AlternativesRequest:
+      properties:
+        mode:
+          type: string
+          enum:
+          - rain
+          - rush
+          - budget
+          title: Mode
+          description: 'Kịch bản: mưa, cao điểm, chi phí'
+        day_number:
+          type: integer
+          maximum: 14.0
+          minimum: 1.0
+          title: Day Number
+          description: Ngày cần gợi ý
+        target_order_index:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Target Order Index
+          description: Điểm cần thay (bắt buộc với rain/rush; budget bỏ trống để tự chọn)
+        items:
+          items:
+            $ref: '#/components/schemas/AdaptItineraryItem'
+          type: array
+          maxItems: 120
+          title: Items
+          description: Toàn bộ điểm của chuyến đi (để loại điểm đã có trong lịch)
+        districts:
+          items:
+            type: string
+          type: array
+          maxItems: 7
+          title: Districts
+        member_count:
+          type: integer
+          maximum: 50.0
+          minimum: 1.0
+          title: Member Count
+          default: 1
+        limit:
+          type: integer
+          maximum: 5.0
+          minimum: 1.0
+          title: Limit
+          default: 3
+      type: object
+      required:
+      - mode
+      - day_number
+      title: AlternativesRequest
+      description: Input for POST /api/v1/transit/alternatives (T-220).
+    AlternativePlace:
+      properties:
+        place_id:
+          type: string
+          title: Place Id
+        place_name:
+          type: string
+          title: Place Name
+        category:
+          type: string
+          title: Category
+        description:
+          type: string
+          title: Description
+        address:
+          type: string
+          title: Address
+        district:
+          type: string
+          title: District
+        latitude:
+          type: number
+          title: Latitude
+        longitude:
+          type: number
+          title: Longitude
+        estimated_cost:
+          type: integer
+          title: Estimated Cost
+        photo_url:
+          type: string
+          title: Photo Url
+        editorial_score:
+          type: number
+          title: Editorial Score
+        is_indoor:
+          type: boolean
+          title: Is Indoor
+        opening_hours:
+          items:
+            type: string
+          type: array
+          title: Opening Hours
+        distance_km:
+          type: number
+          minimum: 0.0
+          title: Distance Km
+          description: Khoảng cách đường chim bay tới điểm mốc (km)
+        savings_vnd:
+          type: integer
+          minimum: 0.0
+          title: Savings Vnd
+          description: Tiền vé tiết kiệm cho cả nhóm (VND)
+          default: 0
+        match:
+          type: string
+          enum:
+          - meal
+          - type
+          - kind
+          - activity
+          title: Match
+      type: object
+      required:
+      - place_id
+      - place_name
+      - category
+      - description
+      - address
+      - district
+      - latitude
+      - longitude
+      - estimated_cost
+      - photo_url
+      - editorial_score
+      - is_indoor
+      - opening_hours
+      - distance_km
+      - match
+      title: AlternativePlace
+      description: A catalog place that may replace one stop.
+    AlternativeTarget:
+      properties:
+        day_number:
+          type: integer
+          title: Day Number
+        order_index:
+          type: integer
+          title: Order Index
+        place_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Place Name
+        estimated_cost:
+          type: integer
+          title: Estimated Cost
+          default: 0
+        distance_from:
+          type: string
+          enum:
+          - stop
+          - previous
+          title: Distance From
+        alternatives:
+          items:
+            $ref: '#/components/schemas/AlternativePlace'
+          type: array
+          title: Alternatives
+      type: object
+      required:
+      - day_number
+      - order_index
+      - distance_from
+      - alternatives
+      title: AlternativeTarget
+    AlternativesResponse:
+      properties:
+        mode:
+          type: string
+          enum:
+          - rain
+          - rush
+          - budget
+          title: Mode
+        targets:
+          items:
+            $ref: '#/components/schemas/AlternativeTarget'
+          type: array
+          title: Targets
+      type: object
+      required:
+      - mode
+      - targets
+      title: AlternativesResponse
   securitySchemes:
     GuestSession:
       type: apiKey

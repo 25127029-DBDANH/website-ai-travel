@@ -25,6 +25,9 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6xkAAAAASUVORK5CYII=', 'base64') }));
     await page.route('**/api/v1/trips/t114', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: { trip, itinerary_items: [stop] } }));
+    // T-216: the trip page prefetches swap options in the background; t114 only exists in this mock.
+    await page.route('**/api/v1/ai/swap-prefetch', route => route.request().method() === 'OPTIONS'
+      ? route.fallback() : route.fulfill({ json: { trip_id: 't114', items: [] } }));
     await page.route('**/api/v1/places/nearby**', route => route.request().method() === 'OPTIONS'
       ? route.fallback() : route.fulfill({ json: { places: [] } }));
     // The stop has no photo, so its timeline card asks the catalog once (T-144).

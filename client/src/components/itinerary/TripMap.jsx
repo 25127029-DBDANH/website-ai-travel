@@ -293,7 +293,7 @@ export default function TripMap({
 
     mapRef.current = map;
     const observer = new ResizeObserver(() => {
-      if (mapRef.current) {
+      if (mapRef.current && mapRef.current._mapPane) {
         mapRef.current.invalidateSize({ animate: false });
       }
     });
@@ -303,6 +303,14 @@ export default function TripMap({
       disposed = true;
       detachCurrentLayer();
       observer.disconnect();
+      // Leaflet 1.9.4: _animateZoom đặt setTimeout(250ms) gọi _onZoomTransitionEnd
+      // mà map.remove() không huỷ, gây đọc undefined._leaflet_pos khi đổi tab nhanh (T-215 #14).
+      map.stop();
+      map._animatingZoom = false;
+      if (map._sizeTimer) {
+        window.clearTimeout(map._sizeTimer);
+        map._sizeTimer = null;
+      }
       map.remove();
       mapRef.current = null;
       markersRef.current = [];
@@ -523,12 +531,15 @@ export default function TripMap({
 
     // A very short leg puts its mid-line badge on top of the stop pins, so hide it
     // until the leg is long enough on screen (pin 30px + badge 24px + gap).
-    const syncBadges = () => legBadges.forEach(({ badge, geometry }) => {
-      const a = map.latLngToContainerPoint(geometry[0]);
-      const b = map.latLngToContainerPoint(geometry[geometry.length - 1]);
-      const el = badge.getElement();
-      if (el) el.style.visibility = a.distanceTo(b) < 64 ? 'hidden' : '';
-    });
+    const syncBadges = () => {
+      if (!map._mapPane) return;
+      legBadges.forEach(({ badge, geometry }) => {
+        const a = map.latLngToContainerPoint(geometry[0]);
+        const b = map.latLngToContainerPoint(geometry[geometry.length - 1]);
+        const el = badge.getElement();
+        if (el) el.style.visibility = a.distanceTo(b) < 64 ? 'hidden' : '';
+      });
+    };
     syncBadges();
     map.on('zoomend', syncBadges);
     return () => map.off('zoomend', syncBadges);

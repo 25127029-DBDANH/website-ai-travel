@@ -27,6 +27,7 @@
   "cheapFoodCount": 459,
   "sampleDayPlaces": [
     {
+      "id": "345ddb70-a800-5e0d-a087-d243ba888911",
       "name_vi": "Bánh Mì Hòa Mã",
       "name_en": "Banh Mi Hoa Ma",
       "district": "Quận 3",
@@ -35,9 +36,13 @@
       "close_time": "11:00",
       "entry_fee_vnd": 50000,
       "latitude": 10.7702047,
-      "longitude": 106.6815941
+      "longitude": 106.6815941,
+      "address": "53 Cao Thắng, Bàn Cờ, Hồ Chí Minh, Vietnam",
+      "description": "Tiệm bánh mì chảo lâu đời nhất Sài Gòn từ 1958 — ốp la, pate, chả lụa nóng hổi.",
+      "photo_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLf50XV6YTSwpFbKAoZIO2ASKwB9zpUVscRmHpGQvh9qNVv-CNYPFbaAgGBIkZntwbHCoVJTksHYgM-YEDDg3tCLnO7KhFgh-wAJgxH1jJJOZ1eEQwLbcGUcJA7TZsaxDGBl6EPR7EVVGbo=w800-h600-k-no"
     },
     {
+      "id": "7971f3cd-192d-5958-a634-67df89bb1f5e",
       "name_vi": "Là Việt Coffee Saigon",
       "name_en": "Là Việt Coffee Saigon",
       "district": "Quận 3",
@@ -46,9 +51,13 @@
       "close_time": "22:00",
       "entry_fee_vnd": 50000,
       "latitude": 10.7775793,
-      "longitude": 106.683654
+      "longitude": 106.683654,
+      "address": "57A Tú Xương, Xuân Hòa, Hồ Chí Minh, Vietnam",
+      "description": "Cafe",
+      "photo_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLfLAp8N0Ck0ahu46CSadSHjGR1RlvhXoKUtwGTA2Fg2XvZcoWacfu1-qCmrp-zZaJKwwPL8mSfbddNhIUoIPOXmu34Okjem9H7Wnu345pEGKTCqGzO5AdvFn8dipCSlLys2HVQQRxWNpgs=w800-h600-k-no"
     },
     {
+      "id": "091c88db-f33b-5c85-a2d6-275cc3dca295",
       "name_vi": "Tiến Phát - Điểm tâm Hồng Kông",
       "name_en": "Tiến Phát - Điểm tâm Hồng Kông",
       "district": "Quận 5",
@@ -57,9 +66,13 @@
       "close_time": "12:30",
       "entry_fee_vnd": 200000,
       "latitude": 10.7544776,
-      "longitude": 106.662294
+      "longitude": 106.662294,
+      "address": "18 Đ. Ký Hoà, Chợ Lớn, Hồ Chí Minh, Vietnam",
+      "description": "Dim sum restaurant",
+      "photo_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLeNcFytFNgCErugL425HNO3aE0LJGSDHCf5N1RHJjuT-OVF5s6tUE2recmmU0z44-EdBsS8DhM10IQ7sY-SI_89oQRl-ZKh5F07-uTQ8zqm75xk8iUtu3kZCFEIdzGJb8Gu5LaD5YqfDgq_=w800-h600-k-no"
     },
     {
+      "id": "0edd2c52-48ed-5747-b4e4-7e601bc1d460",
       "name_vi": "Dinh Độc Lập",
       "name_en": "Reunification Palace",
       "district": "Quận 1",
@@ -68,9 +81,13 @@
       "close_time": "18:00",
       "entry_fee_vnd": 65000,
       "latitude": 10.7769981,
-      "longitude": 106.6952919
+      "longitude": 106.6952919,
+      "address": "135 Nam Kỳ Khởi Nghĩa, Bến Thành, Hồ Chí Minh, Vietnam",
+      "description": "Biểu tượng lịch sử thống nhất đất nước 30/4/1975, kiến trúc độc đáo thập niên 1960.",
+      "photo_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLcRcJ001yZ-DsT_9ngvkYC6zpOdN4H-fWomrrz2zbJOs8iKWp_9CgMvCV0KbpdRlM8d2lBQxJNDwPvyKbONpQ9KAi6J7Y5AcsyaidzDJJ7pQnDiXUu_MF6aZG9SDR6ZR6820vaELeHFU90=w800-h600-k-no"
     },
     {
+      "id": "83f0181a-276c-5461-9b2b-c81d15c67e42",
       "name_vi": "Bánh canh cua Út Lệ",
       "name_en": "Ut Le Crab Tapioca Noodle Soup",
       "district": "Quận 10",
@@ -79,9 +96,13 @@
       "close_time": "23:00",
       "entry_fee_vnd": 50000,
       "latitude": 10.7791815,
-      "longitude": 106.6669159
+      "longitude": 106.6669159,
+      "address": "210 Tô Hiến Thành, Cư xá Bắc Hải, Hòa Hưng, Hồ Chí Minh 70000, Vietnam",
+      "description": "Noodle shop",
+      "photo_url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TjopOxZoyVBQPri2bjYrIwu1ESYRoOZsGV3ohiEc9eDWLvbpwaezWTmNLmrbamizQ3gWBcLELxynuYqTvy4ynYUt3s71FQ-iEIJi2lkNG_z2ND67weKob9qd_LJ0oCZq0llC97HVX1fDw=w800-h600-k-no"
     },
     {
+      "id": "3732aea1-6138-59f7-85b7-7e775b172e1c",
       "name_vi": "Karaoke Rome",
       "name_en": "Karaoke Rome",
       "district": "Quận 11",
@@ -90,9 +111,13 @@
       "close_time": "23:59",
       "entry_fee_vnd": 200000,
       "latitude": 10.7688337,
-      "longitude": 106.6527298
+      "longitude": 106.6527298,
+      "address": "Chung cư Phú Thọ - Khu B, Lê Đại Hành, Phú Thọ, Hồ Chí Minh 70000, Vietnam",
+      "description": "Karaoke bar",
+      "photo_url": "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TZ_P-hG7kop6Z9-yvgow9FZvRENnppMg62v5_FWEhi22a4D4UxDx8iWvCiGdNpSEMb6bNQ3AprO0h3noSMbDgTl1gpUh7-B15CgRLOieLYNDcwycFwz2yjmnpgi1GftcRzqk8=w800-h600-k-no"
     },
     {
+      "id": "99edcf2c-0f27-5d15-8064-8ca8f1d8f757",
       "name_vi": "Hủ tiếu Sườn Sụn Liên",
       "name_en": "Hủ tiếu Sườn Sụn Liên",
       "district": "Quận 10",
@@ -101,7 +126,10 @@
       "close_time": "22:30",
       "entry_fee_vnd": 50000,
       "latitude": 10.7660733,
-      "longitude": 106.6764405
+      "longitude": 106.6764405,
+      "address": "103/13 Hồ Thị Kỷ, Quận 10, Hồ Chí Minh 700000, Vietnam",
+      "description": "Bistro",
+      "photo_url": "https://lh3.googleusercontent.com/grass-cs/AABkmLdON1bnzaS4dRqV6B0oi9sZDB2sv-7cYSCauKUhj_fK46Nw1Peifl_z7dcBv2mQh4SAgh2biPfgnG8O51oWCx4sTDXoxgLio0EmzcgPg-XfMgqSkZdJ9yjzUCApMus6E9SOPH-5xg=w800-h600-k-no"
     }
   ]
 }

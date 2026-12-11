@@ -131,6 +131,8 @@ test('register, logout/login, create a trip via form, and verify it in My Trips'
     await expect(page).toHaveURL(/\/trip\/(?!demo$)[^/]+$/, { timeout: 30_000 });
     createdPath = new URL(page.url()).pathname;
 
+    // The URL changes before TripPage renders; wait for its view tabs so the landing hero h1 ("SAIGON") is gone.
+    await expect(page.getByRole('tablist', { name: 'Trip views' })).toBeVisible({ timeout: 30_000 });
     const tripHeading = page.getByRole('heading', { level: 1 });
     await expect(tripHeading).toBeVisible();
     createdTitle = (await tripHeading.textContent()).trim();

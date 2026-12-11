@@ -374,7 +374,8 @@ test.describe('Smoke checks', () => {
     await expect(stops.first()).toBeVisible();
     expect(await stops.count()).toBeGreaterThanOrEqual(1);
     await expect(
-      itinerary.getByRole('heading', { level: 3, name: 'Nhà thờ Đức Bà Sài Gòn' })
+      // First demo stop is a real catalog place since T-221 (no demo-* ids any more).
+      itinerary.getByRole('heading', { level: 3, name: 'Nhà hát Thành phố Hồ Chí Minh' })
     ).toBeVisible();
 
     await expect(page.getByText('Day 1 Map')).toBeVisible();

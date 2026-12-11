@@ -1,5 +1,5 @@
 import { useReducedMotion } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import DayRouteStory from '../components/landing/DayRouteStory.jsx';
 import HeroSignboard from '../components/landing/HeroSignboard.jsx';
@@ -7,11 +7,14 @@ import LandingFooter from '../components/landing/LandingFooter.jsx';
 import LandingHeader from '../components/landing/LandingHeader.jsx';
 import ZonesSection from '../components/landing/ZonesSection.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
-import { PLACES } from '../lib/api.js';
 import { cn } from '../lib/cn.js';
-import { fetchLandingCatalog, summarizeCatalogStats } from '../lib/landingData.js';
+import { fetchLandingStats, summarizeCatalogStats } from '../lib/landingData.js';
 
 const FAQ_NUMBERS = [1, 2, 3, 4, 5];
+// The sample day route reads the build-time snapshot (real ids, hours, photos), so the
+// landing page never pages the whole catalog (T-221).
+const NO_LIVE_PLACES = [];
+const SNAPSHOT_SUMMARY = summarizeCatalogStats();
 
 export default function LandingPage() {
   const { t } = useI18n();
@@ -19,32 +22,21 @@ export default function LandingPage() {
   const navigate = useNavigate();
   const reduced = useReducedMotion();
 
-  const [catalogState, setCatalogState] = useState(() => ({
-    places: [],
-    total: null
-  }));
+  const [liveSummary, setLiveSummary] = useState(null);
   const [openFaqs, setOpenFaqs] = useState(() => ({ 0: true }));
   const [showMobileBar, setShowMobileBar] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    fetchLandingCatalog().then((res) => {
-      if (cancelled || !res) return;
-      setCatalogState((prev) =>
-        prev.places === res.places && prev.total === res.total
-          ? prev
-          : { places: res.places, total: res.total }
-      );
+    fetchLandingStats().then((summary) => {
+      if (!cancelled && summary) setLiveSummary(summary);
     });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const catalogSummary = useMemo(
-    () => summarizeCatalogStats(catalogState.places, catalogState.total),
-    [catalogState.places, catalogState.total]
-  );
+  const catalogSummary = liveSummary ?? SNAPSHOT_SUMMARY;
 
   // Chuyển hướng đường dẫn cũ /#plan sang trang /plan riêng biệt; các hash khác cuộn bình thường.
   useEffect(() => {
@@ -100,7 +92,7 @@ export default function LandingPage() {
         <HeroSignboard catalogSummary={catalogSummary} />
 
         <DayRouteStory
-          catalogPlaces={catalogState.places.length ? catalogState.places : PLACES}
+          catalogPlaces={NO_LIVE_PLACES}
           totalPlaces={catalogSummary.totalPlaces}
         />
 

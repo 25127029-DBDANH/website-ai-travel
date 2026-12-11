@@ -7,6 +7,7 @@ import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { localeTag, useI18n } from '../../i18n/I18nContext.jsx';
 import { badgeKeys, deckKeys, copyFrame } from '../../i18n/translations.js';
 import { cn } from '../../lib/cn.js';
+import { sizedPhotoUrl, thumbnailSrcSet } from '../../lib/itineraryPhoto.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 
 const Landmark81Tower = lazy(() => import('./Landmark81Tower.jsx').catch(() => ({ default: LandmarkPlaceholder })));
@@ -147,12 +148,25 @@ const PHOTO_FRAMES = [
   }
 ];
 
+// Frames render at most ~280 CSS px wide; the catalog stores 800x600 originals (up to
+// 677 KB). Google's lh3 CDN resizes for free, srcSet covers 2x screens (T-214 #5).
+const HERO_SIZES = '(min-width: 640px) 280px, 50vw';
+function heroImage(url) {
+  return { src: sizedPhotoUrl(url, 480, 360) || url, srcSet: thumbnailSrcSet(url) || undefined };
+}
+
 async function preloadHeroPhoto(photo, priority) {
   const image = new Image();
   image.fetchPriority = priority;
   let timeout;
   try {
-    image.src = photo.photo_url;
+    // Same srcset/sizes as the <img>, so the decoded file is the one the frame shows.
+    const { src, srcSet } = heroImage(photo.photo_url);
+    if (srcSet) {
+      image.sizes = HERO_SIZES;
+      image.srcset = srcSet;
+    }
+    image.src = src;
     return await Promise.race([
       image.decode().then(() => true),
       new Promise(resolve => { timeout = setTimeout(() => resolve(false), 8000); })
@@ -241,11 +255,11 @@ function HeroPhotos({ autoRotateOff, hidden, drifts }) {
             >
               <span className={cn('relative block overflow-hidden rounded-[2px]', slot.aspect)}>
                 <span className="quick-hero-photo absolute inset-0">
-                  <img src={previous?.photo_url || slot.fallback} alt="" width={slot.width} height={slot.height}
+                  <img {...heroImage(previous?.photo_url || slot.fallback)} sizes={HERO_SIZES} alt="" width={slot.width} height={slot.height}
                     fetchpriority={!photo && index === 0 ? 'high' : undefined}
                     className="absolute inset-0 h-full w-full object-cover" />
                   {photo && (
-                    <img key={photo.no} src={photo.photo_url} alt="" width={slot.width} height={slot.height}
+                    <img key={photo.no} {...heroImage(photo.photo_url)} sizes={HERO_SIZES} alt="" width={slot.width} height={slot.height}
                       fetchpriority={index === 0 ? 'high' : undefined}
                       className="hero-photo-current absolute inset-0 h-full w-full object-cover" />
                   )}

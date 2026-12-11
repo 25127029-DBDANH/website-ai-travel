@@ -7,7 +7,7 @@ import { useAiModelName } from '../context/NotificationContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { formActivitySlots, interestsFromSlots, suggestedActivitySlots } from '../lib/activityKinds.js';
-import { api, assetUrl, snapshotDistricts } from '../lib/api.js';
+import { api, assetUrl, snapshotDistricts, warmBackend } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
@@ -22,8 +22,8 @@ import {
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
   autoAdjustments, buildQuickSampleParsed, clearSessionDraft, findStepForErrors, focusFirstErrorField,
-  INTRO_STEP, isImeComposing, quickFillTargetStep, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep,
-  WIZARD_STEPS, writeSessionDraft
+  INTRO_STEP, isImeComposing, QUICK_FILL_STEP, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS,
+  validateStep, WIZARD_STEPS, writeSessionDraft
 } from '../lib/tripWizardLogic.js';
 import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
@@ -273,6 +273,14 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     focusFirstErrorField(errors);
   };
 
+  // T-213: câu mô tả / mẫu nhanh chỉ điền sẵn rồi mở trang đầu; người dùng tự bấm "Tiếp" qua từng trang,
+  // không nhảy cóc, không tự gửi. Vẫn hiện banner nâng cấp nếu số ngày vượt gói (days_locked).
+  const openQuickFillStep = (nextForm) => {
+    const targetErrors = validateStep(QUICK_FILL_STEP, nextForm, { budgetDraft: null, districtRows, maxDays });
+    goToStep(QUICK_FILL_STEP);
+    if (targetErrors.days === 'days_locked') setFieldErrors({ days: 'days_locked' });
+  };
+
   const handleQuickFill = (inputSentence = sentence) => {
     setQuickFillError('');
     setFormError('');
@@ -304,12 +312,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
-    const targetStep = quickFillTargetStep();
-    const targetErrors = validateStep(targetStep, adjusted.form, { budgetDraft: null, districtRows, maxDays });
-    setFieldErrors(targetErrors.days === 'days_locked' ? { days: 'days_locked' } : {});
-    setFormError('');
-    setStep(targetStep);
-    setMaxStepIndex(stepIndexOf(targetStep));
+    openQuickFillStep(adjusted.form);
   };
 
   const handleQuickSample = () => {
@@ -333,12 +336,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: []
     });
-    const targetStep = quickFillTargetStep();
-    const targetErrors = validateStep(targetStep, adjusted.form, { budgetDraft: null, districtRows, maxDays });
-    setFieldErrors(targetErrors.days === 'days_locked' ? { days: 'days_locked' } : {});
-    setFormError('');
-    setStep(targetStep);
-    setMaxStepIndex(stepIndexOf(targetStep));
+    openQuickFillStep(adjusted.form);
   };
 
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
@@ -519,7 +517,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
 
   return (
     <>
-      <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate aria-busy={submitting} aria-labelledby="plan-heading"
+      <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} onFocus={() => warmBackend()} noValidate aria-busy={submitting} aria-labelledby="plan-heading"
         className={cn('grid gap-4', !isIntro && 'lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start')}>
         <div className="min-w-0 rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
           <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}

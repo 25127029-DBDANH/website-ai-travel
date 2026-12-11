@@ -151,7 +151,7 @@ export default function DayRouteStory({ catalogPlaces }) {
   const projection = liveProjection?.source === lines && liveProjection.followVehicle === followVehicle ? liveProjection : null;
   const overlayGeometry = useMemo(() => {
     const projected = projection?.lines ?? projectRoute(lines, fallbackMap.project);
-    const pins = [projected[0][0], ...projected.map(line => line.at(-1))].map((p, index) => ({ ...p, index }));
+    const pins = [projected[0][0], ...projected.map(line => line[line.length - 1])].map((p, index) => ({ ...p, index }));
     return {
       isPixelSpace: Boolean(projection),
       viewBox: projection ? `0 0 ${projection.width} ${projection.height}` : compactMap ? fallbackMap.mobileViewBox : fallbackMap.viewBox,

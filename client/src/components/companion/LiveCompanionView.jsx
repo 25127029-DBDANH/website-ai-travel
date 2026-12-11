@@ -18,7 +18,7 @@ import { cn } from '../../lib/cn.js';
 import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl, resolveCoords } from '../../lib/externalApps.js';
 import { formatDayLabel, formatDistance, formatVnd } from '../../lib/format.js';
 import { resolveEffectiveGoogleMapsMode } from '../../lib/itineraryAdaptive.js';
-import { formatStopUnitCost } from '../../lib/tripSummary.js';
+import { formatStopUnitCost, stopDurationMinutes } from '../../lib/tripSummary.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import DayAnchorModal from '../itinerary/DayAnchorModal.jsx';
 import CheckinModal from './CheckinModal.jsx';
@@ -50,7 +50,7 @@ export default function LiveCompanionView({
   const dayItems = useMemo(() => {
     return items
       .filter((it) => it.day_number === activeDay)
-      .toSorted((a, b) => a.order_index - b.order_index);
+      .sort((a, b) => a.order_index - b.order_index);
   }, [items, activeDay]);
 
   // Tìm điểm tiếp theo chưa được check-in
@@ -75,7 +75,7 @@ export default function LiveCompanionView({
   const rideOriginStop = useMemo(() => {
     if (!ridePickerStop) return null;
     if (ridePickerStop.__isReturnLeg) {
-      return dayItems.at(-1) || null;
+      return dayItems[dayItems.length - 1] || null;
     }
     const idx = dayItems.findIndex(
       (it) =>
@@ -122,7 +122,7 @@ export default function LiveCompanionView({
 
   const getReturnDirectionsUrl = () => {
     if (!activeEnd || dayItems.length === 0) return null;
-    const lastStop = dayItems.at(-1);
+    const lastStop = dayItems[dayItems.length - 1];
     return googleMapsDirectionsUrl({
       origin: lastStop ? { lat: lastStop.latitude, lng: lastStop.longitude } : undefined,
       lat: activeEnd.lat,
@@ -308,7 +308,7 @@ export default function LiveCompanionView({
                   <span>
                     {t('companion.live.durationPrefix')}{' '}
                     <strong>
-                      {t('itinerary.transit.durationMin', { min: nextStop.suggested_duration || 90 })}
+                      {t('itinerary.transit.durationMin', { min: stopDurationMinutes(nextStop) })}
                     </strong>
                   </span>
                 </div>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applicableMealDays, itineraryMeal } from '../src/lib/mealPlanning.js';
 import { applyParsedToForm, buildAiRequest, buildTripCreatePayload, defaultTripForm, selectedDistricts, validateTripForm } from '../src/lib/tripFormLogic.js';
-import { firstIncompleteStep, parseDraft, serializeDraft, stepIndexOf, validateStep } from '../src/lib/tripWizardLogic.js';
+import { parseDraft, serializeDraft, stepIndexOf, stepStatus, validateStep } from '../src/lib/tripWizardLogic.js';
 import { parseTripSentence } from '../src/lib/sentenceParser.js';
 import { api, PLACES, setUseBackend, snapshotDistricts } from '../src/lib/api.js';
 import { mockMealItinerary } from '../src/lib/mockMealItinerary.js';
@@ -50,7 +50,7 @@ test('district follows address until edited and survives quick fill without dist
 test('3 meals a day no longer block the Day plan step; places_per_day grows with meals + activity slots', () => {
   const form = { ...defaultTripForm(), days: 2, day_start: '08:00', day_end: '21:00', pace_override: 'relaxed' };
   assert.equal(stepIndexOf('day_plan'), 2);
-  assert.equal(firstIncompleteStep(form), 'options');
+  assert.ok(Object.values(stepStatus(form)).every((value) => value === 'complete'));
   assert.deepEqual(validateStep('day_plan', form), {});
   assert.equal(validateTripForm(form).errors.meals, undefined);
   const request = buildAiRequest(form);

@@ -9,6 +9,21 @@ const MOCK_CONCEPT = {
   confirmation_question: 'Ready to generate the full schedule?',
 };
 
+// T-213: the quick-fill sentence only pre-fills the form. The wizard opens its first page and the
+// traveler walks every page with "Next" (before T-213 it jumped straight to the last step).
+async function walkQuickFillToOptions(page) {
+  await expect(page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })).toBeVisible();
+  const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
+  await nextBtn.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Day plan', exact: true })).toBeVisible();
+  await nextBtn.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })).toBeVisible();
+  await nextBtn.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Budget', exact: true })).toBeVisible();
+  await nextBtn.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Options', exact: true })).toBeVisible();
+}
+
 test('cancel concept stage via button (VI): closes overlay, shows toast, keeps form & focus, ignores late response', async ({
   page,
 }) => {
@@ -143,15 +158,7 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
   await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
   await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
 
-  // Quick-fill opens Step 2 (Time & starting point) for step-by-step review.
-  await expect(page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })).toBeVisible();
-  const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
-  await nextBtn.click();
-  await nextBtn.click();
-  await nextBtn.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Budget', exact: true })).toBeVisible();
-  await nextBtn.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Options', exact: true })).toBeVisible();
+  await walkQuickFillToOptions(page);
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });
   await submitBtn.click();
 
@@ -233,6 +240,7 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
   await nextBtn.click();
   await nextBtn.click();
 
+  await walkQuickFillToOptions(page);
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });
 
   // 1. Cancel generate via "Cancel generation" button

@@ -627,10 +627,13 @@ test('T-184: hand-typed start_location never gets the old coordinates back on re
   const start = { ...defaultTripForm(), start_location: 'Nhà riêng', start_lat: 10.8, start_lng: 106.7 };
   const first = applyParsedToForm(start, parseTripSentence('2 ngày ở Quận 5, thích ăn uống', NOW));
   assert.equal(first.form.start_location, 'Quận 5, TP. Hồ Chí Minh');
-  assert.equal(first.form.start_lat, null);
+  // T-218 #9: a district-level start resolves to that district's centre, never the old pin.
+  assert.equal(first.form.start_lat, 10.754);
+  assert.equal(first.form.start_lng, 106.6634);
 
   // User types a new address (no geocode yet): coordinates must not jump back to "Nhà riêng".
-  const typed = { ...first.form, start_location: 'Chợ Bến Thành' };
+  // (Typing in StartAddressField clears the coordinates, as the field does.)
+  const typed = { ...first.form, start_location: 'Chợ Bến Thành', start_lat: null, start_lng: null };
   const second = applyParsedToForm(typed, parseTripSentence('3 ngày thích cà phê', NOW), first.parse);
   assert.equal(second.form.start_location, 'Chợ Bến Thành');
   assert.equal(second.form.start_lat, null);
