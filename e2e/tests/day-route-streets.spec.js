@@ -1,7 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test } from './fixtures.js';
 
-import snapshot from '../../client/src/lib/catalogSnapshot.json' with { type: 'json' };
 
 const shots = '/tmp/t121/shots';
 
@@ -100,14 +99,11 @@ test.describe('mobile camera continuity (T-121b)', () => {
   test.use({ viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' });
 
   test('the camera pans at one steady rate per scrolled pixel and keeps the vehicle centered', async ({ page }) => {
-    const results = snapshot.sampleDayPlaces.map((row, i) => ({
-      ...row, id: i + 1, latitude: row.latitude + 0.0018, entry_fee_vnd: 54300
-    }));
-    let releaseCatalog;
-    const gate = new Promise(resolve => { releaseCatalog = resolve; });
-    await page.route('**/api/v1/places/search**', async route => {
-      await gate;
-      await route.fulfill({ json: { total: results.length, results } });
+    // T-221: the route reads the build-time snapshot; no live catalog arrives mid-drive
+    // any more, so the old "catalog lands while scrolling" step became "no catalog fetch".
+    let catalogFetches = 0;
+    page.on('request', request => {
+      if (request.url().includes('/api/v1/places/search')) catalogFetches += 1;
     });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await scrollRoute(page, 0);
@@ -155,13 +151,9 @@ test.describe('mobile camera continuity (T-121b)', () => {
     for (let step = 1; step <= samples; step++) {
       await scrollRoute(page, step / samples);
       record(await read());
-      if (step === Math.ceil(samples / 3)) {
-        releaseCatalog();
-        await expect(page.locator('#mot-ngay [data-stop="0"]')).toContainText(/54[.,]300đ/);
-        expect(await streetPath.getAttribute('d')).toBe(initialPath);
-        record(await read());
-      }
     }
+    expect(await streetPath.getAttribute('d')).toBe(initialPath);
+    expect(catalogFetches).toBe(0);
     const sorted = rates.filter(r => r > 0).sort((a, b) => a - b);
     expect(sorted.length, 'camera visibly panned during the drive').toBeGreaterThan(0);
     const typical = sorted[Math.floor(sorted.length * 0.75)];

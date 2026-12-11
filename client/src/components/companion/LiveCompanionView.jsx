@@ -50,7 +50,7 @@ export default function LiveCompanionView({
   const dayItems = useMemo(() => {
     return items
       .filter((it) => it.day_number === activeDay)
-      .toSorted((a, b) => a.order_index - b.order_index);
+      .sort((a, b) => a.order_index - b.order_index);
   }, [items, activeDay]);
 
   // Tìm điểm tiếp theo chưa được check-in
@@ -75,7 +75,7 @@ export default function LiveCompanionView({
   const rideOriginStop = useMemo(() => {
     if (!ridePickerStop) return null;
     if (ridePickerStop.__isReturnLeg) {
-      return dayItems.at(-1) || null;
+      return dayItems[dayItems.length - 1] || null;
     }
     const idx = dayItems.findIndex(
       (it) =>
@@ -122,7 +122,7 @@ export default function LiveCompanionView({
 
   const getReturnDirectionsUrl = () => {
     if (!activeEnd || dayItems.length === 0) return null;
-    const lastStop = dayItems.at(-1);
+    const lastStop = dayItems[dayItems.length - 1];
     return googleMapsDirectionsUrl({
       origin: lastStop ? { lat: lastStop.latitude, lng: lastStop.longitude } : undefined,
       lat: activeEnd.lat,

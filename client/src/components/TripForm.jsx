@@ -7,7 +7,7 @@ import { useAiModelName } from '../context/NotificationContext.jsx';
 import { DEMO } from '../demo.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { formActivitySlots, interestsFromSlots, suggestedActivitySlots } from '../lib/activityKinds.js';
-import { api, assetUrl, snapshotDistricts } from '../lib/api.js';
+import { api, assetUrl, snapshotDistricts, warmBackend } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
@@ -485,7 +485,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
 
   return (
     <>
-      <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} noValidate aria-busy={submitting} aria-labelledby="plan-heading"
+      <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown} onFocus={() => warmBackend()} noValidate aria-busy={submitting} aria-labelledby="plan-heading"
         className={cn('grid gap-4', !isIntro && 'lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start')}>
         <div className="min-w-0 rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
           <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}

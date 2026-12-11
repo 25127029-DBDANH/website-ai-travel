@@ -614,7 +614,7 @@ export function normalizeDaySchedules(daySchedules, days = 14) {
     if (!dayStart && !dayEnd) continue;
     byDay.set(dayNumber, { day_number: dayNumber, day_start: dayStart, day_end: dayEnd });
   }
-  return [...byDay.values()].toSorted((a, b) => a.day_number - b.day_number);
+  return [...byDay.values()].sort((a, b) => a.day_number - b.day_number);
 }
 
 export function getInvalidScheduleDays(daySchedules, days = 14) {

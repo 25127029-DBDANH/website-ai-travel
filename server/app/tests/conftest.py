@@ -58,6 +58,14 @@ def _reset_rate_limit() -> None:
     reset_geo_rate_limit()
 
 
+@pytest.fixture(autouse=True)
+def _reset_catalog_cache() -> None:
+    """Each test seeds its own places, so never serve a previous test's cached JSON."""
+    from app.services.catalog_cache import clear_catalog_cache
+
+    clear_catalog_cache()
+
+
 @pytest_asyncio.fixture
 async def test_database() -> AsyncIterator[tuple[Any, async_sessionmaker[AsyncSession]]]:
     """Create a fresh SQLite database from all registered ORM models."""
@@ -85,7 +93,7 @@ async def client(
     test_database: tuple[Any, async_sessionmaker[AsyncSession]],
 ) -> AsyncIterator[AsyncClient]:
     """Run requests in-process with an isolated SQLite database."""
-    from app.db.session import get_db
+    from app.db.session import get_db, get_db_readonly
 
     engine, session_factory = test_database
     application = importlib.import_module("main").app
@@ -100,6 +108,7 @@ async def client(
                 raise
 
     application.dependency_overrides[get_db] = override_get_db
+    application.dependency_overrides[get_db_readonly] = override_get_db
     transport = ASGITransport(app=application)
     async with AsyncClient(
         transport=transport,
@@ -109,6 +118,7 @@ async def client(
             yield test_client
         finally:
             application.dependency_overrides.pop(get_db, None)
+            application.dependency_overrides.pop(get_db_readonly, None)
 
 
 @pytest_asyncio.fixture

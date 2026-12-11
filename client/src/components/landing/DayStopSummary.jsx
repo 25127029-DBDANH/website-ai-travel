@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
 import { formatLandingKm, formatLandingVnd } from '../../lib/landingData.js';
 
 export default function DayStopSummary({ anchor, stop, onDismiss }) {
@@ -35,7 +36,7 @@ export default function DayStopSummary({ anchor, stop, onDismiss }) {
       }}
       className="fixed z-50 w-64 max-w-full rounded-xl border border-vn-rule bg-white p-3 text-sm text-vn-ink shadow-lift">
       <div className="flex items-center gap-3">
-        <img src={stop.detail.seed.photoUrl} alt="" width="60" height="48" className="h-12 w-[60px] rounded object-cover" />
+        <img src={sizedPhotoUrl(stop.detail.seed.photoUrl, 120, 96) || undefined} alt="" width="60" height="48" loading="lazy" decoding="async" className="h-12 w-[60px] rounded object-cover" />
         <div>{lang === 'vi' ? stop.hoursVi : stop.hoursEn}<br />{formatLandingVnd(stop.foodCost, lang)}</div>
       </div>
       <p className="mt-2 font-semibold">{stop.index ? t('landing.day.legLabel', { km: formatLandingKm(stop.legKm, lang) }) : t('landing.day.startPoint')}</p>

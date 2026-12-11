@@ -14,6 +14,7 @@ from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 from statistics import median
+from uuid import NAMESPACE_URL, uuid5
 
 from crawl_gmaps import CACHE as CRAWL_CACHE
 from crawl_gmaps import CSV_PATH, SERVER, slugify
@@ -95,6 +96,14 @@ def price_fields(result, category, catalog):
     )
 
 
+def _snapshot_value(place, key):
+    if key == "id":  # the stable id seed_places() gives the row (hcmc_data._load_catalog)
+        return str(uuid5(NAMESPACE_URL, f"hcmc-places/{place['name']}"))
+    if key == "photo_url":  # the cover photo seed_places() stores (photo_urls[0])
+        return (place.get("photo_urls") or [None])[0]
+    return place[key]
+
+
 def snapshot_for(places, prior):
     def counts(key):
         return dict(Counter(p[key] for p in places))
@@ -116,7 +125,8 @@ def snapshot_for(places, prior):
             p["category"] in ("food", "cafe") and p["entry_fee_vnd"] <= 100000 for p in places
         ),
         sampleDayPlaces=[
-            {k: by_name[s["name_vi"]][k] for k in s} for s in prior["sampleDayPlaces"]
+            {k: _snapshot_value(by_name[s["name_vi"]], k) for k in s}
+            for s in prior["sampleDayPlaces"]
         ],
     )
 

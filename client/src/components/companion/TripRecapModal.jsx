@@ -84,7 +84,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
     // Fallback ảnh đẹp Sài Gòn nếu chưa đủ 4 ảnh
     const fallbacks = [
       { id: 'fb-1', place_name: 'Dinh Độc Lập', district: 'Quận 1', url: '/images/independence-palace.jpg', visited: true },
-      { id: 'fb-2', place_name: 'Phở Hoa Pasteur', district: 'Quận 3', url: '/images/pho.png', visited: true },
+      { id: 'fb-2', place_name: 'Phở Hoa Pasteur', district: 'Quận 3', url: '/images/pho.jpg', visited: true },
       { id: 'fb-3', place_name: 'Cà phê Sài Gòn xưa', district: 'Quận 1', url: '/images/cafe.jpg', visited: true },
       { id: 'fb-4', place_name: 'Chợ Bến Thành', district: 'Quận 1', url: '/images/ben_thanh.jpeg', visited: true }
     ];

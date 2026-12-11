@@ -26,7 +26,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { DEMO } from '../../demo.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { api, downloadIcsFile } from '../../lib/api.js';
+import { api, downloadIcsFile, resolveTripStartDate } from '../../lib/api.js';
 import { isSameAnchorCoords, legCostForGroup } from '../../lib/dayAnchors.js';
 import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../../lib/externalApps.js';
 import { geoApi, isValidSouthVnCoord } from '../../lib/geoApi.js';
@@ -34,15 +34,14 @@ import { dayRouteKey, fetchDayRoute } from '../../lib/routeApi.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import {
-  buildRainAlternatives,
-  estimateBudgetSwapImpact,
-  filterRushAlternatives,
+  formatAltDistance,
+  rankBudgetOptions,
   resolveEffectiveGoogleMapsMode,
-  selectBudgetTargetStop,
+  routeLegTransit,
   selectRainTargetStop,
   selectRushTargetLeg,
-  sortDayStops,
-  stopSlotGroup
+  toAlternativeRequestItem,
+  toCatalogReplacement
 } from '../../lib/itineraryAdaptive.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import Modal from '../Modal.jsx';
@@ -56,128 +55,6 @@ import { legColor } from '../../lib/routeColors.js';
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
-
-const NEARBY_RAIN_ALTERNATIVES = [
-  {
-    place_id: 'p-bao-tang-my-thuat',
-    place_name: 'Bảo tàng Mỹ thuật TP.HCM',
-    category: 'sightseeing',
-    description: 'Tòa dinh thự kiến trúc Pháp cổ với hành lang lát gạch hoa, hoàn toàn trong nhà.',
-    address: '97A Phó Đức Chính, Phường Nguyễn Thái Bình, Quận 1',
-    district: 'Quận 1',
-    latitude: 10.7698,
-    longitude: 106.6995,
-    estimated_cost: 30000,
-    editorial_score: 4.8,
-    is_indoor: true,
-    distance_note: 'Cách 450m · Trong nhà',
-    distance_note_en: '450m away · Indoor'
-  },
-  {
-    place_id: 'p-dinh-doc-lap-indoor',
-    place_name: 'Dinh Độc Lập (Khu trưng bày & Hầm chỉ huy)',
-    category: 'sightseeing',
-    description: 'Di tích lịch sử có mái che rộng rãi, tham quan phòng khánh tiết và hầm chỉ huy.',
-    address: '135 Nam Kỳ Khởi Nghĩa, Phường Bến Thành, Quận 1',
-    district: 'Quận 1',
-    latitude: 10.777,
-    longitude: 106.6953,
-    estimated_cost: 65000,
-    editorial_score: 4.8,
-    is_indoor: true,
-    distance_note: 'Cách 600m · Có mái che',
-    distance_note_en: '600m away · Covered'
-  },
-  {
-    place_id: 'p-saigon-centre-takashimaya',
-    place_name: 'TTTM Saigon Centre / Takashimaya',
-    category: 'shopping',
-    description: 'Trung tâm mua sắm, ẩm thực và cà phê máy lạnh ngay trung tâm Quận 1.',
-    address: '65 Lê Lợi, Phường Bến Nghé, Quận 1',
-    district: 'Quận 1',
-    latitude: 10.7733,
-    longitude: 106.701,
-    estimated_cost: 80000,
-    editorial_score: 4.7,
-    is_indoor: true,
-    distance_note: 'Cách 500m · Máy lạnh',
-    distance_note_en: '500m away · Air-conditioned'
-  }
-];
-
-const NEARBY_RUSH_ALTERNATIVES = [
-  {
-    place_id: 'p-com-nieu-sg',
-    place_name: 'Nhà hàng Cơm Niêu Sài Gòn',
-    category: 'food',
-    description: 'Ẩm thực truyền thống Việt Nam với niêu cơm đập, không gian ấm cúng.',
-    address: '27 Tú Xương / Nguyễn Du, Quận 1',
-    district: 'Quận 1',
-    latitude: 10.7765,
-    longitude: 106.698,
-    estimated_cost: 95000,
-    editorial_score: 4.6,
-    distance_note: 'Cách 500m · Đi bộ 6 phút',
-    distance_note_en: '500m away · 6 min walk'
-  },
-  {
-    place_id: 'p-quan-bui',
-    place_name: 'Quán Bụi — Hương Vị Đồng Quê',
-    category: 'food',
-    description: 'Món ngon ba miền chuẩn vị gia đình ngay trung tâm Quận 1.',
-    address: '19 Ngô Văn Năm, Bến Nghé, Quận 1',
-    district: 'Quận 1',
-    latitude: 10.781,
-    longitude: 106.704,
-    estimated_cost: 90000,
-    editorial_score: 4.5,
-    distance_note: 'Cách 750m · Gần bờ sông',
-    distance_note_en: '750m away · Riverside'
-  },
-  {
-    place_id: 'p-bep-me-in',
-    place_name: 'Bếp Mẹ Ỉn — Đặc Sản Bánh Xèo',
-    category: 'food',
-    description: 'Bánh xèo giòn và các món ăn đường phố Sài Gòn (Michelin Bib Gourmand).',
-    address: '136 Lê Thánh Tôn, Bến Thành, Quận 1',
-    district: 'Quận 1',
-    latitude: 10.773,
-    longitude: 106.697,
-    estimated_cost: 85000,
-    editorial_score: 4.7,
-    distance_note: 'Cách 600m · Đi bộ 7 phút',
-    distance_note_en: '600m away · 7 min walk'
-  }
-];
-
-function formatAltDistanceNote(alt, lang) {
-  if (alt?.distance_km != null && Number.isFinite(Number(alt.distance_km))) {
-    const distKm = Number(alt.distance_km);
-    const distText =
-      distKm < 1 ? `${Math.max(50, Math.round(distKm * 1000))}m` : `${distKm.toFixed(1)} km`;
-    return lang === 'vi' ? `Cách ~${distText} · Trong nhà` : `~${distText} away · Indoor`;
-  }
-  if (lang === 'en') {
-    if (alt?.distance_note_en) return alt.distance_note_en;
-    if (alt?.district) return `${alt.district} · Indoor`;
-  }
-  return alt?.distance_note || '';
-}
-
-const BUDGET_REPLACEMENT = {
-  place_id: 'p-com-tam-ba-ghien',
-  place_name: 'Cơm Tấm Ba Ghiền',
-  category: 'food',
-  description: 'Quán cơm tấm sườn nướng than hoa đạt chứng nhận Michelin Bib Gourmand.',
-  address: '84 Đặng Văn Ngữ, Phường 10, Phú Nhuận / Q3',
-  district: 'Phú Nhuận',
-  latitude: 10.7925,
-  longitude: 106.671,
-  estimated_cost: 55000,
-  editorial_score: 4.7,
-  is_indoor: true,
-  is_lunch: true
-};
 
 const ROUTE_EASE = [0.23, 1, 0.32, 1];
 
@@ -196,6 +73,7 @@ const ROUTE_STOP = {
 };
 
 const PACKING_ITEM_IDS = ['1', '2', '3', '4', '5', '6', '7'];
+const GOOGLE_CALENDAR_IMPORT_URL = 'https://calendar.google.com/calendar/r/settings/export';
 
 export default function ItineraryPanel({
   trip,
@@ -285,13 +163,14 @@ export default function ItineraryPanel({
   const [trafficMode, setTrafficMode] = useState(false);
   const [highlight, setHighlight] = useState(null);
   const [showRainModal, setShowRainModal] = useState(false);
-  const [rainAlternatives, setRainAlternatives] = useState([]);
-  const [rainAlternativesLoading, setRainAlternativesLoading] = useState(false);
+  // T-220: catalog suggestions for the open adaptive modal ({ key, loading, targets }).
+  const [alternatives, setAlternatives] = useState({ key: null, loading: false, targets: [] });
   const [showTrafficModal, setShowTrafficModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [showChecklistModal, setShowChecklistModal] = useState(false);
-  const [calendarSyncSuccess, setCalendarSyncSuccess] = useState(false);
+  const [calendarFeedback, setCalendarFeedback] = useState(null);
+  const [calendarBusy, setCalendarBusy] = useState(false);
   // T-218: nothing is packed until the traveller ticks it; the trip page stores the list.
   const [localPackedItems, setLocalPackedItems] = useState([]);
   const checkedItems = Array.isArray(packedItems) ? packedItems : localPackedItems;
@@ -571,13 +450,6 @@ export default function ItineraryPanel({
   const rushTargetLeg = useMemo(() => selectRushTargetLeg(dayItems), [dayItems]);
   const rushTargetStop = rushTargetLeg?.targetStop || null;
 
-  const rushAlternatives = useMemo(
-    () =>
-      rushTargetStop
-        ? filterRushAlternatives(items, NEARBY_RUSH_ALTERNATIVES, rushTargetStop, rushTargetLeg?.fromStop)
-        : [],
-    [items, rushTargetStop, rushTargetLeg]
-  );
 
   const budgetOptions = useMemo(
     () => ({
@@ -629,80 +501,53 @@ export default function ItineraryPanel({
     setReturnRideOpen(false);
   }, [activeDay]);
 
-  const budgetTargetStop = useMemo(
-    () => selectBudgetTargetStop(dayItems, budgetOptions),
-    [dayItems, budgetOptions]
-  );
-
-  const budgetSwapImpact = useMemo(() => {
-    if (!budgetTargetStop) return null;
-    const sorted = sortDayStops(dayItems);
-    const idx = sorted.indexOf(budgetTargetStop);
-    if (idx === -1) return null;
-    return estimateBudgetSwapImpact(sorted, idx, budgetOptions);
-  }, [dayItems, budgetTargetStop, budgetOptions]);
+  const adaptiveMode = showRainModal ? 'rain' : showTrafficModal ? 'rush' : showBudgetModal ? 'budget' : null;
+  const adaptiveTarget =
+    adaptiveMode === 'rain' ? rainTargetStop : adaptiveMode === 'rush' ? rushTargetStop : null;
+  const adaptiveKey =
+    adaptiveMode && (adaptiveMode === 'budget' || adaptiveTarget) && !allDayVisited
+      ? `${adaptiveMode}:${activeDay}:${adaptiveTarget?.order_index ?? ''}`
+      : null;
 
   useEffect(() => {
-    if (!showRainModal || !rainTargetStop) {
-      setRainAlternatives([]);
-      setRainAlternativesLoading(false);
-      return;
-    }
-
-    const targetSlotGroup = stopSlotGroup(rainTargetStop);
-    const rainFilterOptions = {
-      targetStop: rainTargetStop,
-      allItems: items,
-      fallbackAlternatives: NEARBY_RAIN_ALTERNATIVES,
-      lang,
-      tripBudget: trip?.budget,
-      dayCount,
-      memberCount
-    };
-
-    const offlineFallback = buildRainAlternatives({
-      ...rainFilterOptions,
-      searchResults: null
-    });
-
-    if (!rainTargetStop.district) {
-      setRainAlternativesLoading(false);
-      setRainAlternatives(offlineFallback);
-      return;
-    }
-
+    if (!adaptiveKey) return undefined;
     let cancelled = false;
-    setRainAlternatives([]);
-    setRainAlternativesLoading(true);
+    setAlternatives({ key: adaptiveKey, loading: true, targets: [] });
     api
-      .searchPlaces({
-        district: rainTargetStop.district || '',
-        is_indoor: true,
-        category: targetSlotGroup === 'meal' ? 'food' : targetSlotGroup === 'cafe' ? 'cafe' : '',
-        limit: 20
+      .getAdaptiveAlternatives({
+        mode: adaptiveMode,
+        dayNumber: activeDay,
+        targetOrderIndex: adaptiveTarget?.order_index ?? null,
+        items: items.map(toAlternativeRequestItem),
+        memberCount
       })
       .then((res) => {
-        if (cancelled) return;
-        const results = Array.isArray(res?.results) ? res.results : [];
-        setRainAlternatives(
-          buildRainAlternatives({
-            ...rainFilterOptions,
-            searchResults: results
-          })
-        );
-        setRainAlternativesLoading(false);
+        if (!cancelled) {
+          setAlternatives({ key: adaptiveKey, loading: false, targets: Array.isArray(res?.targets) ? res.targets : [] });
+        }
       })
       .catch(() => {
-        if (!cancelled) {
-          setRainAlternatives(offlineFallback);
-          setRainAlternativesLoading(false);
-        }
+        if (!cancelled) setAlternatives({ key: adaptiveKey, loading: false, targets: [] });
       });
-
     return () => {
       cancelled = true;
     };
-  }, [showRainModal, rainTargetStop, items, lang, trip?.budget, dayCount, memberCount]);
+    // adaptiveMode and adaptiveTarget are encoded in adaptiveKey; items refresh the list after a swap.
+  }, [adaptiveKey, items, memberCount]);
+
+  const currentAlternatives = alternatives.key === adaptiveKey ? alternatives : { loading: Boolean(adaptiveKey), targets: [] };
+  const alternativesLoading = currentAlternatives.loading;
+  const rainAlternatives = adaptiveMode === 'rain' ? currentAlternatives.targets[0]?.alternatives || [] : [];
+  const rushAlternatives = adaptiveMode === 'rush' ? currentAlternatives.targets[0]?.alternatives || [] : [];
+  const budgetPlan = useMemo(
+    () => (adaptiveMode === 'budget' ? rankBudgetOptions(currentAlternatives.targets, dayItems, budgetOptions) : null),
+    [adaptiveMode, currentAlternatives.targets, dayItems, budgetOptions]
+  );
+  const altDistanceNote = (alt, fromPrevious = false) => {
+    const distance = formatAltDistance(alt?.distance_km);
+    if (!distance) return alt?.district || '';
+    return t(fromPrevious ? 'itinerary.adaptive.awayFromPrev' : 'itinerary.adaptive.away', { distance });
+  };
 
   const setDayRain = async (enabled, swap = {}) => {
     const ok = await onToggleRain?.(activeDay, enabled, { isTraffic: trafficMode, ...swap });
@@ -714,8 +559,8 @@ export default function ItineraryPanel({
   };
   const handleToggleRainMode = () => rainMode ? setDayRain(false) : setShowRainModal(true);
   const handleKeepOriginalRain = () => setDayRain(true);
-  const handleSelectRainAlternative = (replacement) =>
-    setDayRain(true, { target: rainTargetStop, replacement });
+  const handleSelectRainAlternative = (alt) =>
+    setDayRain(true, { target: rainTargetStop, replacement: toCatalogReplacement(alt) });
 
   const setDayTraffic = async (enabled, swap = {}) => {
     const ok = await onToggleTraffic?.(activeDay, enabled, { isRaining: rainMode, ...swap });
@@ -730,26 +575,57 @@ export default function ItineraryPanel({
     if (!rushTargetLeg) return;
     setDayTraffic(true);
   };
-  const handleSelectRushAlternative = (replacement) =>
-    setDayTraffic(true, { target: rushTargetStop, replacement });
+  const handleSelectRushAlternative = (alt) =>
+    setDayTraffic(true, { target: rushTargetStop, replacement: toCatalogReplacement(alt) });
 
   const handleOpenBudgetOptimizer = () => {
     setShowBudgetModal(true);
   };
 
-  const handleConfirmBudgetOptimization = async () => {
+  const handleSelectBudgetChoice = async (choice) => {
+    const target = budgetPlan?.stop;
     setShowBudgetModal(false);
-    if (!budgetTargetStop) return;
+    if (!target || !choice?.alt) return;
+    const replacement = toCatalogReplacement(choice.alt);
     if (onOptimizeBudget) {
-      await onOptimizeBudget(activeDay, budgetTargetStop.order_index);
+      await onOptimizeBudget(activeDay, target.order_index, replacement);
     } else if (onSwap) {
-      await onSwap(budgetTargetStop, BUDGET_REPLACEMENT);
+      await onSwap(target, replacement);
     }
   };
 
+  const calendarStartDate = resolveTripStartDate(trip);
+  const canExportCalendar = items.length > 0 || Boolean(trip?.id);
+
   const handleTriggerIcsDownload = async () => {
-    await downloadIcsFile(trip, items);
-    setCalendarSyncSuccess(true);
+    if (calendarBusy || !canExportCalendar) return;
+    setCalendarBusy(true);
+    setCalendarFeedback(null);
+    try {
+      await downloadIcsFile(trip, items);
+      setCalendarFeedback('ics');
+    } catch {
+      setCalendarFeedback('error');
+    } finally {
+      setCalendarBusy(false);
+    }
+  };
+
+  const handleGoogleCalendarImport = async (event) => {
+    if (calendarBusy || !canExportCalendar) {
+      event.preventDefault();
+      return;
+    }
+    setCalendarBusy(true);
+    setCalendarFeedback(null);
+    try {
+      await downloadIcsFile(trip, items);
+      setCalendarFeedback('google');
+    } catch {
+      setCalendarFeedback('error');
+    } finally {
+      setCalendarBusy(false);
+    }
   };
 
   const handleToggleCheckItem = (id) => {
@@ -1008,7 +884,7 @@ export default function ItineraryPanel({
               <div ref={timelineRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
                 {points.length > 1 && (
                   <div className="mb-3 space-y-0.5">
-                    {mapsLink(directions(points.at(-1), points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
+                    {mapsLink(directions(points[points.length - 1], points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
                     {points.length - 2 > MAX_MAPS_WAYPOINTS && (
                       <p className="text-xs text-vn-muted">{t('trip.route.limit')}</p>
                     )}
@@ -1109,8 +985,7 @@ export default function ItineraryPanel({
                       const position = entries.findIndex(entry => entry.kind === 'stop' && entry.index === index);
                       const previous = entries[position - 1];
                       const leg = route?.legs[position - 1];
-                      const transit = leg ? { ...item.transit_info, mode: item.transit_info?.mode || mode, distance_km: leg.distance_km,
-                        duration_min: Math.max(1, Math.round(leg.duration_min)), start_time: null } : item.transit_info;
+                      const transit = routeLegTransit(item.transit_info, leg, mode);
                       return (
                         <div
                           key={key}
@@ -1437,7 +1312,7 @@ export default function ItineraryPanel({
               <p className="text-xs font-bold text-slate-700">
                 {t('itinerary.panel.rainSwapHeading')}
               </p>
-              {rainAlternativesLoading ? (
+              {alternativesLoading ? (
                 <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
                   {t('itinerary.rain.loadingAlternatives')}
                 </p>
@@ -1459,7 +1334,7 @@ export default function ItineraryPanel({
                         <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-vn-muted">
-                        {alt.address} · {formatAltDistanceNote(alt, lang)}
+                        {alt.address} · {altDistanceNote(alt)} · {t('itinerary.adaptive.indoor')}
                       </p>
                     </div>
                     <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
@@ -1522,11 +1397,20 @@ export default function ItineraryPanel({
             ) : null}
           </div>
 
-          {rushTargetLeg && rushAlternatives.length > 0 && (
+          {rushTargetLeg && !allDayVisited && (
             <div className="space-y-2">
               <p className="text-xs font-bold text-vn-ink-2">
                 {t('itinerary.panel.trafficSwapHeading')}
               </p>
+              {alternativesLoading ? (
+                <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
+                  {t('itinerary.adaptive.searching')}
+                </p>
+              ) : rushAlternatives.length === 0 ? (
+                <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
+                  {t('itinerary.traffic.noAlternatives')}
+                </p>
+              ) : null}
               {rushAlternatives.map((alt) => (
                 <button
                   key={alt.place_id}
@@ -1541,7 +1425,7 @@ export default function ItineraryPanel({
                       <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                     </p>
                     <p className="mt-0.5 truncate text-[11px] text-vn-muted">
-                      {alt.address} · {formatAltDistanceNote(alt, lang)}
+                      {alt.address} · {altDistanceNote(alt, true)}
                     </p>
                   </div>
                   <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
@@ -1573,58 +1457,60 @@ export default function ItineraryPanel({
         title={t('itinerary.toolbar.optimizeBudget')}
         className="max-w-md"
         footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setShowBudgetModal(false)}
-              className="btn-secondary !px-4 !py-2 text-xs"
-            >
-              {t('itinerary.panel.keepOriginal')}
-            </button>
-            <button
-              type="button"
-              disabled={!budgetTargetStop}
-              onClick={handleConfirmBudgetOptimization}
-              className="btn-primary !px-4 !py-2 text-xs disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('itinerary.panel.applySwap')}</span>
-            </button>
-          </>
+          <button
+            type="button"
+            onClick={() => setShowBudgetModal(false)}
+            className="btn-secondary !px-4 !py-2 text-xs"
+          >
+            {t('itinerary.panel.keepOriginal')}
+          </button>
         }
       >
         <div className="space-y-3 text-xs text-slate-600">
-          {budgetTargetStop ? (
+          {alternativesLoading ? (
+            <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-vn-muted">
+              {t('itinerary.adaptive.searching')}
+            </p>
+          ) : budgetPlan ? (
             <>
               <p className="leading-relaxed">
                 {t('itinerary.panel.budgetModalBody')}
               </p>
-
-              <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">{t('itinerary.panel.budgetCurrent')}</span>
-                  <span className="font-semibold text-slate-700 line-through">
-                    {budgetTargetStop.place_name} ({formatVnd(budgetTargetStop.estimated_cost, lang)})
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-slate-200/80 pt-2">
-                  <span className="font-semibold text-emerald-800">
-                    {t('itinerary.panel.budgetReplaceWith')}
-                  </span>
-                  <span className="font-bold text-emerald-900">
-                    {BUDGET_REPLACEMENT.place_name} ({formatVnd(BUDGET_REPLACEMENT.estimated_cost, lang)})
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-dashed border-emerald-200 pt-2 font-bold text-emerald-700">
-                  <span>{t('itinerary.panel.budgetSavings')}</span>
-                  <span>
-                    -{formatVnd(budgetSwapImpact.netSavings, lang)}
-                  </span>
-                </div>
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <span className="text-slate-500">{t('itinerary.panel.budgetCurrent')}</span>
+                <span className="min-w-0 truncate font-semibold text-slate-700">
+                  {budgetPlan.stop.place_name}
+                  {budgetPlan.stop.start_time ? ` · ${budgetPlan.stop.start_time}` : ''} ({formatVnd(budgetPlan.stop.estimated_cost, lang)})
+                </span>
               </div>
+              <p className="font-bold text-slate-700">{t('itinerary.panel.budgetReplaceWith')}</p>
+              {budgetPlan.choices.map((choice) => (
+                <button
+                  key={choice.alt.place_id}
+                  type="button"
+                  onClick={() => handleSelectBudgetChoice(choice)}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-bold text-vn-ink">
+                      {choice.alt.place_name}{' '}
+                      <span className="font-semibold text-amber-800">★ {choice.alt.editorial_score}</span>
+                    </p>
+                    <p className="mt-0.5 truncate text-[11px] text-vn-muted">
+                      {choice.alt.address} · {altDistanceNote(choice.alt)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-right tabular-nums">
+                    <span className="block text-xs font-bold text-vn-ink">{formatVnd(choice.alt.estimated_cost, lang)}</span>
+                    <span className="block text-[11px] font-semibold text-emerald-700">
+                      {t('itinerary.panel.budgetSavings')} {formatVnd(choice.netSavings, lang)}
+                    </span>
+                  </span>
+                </button>
+              ))}
             </>
           ) : (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-medium text-amber-950">
+            <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-medium text-amber-950">
               {allDayVisited ? t('itinerary.budget.allVisitedDay') : t('itinerary.budget.noCheaperStop')}
             </p>
           )}
@@ -1636,7 +1522,7 @@ export default function ItineraryPanel({
         open={showCalendarModal}
         onClose={() => {
           setShowCalendarModal(false);
-          setCalendarSyncSuccess(false);
+          setCalendarFeedback(null);
         }}
         title={t('itinerary.toolbar.exportCalendar')}
         className="max-w-md"
@@ -1655,9 +1541,21 @@ export default function ItineraryPanel({
               <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
               <span>{t('itinerary.panel.calendarBullet2')}</span>
             </li>
+            {calendarStartDate ? (
+              <li className="flex items-center gap-2">
+                <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
+                <span>{t('itinerary.panel.calendarStartDateInfo', { date: calendarStartDate })}</span>
+              </li>
+            ) : null}
           </ul>
 
-          {calendarSyncSuccess ? (
+          {!calendarStartDate ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-950">
+              {t('itinerary.panel.calendarNoDateNotice')}
+            </p>
+          ) : null}
+
+          {calendarFeedback === 'ics' ? (
             <p
               role="status"
               className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
@@ -1666,27 +1564,66 @@ export default function ItineraryPanel({
             </p>
           ) : null}
 
+          {calendarFeedback === 'google' ? (
+            <div
+              role="status"
+              className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
+            >
+              <p>{t('itinerary.panel.calendarGoogleOpened')}</p>
+              <a
+                href={GOOGLE_CALENDAR_IMPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-6 items-center gap-1 underline underline-offset-2 hover:text-emerald-950"
+              >
+                <span>{t('itinerary.panel.calendarOpenGoogleLink')}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          ) : null}
+
+          {calendarFeedback === 'error' ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800"
+            >
+              {t('itinerary.panel.calendarError')}
+            </p>
+          ) : null}
+
           <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={handleTriggerIcsDownload}
-              className="btn-primary w-full !py-2.5 text-xs"
+              disabled={calendarBusy || !canExportCalendar}
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Calendar className="h-4 w-4" aria-hidden="true" />
+              {calendarBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Calendar className="h-4 w-4" aria-hidden="true" />
+              )}
               <span>{t('itinerary.panel.calendarDownloadBtn')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCalendarSyncSuccess(true);
-                setTimeout(() => setShowCalendarModal(false), 2000);
-              }}
-              className="btn-secondary w-full !py-2.5 text-xs"
+            <a
+              href={GOOGLE_CALENDAR_IMPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleGoogleCalendarImport}
+              aria-disabled={calendarBusy || !canExportCalendar || undefined}
+              tabIndex={calendarBusy || !canExportCalendar ? -1 : undefined}
+              className={cn(
+                'btn-secondary w-full !py-2.5 text-xs',
+                (calendarBusy || !canExportCalendar) && 'pointer-events-none opacity-50'
+              )}
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('itinerary.panel.calendarGoogleBtn')}</span>
-            </button>
+            </a>
+            <p className="text-[11px] leading-relaxed text-vn-muted">
+              {t('itinerary.panel.calendarGoogleHint')}
+            </p>
           </div>
         </div>
       </Modal>
@@ -1781,7 +1718,7 @@ export default function ItineraryPanel({
             transit_info: activeReturnLeg.transit_info,
             visited: Boolean(activeReturnLeg.visited)
           }}
-          originStop={dayItems.at(-1) || null}
+          originStop={dayItems[dayItems.length - 1] || null}
           memberCount={memberCount}
           isOpen={returnRideOpen}
           transportMode={mode}
