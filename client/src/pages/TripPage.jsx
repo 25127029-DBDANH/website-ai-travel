@@ -359,13 +359,13 @@ export default function TripPage() {
   };
 
   // Tinh chỉnh AI: Giảm chi phí (bỏ qua các điểm đã check-in)
-  const handleOptimizeBudget = async (day = activeDay, targetOrderIndex = null) => {
+  const handleOptimizeBudget = async (day, targetOrderIndex, replacement) => {
     try {
-      const res = await api.optimizeBudget(id, day, targetOrderIndex);
+      const res = await api.optimizeBudget(id, day, targetOrderIndex, replacement);
       setItems([...res.items]);
       setBudget(res.budget_summary);
       setToast({
-        message: t('trip.toast.budgetOptimized'),
+        message: [t('trip.toast.swapped', { name: replacement.place_name }), t('trip.toast.budgetOptimized')].join(' '),
         tone: 'success'
       });
     } catch (err) {

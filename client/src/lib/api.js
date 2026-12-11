@@ -15,8 +15,8 @@ import {
   normalizePlanLimitError
 } from './billing.js';
 import {
-  BUDGET_REPLACEMENT_COST, BUDGET_REPLACEMENT_PLACE_ID, effectiveLegFare, estimateLocalLegTransit,
-  finalizeLegTransit, resolveHcmcPoint, selectBudgetTargetStop
+  applyRushSchedule, effectiveLegFare, estimateLocalLegTransit, finalizeLegTransit, legArrivesInRush,
+  resolveHcmcPoint, toCatalogReplacement, unshiftRushSchedule
 } from './itineraryAdaptive.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
 import { namesMatch } from './placeDetail.js';
@@ -2136,7 +2136,8 @@ async function applyDayAdaptation(tripId, day, options) {
 
   const defaultTransportMode = trip?.transport_mode || 'grab_bike';
   const memberCount = trip?.member_count || 1;
-  let items = originalItems;
+  // T-220: work on the planned times; the rush-hour delay is re-applied after adapting.
+  let items = unshiftRushSchedule(originalItems, dayNumber);
   if (swap) {
     items = replaceStopAt(items, dayNumber, options.target.order_index, options.replacement);
     items = recalculateDayTransits(items, dayNumber, {
@@ -2159,11 +2160,12 @@ async function applyDayAdaptation(tripId, day, options) {
   if (!Array.isArray(adapted)) {
     adapted = dayItems.map((item) => item.visited || !item.transit_info ? item : {
       ...item, transit_info: applyLocalAdaptiveTransit(item.transit_info, {
-        isRaining, isTraffic, defaultTransportMode, memberCount
+        isRaining, isTraffic: isTraffic && legArrivesInRush(item), defaultTransportMode, memberCount
       })
     });
   }
-  return saveBackendItems(tripId, mergeAdaptedDayItems(items, dayNumber, adapted));
+  const merged = mergeAdaptedDayItems(items, dayNumber, adapted);
+  return saveBackendItems(tripId, applyRushSchedule(merged, dayNumber));
 }
 
 export const snapshotDistricts = Object.entries(snapshot.districts)
@@ -3207,64 +3209,47 @@ export const api = {
   applyTrafficMode: (tripId, day, enabled, options) =>
     applyDayAdaptation(tripId, day, { ...options, isTraffic: enabled }),
 
-  // Tinh chỉnh AI: Tối ưu tiết kiệm ngân sách (tổng chi phí vé + di chuyển)
-  optimizeBudget: async (tripId, dayNumber = null, targetOrderIndex = null) => {
+  // T-220: gợi ý thay thế cho Trời mưa / Giờ cao điểm / Tối ưu chi phí, lấy từ catalog thật
+  // (cùng loại, mở cửa đúng giờ ghé, trong quận đã chọn hoặc gần điểm trước/sau). Không gọi AI.
+  // Tắt backend thì không có catalog để gợi ý: trả danh sách rỗng, không bịa địa điểm.
+  getAdaptiveAlternatives: async ({
+    mode, dayNumber, targetOrderIndex = null, items = [], memberCount = 1, districts = [], limit = 3
+  } = {}) => {
+    if (!isBackendEnabled()) return { mode, targets: [] };
+    return request('POST', '/api/v1/transit/alternatives', {
+      mode,
+      day_number: Number(dayNumber),
+      ...(targetOrderIndex != null ? { target_order_index: Number(targetOrderIndex) } : {}),
+      items,
+      districts,
+      member_count: Math.max(1, Number(memberCount) || 1),
+      limit
+    });
+  },
+
+  // Tối ưu chi phí: thay 1 điểm bằng điểm catalog cùng loại, rẻ hơn (tổng vé + di chuyển phải giảm)
+  optimizeBudget: async (tripId, dayNumber, targetOrderIndex, replacement) => {
     const data = await getBackendTrip(tripId);
     const items = (data.itinerary_items || []).map((it) => ({ ...it }));
-    const targetDay = dayNumber != null ? Number(dayNumber) : null;
     const memberCount = Math.max(1, Number(data.trip?.member_count || 1));
     const defaultTransportMode = data.trip?.transport_mode || 'grab_bike';
 
     const startPoint = { lat: data.trip?.start_lat, lng: data.trip?.start_lng };
     const options = { memberCount, defaultTransportMode, startPoint };
-    const dayEntries = items
-      .map((it, idx) => ({ it, idx }))
-      .filter(({ it }) => targetDay == null || Number(it.day_number) === targetDay)
-      .sort((a, b) => {
-        const dayDiff = Number(a.it.day_number ?? 0) - Number(b.it.day_number ?? 0);
-        if (dayDiff !== 0) return dayDiff;
-        const orderDiff = Number(a.it.order_index ?? 0) - Number(b.it.order_index ?? 0);
-        return orderDiff !== 0 ? orderDiff : a.idx - b.idx;
-      });
-
-    let picked = null;
-    if (targetOrderIndex != null) {
-      picked = dayEntries.find(({ it }) => Number(it.order_index) === Number(targetOrderIndex));
-      if (!picked) {
-        throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
-      }
-      if (picked.it.visited) {
-        throw new ApiError(
-          'Điểm dừng đã check-in không thể thay đổi.',
-          'ITEM_VISITED_LOCKED',
-          409
-        );
-      }
-    } else {
-      const unvisited = dayEntries.filter(({ it }) => !it.visited);
-      if (unvisited.length === 0) {
-        throw new ApiError(
-          'Điểm dừng đã check-in không thể thay đổi.',
-          'ITEM_VISITED_LOCKED',
-          409
-        );
-      }
-      if (!unvisited.some(({ it }) => Number(it.estimated_cost) > BUDGET_REPLACEMENT_COST && it.place_id !== BUDGET_REPLACEMENT_PLACE_ID)) {
-        throw new ApiError('Stops already cost less than the replacement', 'BUDGET_ALREADY_OPTIMAL', 409);
-      }
-      for (const day of new Set(unvisited.map(({ it }) => it.day_number))) {
-        const target = selectBudgetTargetStop(items.filter((it) => it.day_number === day), options);
-        if (target) {
-          picked = dayEntries.find(({ it }) => it === target);
-          break;
-        }
-      }
-      if (!picked) throw new ApiError('Swap would not reduce total cost', 'BUDGET_NO_SAVINGS', 409);
-    }
-
-    const targetIdx = picked.idx;
+    const targetIdx = items.findIndex(
+      (it) => Number(it.day_number) === Number(dayNumber) && Number(it.order_index) === Number(targetOrderIndex)
+    );
+    if (targetIdx === -1) throw new ApiError('Trip item not found', 'TRIP_ITEM_NOT_FOUND', 404);
     const original = items[targetIdx];
-    if (Number(original.estimated_cost || 0) <= BUDGET_REPLACEMENT_COST || original.place_id === BUDGET_REPLACEMENT_PLACE_ID) {
+    if (original.visited) {
+      throw new ApiError('Điểm dừng đã check-in không thể thay đổi.', 'ITEM_VISITED_LOCKED', 409);
+    }
+    const place = toCatalogReplacement(replacement);
+    if (!place.place_id) {
+      throw new ApiError('Replacement place is required', 'BUDGET_NO_SAVINGS', 409);
+    }
+    const newCost = Math.max(0, Number(place.estimated_cost) || 0);
+    if (newCost >= Number(original.estimated_cost || 0)) {
       throw new ApiError('Stop already costs less than the replacement', 'BUDGET_ALREADY_OPTIMAL', 409);
     }
     const neighbors = findDayAdjacentStops(items, targetIdx);
@@ -3277,23 +3262,8 @@ export const api = {
       effectiveLegFare(original.transit_info, memberCount) +
       (checkNext ? effectiveLegFare(nextStop.transit_info, memberCount) : 0);
 
-    const replacedStop = {
-      ...original,
-      place_id: 'p-com-tam-ba-ghien',
-      place_name: 'Cơm Tấm Ba Ghiền',
-      category: 'food',
-      estimated_cost: 55000,
-      editorial_score: 4.7,
-      is_indoor: true,
-      is_lunch: true,
-      visited: false,
-      description:
-        'Quán cơm tấm sườn nướng than hoa trứ danh Sài Gòn đạt chứng nhận Michelin Bib Gourmand giá bình dân.',
-      address: '84 Đặng Văn Ngữ, Phường 10, Phú Nhuận',
-      district: 'Phú Nhuận',
-      latitude: 10.7925,
-      longitude: 106.671
-    };
+    // Keeps the stop's time, meal and order; only the place changes.
+    const replacedStop = { ...stripCheckinFields(original), ...place, estimated_cost: newCost };
 
     if (prevStop) {
       replacedStop.transit_info = await recomputeLegTransit(
@@ -3309,7 +3279,7 @@ export const api = {
       : nextStop?.transit_info;
 
     const afterTotal =
-      55000 * memberCount +
+      newCost * memberCount +
       effectiveLegFare(replacedStop.transit_info, memberCount) +
       (checkNext ? effectiveLegFare(nextTransitAfter, memberCount) : 0);
 

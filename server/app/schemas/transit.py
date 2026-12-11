@@ -5,7 +5,7 @@ Author  : Đàng Minh Hạo (Backend Developer — Routing & Adaptive)
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -191,6 +191,61 @@ class TransitAdaptRequest(BaseModel):
         default="grab_bike",
         description="Phương tiện mặc định khi tắt chế độ trời mưa",
     )
+
+
+class AlternativesRequest(BaseModel):
+    """Input for POST /api/v1/transit/alternatives (T-220)."""
+
+    mode: Literal["rain", "rush", "budget"] = Field(description="Kịch bản: mưa, cao điểm, chi phí")
+    day_number: int = Field(ge=1, le=14, description="Ngày cần gợi ý")
+    target_order_index: int | None = Field(
+        default=None,
+        ge=0,
+        description="Điểm cần thay (bắt buộc với rain/rush; budget bỏ trống để tự chọn)",
+    )
+    items: list[AdaptItineraryItem] = Field(
+        default_factory=list,
+        max_length=120,
+        description="Toàn bộ điểm của chuyến đi (để loại điểm đã có trong lịch)",
+    )
+    districts: list[str] = Field(default_factory=list, max_length=7)
+    member_count: int = Field(default=1, ge=1, le=50)
+    limit: int = Field(default=3, ge=1, le=5)
+
+
+class AlternativePlace(BaseModel):
+    """A catalog place that may replace one stop."""
+
+    place_id: str
+    place_name: str
+    category: str
+    description: str
+    address: str
+    district: str
+    latitude: float
+    longitude: float
+    estimated_cost: int
+    photo_url: str
+    editorial_score: float
+    is_indoor: bool
+    opening_hours: list[str]
+    distance_km: float = Field(ge=0, description="Khoảng cách đường chim bay tới điểm mốc (km)")
+    savings_vnd: int = Field(default=0, ge=0, description="Tiền vé tiết kiệm cho cả nhóm (VND)")
+    match: Literal["meal", "type", "kind", "activity"]
+
+
+class AlternativeTarget(BaseModel):
+    day_number: int
+    order_index: int
+    place_name: str | None = None
+    estimated_cost: int = 0
+    distance_from: Literal["stop", "previous"]
+    alternatives: list[AlternativePlace]
+
+
+class AlternativesResponse(BaseModel):
+    mode: Literal["rain", "rush", "budget"]
+    targets: list[AlternativeTarget]
 
 
 class ReplacedStopInfo(BaseModel):

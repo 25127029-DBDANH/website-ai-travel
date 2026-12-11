@@ -139,7 +139,8 @@ run_playwright() {
     in_dir e2e npx --no-install playwright install chromium >&2 || return 1
   fi
   # T-216/PR #140: a test that only passes on retry hid a real 404 (CI went red). Flaky = fail here.
-  CI=1 E2E_BASE_URL="$preview" in_dir e2e npx --no-install playwright test --fail-on-flaky-tests || {
+  # T-220: spec gọi API trực tiếp đọc E2E_API_URL (mặc định :8000 = CI); preflight dùng cổng ngẫu nhiên.
+  CI=1 E2E_BASE_URL="$preview" E2E_API_URL="$api" in_dir e2e npx --no-install playwright test --fail-on-flaky-tests || {
     printf 'Báo cáo: %s/e2e/playwright-report/  |  Trace: %s/e2e/test-results/\n' "$root" "$root" >&2
     return 1
   }
