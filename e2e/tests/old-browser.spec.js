@@ -84,13 +84,15 @@ test.describe('Old browser compatibility (Safari 14 / Chrome 90)', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Khám phá Sài Gòn 3 ngày' })).toBeVisible();
     const itinerary = page.getByRole('region', { name: /Lịch trình của bạn/i });
     await expect(itinerary).toBeVisible();
-    await expect(itinerary.getByRole('heading', { level: 3, name: 'Nhà thờ Đức Bà Sài Gòn' })).toBeVisible();
+    // T-221 (#144) đổi /trip/demo sang điểm thật của catalog; Bưu điện có ở ngày 1 cả demo backend lẫn demo dự phòng.
+    const demoStop = 'Bưu điện Trung tâm Sài Gòn';
+    await expect(itinerary.getByRole('heading', { level: 3, name: demoStop })).toBeVisible();
 
     // Chuyển nhanh sang tab Đi thực tế lúc bản đồ có thể đang chạy hiệu ứng fitBounds/zoom (T-215 #14)
     const liveTab = page.getByRole('tab', { name: 'Đi thực tế' });
     await liveTab.click();
     await expect(liveTab).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByText('Nhà thờ Đức Bà Sài Gòn').first()).toBeVisible();
+    await expect(page.getByText(demoStop).first()).toBeVisible();
     // Chờ quá thời hạn 250ms _onZoomTransitionEnd của Leaflet để bắt lỗi _leaflet_pos nếu còn
     await page.waitForTimeout(350);
 

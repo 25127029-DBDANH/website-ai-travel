@@ -242,8 +242,9 @@ def _trip_out(trip: Trip) -> TripOut:
         title=trip.title,
         days=trip.days,
         budget=trip.budget,
-        # T-218: the list and the detail page read the same computed total.
-        total_estimated=_compute_budget(trip, items).total_estimated,
+        # T-218: every write stores _compute_budget(...).total_estimated in this column, so
+        # the list matches the detail page without parsing itinerary_json (deferred, T-221).
+        total_estimated=trip.total_estimated,
         place_count=trip.place_count,
         status=trip.status,
         created_at=trip.created_at,
