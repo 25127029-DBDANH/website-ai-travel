@@ -26,7 +26,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { DEMO } from '../../demo.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { api, downloadIcsFile } from '../../lib/api.js';
+import { api, downloadIcsFile, resolveTripStartDate } from '../../lib/api.js';
 import { isSameAnchorCoords, legCostForGroup } from '../../lib/dayAnchors.js';
 import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../../lib/externalApps.js';
 import { geoApi, isValidSouthVnCoord } from '../../lib/geoApi.js';
@@ -73,6 +73,7 @@ const ROUTE_STOP = {
 };
 
 const PACKING_ITEM_IDS = ['1', '2', '3', '4', '5', '6', '7'];
+const GOOGLE_CALENDAR_IMPORT_URL = 'https://calendar.google.com/calendar/r/settings/export';
 
 export default function ItineraryPanel({
   trip,
@@ -166,7 +167,8 @@ export default function ItineraryPanel({
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [showChecklistModal, setShowChecklistModal] = useState(false);
-  const [calendarSyncSuccess, setCalendarSyncSuccess] = useState(false);
+  const [calendarFeedback, setCalendarFeedback] = useState(null);
+  const [calendarBusy, setCalendarBusy] = useState(false);
   const [checkedItems, setCheckedItems] = useState(['1', '4', '6']);
   const [anchorModal, setAnchorModal] = useState(null); // { mode: 'start' | 'end', day: number } | null
   const [anchorGpsLoading, setAnchorGpsLoading] = useState(false);
@@ -588,9 +590,38 @@ export default function ItineraryPanel({
     }
   };
 
+  const calendarStartDate = resolveTripStartDate(trip);
+  const canExportCalendar = items.length > 0 || Boolean(trip?.id);
+
   const handleTriggerIcsDownload = async () => {
-    await downloadIcsFile(trip, items);
-    setCalendarSyncSuccess(true);
+    if (calendarBusy || !canExportCalendar) return;
+    setCalendarBusy(true);
+    setCalendarFeedback(null);
+    try {
+      await downloadIcsFile(trip, items);
+      setCalendarFeedback('ics');
+    } catch {
+      setCalendarFeedback('error');
+    } finally {
+      setCalendarBusy(false);
+    }
+  };
+
+  const handleGoogleCalendarImport = async (event) => {
+    if (calendarBusy || !canExportCalendar) {
+      event.preventDefault();
+      return;
+    }
+    setCalendarBusy(true);
+    setCalendarFeedback(null);
+    try {
+      await downloadIcsFile(trip, items);
+      setCalendarFeedback('google');
+    } catch {
+      setCalendarFeedback('error');
+    } finally {
+      setCalendarBusy(false);
+    }
   };
 
   const handleToggleCheckItem = (id) => {
@@ -845,7 +876,7 @@ export default function ItineraryPanel({
               <div ref={timelineRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
                 {points.length > 1 && (
                   <div className="mb-3 space-y-0.5">
-                    {mapsLink(directions(points.at(-1), points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
+                    {mapsLink(directions(points[points.length - 1], points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
                     {points.length - 2 > MAX_MAPS_WAYPOINTS && (
                       <p className="text-xs text-vn-muted">{t('trip.route.limit')}</p>
                     )}
@@ -1483,7 +1514,7 @@ export default function ItineraryPanel({
         open={showCalendarModal}
         onClose={() => {
           setShowCalendarModal(false);
-          setCalendarSyncSuccess(false);
+          setCalendarFeedback(null);
         }}
         title={t('itinerary.toolbar.exportCalendar')}
         className="max-w-md"
@@ -1502,9 +1533,21 @@ export default function ItineraryPanel({
               <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
               <span>{t('itinerary.panel.calendarBullet2')}</span>
             </li>
+            {calendarStartDate ? (
+              <li className="flex items-center gap-2">
+                <Check className="h-3.5 w-3.5 shrink-0 text-vn-jade-ink" aria-hidden="true" />
+                <span>{t('itinerary.panel.calendarStartDateInfo', { date: calendarStartDate })}</span>
+              </li>
+            ) : null}
           </ul>
 
-          {calendarSyncSuccess ? (
+          {!calendarStartDate ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-950">
+              {t('itinerary.panel.calendarNoDateNotice')}
+            </p>
+          ) : null}
+
+          {calendarFeedback === 'ics' ? (
             <p
               role="status"
               className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
@@ -1513,27 +1556,66 @@ export default function ItineraryPanel({
             </p>
           ) : null}
 
+          {calendarFeedback === 'google' ? (
+            <div
+              role="status"
+              className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
+            >
+              <p>{t('itinerary.panel.calendarGoogleOpened')}</p>
+              <a
+                href={GOOGLE_CALENDAR_IMPORT_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-6 items-center gap-1 underline underline-offset-2 hover:text-emerald-950"
+              >
+                <span>{t('itinerary.panel.calendarOpenGoogleLink')}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          ) : null}
+
+          {calendarFeedback === 'error' ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800"
+            >
+              {t('itinerary.panel.calendarError')}
+            </p>
+          ) : null}
+
           <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={handleTriggerIcsDownload}
-              className="btn-primary w-full !py-2.5 text-xs"
+              disabled={calendarBusy || !canExportCalendar}
+              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Calendar className="h-4 w-4" aria-hidden="true" />
+              {calendarBusy ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Calendar className="h-4 w-4" aria-hidden="true" />
+              )}
               <span>{t('itinerary.panel.calendarDownloadBtn')}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCalendarSyncSuccess(true);
-                setTimeout(() => setShowCalendarModal(false), 2000);
-              }}
-              className="btn-secondary w-full !py-2.5 text-xs"
+            <a
+              href={GOOGLE_CALENDAR_IMPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={handleGoogleCalendarImport}
+              aria-disabled={calendarBusy || !canExportCalendar || undefined}
+              tabIndex={calendarBusy || !canExportCalendar ? -1 : undefined}
+              className={cn(
+                'btn-secondary w-full !py-2.5 text-xs',
+                (calendarBusy || !canExportCalendar) && 'pointer-events-none opacity-50'
+              )}
             >
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('itinerary.panel.calendarGoogleBtn')}</span>
-            </button>
+            </a>
+            <p className="text-[11px] leading-relaxed text-vn-muted">
+              {t('itinerary.panel.calendarGoogleHint')}
+            </p>
           </div>
         </div>
       </Modal>
@@ -1628,7 +1710,7 @@ export default function ItineraryPanel({
             transit_info: activeReturnLeg.transit_info,
             visited: Boolean(activeReturnLeg.visited)
           }}
-          originStop={dayItems.at(-1) || null}
+          originStop={dayItems[dayItems.length - 1] || null}
           memberCount={memberCount}
           isOpen={returnRideOpen}
           transportMode={mode}

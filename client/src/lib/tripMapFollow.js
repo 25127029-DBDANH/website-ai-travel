@@ -34,9 +34,10 @@ export function buildFollowTrack(route, coordinates, project) {
 // even when a card cannot be centred at the edges of the timeline.
 export function timelineCursor(offsets, cursors, scrollTop, reduced) {
   if (!offsets.length || scrollTop <= 0) return cursors[0];
-  if (scrollTop >= offsets.at(-1)) return cursors.at(-1);
+  const lastCursor = cursors[cursors.length - 1];
+  if (scrollTop >= offsets[offsets.length - 1]) return lastCursor;
   const next = offsets.findIndex(offset => offset >= scrollTop);
-  if (next === -1) return cursors.at(-1);
+  if (next === -1) return lastCursor;
   if (next === 0) return cursors[0];
   const fraction = (scrollTop - offsets[next - 1]) / (offsets[next] - offsets[next - 1]);
   if (reduced) return cursors[fraction < 0.5 ? next - 1 : next];

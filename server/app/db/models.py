@@ -132,6 +132,8 @@ class Trip(Base):
     travel_date = Column(String(10), nullable=True, index=True)
     ai_source = Column(Text, nullable=True)
     itinerary_json = Column(Text, nullable=False, default="[]")
+    # T-212: Smart Swap options prefetched for each stop (place ids + reasons, JSON).
+    swap_options_json = Column(Text, nullable=True)
     created_at = Column(DateTime, nullable=False, default=utc_now)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
 

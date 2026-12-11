@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.v1.endpoints.trips import _get_owned_trip
 from app.core.config import settings
-from app.core.dependencies import get_optional_user
+from app.core.dependencies import TripOwner, get_optional_user, get_owner
 from app.core.rate_limit import check_ai_rate_limit
 from app.core.request_ip import _client_ip
 from app.db.models import User
@@ -20,6 +21,8 @@ from app.schemas.ai import (
     PlaceResponse,
     SmartSwapRequest,
     SmartSwapResponse,
+    SwapPrefetchRequest,
+    SwapPrefetchResponse,
     TripConceptRequest,
     TripGenerationRequest,
     TripGenerationResponse,
@@ -36,8 +39,9 @@ from app.services.billing_service import (
     update_quota,
 )
 from app.services.exposure_service import exposure_owner_key, safe_load_exposure
-from app.services.gemini_service import GeminiService, GeminiServiceError
+from app.services.gemini_service import GeminiService, GeminiServiceError, NoSwapAlternatives
 from app.services.places_service import active_districts, search_places
+from app.services.swap_service import prefetch_trip_swaps
 
 router = APIRouter(prefix="/ai", tags=["AI"], responses={402: {"model": PlanLimitErrorOut}})
 DBSession = Annotated[AsyncSession, Depends(get_db)]
@@ -192,6 +196,8 @@ async def _run_with_quota(
     except BaseException as error:
         if consume:
             await update_quota(db, counters, metric, period, plan, refund=True)
+        if isinstance(error, NoSwapAlternatives):
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "SWAP_NO_ALTERNATIVES") from error
         if isinstance(error, GeminiServiceError):
             raise _service_unavailable() from error
         raise
@@ -253,7 +259,12 @@ async def generate_trip_itinerary(
     )
 
 
-@router.post("/swap", response_model=SmartSwapResponse, summary="Gợi ý địa điểm thay thế")
+@router.post(
+    "/swap",
+    response_model=SmartSwapResponse,
+    summary="Gợi ý địa điểm thay thế",
+    responses={404: {"description": "SWAP_NO_ALTERNATIVES"}},
+)
 async def suggest_place_swaps(
     payload: SmartSwapRequest,
     db: DBSession,
@@ -261,9 +272,11 @@ async def suggest_place_swaps(
     user: User | None = Depends(get_optional_user),
     session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> SmartSwapResponse:
+    """One stop: the modal's "Thêm lựa chọn" (counts one swaps_per_trip use, T-212)."""
     check_ai_rate_limit("swap", build_owner_key(user, session_id), _client_ip(request))
     service = _get_service(request)
-    places = await _load_catalog(db, district=payload.current_item.district)
+    # Whole catalog: a type with few places in the stop's district still finds nearby ones.
+    places = await _load_catalog(db)
 
     trip_id = (payload.trip_id or "").strip()
     period = f"trip:{trip_id}" if trip_id else f"month:{current_month_period()}"
@@ -280,3 +293,28 @@ async def suggest_place_swaps(
         period,
         lambda: service.suggest_swaps(payload, places),
     )
+
+
+@router.post(
+    "/swap-prefetch",
+    response_model=SwapPrefetchResponse,
+    summary="Tìm sẵn phương án đổi cho mọi điểm của lịch (1 lượt AI)",
+    responses={
+        404: {"description": "NOT_FOUND"},
+        429: {"description": "AI_SWAP_PREFETCH_RATE_LIMITED (header Retry-After)"},
+    },
+)
+async def prefetch_place_swaps(
+    payload: SwapPrefetchRequest,
+    db: DBSession,
+    request: Request,
+    owner: TripOwner = Depends(get_owner),
+) -> SwapPrefetchResponse:
+    """T-212: 2-3 options per stop, saved with the trip. Not counted in swaps_per_trip."""
+    check_ai_rate_limit(
+        "swap_prefetch", build_owner_key(owner.user, owner.session_id), _client_ip(request)
+    )
+    service = _get_service(request)
+    trip = await _get_owned_trip(payload.trip_id, owner, db)
+    places = await _load_catalog(db)
+    return await prefetch_trip_swaps(db, trip, service, places, language=payload.language)

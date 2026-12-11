@@ -192,7 +192,7 @@ export function sanitizeActivitySlots(list, days = 14) {
   }
   // sort ổn định: giữ thứ tự trong cùng (ngày, buổi).
   return result.map((row, index) => ({ row, index }))
-    .toSorted((a, b) => slotOrder(a.row, b.row) || a.index - b.index)
+    .sort((a, b) => slotOrder(a.row, b.row) || a.index - b.index)
     .map(({ row }) => row);
 }
 
@@ -227,7 +227,7 @@ export function hasDayOverride(slots, day) {
 }
 
 export function overrideDays(slots) {
-  return [...new Set((slots || []).filter((row) => row.day !== null).map((row) => row.day))].toSorted((a, b) => a - b);
+  return [...new Set((slots || []).filter((row) => row.day !== null).map((row) => row.day))].sort((a, b) => a - b);
 }
 
 // Dòng hiệu lực của 1 ngày (day = null → mẫu chung).

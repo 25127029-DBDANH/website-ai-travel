@@ -23,6 +23,7 @@ import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useAiModelName } from '../context/NotificationContext.jsx';
+import { SwapOptionsProvider } from '../context/SwapOptionsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { api, ApiError } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
@@ -513,218 +514,221 @@ export default function TripPage() {
       : t('trip.membersOne');
 
   return (
-    <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
-      <SiteHeader />
-      <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
-        <SaveTripPrompt hasItinerary={items.length > 0} />
+    // T-216: tìm sẵn phương án đổi điểm ở nền (sau khi lịch hiện ra và sau mỗi lần lịch đổi).
+    <SwapOptionsProvider key={trip.id || id} tripId={trip.id || id} items={items}>
+      <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
+        <SiteHeader />
+        <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
+          <SaveTripPrompt hasItinerary={items.length > 0} />
 
-        {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
-        <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="truncate font-serif text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
-              {displayTitle}
-            </h1>
-            <p className="mt-0.5 text-xs font-medium text-vn-muted">
-              {t('common.days', { count: Number(trip.days) || 1 })} · {memberLabel} ·{' '}
-              <span className="tabular-nums">{formatVnd(trip.budget, lang)}</span>
-            </p>
-          </div>
-
-          {/* 3 tab chế độ đồng nhất + menu "⋯" cho thao tác phụ */}
-          <div className="flex items-center gap-2">
-            <div
-              role="tablist"
-              aria-label={t('trip.viewsLabel')}
-              className="scrollbar-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1 sm:flex-none"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'itinerary'}
-                onClick={() => setViewMode('itinerary')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'itinerary'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <CalendarDays className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.itinerary')}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'live'}
-                onClick={() => setViewMode('live')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'live'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <Compass className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.live')}</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={viewMode === 'expense'}
-                onClick={() => setViewMode('expense')}
-                className={cn(
-                  'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
-                  viewMode === 'expense'
-                    ? 'bg-vn-lacquer text-white'
-                    : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
-                )}
-              >
-                <Wallet className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
-                <span>{t('trip.tabs.expense')}</span>
-              </button>
-
+          {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
+          <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="truncate font-serif text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
+                {displayTitle}
+              </h1>
+              <p className="mt-0.5 text-xs font-medium text-vn-muted">
+                {t('common.days', { count: Number(trip.days) || 1 })} · {memberLabel} ·{' '}
+                <span className="tabular-nums">{formatVnd(trip.budget, lang)}</span>
+              </p>
             </div>
 
-            <OverflowMenu
-              items={pageOverflowItems}
-              label={t('trip.actions.more')}
-            />
-          </div>
-        </div>
+            {/* 3 tab chế độ đồng nhất + menu "⋯" cho thao tác phụ */}
+            <div className="flex items-center gap-2">
+              <div
+                role="tablist"
+                aria-label={t('trip.viewsLabel')}
+                className="scrollbar-thin flex min-w-0 flex-1 items-center gap-1 overflow-x-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1 sm:flex-none"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'itinerary'}
+                  onClick={() => setViewMode('itinerary')}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    viewMode === 'itinerary'
+                      ? 'bg-vn-lacquer text-white'
+                      : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
+                  )}
+                >
+                  <CalendarDays className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span>{t('trip.tabs.itinerary')}</span>
+                </button>
 
-        {/* Nội dung theo chế độ đang chọn */}
-        {viewMode === 'itinerary' && (
-          <div className="h-[calc(100dvh-190px)] min-h-[560px] w-full">
-            <ItineraryPanel
-              trip={trip}
-              items={effectiveItems}
-              budget={effectiveBudget}
-              status={trip.status}
-              activeDay={activeDay}
-              onSelectDay={setActiveDay}
-              onSwap={handleSwap}
-              onToggleAccept={handleToggleAccept}
-              onToggleRain={handleToggleRain}
-              onToggleTraffic={handleToggleTraffic}
-              onOptimizeBudget={handleOptimizeBudget}
-              onToggleVisited={handleToggleVisited}
-              onSaveCheckin={handleSaveCheckin}
-              onOpenLiveMode={() => setViewMode('live')}
-              onOpenExpenseTracker={() => setViewMode('expense')}
-              onOpenRecap={() => setShowRecapModal(true)}
-              onShare={() => setShareOpen(true)}
-              onDuplicate={handleDuplicate}
-              resolvedAnchors={resolvedAnchors}
-              returnLegs={returnLegs}
-              onSetDayStart={handleSetDayStart}
-              onResetDayStart={handleResetDayStart}
-              onSetDayEnd={handleSetDayEnd}
-              onClearDayEnd={handleClearDayEnd}
-              onToggleReturnVisited={handleToggleReturnVisited}
-              duplicating={duplicating}
-              swappingKey={swappingKey}
-              loading={false}
-            />
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'live'}
+                  onClick={() => setViewMode('live')}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    viewMode === 'live'
+                      ? 'bg-vn-lacquer text-white'
+                      : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
+                  )}
+                >
+                  <Compass className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span>{t('trip.tabs.live')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={viewMode === 'expense'}
+                  onClick={() => setViewMode('expense')}
+                  className={cn(
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    viewMode === 'expense'
+                      ? 'bg-vn-lacquer text-white'
+                      : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
+                  )}
+                >
+                  <Wallet className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span>{t('trip.tabs.expense')}</span>
+                </button>
+
+              </div>
+
+              <OverflowMenu
+                items={pageOverflowItems}
+                label={t('trip.actions.more')}
+              />
+            </div>
           </div>
+
+          {/* Nội dung theo chế độ đang chọn */}
+          {viewMode === 'itinerary' && (
+            <div className="h-[calc(100dvh-190px)] min-h-[560px] w-full">
+              <ItineraryPanel
+                trip={trip}
+                items={effectiveItems}
+                budget={effectiveBudget}
+                status={trip.status}
+                activeDay={activeDay}
+                onSelectDay={setActiveDay}
+                onSwap={handleSwap}
+                onToggleAccept={handleToggleAccept}
+                onToggleRain={handleToggleRain}
+                onToggleTraffic={handleToggleTraffic}
+                onOptimizeBudget={handleOptimizeBudget}
+                onToggleVisited={handleToggleVisited}
+                onSaveCheckin={handleSaveCheckin}
+                onOpenLiveMode={() => setViewMode('live')}
+                onOpenExpenseTracker={() => setViewMode('expense')}
+                onOpenRecap={() => setShowRecapModal(true)}
+                onShare={() => setShareOpen(true)}
+                onDuplicate={handleDuplicate}
+                resolvedAnchors={resolvedAnchors}
+                returnLegs={returnLegs}
+                onSetDayStart={handleSetDayStart}
+                onResetDayStart={handleResetDayStart}
+                onSetDayEnd={handleSetDayEnd}
+                onClearDayEnd={handleClearDayEnd}
+                onToggleReturnVisited={handleToggleReturnVisited}
+                duplicating={duplicating}
+                swappingKey={swappingKey}
+                loading={false}
+              />
+            </div>
+          )}
+
+          {viewMode === 'live' && (
+            <div className="w-full">
+              <LiveCompanionView
+                trip={trip}
+                items={effectiveItems}
+                activeDay={activeDay}
+                onSelectDay={setActiveDay}
+                onToggleVisited={handleToggleVisited}
+                onSaveCheckin={handleSaveCheckin}
+                onSwap={handleSwap}
+                resolvedAnchors={resolvedAnchors}
+                returnLegs={returnLegs}
+                onSetDayStart={handleSetDayStart}
+                onResetDayStart={handleResetDayStart}
+                onSetDayEnd={handleSetDayEnd}
+                onClearDayEnd={handleClearDayEnd}
+                onToggleReturnVisited={handleToggleReturnVisited}
+                onFinishTrip={() => setShowRecapModal(true)}
+              />
+            </div>
+          )}
+
+          {viewMode === 'expense' && (
+            <div className="w-full">
+              <ExpenseTrackerView trip={trip} items={effectiveItems} returnLegs={returnLegs} />
+            </div>
+          )}
+
+        </main>
+
+        {showRecapModal && (
+          <TripRecapModal
+            trip={trip}
+            items={effectiveItems}
+            onClose={() => setShowRecapModal(false)}
+          />
         )}
 
-        {viewMode === 'live' && (
-          <div className="w-full">
-            <LiveCompanionView
-              trip={trip}
-              items={effectiveItems}
-              activeDay={activeDay}
-              onSelectDay={setActiveDay}
-              onToggleVisited={handleToggleVisited}
-              onSaveCheckin={handleSaveCheckin}
-              onSwap={handleSwap}
-              resolvedAnchors={resolvedAnchors}
-              returnLegs={returnLegs}
-              onSetDayStart={handleSetDayStart}
-              onResetDayStart={handleResetDayStart}
-              onSetDayEnd={handleSetDayEnd}
-              onClearDayEnd={handleClearDayEnd}
-              onToggleReturnVisited={handleToggleReturnVisited}
-              onFinishTrip={() => setShowRecapModal(true)}
-            />
-          </div>
-        )}
-
-        {viewMode === 'expense' && (
-          <div className="w-full">
-            <ExpenseTrackerView trip={trip} items={effectiveItems} returnLegs={returnLegs} />
-          </div>
-        )}
-
-      </main>
-
-      {showRecapModal && (
-        <TripRecapModal
-          trip={trip}
-          items={effectiveItems}
-          onClose={() => setShowRecapModal(false)}
+        <ShareDialog
+          open={shareOpen}
+          tripId={id}
+          onClose={() => setShareOpen(false)}
+          onToast={setToast}
         />
-      )}
 
-      <ShareDialog
-        open={shareOpen}
-        tripId={id}
-        onClose={() => setShareOpen(false)}
-        onToast={setToast}
-      />
-
-      <Modal
-        open={Boolean(confirmVisitedStop)}
-        onClose={() => setConfirmVisitedStop(null)}
-        title={t('itinerary.visitedConfirm.title')}
-        footer={
-          <>
-            <button
-              type="button"
-              onClick={() => setConfirmVisitedStop(null)}
-              className="btn-secondary !px-3.5 !py-2 text-xs"
-            >
-              {t('common.cancel')}
-            </button>
-            {viewMode !== 'live' ? (
+        <Modal
+          open={Boolean(confirmVisitedStop)}
+          onClose={() => setConfirmVisitedStop(null)}
+          title={t('itinerary.visitedConfirm.title')}
+          footer={
+            <>
               <button
                 type="button"
-                onClick={() => {
-                  const target = confirmVisitedStop;
-                  setConfirmVisitedStop(null);
-                  if (target?.day_number) setActiveDay(target.day_number);
-                  setViewMode('live');
-                }}
+                onClick={() => setConfirmVisitedStop(null)}
                 className="btn-secondary !px-3.5 !py-2 text-xs"
               >
-                <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t('itinerary.visitedConfirm.addPhotoFirst')}</span>
+                {t('common.cancel')}
               </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={async () => {
-                const target = confirmVisitedStop;
-                setConfirmVisitedStop(null);
-                if (target) await executeToggleVisited(target);
-              }}
-              className="btn-primary !px-3.5 !py-2 text-xs"
-            >
-              {t('itinerary.visitedConfirm.confirm')}
-            </button>
-          </>
-        }
-      >
-        <p className="text-xs leading-relaxed text-slate-700">
-          {t('itinerary.visitedConfirm.body', {
-            name: confirmVisitedStop?.place_name || ''
-          })}
-        </p>
-      </Modal>
+              {viewMode !== 'live' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = confirmVisitedStop;
+                    setConfirmVisitedStop(null);
+                    if (target?.day_number) setActiveDay(target.day_number);
+                    setViewMode('live');
+                  }}
+                  className="btn-secondary !px-3.5 !py-2 text-xs"
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('itinerary.visitedConfirm.addPhotoFirst')}</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = confirmVisitedStop;
+                  setConfirmVisitedStop(null);
+                  if (target) await executeToggleVisited(target);
+                }}
+                className="btn-primary !px-3.5 !py-2 text-xs"
+              >
+                {t('itinerary.visitedConfirm.confirm')}
+              </button>
+            </>
+          }
+        >
+          <p className="text-xs leading-relaxed text-slate-700">
+            {t('itinerary.visitedConfirm.body', {
+              name: confirmVisitedStop?.place_name || ''
+            })}
+          </p>
+        </Modal>
 
-      <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
-    </div>
+        <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
+      </div>
+    </SwapOptionsProvider>
   );
 }
