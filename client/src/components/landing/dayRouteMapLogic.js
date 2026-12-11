@@ -232,7 +232,7 @@ export function buildRouteTrack(lines) {
       x: segment.start.x + segment.dx * fraction, y: segment.start.y + segment.dy * fraction, angle: segment.heading
     };
     // Draw the last approach to the pin separately from the street polyline.
-    const arrival = parts.at(-1);
+    const arrival = parts[parts.length - 1];
     return { path: svgPath(points), road: svgPath(parts.map(s => s.start)), arrival, startDistance, arrow };
   });
 
@@ -262,7 +262,7 @@ export function buildRouteTrack(lines) {
 }
 
 export function routeVehiclePose(track, cursor) {
-  const phase = track.phases.find(p => cursor <= p.begin + p.cost) ?? track.phases.at(-1);
+  const phase = track.phases.find(p => cursor <= p.begin + p.cost) ?? track.phases[track.phases.length - 1];
   if (!phase) return { ...track.origin, angle: 0, drawnLength: 0 };
   const s = phase.segment;
   const t = clampUnit((cursor - phase.begin) / phase.cost);
@@ -278,7 +278,13 @@ export function routeVehiclePose(track, cursor) {
 export function computeRouteProgressState(track, scrollProgress, reducedMotion = false) {
   const progress = reducedMotion ? 1 : clampUnit((scrollProgress - 0.04) / 0.9);
   const pose = routeVehiclePose(track, progress * track.duration);
-  const activeIdx = track.lenAt.findLastIndex(length => length <= pose.drawnLength + 1e-7);
+  let activeIdx = -1;
+  for (let i = track.lenAt.length - 1; i >= 0; i -= 1) {
+    if (track.lenAt[i] <= pose.drawnLength + 1e-7) {
+      activeIdx = i;
+      break;
+    }
+  }
   const nearPinIdx = reducedMotion || pose.drawnLength < 5 ? -1 :
     track.lenAt.findIndex(length => Math.abs(length - pose.drawnLength) < 16);
   return { ...pose, activeIdx, nearPinIdx };

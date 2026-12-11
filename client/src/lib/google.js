@@ -40,7 +40,8 @@ export async function ensureGoogleIdentity() {
       auto_select: false,
       cancel_on_tap_outside: true,
       callback: (response) => {
-        const handler = [...credentialHandlers].at(-1);
+        const handlers = [...credentialHandlers];
+        const handler = handlers[handlers.length - 1];
         if (response?.credential) handler?.(response.credential);
       }
     });

@@ -405,8 +405,8 @@ export function computeReturnLegs(trip, effectiveItems = [], resolvedAnchors = n
   for (const day of days) {
     const endAnchor = resolvedAnchors.days?.[day]?.end;
     if (!endAnchor) continue;
-    const dayStops = stopsByDay.get(day).toSorted((a, b) => Number(a?.order_index || 0) - Number(b?.order_index || 0));
-    const lastStop = dayStops.at(-1);
+    const dayStops = [...stopsByDay.get(day)].sort((a, b) => Number(a?.order_index || 0) - Number(b?.order_index || 0));
+    const lastStop = dayStops[dayStops.length - 1];
     if (!lastStop) continue;
     const { isRaining, isRushHour } = getDayAdaptiveFlags(dayStops);
     const transitInfo = computeReturnLegTransit(lastStop, endAnchor, {

@@ -8,6 +8,9 @@ export default defineConfig({
     port: 5173,
   },
   build: {
+    // Mục tiêu Safari 14+, Chrome 90+: hạ cú pháp JS/CSS cho trình duyệt cũ.
+    // Vite/esbuild không polyfill API ES2022/ES2023 nên chặn riêng bằng client/test/browser-compat.test.js.
+    target: ['es2020', 'chrome90', 'safari14'],
     rollupOptions: {
       output: {
         manualChunks(id) {

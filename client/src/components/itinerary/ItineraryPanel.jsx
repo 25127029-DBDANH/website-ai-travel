@@ -1000,7 +1000,7 @@ export default function ItineraryPanel({
               <div ref={timelineRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
                 {points.length > 1 && (
                   <div className="mb-3 space-y-0.5">
-                    {mapsLink(directions(points.at(-1), points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
+                    {mapsLink(directions(points[points.length - 1], points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
                     {points.length - 2 > MAX_MAPS_WAYPOINTS && (
                       <p className="text-xs text-vn-muted">{t('trip.route.limit')}</p>
                     )}
@@ -1773,7 +1773,7 @@ export default function ItineraryPanel({
             transit_info: activeReturnLeg.transit_info,
             visited: Boolean(activeReturnLeg.visited)
           }}
-          originStop={dayItems.at(-1) || null}
+          originStop={dayItems[dayItems.length - 1] || null}
           memberCount={memberCount}
           isOpen={returnRideOpen}
           transportMode={mode}
