@@ -30,7 +30,16 @@ const {
 } = await import('../src/lib/recoveryCode.js');
 const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
 const { translateApiError } = await import('../src/lib/errors.js');
+const { interpolateTranslation, loadLocaleDictionary } = await import('../src/i18n/localeTag.js');
 const { translations } = await import('../src/i18n/translations.js');
+const {
+  buildAddEmailPayload,
+  buildPendingUserPatch,
+  buildVerifiedUserPatch,
+  resolveEmailErrorFocusField,
+  sanitizeVerifyCode,
+  validateRecoveryEmailSubmission,
+} = await import('../src/components/settings/recoveryEmailHelpers.js');
 
 function withMockEnv(run) {
   const originalFetch = globalThis.fetch;
@@ -473,4 +482,161 @@ test('FE review gate regressions: paste-safe maxLength, ARIA tabpanel, copy time
   assert.match(panelSrc, /clearTimeout\(copyTimerRef\.current\)/);
   assert.match(panelSrc, /cancelAnimationFrame\(rafId\)/);
   assert.match(panelSrc, /role="status"/);
+});
+
+test('recoveryEmailHelpers enforces reauth and keeps active email untouched until verified', () => {
+  // Invalid email
+  assert.deepEqual(
+    validateRecoveryEmailSubmission({
+      email: 'not-an-email',
+      currentEmail: 'old@example.com',
+      emailVerified: true,
+      hasPassword: true,
+      currentPassword: 'Password123',
+    }),
+    { ok: false, field: 'email', code: 'AUTH_EMAIL_INVALID' }
+  );
+
+  // Unchanged verified email rejected; unverified same email still allowed to resend
+  assert.deepEqual(
+    validateRecoveryEmailSubmission({
+      email: ' OLD@EXAMPLE.COM ',
+      currentEmail: 'old@example.com',
+      emailVerified: true,
+      hasPassword: true,
+      currentPassword: 'Password123',
+    }),
+    { ok: false, field: 'email', code: 'AUTH_EMAIL_UNCHANGED' }
+  );
+  assert.deepEqual(
+    validateRecoveryEmailSubmission({
+      email: 'old@example.com',
+      currentEmail: 'old@example.com',
+      emailVerified: false,
+      hasPassword: true,
+      currentPassword: 'Password123',
+    }),
+    { ok: true, email: 'old@example.com', requiresGoogleReauth: false }
+  );
+
+  // Password user must enter current_password
+  assert.deepEqual(
+    validateRecoveryEmailSubmission({
+      email: 'new@example.com',
+      currentEmail: 'old@example.com',
+      emailVerified: true,
+      hasPassword: true,
+      currentPassword: '',
+    }),
+    { ok: false, field: 'password', code: 'AUTH_PASSWORD_REQUIRED' }
+  );
+
+  // Google-only user triggers Google reauth step without needing a password
+  assert.deepEqual(
+    validateRecoveryEmailSubmission({
+      email: 'new-google@example.com',
+      currentEmail: 'g@example.com',
+      emailVerified: true,
+      hasPassword: false,
+      currentPassword: '',
+    }),
+    { ok: true, email: 'new-google@example.com', requiresGoogleReauth: true }
+  );
+
+  // Payload builders include only the appropriate proof
+  assert.deepEqual(
+    buildAddEmailPayload({
+      email: ' new@example.com ',
+      hasPassword: true,
+      currentPassword: ' keep spaces ',
+      idToken: 'ignored',
+    }),
+    { email: 'new@example.com', current_password: ' keep spaces ' }
+  );
+  assert.deepEqual(
+    buildAddEmailPayload({
+      email: ' new@example.com ',
+      hasPassword: false,
+      currentPassword: 'ignored',
+      idToken: '  google-id-token-1  ',
+    }),
+    { email: 'new@example.com', id_token: 'google-id-token-1' }
+  );
+
+  // Pending patch must NEVER overwrite email or email_verified before verification completes
+  const pendingPatch = buildPendingUserPatch('new@example.com');
+  assert.deepEqual(pendingPatch, { pending_email: 'new@example.com' });
+  assert.equal('email' in pendingPatch, false);
+  assert.equal('email_verified' in pendingPatch, false);
+
+  // Verified patch promotes pending_email and clears pending_email
+  assert.deepEqual(
+    buildVerifiedUserPatch({ pendingEmail: 'new@example.com', currentEmail: 'old@example.com' }),
+    { email: 'new@example.com', pending_email: null, email_verified: true }
+  );
+  assert.deepEqual(
+    buildVerifiedUserPatch({ pendingEmail: '', currentEmail: 'old@example.com' }),
+    { email: 'old@example.com', pending_email: null, email_verified: true }
+  );
+
+  assert.equal(resolveEmailErrorFocusField('AUTH_PASSWORD_INVALID', true), 'password');
+  assert.equal(resolveEmailErrorFocusField('AUTH_EMAIL_TAKEN', true), 'email');
+  assert.equal(resolveEmailErrorFocusField('AUTH_GOOGLE_INVALID', false), 'email');
+  assert.equal(sanitizeVerifyCode(' 12-34 5678 '), '123456');
+});
+
+test('Settings RecoveryEmailSection wires reauth, pending banner, and deferred email promotion', async () => {
+  const __dirname = path.dirname(fileURLToPath(import.meta.url));
+  const settingsSrc = fs.readFileSync(path.resolve(__dirname, '../src/pages/SettingsPage.jsx'), 'utf8');
+  const sectionSrc = fs.readFileSync(
+    path.resolve(__dirname, '../src/components/settings/RecoveryEmailSection.jsx'),
+    'utf8'
+  );
+
+  assert.match(settingsSrc, /<RecoveryEmailSection/);
+  assert.doesNotMatch(settingsSrc, /updateUser\(\{\s*email:\s*cleanEmail,\s*email_verified:\s*false\s*\}\)/);
+
+  // Reauth inputs & Google GIS flow
+  assert.match(sectionSrc, /id="settings-email-password"/);
+  assert.match(sectionSrc, /autoComplete="current-password"/);
+  assert.match(sectionSrc, /<GoogleSignInButton/);
+  assert.match(sectionSrc, /buildAddEmailPayload/);
+  assert.match(sectionSrc, /api\.addEmail\(payload\)/);
+
+  // Pending email banner and deferred user.email update
+  assert.match(sectionSrc, /t\('settings\.security\.email\.pending',\s*\{\s*email:\s*activePendingEmail\s*\}\)/);
+  assert.match(sectionSrc, /updateUser\(buildPendingUserPatch\(cleanEmail\)\)/);
+  assert.match(sectionSrc, /buildVerifiedUserPatch/);
+  assert.doesNotMatch(sectionSrc, /maxLength=\{6\}/);
+  assert.match(sectionSrc, /cancelAnimationFrame\(focusRafRef\.current\)/);
+  assert.equal(sectionSrc.includes('transition-all'), false);
+  assert.equal(/\b(?:slate|brand)-/.test(sectionSrc), false);
+
+  // All 5 locales contain the new recovery email + reauth error keys
+  const dicts = {
+    vi: translations.vi,
+    en: translations.en,
+    zh: await loadLocaleDictionary('zh'),
+    ko: await loadLocaleDictionary('ko'),
+    ja: await loadLocaleDictionary('ja'),
+  };
+  const requiredKeys = [
+    'settings.security.email.pending',
+    'settings.security.email.passwordPrompt',
+    'settings.security.email.googleHint',
+    'settings.security.email.googlePrompt',
+    'error.AUTH_REAUTH_REQUIRED',
+    'error.AUTH_EMAIL_UNCHANGED',
+  ];
+  for (const [lang, dict] of Object.entries(dicts)) {
+    for (const key of requiredKeys) {
+      assert.equal(typeof dict[key], 'string', `Missing ${lang} translation for ${key}`);
+      assert.ok(dict[key].trim().length > 0, `Empty ${lang} translation for ${key}`);
+    }
+    const pendingRendered = interpolateTranslation(dict['settings.security.email.pending'], {
+      email: 'next@example.com',
+    });
+    assert.ok(pendingRendered.includes('next@example.com'), `${lang} pending key must interpolate {email}`);
+    assert.equal(pendingRendered.includes('{email}'), false);
+  }
 });

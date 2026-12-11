@@ -24,6 +24,7 @@ API = "/api/v1/auth"
 PASSWORD = "InitialSaigon!2026"
 NEW_PASSWORD = "NewTripSaigon!2026"
 EMAIL = "an@example.test"
+PROD_JWT_SECRET = "test-production-secret-at-least-32-bytes"
 CODE_PATTERN = re.compile(r"[0-9A-HJKMNP-TV-Z]{4}(?:-[0-9A-HJKMNP-TV-Z]{4}){2}")
 
 
@@ -75,8 +76,21 @@ def message(smtp):
     return smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
 
 
-async def add_email(client, smtp, headers, email=EMAIL):
-    response = await client.post(f"{API}/email", json={"email": email}, headers=headers)
+async def add_email(
+    client,
+    smtp,
+    headers,
+    email=EMAIL,
+    *,
+    current_password=PASSWORD,
+    id_token=None,
+):
+    payload = {"email": email}
+    if id_token is not None:
+        payload["id_token"] = id_token
+    elif current_password is not None:
+        payload["current_password"] = current_password
+    response = await client.post(f"{API}/email", json=payload, headers=headers)
     assert response.status_code == 200
     mail = message(smtp)
     assert str(mail["To"]) == email.strip().lower()
@@ -207,7 +221,9 @@ async def test_config_and_disabled_email(client, smtp, monkeypatch):
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "")
     assert (await client.get(f"{API}/config")).json() == {"email_recovery_enabled": False}
     result = await client.post(
-        f"{API}/email", json={"email": EMAIL}, headers=bearer(account["token"])
+        f"{API}/email",
+        json={"email": EMAIL, "current_password": PASSWORD},
+        headers=bearer(account["token"]),
     )
     assert_error(result, 503, "EMAIL_DISABLED")
     await forgot(client)
@@ -219,7 +235,7 @@ def test_production_email_defaults_and_warning(monkeypatch, caplog):
         monkeypatch.setenv(field, "")
     config = Settings(
         APP_ENV="production",
-        JWT_SECRET="test-production-secret",
+        JWT_SECRET=PROD_JWT_SECRET,  # gitleaks:allow (test constant)
         SMTP_USER="sender@example.test",
         SMTP_PASSWORD="test-app-password",
         _env_file=None,
@@ -230,6 +246,15 @@ def test_production_email_defaults_and_warning(monkeypatch, caplog):
     assert "PUBLIC_WEB_URL" in caplog.text and config.SMTP_PASSWORD not in caplog.text
 
 
+def test_production_rejects_short_jwt_secret():
+    with pytest.raises(ValueError, match="32 bytes"):
+        Settings(
+            APP_ENV="production",
+            JWT_SECRET="too-short-secret",  # gitleaks:allow
+            _env_file=None,
+        )
+
+
 async def test_email_conflict_expiry_reissue_and_verification(client, smtp, monkeypatch):
     first, second = await register(client), await register(client, "traveler2")
     one, two = bearer(first["token"]), bearer(second["token"])
@@ -238,8 +263,6 @@ async def test_email_conflict_expiry_reissue_and_verification(client, smtp, monk
     monkeypatch.setattr(auth.secrets, "randbelow", lambda n: 16)
     code = await add_email(client, smtp, one, EMAIL.upper())
     assert code == "000016"
-    taken = await client.post(f"{API}/email", json={"email": EMAIL}, headers=two)
-    assert_error(taken, 409, "AUTH_EMAIL_TAKEN")
     assert_error(await verify(client, two, code), 400, "AUTH_EMAIL_CODE_INVALID")
     assert_error(await verify(client, one, "000017"), 400, "AUTH_EMAIL_CODE_INVALID")
     now += timedelta(minutes=15)
@@ -250,6 +273,12 @@ async def test_email_conflict_expiry_reissue_and_verification(client, smtp, monk
     assert (await verify(client, one, new)).json() == {"email_verified": True}
     me = (await client.get(f"{API}/me", headers=one)).json()["user"]
     assert me["email"] == EMAIL and me["email_verified"] is True
+    taken = await client.post(
+        f"{API}/email",
+        json={"email": EMAIL, "current_password": PASSWORD},
+        headers=two,
+    )
+    assert_error(taken, 409, "AUTH_EMAIL_TAKEN")
     assert_error(await verify(client, one, new), 400, "AUTH_EMAIL_CODE_INVALID")
     smtp.assert_called_with(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15)
     connection = smtp.return_value.__enter__.return_value
@@ -309,30 +338,232 @@ async def test_forgot_limits_by_email_and_ip(client, smtp, monkeypatch):
     assert smtp.call_count == 4
 
 
-async def test_email_replacement_revokes_links_and_requires_verification(client, smtp):
+async def test_email_replacement_keeps_old_email_active_until_verified(client, smtp, test_database):
     account = await verified_account(client, smtp)
     headers = bearer(account["token"])
     old_link = await issue_link(client, smtp)
-    await add_email(client, smtp, headers, "new@example.test")
-    assert_error(await reset_link(client, old_link), 400, "AUTH_RESET_TOKEN_INVALID")
+    new_code = await add_email(client, smtp, headers, "new@example.test")
+
+    # Until verified, the old verified email stays active while pending_email holds the new one.
     me = (await client.get(f"{API}/me", headers=headers)).json()["user"]
-    assert me["email"] == "new@example.test" and me["email_verified"] is False
-    await forgot(client)
+    assert me["email"] == EMAIL and me["email_verified"] is True
+    _, factory = test_database
+    async with factory() as db:
+        stored = await db.get(User, account["user"]["id"])
+        assert stored.email == EMAIL
+        assert stored.pending_email == "new@example.test"
+
+    # Unverified pending_email cannot trigger resets, while the old verified email still can.
     await forgot(client, "new@example.test")
     assert smtp.call_count == 3
+    still_active_link = await issue_link(client, smtp)
+    assert smtp.call_count == 4
+
+    # Verifying promotes pending_email, revokes prior reset links, and notifies the old address.
+    verified = await verify(client, headers, new_code)
+    assert verified.status_code == 200 and verified.json() == {"email_verified": True}
+    assert smtp.call_count == 5
+    assert str(message(smtp)["To"]) == EMAIL
+
+    me_after = (await client.get(f"{API}/me", headers=headers)).json()["user"]
+    assert me_after["email"] == "new@example.test" and me_after["email_verified"] is True
+    async with factory() as db:
+        stored = await db.get(User, account["user"]["id"])
+        assert stored.email == "new@example.test"
+        assert stored.pending_email is None
+
+    assert_error(await reset_link(client, old_link), 400, "AUTH_RESET_TOKEN_INVALID")
+    assert_error(await reset_link(client, still_active_link), 400, "AUTH_RESET_TOKEN_INVALID")
+    rate_limit.reset()
+    await forgot(client, EMAIL)
+    assert smtp.call_count == 5
+    await forgot(client, "new@example.test")
+    assert smtp.call_count == 6
 
 
 async def test_concurrent_email_claims_have_only_one_owner(client, smtp):
     accounts = [await register(client, name) for name in ("one", "two")]
+    codes = [await add_email(client, smtp, bearer(account["token"]), EMAIL) for account in accounts]
     responses = await asyncio.gather(
-        *(
-            client.post(f"{API}/email", headers=bearer(account["token"]), json={"email": EMAIL})
-            for account in accounts
-        )
+        *(verify(client, bearer(account["token"]), code) for account, code in zip(accounts, codes))
     )
     assert sorted(r.status_code for r in responses) == [200, 409]
     assert_error(next(r for r in responses if r.status_code == 409), 409, "AUTH_EMAIL_TAKEN")
-    assert smtp.call_count == 1
+    users = [
+        (await client.get(f"{API}/me", headers=bearer(account["token"]))).json()["user"]
+        for account in accounts
+    ]
+    assert sorted((u["email"] or "", u["email_verified"]) for u in users) == [
+        ("", False),
+        (EMAIL, True),
+    ]
+
+
+async def test_add_email_reauth_guards_and_validation(client, smtp, test_database):
+    account = await verified_account(client, smtp)
+    headers = bearer(account["token"])
+    before_smtp = smtp.call_count
+
+    # Missing both current_password and id_token -> 401 AUTH_REAUTH_REQUIRED
+    missing = await client.post(
+        f"{API}/email", json={"email": "next@example.test"}, headers=headers
+    )
+    assert_error(missing, 401, "AUTH_REAUTH_REQUIRED")
+
+    # Supplying both proofs -> 401 AUTH_REAUTH_REQUIRED
+    both = await client.post(
+        f"{API}/email",
+        json={
+            "email": "next@example.test",
+            "current_password": PASSWORD,
+            "id_token": "some-google-token",
+        },
+        headers=headers,
+    )
+    assert_error(both, 401, "AUTH_REAUTH_REQUIRED")
+
+    # Empty id_token violates schema min_length=1 -> 422
+    empty_token = await client.post(
+        f"{API}/email",
+        json={"email": "next@example.test", "id_token": ""},
+        headers=headers,
+    )
+    assert empty_token.status_code == 422
+
+    # Wrong current_password -> 403 AUTH_PASSWORD_INVALID
+    wrong_pw = await client.post(
+        f"{API}/email",
+        json={"email": "next@example.test", "current_password": "WrongPassword!99"},
+        headers=headers,
+    )
+    assert_error(wrong_pw, 403, "AUTH_PASSWORD_INVALID")
+
+    # Password-only user supplying id_token -> 403 AUTH_GOOGLE_INVALID
+    no_google = await client.post(
+        f"{API}/email",
+        json={"email": "next@example.test", "id_token": "mock-token"},
+        headers=headers,
+    )
+    assert_error(no_google, 403, "AUTH_GOOGLE_INVALID")
+
+    # Same verified email -> 409 AUTH_EMAIL_UNCHANGED
+    unchanged = await client.post(
+        f"{API}/email",
+        json={"email": EMAIL.upper(), "current_password": PASSWORD},
+        headers=headers,
+    )
+    assert_error(unchanged, 409, "AUTH_EMAIL_UNCHANGED")
+
+    assert smtp.call_count == before_smtp
+    _, factory = test_database
+    async with factory() as db:
+        stored = await db.get(User, account["user"]["id"])
+        assert stored.email == EMAIL
+        assert stored.pending_email is None
+
+
+async def test_google_user_recovery_email_change_requires_matching_id_token(
+    client, smtp, monkeypatch, test_database
+):
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "mock-google-client-id")
+
+    def fake_verify(token, req, aud):
+        if token == "token-owner":
+            return {
+                "iss": "https://accounts.google.com",
+                "aud": aud,
+                "sub": "sub-google-recovery-owner",
+                "email": "gowner@example.test",
+                "email_verified": True,
+            }
+        if token == "token-other":
+            return {
+                "iss": "https://accounts.google.com",
+                "aud": aud,
+                "sub": "sub-google-recovery-other",
+                "email": "gother@example.test",
+                "email_verified": True,
+            }
+        raise ValueError("Invalid token")
+
+    monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", fake_verify)
+
+    google_auth = await client.post(f"{API}/google", json={"id_token": "token-owner"})
+    assert google_auth.status_code == 200
+    body = google_auth.json()
+    headers = bearer(body["token"])
+    assert body["user"]["email"] == "gowner@example.test"
+    assert body["user"]["has_password"] is False
+
+    # Missing proof -> 401 AUTH_REAUTH_REQUIRED
+    assert_error(
+        await client.post(f"{API}/email", json={"email": "newg@example.test"}, headers=headers),
+        401,
+        "AUTH_REAUTH_REQUIRED",
+    )
+
+    # Password proof on Google-only account -> 409 AUTH_PASSWORD_NOT_SET
+    assert_error(
+        await client.post(
+            f"{API}/email",
+            json={"email": "newg@example.test", "current_password": PASSWORD},
+            headers=headers,
+        ),
+        409,
+        "AUTH_PASSWORD_NOT_SET",
+    )
+
+    # Invalid Google token -> 403 AUTH_GOOGLE_INVALID
+    assert_error(
+        await client.post(
+            f"{API}/email",
+            json={"email": "newg@example.test", "id_token": "token-bad"},
+            headers=headers,
+        ),
+        403,
+        "AUTH_GOOGLE_INVALID",
+    )
+
+    # Mismatched Google sub -> 403 AUTH_GOOGLE_INVALID
+    assert_error(
+        await client.post(
+            f"{API}/email",
+            json={"email": "newg@example.test", "id_token": "token-other"},
+            headers=headers,
+        ),
+        403,
+        "AUTH_GOOGLE_INVALID",
+    )
+    smtp.assert_not_called()
+
+    # Valid matching id_token -> sets pending_email without changing active email until verified
+    code = await add_email(
+        client,
+        smtp,
+        headers,
+        "newg@example.test",
+        current_password=None,
+        id_token="token-owner",
+    )
+    me_before = (await client.get(f"{API}/me", headers=headers)).json()["user"]
+    assert me_before["email"] == "gowner@example.test"
+    assert me_before["email_verified"] is True
+
+    _, factory = test_database
+    async with factory() as db:
+        stored = await db.get(User, body["user"]["id"])
+        assert stored.pending_email == "newg@example.test"
+
+    verified = await verify(client, headers, code)
+    assert verified.status_code == 200 and verified.json() == {"email_verified": True}
+    assert str(message(smtp)["To"]) == "gowner@example.test"
+
+    me_after = (await client.get(f"{API}/me", headers=headers)).json()["user"]
+    assert me_after["email"] == "newg@example.test"
+    assert me_after["email_verified"] is True
+    async with factory() as db:
+        stored = await db.get(User, body["user"]["id"])
+        assert stored.pending_email is None
 
 
 async def test_forgot_password_accepts_malformed_addresses_without_sending(client, smtp):
@@ -403,6 +634,9 @@ async def test_password_change_revokes_links_and_same_second_jwt_but_accepts_leg
     assert (await client.get(f"{API}/me", headers=bearer(fresh))).status_code == 200
     assert_error(await reset_link(client, token), 400, "AUTH_RESET_TOKEN_INVALID")
     claims = {"sub": account["user"]["id"], "exp": frozen + timedelta(hours=1)}
+    no_iat = jwt.encode(claims, settings.JWT_SECRET, settings.JWT_ALGORITHM)
+    assert_error(await client.get(f"{API}/me", headers=bearer(no_iat)), 401, "AUTH_TOKEN_EXPIRED")
+    claims["iat"] = int(frozen.timestamp())
     legacy = jwt.encode(claims, settings.JWT_SECRET, settings.JWT_ALGORITHM)
     assert (await client.get(f"{API}/me", headers=bearer(legacy))).status_code == 200
     claims["iat"] = int(frozen.timestamp()) - 1
