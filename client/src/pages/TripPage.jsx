@@ -614,7 +614,7 @@ export default function TripPage() {
           {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
           <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
-              <h1 className="truncate font-serif text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
+              <h1 className="truncate text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
                 {displayTitle}
               </h1>
               <p className="mt-0.5 text-xs font-medium text-vn-muted">

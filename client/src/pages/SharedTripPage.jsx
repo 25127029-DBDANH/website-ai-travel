@@ -140,7 +140,7 @@ export default function SharedTripPage() {
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
               <MapPin className="h-7 w-7" />
             </span>
-            <h1 className="mt-5 font-serif text-xl font-bold text-vn-ink">
+            <h1 className="mt-5 text-xl font-bold text-vn-ink">
               {notFound ? t('shared.notFound.title') : t('chat.error')}
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">
@@ -168,7 +168,7 @@ export default function SharedTripPage() {
               <Share2 className="h-3 w-3" />
               {t('shared.badge')}
             </span>
-            <h1 className="mt-2 font-serif text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
+            <h1 className="mt-2 text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
               {trip.title || t('trip.custom')}
             </h1>
             <p className="mt-1 text-xs font-semibold text-vn-muted">

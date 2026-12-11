@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, ChevronDown, Loader2, MapPin, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
+import { AlertTriangle, Check, Loader2, MapPin, Plus, Search, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
@@ -10,10 +10,9 @@ import {
 } from '../../lib/tripFormLogic.js';
 import { DISTRICTS } from '../../lib/tripOptions.js';
 import { isImeComposing, normalizePlaceResult } from '../../lib/tripWizardLogic.js';
-import { Accordion, FieldError, HIGHLIGHT_RING, OptionChips, ToggleOption } from './controls.jsx';
+import { Accordion, FieldError, HIGHLIGHT_RING, OptionChips, StepHeader, ToggleOption } from './controls.jsx';
 
 // Nhóm nào chứa field lỗi thì tự mở, để focusFirstErrorField tìm được ô cần sửa.
-// T-207: bỏ nhóm "Nhịp độ mỗi ngày"; nhịp độ suy ra từ bước "Lịch từng buổi".
 const SECTION_FIELDS = {
   must_visit: ['must_visit'],
   avoid: ['avoid_districts'],
@@ -21,14 +20,11 @@ const SECTION_FIELDS = {
   notes: ['special_notes', 'custom_notes']
 };
 
-const ALL_ADVANCED_FIELDS = Object.values(SECTION_FIELDS).flat();
-
-export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', highlighted, districtRows, onSearchPlaces }) {
+export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', highlighted, headingRef, districtRows, onSearchPlaces }) {
   const [placeQuery, setPlaceQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
-  const [panelOpen, setPanelOpen] = useState(false);
   const [userToggled, setUserToggled] = useState({});
 
   const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
@@ -36,19 +32,10 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
   const mustVisit = form.must_visit || [];
   const atLimit = mustVisit.length >= MAX_MUST_VISIT;
 
-  const hasAdvancedError = ALL_ADVANCED_FIELDS.some((field) => Boolean(errors?.[field]));
-  const isAdvancedOpen = panelOpen || hasAdvancedError;
-
-  const customizedCount = [
-    mustVisit.length > 0,
-    (form.avoid_districts || []).length > 0,
-    (form.dietary || []).length > 0,
-    Boolean(form.prefer_indoor) || Boolean(String(form.custom_notes || '').trim())
-  ].filter(Boolean).length;
-
   const isOpen = (id) => {
     if (SECTION_FIELDS[id].some((field) => errors?.[field])) return true;
     if (id in userToggled) return userToggled[id];
+    if (id === 'must_visit') return true;
     return SECTION_FIELDS[id].some((field) => highlighted?.has(field));
   };
   const toggle = (id) =>
@@ -132,46 +119,16 @@ export default function StepFinetune({ form, onPatch, errors, t, lang = 'vi', hi
   };
 
   return (
-    <div className="border-t border-vn-rule pt-5">
-      <button
-        id="trip-advanced-toggle"
-        type="button"
-        aria-expanded={isAdvancedOpen}
-        aria-controls="trip-advanced-panel"
-        onClick={() => setPanelOpen((cur) => !cur)}
-        className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl border border-vn-rule bg-vn-paper px-4 py-3 text-left transition-colors hover:border-vn-lacquer-soft"
-      >
-        <span className="flex min-w-0 flex-1 items-center gap-2.5">
-          <SlidersHorizontal className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-bold text-vn-ink">{t('form.advanced')}</span>
-              {customizedCount > 0 ? (
-                <span className="rounded-full bg-vn-lacquer/10 px-2 py-0.5 text-[11px] font-bold text-vn-lacquer-deep">
-                  {t('form.advancedActive', { count: customizedCount })}
-                </span>
-              ) : null}
-            </span>
-            <span className="mt-0.5 block truncate text-xs text-vn-ink-2">
-              {t('form.advancedHint')}
-            </span>
-          </span>
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className={cn(
-            'h-4 w-4 shrink-0 text-vn-muted transition-transform duration-200 ease-out-strong',
-            isAdvancedOpen && 'rotate-180 text-vn-lacquer-deep'
-          )}
-        />
-      </button>
+    <div className="space-y-5">
+      <StepHeader
+        headingRef={headingRef}
+        title={t('form.step.options.title')}
+        hint={t('form.step.options.hint')}
+      />
 
       <div
         id="trip-advanced-panel"
-        role="region"
-        aria-labelledby="trip-advanced-toggle"
-        hidden={!isAdvancedOpen}
-        className="mt-3 rounded-2xl border border-vn-rule bg-vn-paper-hi px-3 sm:px-4"
+        className="rounded-2xl border border-vn-rule bg-vn-paper px-3 sm:px-4"
       >
         <Accordion
           id="trip-ft-must-visit"

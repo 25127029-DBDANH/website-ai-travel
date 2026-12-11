@@ -369,13 +369,13 @@ export default function MyTripsPage() {
           <div className="page-hero">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-3xl">
+                <h1 className="text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-3xl">
                   {t('myTrips.title')}
                 </h1>
                 <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('myTrips.subtitle')}</p>
               </div>
               <Link
-                to="/#plan"
+                to="/plan"
                 className="btn-lacquer !min-h-[44px] !px-5 !py-2.5 !text-xs"
               >
                 <Plus className="h-4 w-4" />
@@ -401,13 +401,13 @@ export default function MyTripsPage() {
         <div className="page-hero">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="font-serif text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-3xl">
+              <h1 className="text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-3xl">
                 {t('myTrips.title')}
               </h1>
               <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('myTrips.subtitle')}</p>
             </div>
             <Link
-              to="/#plan"
+              to="/plan"
               className="btn-lacquer !min-h-[44px] !px-5 !py-2.5 !text-xs"
             >
               <Plus className="h-4 w-4" />
@@ -437,13 +437,13 @@ export default function MyTripsPage() {
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
               <Luggage className="h-7 w-7" />
             </span>
-            <h2 className="mt-5 font-serif text-xl font-bold text-vn-ink">
+            <h2 className="mt-5 text-xl font-bold text-vn-ink">
               {t('myTrips.empty.title')}
             </h2>
             <p className="mt-2 max-w-sm text-sm leading-relaxed text-vn-ink-2">
               {t('myTrips.empty.body')}
             </p>
-            <Link to="/#plan" className="btn-lacquer mt-6 !min-h-[44px] !px-6 !text-sm">
+            <Link to="/plan" className="btn-lacquer mt-6 !min-h-[44px] !px-6 !text-sm">
               {t('myTrips.empty.cta')}
             </Link>
           </div>

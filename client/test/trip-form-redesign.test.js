@@ -111,7 +111,7 @@ test('v1–v5 drafts are migrated cleanly to v6 (day plan) without crashing', ()
   const draft = parseDraft(v1);
   assert.ok(draft);
   assert.equal(draft.version, DRAFT_VERSION);
-  assert.equal(draft.step, 'vibe');
+  assert.equal(draft.step, 'budget');
   // T-207: preferences food + nightlife, pace packed → mẫu chung có ăn vặt chiều, đi chơi đêm tối, thêm "Để AI chọn".
   assert.deepEqual(planOf(draft.form), [['sightseeing', 'any'], ['dessert', 'any'], ['night']]);
   assert.equal(draft.form.activity_slots_custom, true);
@@ -137,13 +137,13 @@ test('v1–v5 drafts are migrated cleanly to v6 (day plan) without crashing', ()
   );
   assert.ok(v2Packed);
   assert.equal(v2Packed.version, DRAFT_VERSION);
-  assert.equal(v2Packed.step, 'vibe');
+  assert.equal(v2Packed.step, 'budget');
   assert.deepEqual(v2Packed.form.activity_slots, defaultTripForm().activity_slots);
   assert.equal('pace_override' in v2Packed.form, false);
   assert.equal('vibe_energy' in v2Packed.form, false);
   assert.equal('vibe_spend' in v2Packed.form, false);
 
-  // Draft v3 có step: 'finetune' → map sang trang 4 ('vibe'), bỏ budget_preset
+  // Draft v3 có step: 'finetune' → map sang bước Tuỳ chọn ('options'), bỏ budget_preset
   const v3Finetune = parseDraft(
     JSON.stringify({
       version: 3,
@@ -153,7 +153,7 @@ test('v1–v5 drafts are migrated cleanly to v6 (day plan) without crashing', ()
   );
   assert.ok(v3Finetune);
   assert.equal(v3Finetune.version, DRAFT_VERSION);
-  assert.equal(v3Finetune.step, 'vibe');
+  assert.equal(v3Finetune.step, 'options');
   assert.equal(v3Finetune.form.budget, 2_000_000);
   assert.equal('budget_preset' in v3Finetune.form, false);
 
@@ -192,7 +192,7 @@ test('v1–v5 drafts are migrated cleanly to v6 (day plan) without crashing', ()
   assert.deepEqual(v5Default.form.activity_slots, suggestedActivitySlots());
   assert.equal(v5Default.form.activity_slots_custom, false);
 
-  const stepMap = { trip: 'when_where', group: 'who', budget: 'vibe', constraints: 'vibe', finetune: 'vibe', review: 'vibe' };
+  const stepMap = { trip: 'when_where', group: 'who', budget: 'budget', constraints: 'options', finetune: 'options', review: 'options' };
   for (const [oldStep, newStep] of Object.entries(stepMap)) {
     assert.equal(parseDraft(JSON.stringify({ version: 1, step: oldStep, form: {} })).step, newStep);
   }

@@ -21,15 +21,16 @@ import {
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
-  autoAdjustments, clearSessionDraft, findStepForErrors, focusFirstErrorField, INTRO_STEP, isImeComposing,
-  QUICK_FILL_STEP, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS, validateStep, WIZARD_STEPS,
-  writeSessionDraft
+  autoAdjustments, buildQuickSampleParsed, clearSessionDraft, findStepForErrors, focusFirstErrorField,
+  INTRO_STEP, isImeComposing, QUICK_FILL_STEP, readSessionDraft, stepIndexOf, stepStatus, SUBMIT_STEP_IDS,
+  validateStep, WIZARD_STEPS, writeSessionDraft
 } from '../lib/tripWizardLogic.js';
 import Toast from './Toast.jsx';
 import { AiWaitingOverlay } from './tripForm/AiWaitingPanel.jsx';
 import ConceptDialog from './tripForm/ConceptDialog.jsx';
 import { WizardBanners, WizardFooter } from './tripForm/controls.jsx';
 import StepDayPlan from './tripForm/StepDayPlan.jsx';
+import StepFinetune from './tripForm/StepFinetune.jsx';
 import StepVibe from './tripForm/StepVibe.jsx';
 import StepWhenWhere from './tripForm/StepWhenWhere.jsx';
 import StepWho from './tripForm/StepWho.jsx';
@@ -94,9 +95,9 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     }
   }, [lang]);
 
-  // Load FX rates lazily when entering page 4 or when a foreign currency is active.
+  // Load FX rates lazily when entering budget step or when a foreign currency is active.
   useEffect(() => {
-    if (fxData || (step !== 'vibe' && currency === 'VND')) return undefined;
+    if (fxData || (step !== 'budget' && currency === 'VND')) return undefined;
     let active = true;
     geoApi.getFxRates().then((rates) => {
       if (active) setFxData(rates);
@@ -272,6 +273,14 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     focusFirstErrorField(errors);
   };
 
+  // T-213: câu mô tả / mẫu nhanh chỉ điền sẵn rồi mở trang đầu; người dùng tự bấm "Tiếp" qua từng trang,
+  // không nhảy cóc, không tự gửi. Vẫn hiện banner nâng cấp nếu số ngày vượt gói (days_locked).
+  const openQuickFillStep = (nextForm) => {
+    const targetErrors = validateStep(QUICK_FILL_STEP, nextForm, { budgetDraft: null, districtRows, maxDays });
+    goToStep(QUICK_FILL_STEP);
+    if (targetErrors.days === 'days_locked') setFieldErrors({ days: 'days_locked' });
+  };
+
   const handleQuickFill = (inputSentence = sentence) => {
     setQuickFillError('');
     setFormError('');
@@ -303,8 +312,31 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
       missing: missingParsedLabels(parsed, t)
     });
-    // T-213: chỉ điền sẵn rồi mở trang đầu; người dùng tự bấm "Tiếp" qua từng trang, không tự gửi.
-    goToStep(QUICK_FILL_STEP);
+    openQuickFillStep(adjusted.form);
+  };
+
+  const handleQuickSample = () => {
+    setQuickFillError('');
+    setFormError('');
+    const sampleParsed = buildQuickSampleParsed(maxDays);
+    const applied = applyParsedToForm(form, sampleParsed, lastParse, districtRows);
+    const withDefaultHours = {
+      ...applied.form,
+      day_start: applied.form.day_start || '08:30',
+      day_end: applied.form.day_end || '21:00'
+    };
+    const adjusted = autoAdjustments(form, withDefaultHours);
+    setForm(adjusted.form);
+    setLastParse(applied.parse);
+    setBudgetDraft(null);
+    setHighlighted(new Set(applied.parse.keys));
+    setNotices(adjusted.notices);
+    setParseSummary({
+      count: applied.parse.keys.length,
+      badges: describeFilledFields(applied.parse.keys, adjusted.form, t, formatVnd, lang, applied.parse),
+      missing: []
+    });
+    openQuickFillStep(adjusted.form);
   };
 
   // Nhảy tới bước bất kỳ (thanh tiến độ, thẻ tóm tắt): đi tới thì phải qua được các bước giữa.
@@ -501,7 +533,8 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
               transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
               {isIntro && (
                 <TripIntro t={t} headingRef={stepHeadingRef}
-                  onManual={() => goToStep('when_where')} sentence={sentence} quickFillError={quickFillError}
+                  onManual={() => goToStep('when_where')} onQuickSample={handleQuickSample}
+                  sentence={sentence} quickFillError={quickFillError}
                   onSentenceChange={(val) => {
                     setSentence(val);
                     if (quickFillError) setQuickFillError('');
@@ -513,7 +546,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                 <StepDayPlan {...sharedStepProps} districtRows={districtRows} lang={lang} availability={availability} />
               )}
               {step === 'who' && <StepWho {...sharedStepProps} />}
-              {step === 'vibe' && (
+              {step === 'budget' && (
                 <StepVibe
                   {...sharedStepProps}
                   lang={lang}
@@ -522,6 +555,12 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
                   currency={currency}
                   onCurrencyChange={handleCurrencyChange}
                   fxData={fxData}
+                />
+              )}
+              {step === 'options' && (
+                <StepFinetune
+                  {...sharedStepProps}
+                  lang={lang}
                   districtRows={districtRows}
                   onSearchPlaces={searchPlaces}
                 />
@@ -554,7 +593,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
       )}
 
       {concept && (
-        <ConceptDialog concept={concept} submitting={submitting} submissionStage={submissionStage}
+        <ConceptDialog concept={concept} tripRequest={pendingTrip} submitting={submitting} submissionStage={submissionStage}
           error={formError} lang={lang} t={t} waitingImages={waitingImages}
           onClose={() => { setConcept(null); setPendingTrip(null); setFormError(''); }}
           onCancel={handleCancelGeneration}

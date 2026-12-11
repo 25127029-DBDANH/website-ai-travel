@@ -23,13 +23,14 @@ import {
 } from './tripOptions.js';
 
 export const DRAFT_STORAGE_KEY = 'saigon_guide_trip_draft_v1';
+// v7: split budget & options into separate steps (6 steps total) and review quick-fill step-by-step.
 // v6 (T-207): bước "Lịch từng buổi" (activity_slots) thay sở thích + nhịp độ.
 // v5 adds per-day windows to the v4 wizard.
 // v4 (T-113): 4 trang tinh gọn (start, when_where, who, vibe), bỏ budget_preset, thêm start_lat/start_lng & self_drive.
-export const DRAFT_VERSION = 6;
-const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4, 5];
+export const DRAFT_VERSION = 7;
+const LEGACY_DRAFT_VERSIONS = [1, 2, 3, 4, 5, 6];
 
-// Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 4 trang.
+// Trang 1 (mô tả bằng 1 câu) nay là bước đầu tiên của wizard 6 bước.
 export const INTRO_STEP = 'start';
 
 // Thứ tự = thứ tự hiển thị, để focus đúng ô lỗi đầu tiên.
@@ -56,10 +57,11 @@ export const WIZARD_STEPS = [
   { id: 'when_where', fields: ['days', 'travel_date', 'day_start', 'day_end', 'day_schedules', 'start_location', 'districts'] },
   { id: 'day_plan', fields: ['meals', 'activity_slots'] },
   { id: 'who', fields: ['companions', 'group_size', 'transport_mode'] },
+  { id: 'budget', fields: ['budget'] },
   {
-    id: 'vibe',
+    id: 'options',
+    optional: true,
     fields: [
-      'budget',
       'must_visit',
       'avoid_districts',
       'dietary',
@@ -73,7 +75,7 @@ export const WIZARD_STEPS = [
 export const WIZARD_STEP_IDS = WIZARD_STEPS.map((step) => step.id);
 
 // Bước có nút "Tạo lịch trình ngay".
-export const SUBMIT_STEP_IDS = ['vibe'];
+export const SUBMIT_STEP_IDS = ['options'];
 
 // T-213: câu mô tả chỉ điền sẵn. Sau đó người dùng vẫn đi lần lượt từng trang, bắt đầu từ trang này,
 // để xem và bổ sung phần còn thiếu (không nhảy cóc tới bước cuối, không tự gửi).
@@ -87,12 +89,13 @@ export const LEGACY_STEP_MAP = {
   day_plan: 'day_plan',
   group: 'who',
   who: 'who',
-  budget: 'vibe',
-  style: 'vibe',
-  review: 'vibe',
-  vibe: 'vibe',
-  constraints: 'vibe',
-  finetune: 'vibe'
+  budget: 'budget',
+  style: 'budget',
+  vibe: 'budget',
+  review: 'options',
+  constraints: 'options',
+  finetune: 'options',
+  options: 'options'
 };
 
 export function stepIndexOf(stepId) {
@@ -185,10 +188,14 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
       break;
     }
 
-    case 'vibe': {
+    case 'budget': {
       if (budgetError(form, budgetDraft)) {
         errors.budget = 'budget';
       }
+      break;
+    }
+
+    case 'options': {
       if (Array.isArray(form.must_visit) && form.must_visit.length > MAX_MUST_VISIT) {
         errors.must_visit = 'must_visit';
       }
@@ -503,4 +510,20 @@ export function isGroupCompanion(companions) {
 
 export function isLargeGroupWalk(form) {
   return form?.transport_mode === 'walk' && Number(form?.group_size) >= 6;
+}
+
+export function buildQuickSampleParsed(maxDays = 7) {
+  const safeDays = Math.max(1, Math.min(2, Number(maxDays) || 2));
+  return {
+    days: safeDays,
+    districts: ['Quận 1', 'Quận 3'],
+    district: 'Quận 1',
+    start_location: 'Quận 1, TP. Hồ Chí Minh',
+    companions: 'couple',
+    group_size: 2,
+    budget: 3_000_000,
+    preferences: ['culture', 'food', 'cafe'],
+    pace: 'moderate',
+    transportation: 'grab_bike'
+  };
 }

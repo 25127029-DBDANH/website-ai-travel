@@ -58,8 +58,8 @@ test.describe('Smoke checks', () => {
       page.getByRole('heading', { level: 1, name: /SAIGON/i })
     ).toBeVisible();
     await expect(page.locator('input[name="hero_days"], input[name="hero_budget"]')).toHaveCount(0);
-    const heroCta = page.getByRole('region', { name: /SAIGON/i }).getByRole('link', { name: 'Plan my trip now' });
-    await expect(heroCta).toHaveAttribute('href', '#plan');
+    const heroCta = page.getByRole('region', { name: 'SAIGON', exact: true }).getByRole('link', { name: 'Plan my trip now' });
+    await expect(heroCta).toHaveAttribute('href', '/plan');
     await expect(
       page.getByRole('heading', { level: 2, name: /One day out in Saigon/i })
     ).toBeVisible();
@@ -83,7 +83,8 @@ test.describe('Smoke checks', () => {
     await expect(page.getByRole('link', { name: 'My Trips' })).toBeVisible();
 
     await heroCta.click();
-    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeFocused();
+    await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeVisible();
     expect(pageErrors, 'Unexpected uncaught page errors on /').toEqual([]);
     expect(consoleErrors, 'Unexpected console.error logs on /').toEqual([]);
   });
@@ -230,8 +231,9 @@ test.describe('Smoke checks', () => {
     await page.waitForTimeout(1100);
     const angleAfter = await landmark.getAttribute('data-angle');
     expect(angleAfter, 'Reduced motion must keep Landmark 81 angle fixed').toBe(angleBefore);
-    await page.getByRole('link', { name: 'Plan my trip now', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeFocused();
+    await page.getByRole('region', { name: 'SAIGON', exact: true }).getByRole('link', { name: 'Plan my trip now', exact: true }).click();
+    await expect(page).toHaveURL(/\/plan$/);
+    await expect(page.getByRole('heading', { name: 'Describe your trip' })).toBeVisible();
   });
 
   test('hero centers noAccount under CTA at 1440/390/360 and Landmark 81 auto-rotates without caption', async ({ page }) => {

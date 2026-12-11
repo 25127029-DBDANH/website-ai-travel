@@ -17,6 +17,7 @@ async function unreadCount(bell) {
 }
 
 async function createTripAsGuest(page) {
+  await page.goto('/plan', { waitUntil: 'load' });
   const introHeading = page.getByRole('heading', {
     level: 3,
     name: 'Describe your trip',
@@ -40,7 +41,11 @@ async function createTripAsGuest(page) {
   ).toBeVisible();
   await nextButton.click();
   await expect(
-    page.getByRole('heading', { level: 3, name: 'Budget & extras', exact: true })
+    page.getByRole('heading', { level: 3, name: 'Budget', exact: true })
+  ).toBeVisible();
+  await nextButton.click();
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'Options', exact: true })
   ).toBeVisible();
 
   await page.getByRole('button', { name: 'Build my itinerary now', exact: true }).click();

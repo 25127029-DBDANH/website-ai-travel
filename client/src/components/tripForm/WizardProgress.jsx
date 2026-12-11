@@ -35,7 +35,7 @@ export default function WizardProgress({ steps, currentStep, maxStepIndex, statu
         />
       </div>
 
-      <ol className="mt-3 hidden grid-cols-5 gap-1.5 sm:grid">
+      <ol className="mt-3 hidden gap-1.5 sm:grid sm:grid-cols-3 lg:grid-cols-6">
         {steps.map((step, index) => {
           const isCurrent = step.id === currentStep;
           const priorComplete = steps.slice(0, index).every((prior) => statuses[prior.id] === 'complete');

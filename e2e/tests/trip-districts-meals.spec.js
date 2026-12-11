@@ -13,7 +13,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
       await route.continue();
     });
 
-    await page.goto('/');
+    await page.goto('/plan');
     await page.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
     await page.getByRole('button', { name: 'Trong ngày', exact: true }).click();
     await page.locator('#trip-day-start').fill('10:00');
@@ -35,6 +35,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await dinner.getByRole('combobox', { name: 'Quận cho bữa ăn' }).selectOption('Quận 5');
     await next.click();
     await expect(page.getByRole('heading', { name: 'Thông tin đoàn', exact: true })).toBeVisible();
+    await next.click();
+    await expect(page.getByRole('heading', { name: 'Ngân sách', exact: true })).toBeVisible();
     await next.click();
     await page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Concept chuyến đi của bạn' });

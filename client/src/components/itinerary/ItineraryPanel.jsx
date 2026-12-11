@@ -51,7 +51,7 @@ import EmptyItinerary from './EmptyItinerary.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import PlanLoading from './PlanLoading.jsx';
 import TimelineItem from './TimelineItem.jsx';
-import { legColor } from '../../lib/routeColors.js';
+import { getStopPinColor, resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
@@ -252,6 +252,15 @@ export default function ItineraryPanel({
   if (start) entries.unshift({ index: -1, kind: 'start', point: { lat: start.lat, lng: start.lng } });
   if (end && dayItems.length > 0) entries.push({ index: dayItems.length, kind: 'end', point: { lat: end.lat, lng: end.lng } });
   const points = entries.map(entry => entry.point);
+  const dayLegStatuses = useMemo(
+    () =>
+      resolveDayLegStatuses({
+        stops: dayItems.filter((item) => Boolean(resolveCoords(item.latitude, item.longitude))),
+        hasStart: Boolean(start),
+        end: dayItems.length > 0 ? end : null
+      }),
+    [dayItems, start, end]
+  );
   const requestKey = dayRouteKey(points, mode);
   const [result, setResult] = useState(null);
   const route = !demo && result?.key === requestKey ? result.route : null;
@@ -897,7 +906,7 @@ export default function ItineraryPanel({
                     variants={ROUTE_LINE}
                     initial={drawRoute ? 'hidden' : false}
                     animate="visible"
-                    className="absolute bottom-5 left-[15px] top-4 hidden w-px origin-top bg-vn-rule sm:block"
+                    className="pointer-events-none absolute bottom-5 left-[15px] top-4 z-0 hidden w-px origin-top bg-vn-rule sm:block"
                   />
 
                   {dayItems.length === 0 ? (
@@ -999,14 +1008,18 @@ export default function ItineraryPanel({
                               onPointerLeave={() => setHighlight(null)}
                               onFocus={() => previous && setHighlight({ day: activeDay, index: position - 1 })}
                               onBlur={() => setHighlight(null)}>
-                              {previous && (
-                                <button type="button" className="trip-leg-badge min-h-6 min-w-6 focus-visible:outline"
-                                  style={{ backgroundColor: legColor(position - 1) }}
-                                  onClick={() => setHighlight({ day: activeDay, index: position - 1 })}>
-                                  <span aria-hidden="true">{position}</span>
-                                  <span className="sr-only">{t('trip.route.leg', { n: position })}</span>
-                                </button>
-                              )}
+                              {previous && (() => {
+                                const legStatus = dayLegStatuses[position - 1] || 'upcoming';
+                                const badgeColor = ROUTE_STATE_COLORS[legStatus] || ROUTE_STATE_COLORS.upcoming;
+                                return (
+                                  <button type="button" className="trip-leg-badge relative z-10 min-h-6 min-w-6 focus-visible:outline"
+                                    style={{ backgroundColor: badgeColor }}
+                                    onClick={() => setHighlight({ day: activeDay, index: position - 1 })}>
+                                    <span aria-hidden="true">{legStatus === 'completed' ? `✓${position}` : `→${position}`}</span>
+                                    <span className="sr-only">{t('trip.route.leg', { n: position })}</span>
+                                  </button>
+                                );
+                              })()}
                               {mode === 'self_drive' || item.transit_info?.mode === 'self_drive' ? (
                             <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
                               <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />
@@ -1056,7 +1069,8 @@ export default function ItineraryPanel({
                           >
                             <span
                               aria-hidden="true"
-                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi bg-vn-lacquer sm:block"
+                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi sm:block"
+                              style={{ backgroundColor: getStopPinColor(Number(item.order_index) || index + 1) }}
                             />
                             {itineraryMeal(item) && <span className="mb-1 inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
                               {t(`itinerary.meal.${itineraryMeal(item)}`)}
@@ -1117,15 +1131,21 @@ export default function ItineraryPanel({
                                 onFocus={() => setHighlight({ day: activeDay, index: returnLegIdx })}
                                 onBlur={() => setHighlight(null)}
                               >
-                                <button
-                                  type="button"
-                                  className="trip-leg-badge min-h-6 min-w-6 focus-visible:outline"
-                                  style={{ backgroundColor: legColor(returnLegIdx) }}
-                                  onClick={() => setHighlight({ day: activeDay, index: returnLegIdx })}
-                                >
-                                  <span aria-hidden="true">{returnPosition}</span>
-                                  <span className="sr-only">{t('trip.route.leg', { n: returnPosition })}</span>
-                                </button>
+                                {(() => {
+                                  const returnLegStatus = dayLegStatuses[returnLegIdx] || 'upcoming';
+                                  const returnBadgeColor = ROUTE_STATE_COLORS[returnLegStatus] || ROUTE_STATE_COLORS.upcoming;
+                                  return (
+                                    <button
+                                      type="button"
+                                      className="trip-leg-badge relative z-10 min-h-6 min-w-6 focus-visible:outline"
+                                      style={{ backgroundColor: returnBadgeColor }}
+                                      onClick={() => setHighlight({ day: activeDay, index: returnLegIdx })}
+                                    >
+                                      <span aria-hidden="true">{returnLegStatus === 'completed' ? `✓${returnPosition}` : `→${returnPosition}`}</span>
+                                      <span className="sr-only">{t('trip.route.leg', { n: returnPosition })}</span>
+                                    </button>
+                                  );
+                                })()}
                                 {mode === 'self_drive' || returnTransit?.mode === 'self_drive' ? (
                                   <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
                                     <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />

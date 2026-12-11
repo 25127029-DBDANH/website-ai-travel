@@ -18,19 +18,21 @@ import { suggestTransport } from '../src/lib/tripOptions.js';
 
 const NOW = new Date('2026-11-24T02:00:00Z'); // 2026-11-24 (Tue) in Asia/Ho_Chi_Minh
 
-test('WIZARD_STEPS defines the 5 steps in order, first one optional', () => {
+test('WIZARD_STEPS defines the 6 steps in order, first and last optional', () => {
   assert.deepEqual(
     WIZARD_STEPS.map((s) => s.id),
-    ['start', 'when_where', 'day_plan', 'who', 'vibe']
+    ['start', 'when_where', 'day_plan', 'who', 'budget', 'options']
   );
   assert.equal(WIZARD_STEPS[0].optional, true);
-  // T-207: bước "Lịch từng buổi" gồm bữa ăn + khung hoạt động; bước cuối không còn sở thích / nhịp độ.
+  assert.equal(WIZARD_STEPS[5].optional, true);
+  // T-207: bước "Lịch từng buổi" gồm bữa ăn + khung hoạt động; Ngân sách và Tuỳ chọn tách làm 2 bước riêng.
   assert.deepEqual(WIZARD_STEPS.find((s) => s.id === 'day_plan').fields, ['meals', 'activity_slots']);
-  assert.equal(WIZARD_STEPS.find((s) => s.id === 'vibe').fields.includes('interests'), false);
-  assert.equal(WIZARD_STEPS.find((s) => s.id === 'vibe').fields.includes('pace_override'), false);
+  assert.deepEqual(WIZARD_STEPS.find((s) => s.id === 'budget').fields, ['budget']);
+  assert.equal(WIZARD_STEPS.find((s) => s.id === 'options').fields.includes('interests'), false);
+  assert.equal(WIZARD_STEPS.find((s) => s.id === 'options').fields.includes('pace_override'), false);
   assert.ok(WIZARD_STEPS.find((s) => s.id === 'when_where').fields.includes('day_start'));
   assert.ok(WIZARD_STEPS.find((s) => s.id === 'who').fields.includes('transport_mode'));
-  assert.ok(WIZARD_STEPS.find((s) => s.id === 'vibe').fields.includes('must_visit'));
+  assert.ok(WIZARD_STEPS.find((s) => s.id === 'options').fields.includes('must_visit'));
 });
 
 test('validateStep validates every step including travel_date bounds and >= 4h daily window', () => {
@@ -66,22 +68,24 @@ test('validateStep validates every step including travel_date bounds and >= 4h d
   assert.deepEqual(validateStep('day_plan', base), {});
   assert.equal(validateStep('day_plan', { ...base, activity_slots: [] }).activity_slots, 'activity_empty_day');
 
-  // Page 4: vibe (budget plus collapsed advanced options; interests no longer asked — T-207)
-  assert.deepEqual(validateStep('vibe', base), {});
-  assert.deepEqual(validateStep('vibe', { ...base, interests: [] }), {});
-  assert.equal(validateStep('vibe', { ...base, budget: 0 }).budget, 'budget');
-  assert.equal(validateStep('vibe', base, { budgetDraft: '' }).budget, 'budget');
-  assert.equal(validateStep('vibe', base, { budgetDraft: '-50000' }).budget, 'budget');
+  // Page 5: budget
+  assert.deepEqual(validateStep('budget', base), {});
+  assert.equal(validateStep('budget', { ...base, budget: 0 }).budget, 'budget');
+  assert.equal(validateStep('budget', base, { budgetDraft: '' }).budget, 'budget');
+  assert.equal(validateStep('budget', base, { budgetDraft: '-50000' }).budget, 'budget');
+
+  // Page 6: options
+  assert.deepEqual(validateStep('options', base), {});
   const sixPlaces = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `Place ${i}`, district: 'Quận 1' }));
-  assert.equal(validateStep('vibe', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
-  assert.equal(validateStep('vibe', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
+  assert.equal(validateStep('options', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
+  assert.equal(validateStep('options', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
   assert.equal(
-    validateStep('vibe', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'] }).avoid_districts,
+    validateStep('options', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'] }).avoid_districts,
     'avoid_districts'
   );
 });
 
-// T-213: trước đây điền nhanh nhảy thẳng tới bước còn thiếu hoặc bước cuối "vibe" (firstIncompleteStep).
+// T-213: trước đây điền nhanh nhảy thẳng tới bước còn thiếu hoặc bước cuối (firstIncompleteStep).
 // GĐ đổi: câu mô tả chỉ điền sẵn, người dùng vẫn đi qua từng trang từ trang đầu của wizard.
 test('stepStatus flags missing pages; quick fill only pre-fills and always opens the first wizard page', () => {
   const base = defaultTripForm();
@@ -90,9 +94,10 @@ test('stepStatus flags missing pages; quick fill only pre-fills and always opens
     when_where: 'complete',
     day_plan: 'complete',
     who: 'complete',
-    vibe: 'complete'
+    budget: 'complete',
+    options: 'complete'
   });
-  assert.equal(stepStatus({ ...base, budget: 0 }, { now: NOW }).vibe, 'incomplete');
+  assert.equal(stepStatus({ ...base, budget: 0 }, { now: NOW }).budget, 'incomplete');
   assert.equal(stepStatus({ ...base, start_location: '' }, { now: NOW }).when_where, 'incomplete');
   assert.equal(stepStatus({ ...base, day_start: '09:00' }, { now: NOW }).when_where, 'incomplete');
 
@@ -222,13 +227,13 @@ test('serializeDraft and parseDraft round-trip valid drafts and return null on c
     avoid_districts: ['Quận 10', 'Quận 11', 'Bình Thạnh', 'Quận 7'],
     must_visit: [{ id: 'p-1', name: 'Dinh Độc Lập', district: 'Quận 1' }]
   };
-  const serialized = serializeDraft({ form, step: 'vibe', sentence: '4 ngày 25/12 có con nhỏ' });
+  const serialized = serializeDraft({ form, step: 'options', sentence: '4 ngày 25/12 có con nhỏ' });
   const parsed = parseDraft(serialized);
 
   assert.ok(parsed);
-  assert.equal(DRAFT_VERSION, 6);
+  assert.equal(DRAFT_VERSION, 7);
   assert.equal(parsed.version, DRAFT_VERSION);
-  assert.equal(parsed.step, 'vibe');
+  assert.equal(parsed.step, 'options');
   assert.equal(parsed.sentence, '4 ngày 25/12 có con nhỏ');
   assert.equal(parsed.form.days, 4);
   assert.equal(parsed.form.travel_date, '2026-12-25');

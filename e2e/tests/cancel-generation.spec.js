@@ -10,8 +10,8 @@ const MOCK_CONCEPT = {
 };
 
 // T-213: the quick-fill sentence only pre-fills the form. The wizard opens its first page and the
-// traveler walks every page with "Next" (before T-213 it jumped straight to "Budget & extras").
-async function walkQuickFillToBudget(page) {
+// traveler walks every page with "Next" (before T-213 it jumped straight to the last step).
+async function walkQuickFillToOptions(page) {
   await expect(page.getByRole('heading', { level: 3, name: 'Time & starting point', exact: true })).toBeVisible();
   const nextBtn = page.getByRole('button', { name: 'Next', exact: true });
   await nextBtn.click();
@@ -19,7 +19,9 @@ async function walkQuickFillToBudget(page) {
   await nextBtn.click();
   await expect(page.getByRole('heading', { level: 3, name: 'Your travel party', exact: true })).toBeVisible();
   await nextBtn.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Budget & extras', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Budget', exact: true })).toBeVisible();
+  await nextBtn.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Options', exact: true })).toBeVisible();
 }
 
 test('cancel concept stage via button (VI): closes overlay, shows toast, keeps form & focus, ignores late response', async ({
@@ -53,7 +55,7 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
     }
   });
 
-  await page.goto('/', { waitUntil: 'load' });
+  await page.goto('/plan', { waitUntil: 'load' });
 
   const introHeading = page.getByRole('heading', {
     level: 3,
@@ -77,7 +79,9 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
   await expect(page.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })).toBeVisible();
 
   await nextBtn.click();
-  await expect(page.getByRole('heading', { level: 3, name: 'Ngân sách & tuỳ chọn', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Ngân sách', exact: true })).toBeVisible();
+  await nextBtn.click();
+  await expect(page.getByRole('heading', { level: 3, name: 'Tuỳ chọn', exact: true })).toBeVisible();
 
   const submitBtn = page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true });
   await submitBtn.click();
@@ -103,7 +107,7 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
   ).toBeVisible();
   await expect(page.locator('#trip-form-error')).toHaveCount(0);
   await expect(submitBtn).toBeFocused();
-  await expect(page.getByRole('heading', { level: 3, name: 'Ngân sách & tuỳ chọn', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Tuỳ chọn', exact: true })).toBeVisible();
 
   // Release any late server response and verify ConceptDialog does NOT open
   releaseConcept();
@@ -112,6 +116,7 @@ test('cancel concept stage via button (VI): closes overlay, shows toast, keeps f
   expect(createTripRequests).toBe(0);
 
   // Verify user's form choice (2N1Đ) stayed intact
+  await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
   await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
   await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Lịch từng buổi', exact: true })).toBeVisible();
@@ -143,7 +148,7 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
     }
   });
 
-  await page.goto('/', { waitUntil: 'load' });
+  await page.goto('/plan', { waitUntil: 'load' });
   const introHeading = page.getByRole('heading', {
     level: 3,
     name: 'Describe your trip',
@@ -153,7 +158,7 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
   await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
   await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
 
-  await walkQuickFillToBudget(page);
+  await walkQuickFillToOptions(page);
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });
   await submitBtn.click();
 
@@ -172,6 +177,7 @@ test('cancel concept stage via Escape (EN) keeps form intact and returns focus t
   await expect(page.locator('#trip-form-error')).toHaveCount(0);
 
   // T-207: "love food and coffee" filled the Day plan (afternoon snacks, evening cafe) and it stays intact.
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('heading', { level: 3, name: 'Day plan', exact: true })).toBeVisible();
@@ -219,7 +225,7 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
     }
   });
 
-  await page.goto('/', { waitUntil: 'load' });
+  await page.goto('/plan', { waitUntil: 'load' });
   const introHeading = page.getByRole('heading', {
     level: 3,
     name: 'Describe your trip',
@@ -229,7 +235,7 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
   await page.locator('#trip-quickfill').fill('2 days in District 1 with family of 4, 3 million, love food and coffee');
   await page.getByRole('button', { name: 'Fill in from my description', exact: true }).click();
 
-  await walkQuickFillToBudget(page);
+  await walkQuickFillToOptions(page);
   const submitBtn = page.getByRole('button', { name: 'Build my itinerary now', exact: true });
 
   // 1. Cancel generate via "Cancel generation" button
@@ -257,7 +263,7 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
     page.getByRole('status').filter({ hasText: 'Cancelled — your trip details are still intact' })
   ).toBeVisible();
   await expect(submitBtn).toBeFocused();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/plan$/);
   expect(createTripRequests).toBe(0);
 
   // 2. Cancel generate via Escape key
@@ -274,5 +280,5 @@ test('cancel generate stage inside ConceptDialog (button and Esc) never posts /a
   for (const release of pendingReleases) release();
   await page.waitForTimeout(300);
   expect(createTripRequests).toBe(0);
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/plan$/);
 });

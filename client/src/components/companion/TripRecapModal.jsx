@@ -137,15 +137,15 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
       ctx.textAlign = 'center';
 
       ctx.fillStyle = '#2563eb';
-      ctx.font = 'bold 18px sans-serif';
+      ctx.font = 'bold 18px "Be Vietnam Pro", sans-serif';
       ctx.fillText('SÀI GÒN GUIDE · TP.HCM', 540, 95);
 
       ctx.fillStyle = '#0f172a';
-      ctx.font = '800 42px sans-serif';
+      ctx.font = '800 42px "Be Vietnam Pro", sans-serif';
       ctx.fillText('TỔNG KẾT CHUYẾN ĐI TP.HCM', 540, 155);
 
       ctx.fillStyle = '#475569';
-      ctx.font = '20px sans-serif';
+      ctx.font = '20px "Be Vietnam Pro", sans-serif';
       const tripSub = `${trip?.title || 'Lịch trình TP.HCM'} · ${dayCount} ngày · ${memberCount} người`;
       ctx.fillText(tripSub, 540, 195);
 
@@ -188,11 +188,11 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
 
           ctx.textAlign = 'left';
           ctx.fillStyle = '#0f172a';
-          ctx.font = 'bold 20px sans-serif';
+          ctx.font = 'bold 20px "Be Vietnam Pro", sans-serif';
           ctx.fillText(photo.place_name, 16, pos.h - 44);
 
           ctx.fillStyle = '#64748b';
-          ctx.font = '15px sans-serif';
+          ctx.font = '15px "Be Vietnam Pro", sans-serif';
           ctx.fillText(`${photo.district}`, 16, pos.h - 18);
 
           ctx.restore();
@@ -210,17 +210,17 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
 
         ctx.textAlign = 'center';
         ctx.fillStyle = '#0f172a';
-        ctx.font = 'bold 22px sans-serif';
+        ctx.font = 'bold 22px "Be Vietnam Pro", sans-serif';
         const statsText = `${placeCount} điểm dừng  ·  ${foodCount} quán ăn & cà phê  ·  ${formatVnd(totalCost, 'vi')} (${memberCount} người)`;
         ctx.fillText(statsText, 540, statsY + 54);
 
         ctx.fillStyle = '#475569';
-        ctx.font = '17px sans-serif';
+        ctx.font = '17px "Be Vietnam Pro", sans-serif';
         ctx.fillText(`Đã check-in ${visitedCount}/${placeCount} điểm trong lịch trình`, 540, statsY + 92);
 
         // 5. Footer
         ctx.fillStyle = '#64748b';
-        ctx.font = '14px sans-serif';
+        ctx.font = '14px "Be Vietnam Pro", sans-serif';
         ctx.fillText(`Sài Gòn Guide © ${new Date().getFullYear()} · TP. Hồ Chí Minh`, 540, 1370);
 
         // Download PNG

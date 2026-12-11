@@ -433,7 +433,7 @@ test('landing L2 contract: CTA banner removed, cta.* keys deleted, images have d
   );
 });
 
-test('landing L2 T-088: hero mini-form & prefill dead code removed, CTA points to #plan, mobile map collapsible & pins keyboard-accessible', () => {
+test('landing L2 T-088: hero mini-form & prefill dead code removed, CTA points to /plan, mobile map collapsible & pins keyboard-accessible', () => {
   for (const dict of [translations.vi, translations.en]) {
     const heroQuickKeys = Object.keys(dict).filter((k) => k.startsWith('hero.quick.'));
     assert.deepEqual(heroQuickKeys, [], `hero.quick.* keys must be removed: ${heroQuickKeys.join(', ')}`);
@@ -446,8 +446,8 @@ test('landing L2 T-088: hero mini-form & prefill dead code removed, CTA points t
   assert.doesNotMatch(heroSrc, /<form\b|\bonQuickSubmit\b|\bHERO_DAY_OPTIONS\b/, 'HeroSignboard must not render mini-form');
   assert.match(
     heroSrc,
-    /<a[^>]*href="#plan"[^>]*onClick=\{onJumpPlan\}[^>]*className="[^"]*\bbtn-lacquer\b/,
-    'HeroSignboard primary CTA must link to #plan and invoke onJumpPlan'
+    /<Link[^>]*to="\/plan"[^>]*className="[^"]*\bbtn-lacquer\b/,
+    'HeroSignboard primary CTA must link to /plan'
   );
 
   const landingSrc = fs.readFileSync(path.join(ROOT, 'pages/LandingPage.jsx'), 'utf8');

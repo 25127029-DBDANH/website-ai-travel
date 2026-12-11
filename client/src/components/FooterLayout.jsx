@@ -4,7 +4,7 @@ import { useI18n } from '../i18n/I18nContext.jsx';
 export default function FooterLayout({ landing = false, description, contact, onJumpPlan, children }) {
   const { t } = useI18n();
   const sections = [
-    ['#plan', t('landing.nav.planShort')],
+    ['/plan', t('landing.nav.planShort')],
     ['#mot-ngay', t('landing.nav.day')],
     ['#khu', t('landing.nav.zones')],
     landing ? ['#hoi-dap', t('landing.nav.faq')] : ['trips', t('nav.myTrips')]
@@ -28,7 +28,9 @@ export default function FooterLayout({ landing = false, description, contact, on
           <ul className="grid grid-cols-2 gap-x-4 lg:grid-cols-1">
             {sections.map(([target, label]) => (
               <li key={target} className="min-w-0">
-                {landing ? (
+                {target.startsWith('/') ? (
+                  <Link to={target} className={linkClass}>{label}</Link>
+                ) : landing ? (
                   <a href={target} onClick={target === '#plan' ? onJumpPlan : undefined} className={linkClass}>{label}</a>
                 ) : (
                   <Link to={`/${target}`} className={linkClass}>{label}</Link>

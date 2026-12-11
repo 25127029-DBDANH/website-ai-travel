@@ -213,7 +213,8 @@ test('T-218 #9: a typed start address is geocoded on blur, or the step warns bef
     (route) => route.fulfill({ status: 200, contentType: 'image/png', body: transparentPng })
   );
 
-  await page.goto('/', { waitUntil: 'load' });
+  // #141: form lập lịch nằm ở trang /plan riêng.
+  await page.goto('/plan', { waitUntil: 'load' });
   const plan = page.locator('#plan');
   await plan.getByRole('heading', { level: 3, name: 'Mô tả chuyến đi', exact: true }).scrollIntoViewIfNeeded();
   await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();

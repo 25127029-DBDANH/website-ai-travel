@@ -72,7 +72,7 @@ export default function PlaceFacts({
             <span>{t('place.fact.hours')}</span>
           </dt>
           <dd className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="font-mono text-xs font-bold text-vn-ink tabular-nums">
+            <span className="text-xs font-bold text-vn-ink tabular-nums">
               {is24h ? '24/7' : `${place.openTime} – ${place.closeTime}`}
             </span>
             {statusLabel ? (

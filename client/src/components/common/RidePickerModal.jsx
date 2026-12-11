@@ -223,12 +223,14 @@ export default function RidePickerModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      data-lenis-prevent
       className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-vn-ink/70 p-3 sm:p-4"
       onClick={onClose}
     >
       <div
         ref={panelRef}
         tabIndex={-1}
+        data-lenis-prevent
         onClick={(e) => e.stopPropagation()}
         className="modal-panel relative flex max-h-[90dvh] w-full max-w-lg flex-col overflow-y-auto overscroll-contain rounded-3xl border border-vn-rule bg-vn-paper-hi p-5 shadow-soft outline-none sm:p-6"
       >
@@ -316,7 +318,7 @@ export default function RidePickerModal({
                     </span>
                   ) : null}
                 </span>
-                <span className="font-mono font-bold text-emerald-700 tabular-nums">
+                <span className="font-bold text-emerald-700 tabular-nums">
                   {t('ride.estimatedFare', { fare: formattedFare })}
                 </span>
               </div>
@@ -459,7 +461,7 @@ export default function RidePickerModal({
                         {primaryLabel ? `${primaryLabel} · ` : ''}{t(`ride.vehicles.${app.id}`)}
                       </span>
                       {fareInfo ? (
-                        <span className="mt-0.5 block font-mono text-[11px] font-bold text-slate-900 tabular-nums">
+                        <span className="mt-0.5 block text-[11px] font-bold text-slate-900 tabular-nums">
                           ~{formatVnd(primaryFareVnd, lang)}{' '}
                           <span className="font-sans font-normal text-slate-600">
                             ({t('ride.carSummaryLine', {

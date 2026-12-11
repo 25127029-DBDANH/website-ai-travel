@@ -1,10 +1,16 @@
-import { legColor } from '../../lib/routeColors.js';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AlertTriangle, ChevronDown, ChevronUp, Map as MapIcon, Maximize2 } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { translateKey, useI18n } from '../../i18n/I18nContext.jsx';
+import {
+  computeMidpointBearingDeg,
+  getLegVisualStyle,
+  getStopPinColor,
+  resolveDayLegStatuses,
+  ROUTE_STATE_COLORS
+} from '../../lib/tripMapRouteStyle.js';
 import { buildFollowTrack, tripMapMode } from '../../lib/tripMapFollow.js';
 import { readVehiclePreference, resolveTripVehicle } from '../landing/dayRouteMapLogic.js';
 import { FOLLOW_ZOOM, useTripFollowCamera } from './useTripFollowCamera.js';
@@ -107,6 +113,18 @@ export default function TripMap({
     [stops]
   );
   const hasPoints = points.length > 0;
+  const legStatuses = useMemo(
+    () =>
+      resolveDayLegStatuses({
+        stops: points.map(({ stop }) => stop),
+        hasStart: Boolean(start),
+        end: hasPoints ? end : null
+      }),
+    [points, start, end, hasPoints]
+  );
+  const hasNextLeg = legStatuses.includes('next');
+  const hasCompletedLeg = legStatuses.includes('completed');
+  const hasUpcomingLeg = legStatuses.includes('upcoming');
   const mapId = useId();
   const toggleRef = useRef(null);
   const vehicleRef = useRef(null);
@@ -318,30 +336,38 @@ export default function TripMap({
       return undefined;
     }
 
+    const nextStopIdx = points.findIndex(({ stop }) => !stop.visited);
     const bounds = L.latLngBounds([]);
-    for (const { stop, latlng, index } of points) {
+    for (const [ptIdx, { stop, latlng, index }] of points.entries()) {
       bounds.extend(latlng);
       const order = resolveStopOrder(stop.order_index, index);
       const safeOrder = Number(order);
-      const isAccepted = Boolean(stop.is_accepted);
       const isVisited = Boolean(stop.visited);
-      
-      const pinContent = isVisited 
-        ? '<span style="font-weight:900;font-size:15px;line-height:1;">✓</span>' 
-        : safeOrder;
+      const isNextStop = !isVisited && ptIdx === nextStopIdx;
+      const stopColor = getStopPinColor(safeOrder);
 
-      const pinClasses = isVisited
-        ? '!bg-vn-jade-ink !border-vn-paper-hi !text-white ring-2 ring-vn-jade-soft shadow-md'
-        : (isAccepted ? '!bg-vn-jade !border-vn-paper-hi !text-white' : '');
+      const pinClasses = [
+        'trip-map-pin',
+        'trip-map-pin--stop',
+        isNextStop ? 'trip-map-pin--next' : '',
+        isVisited ? 'trip-map-pin--visited' : ''
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const checkBadge = isVisited
+        ? '<span class="trip-map-pin-check" aria-hidden="true">✓</span>'
+        : '';
 
+      const pinTitle = isVisited ? 'Đã đi qua chặng này ✓' : `Chặng ${safeOrder}`;
       const icon = L.divIcon({
         className: 'trip-map-marker',
-        html: `<span class="trip-map-pin ${pinClasses}" title="${isVisited ? 'Đã đi qua chặng này ✓' : `Chặng ${safeOrder}`}">${pinContent}</span>`,
-        iconSize: [30, 30],
-        iconAnchor: [15, 15]
+        html: `<span class="${pinClasses}" title="${pinTitle}"><span class="trip-map-pin-body" style="background-color:${stopColor}"><span class="trip-map-pin-label">${safeOrder}</span></span>${checkBadge}</span>`,
+        iconSize: [30, 38],
+        iconAnchor: [15, 34]
       });
       const marker = L.marker(latlng, {
         icon,
+        zIndexOffset: isNextStop ? 250 : 50 + safeOrder,
         title: `${safeOrder}. ${stop.place_name}`,
         alt: stop.place_name
       }).addTo(map);
@@ -352,7 +378,7 @@ export default function TripMap({
           ? formatVnd(stop.estimated_cost, lang)
           : translateKey(lang, 'itinerary.free');
       const visitedBadge = isVisited
-        ? `<span style="background:#1F5E4D;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">${escapeHtml(translateKey(lang, 'itinerary.card.visited'))}</span>`
+        ? `<span style="background:#059669;color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">${escapeHtml(translateKey(lang, 'itinerary.card.visited'))}</span>`
         : '';
       const safeName = escapeHtml(stop.place_name);
       const safeDistrict = escapeHtml(stop.district || 'TP.HCM');
@@ -360,7 +386,7 @@ export default function TripMap({
       const safeStopOrder = escapeHtml(translateKey(lang, 'itinerary.map.stopOrder', { order }));
       const popupHtml = `
         <div style="font-family: inherit; min-width: 170px; padding: 2px;">
-          <div style="font-size: 10px; font-weight: 700; color: #5C5046; text-transform: uppercase;">${safeStopOrder} · ${safeSlot} ${visitedBadge}</div>
+          <div style="display:flex;align-items:center;gap:5px;font-size: 10px; font-weight: 700; color: #5C5046; text-transform: uppercase;"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${stopColor};"></span>${safeStopOrder} · ${safeSlot} ${visitedBadge}</div>
           <div style="font-size: 13px; font-weight: 800; color: #1D1915; margin: 2px 0 4px;">${safeName}</div>
           <div style="font-size: 11px; color: #463C34;">${safeDistrict} · <strong style="color: #8E2A20;">${escapeHtml(costStr)}</strong></div>
         </div>
@@ -401,9 +427,9 @@ export default function TripMap({
       const marker = L.marker(latlng, { title: startTooltip, alt: startTooltip,
         icon: L.divIcon({
           className: 'trip-map-marker',
-          html: `<span class="trip-map-pin">${sameStartEnd ? '◆⚑' : '◆'}</span>`,
-          iconSize: [30, 30],
-          iconAnchor: [15, 15]
+          html: `<span class="trip-map-pin trip-map-pin--anchor">${sameStartEnd ? '◆⚑' : '◆'}</span>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
         })
       }).bindTooltip(escapeHtml(startTooltip)).addTo(map);
       markersRef.current.push({ marker });
@@ -421,9 +447,9 @@ export default function TripMap({
           alt: endTooltip,
           icon: L.divIcon({
             className: 'trip-map-marker',
-            html: '<span class="trip-map-pin trip-map-pin--end">⚑</span>',
-            iconSize: [30, 30],
-            iconAnchor: [15, 15]
+            html: '<span class="trip-map-pin trip-map-pin--anchor trip-map-pin--end">⚑</span>',
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
           })
         }).bindTooltip(escapeHtml(endTooltip)).addTo(map);
         markersRef.current.push({ key: `${activeDay}-end`, marker, latlng });
@@ -431,40 +457,80 @@ export default function TripMap({
     }
     if (coordinates.length > 1) {
       const geometries = route?.legs.map(leg => leg.geometry) ||
-        coordinates.slice(1).map((end, index) => [coordinates[index], end]);
-      const real = route?.source === 'osrm';
+        coordinates.slice(1).map((endPt, index) => [coordinates[index], endPt]);
       polylineRef.current = L.layerGroup().addTo(map);
-      const style = { opacity: real ? 0.95 : 0.7, dashArray: real ? undefined : '6, 8' };
       if (trafficMode) {
         for (const geometry of geometries) {
-          L.polyline(geometry, { ...style, color: '#ea580c', weight: 9, interactive: false })
-            .addTo(polylineRef.current);
+          L.polyline(geometry, {
+            color: '#ea580c',
+            weight: 12,
+            opacity: 0.45,
+            lineCap: 'round',
+            lineJoin: 'round',
+            interactive: false
+          }).addTo(polylineRef.current);
         }
       }
       for (const [i, geometry] of geometries.entries()) {
-        const color = legColor(i);
-        const line = L.polyline(geometry, { ...style, color, weight: 4, className: 'trip-leg-line' })
-          .addTo(polylineRef.current);
-        legLines.current.push(line);
+        const status = legStatuses[i] || 'upcoming';
+        const style = getLegVisualStyle(status);
+        const casing = L.polyline(geometry, {
+          color: style.casingColor,
+          weight: style.casingWeight,
+          opacity: style.casingOpacity,
+          lineCap: 'round',
+          lineJoin: 'round',
+          interactive: false
+        }).addTo(polylineRef.current);
+        const line = L.polyline(geometry, {
+          color: style.color,
+          weight: style.weight,
+          opacity: style.opacity,
+          dashArray: style.dashArray || undefined,
+          lineCap: 'round',
+          lineJoin: 'round',
+          className: style.className
+        }).addTo(polylineRef.current);
+        line.getElement()?.setAttribute('data-leg-index', String(i));
+        legLines.current.push({ casing, line, status });
         line.bindTooltip(escapeHtml(translateKey(lang, 'trip.route.legTooltip', {
           n: i + 1, from: names[i], to: names[i + 1]
         })));
+        const bearing = computeMidpointBearingDeg(geometry);
+        const badgeGlyph = status === 'completed' ? `✓${i + 1}` : `→${i + 1}`;
+        const dirHtml = status === 'completed'
+          ? ''
+          : `<span class="trip-leg-dir" style="transform:rotate(${bearing}deg)"><span class="trip-leg-dir-arrow" style="color:${style.color}">▸</span></span>`;
         const icon = L.divIcon({
           className: 'trip-leg-marker',
-          html: `<span class="trip-leg-badge" style="background-color:${color}">${i + 1}</span>`,
-          iconSize: [22, 22], iconAnchor: [11, 11]
+          html: `<span class="trip-leg-badge-wrap"><span class="trip-leg-badge" style="background-color:${style.color}">${badgeGlyph}</span>${dirHtml}</span>`,
+          iconSize: [36, 22],
+          iconAnchor: [18, 11]
         });
         const badge = L.marker(line.getCenter(), { icon, interactive: false, keyboard: false,
           zIndexOffset: -1000 }).addTo(polylineRef.current);
-        badge.getElement().setAttribute('aria-hidden', 'true');
+        badge.getElement()?.setAttribute('aria-hidden', 'true');
         legBadges.push({ badge, geometry });
         bounds.extend(line.getBounds());
         if (trafficMode) line.bindPopup(escapeHtml(translateKey(lang, 'itinerary.map.rushPopupBody')));
       }
+      // Keep completed and active legs visually above thinner upcoming legs.
+      legLines.current
+        .filter((entry) => entry.status === 'completed')
+        .forEach(({ casing, line }) => {
+          casing.bringToFront();
+          line.bringToFront();
+        });
+      legLines.current
+        .filter((entry) => entry.status === 'next')
+        .forEach(({ casing, line }) => {
+          casing.bringToFront();
+          line.bringToFront();
+        });
     }
 
     // A very short leg puts its mid-line badge on top of the stop pins, so hide it
-    // until the leg is long enough on screen (pin 30px + badge 22px + gap).
+    // until the leg is long enough on screen (pin 30px + badge 24px + gap).
     const syncBadges = () => {
       if (!map._mapPane) return;
       legBadges.forEach(({ badge, geometry }) => {
@@ -477,17 +543,26 @@ export default function TripMap({
     syncBadges();
     map.on('zoomend', syncBadges);
     return () => map.off('zoomend', syncBadges);
-  }, [points, start, end, route, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider, reduced]);
+  }, [points, start, end, route, legStatuses, activeDay, collapsed, hasPoints, lang, trafficMode, preferredTileProvider, reduced]);
 
   useEffect(() => {
-    legLines.current.forEach((line, index) => {
+    const hasHighlight = highlightedLeg !== null;
+    legLines.current.forEach(({ casing, line, status }, index) => {
       const selected = index === highlightedLeg;
+      const nextStyle = getLegVisualStyle(status, {
+        isHighlighted: selected,
+        hasOtherHighlight: hasHighlight && !selected
+      });
+      casing.setStyle({
+        weight: nextStyle.casingWeight,
+        opacity: nextStyle.casingOpacity
+      });
       line.setStyle({
-        weight: selected ? 6 : 4,
-        opacity: highlightedLeg !== null && !selected ? 0.35 : route?.source === 'osrm' ? 0.95 : 0.7
+        weight: nextStyle.weight,
+        opacity: nextStyle.opacity
       });
     });
-  }, [highlightedLeg, points, start, end, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider, reduced]);
+  }, [highlightedLeg, points, start, end, route, legStatuses, activeDay, collapsed, lang, trafficMode, preferredTileProvider, reduced]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -634,6 +709,40 @@ export default function TripMap({
               aria-label={t('itinerary.map.title')}
               className="trip-map-leaflet h-full w-full"
             />
+            {legStatuses.length > 0 && !following && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-2 left-2 z-[400] flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl border border-vn-rule bg-vn-paper-hi/95 px-2.5 py-1.5 text-[10px] font-semibold text-vn-ink shadow-sm"
+              >
+                {hasCompletedLeg && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-[4px] w-4 rounded-full"
+                      style={{ backgroundColor: ROUTE_STATE_COLORS.completed }}
+                    />
+                    <span>{t('itinerary.map.legendVisited')}</span>
+                  </span>
+                )}
+                {hasNextLeg && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-0 w-4 border-t-[4px] border-dashed"
+                      style={{ borderColor: ROUTE_STATE_COLORS.next }}
+                    />
+                    <span>{t('itinerary.map.legendNext')}</span>
+                  </span>
+                )}
+                {hasUpcomingLeg && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className="inline-block h-0 w-4 border-t-[2px] border-dashed opacity-65"
+                      style={{ borderColor: ROUTE_STATE_COLORS.upcoming }}
+                    />
+                    <span>{t('itinerary.map.legendUpcoming')}</span>
+                  </span>
+                )}
+              </div>
+            )}
             {following && (
               <div
                 aria-hidden="true"

@@ -118,7 +118,7 @@ export default function AiWaitingPanel({ stage, images = [], t, headingRef, titl
             id={titleId}
             ref={headingRef}
             tabIndex={-1}
-            className="font-serif text-lg font-bold text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2"
+            className="text-lg font-bold text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2"
           >
             {t('form.wait.title')}
           </h3>
@@ -212,11 +212,13 @@ export function AiWaitingOverlay({ stage, images, t, onCancel }) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="trip-wait-title"
+      data-lenis-prevent
       className="modal-backdrop fixed inset-0 z-[100] flex items-center justify-center bg-vn-ink/60 p-4"
     >
       <section
         ref={panelRef}
         tabIndex={-1}
+        data-lenis-prevent
         className="modal-panel max-h-[90dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-vn-rule bg-vn-paper-hi p-5 shadow-soft outline-none sm:p-6"
       >
         <AiWaitingPanel stage={stage} images={images} t={t} headingRef={headingRef} />

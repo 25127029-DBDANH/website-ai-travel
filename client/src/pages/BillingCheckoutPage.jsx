@@ -246,7 +246,7 @@ export default function BillingCheckoutPage() {
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 py-3.5 text-xs">
                 <dt className="font-semibold text-vn-ink-2">{t('billing.checkout.orderId')}</dt>
-                <dd className="break-all font-mono font-semibold text-vn-ink-2">{payment.id}</dd>
+                <dd className="break-all font-semibold tabular-nums text-vn-ink-2">{payment.id}</dd>
               </div>
             </dl>
 
@@ -271,7 +271,7 @@ export default function BillingCheckoutPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <h2 className="font-serif text-lg font-bold text-vn-ink">
+                      <h2 className="text-lg font-bold text-vn-ink">
                         {t('billing.pricing.checkoutDisabledTitle')}
                       </h2>
                       <p className="mt-1 text-sm leading-relaxed text-vn-ink-2">
@@ -336,7 +336,7 @@ export default function BillingCheckoutPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-serif text-lg font-bold text-vn-ink">
+                      <h2 className="text-lg font-bold text-vn-ink">
                         {t('billing.checkout.successTitle')}
                       </h2>
                       <span className="inline-flex items-center gap-1 rounded-full bg-vn-lacquer px-2.5 py-0.5 text-[11px] font-bold text-white">
@@ -357,7 +357,7 @@ export default function BillingCheckoutPage() {
                   </div>
                 </div>
                 <div className="mt-5 flex flex-wrap gap-3">
-                  <Link to="/#plan" className="btn-lacquer !text-sm">
+                  <Link to="/plan" className="btn-lacquer !text-sm">
                     <span>{t('billing.checkout.planNow')}</span>
                     <ArrowRight
                       className="btn-lacquer-arrow h-4 w-4 shrink-0"
@@ -381,7 +381,7 @@ export default function BillingCheckoutPage() {
                     aria-hidden="true"
                   />
                   <div className="min-w-0 flex-1">
-                    <h2 className="font-serif text-lg font-bold text-vn-ink">
+                    <h2 className="text-lg font-bold text-vn-ink">
                       {t('billing.checkout.failTitle')}
                     </h2>
                     <p className="mt-1 text-sm leading-relaxed text-vn-ink-2">

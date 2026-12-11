@@ -1,5 +1,6 @@
 import { motion, useScroll, useTransform } from 'motion/react';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Link } from 'react-router-dom';
 import { usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { drawHeroPhotos } from '../../lib/heroPhotoRotation.js';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
@@ -451,12 +452,12 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
 
             <div className="mt-4 flex flex-col items-center gap-3 border-t border-vn-rule/80 pt-3.5 sm:mt-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5 sm:pt-4">
               <div className="inline-flex w-full flex-col items-center gap-2 sm:w-fit sm:shrink-0">
-                <a href="#plan" onClick={onJumpPlan} className="btn-lacquer w-full sm:w-auto sm:whitespace-nowrap">
+                <Link to="/plan" className="btn-lacquer w-full sm:w-auto sm:whitespace-nowrap">
                   {t('hero.cta')}
                   <span aria-hidden="true" className="btn-lacquer-arrow">
                     →
                   </span>
-                </a>
+                </Link>
                 <span className="w-full text-center text-[14.5px] font-medium text-vn-ink">
                   {t('hero.noAccount')}
                 </span>

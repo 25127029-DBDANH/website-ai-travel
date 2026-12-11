@@ -41,8 +41,9 @@ test.describe('mobile day map', () => {
     await expect(open).toHaveAttribute('aria-expanded', 'false');
     const map = page.locator('section[data-map-mode]');
     const leaflet = map.locator('.leaflet-container');
-    // OSRM legs are solid. The initial estimated legs are dashed and their pins get replaced.
-    await expect(leaflet.locator('.trip-leg-line:not([stroke-dasharray])')).toHaveCount(2);
+    // Unvisited OSRM legs are rendered as animated dashed polylines; wait for OSRM route load.
+    await expect(map.getByText('Estimated route')).toHaveCount(0);
+    await expect(leaflet.locator('.trip-leg-line')).toHaveCount(2);
     const credit = leaflet.locator('.leaflet-control-attribution');
     async function expectCompactCredit() {
       await expect(credit).toBeVisible();

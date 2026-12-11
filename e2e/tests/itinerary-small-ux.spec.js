@@ -37,7 +37,8 @@ test('quick-fill sentence only pre-fills: the wizard opens page 1 and Next walks
     if (request.method() === 'POST' && request.url().includes('/api/v1/ai/concept')) conceptPosts += 1;
   });
 
-  await page.goto('/', { waitUntil: 'load' });
+  // #141: form lập lịch nằm ở trang /plan riêng.
+  await page.goto('/plan', { waitUntil: 'load' });
   const plan = page.locator('#plan');
   const intro = plan.getByRole('heading', { level: 3, name: 'Mô tả chuyến đi', exact: true });
   await intro.scrollIntoViewIfNeeded();
@@ -57,8 +58,10 @@ test('quick-fill sentence only pre-fills: the wizard opens page 1 and Next walks
   await expect(plan.getByRole('heading', { level: 3, name: 'Thông tin đoàn', exact: true })).toBeVisible();
   await expect(plan.locator('#trip-group-size')).toContainText('4 người');
   await next.click();
-  await expect(plan.getByRole('heading', { level: 3, name: 'Ngân sách & tuỳ chọn', exact: true })).toBeVisible();
+  await expect(plan.getByRole('heading', { level: 3, name: 'Ngân sách', exact: true })).toBeVisible();
   await expect(plan.locator('#trip-budget')).toHaveValue(/^3[.,]?000[.,]?000$/);
+  await next.click();
+  await expect(plan.getByRole('heading', { level: 3, name: 'Tuỳ chọn', exact: true })).toBeVisible();
   await expect(plan.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true })).toBeVisible();
   expect(conceptPosts).toBe(0);
 });

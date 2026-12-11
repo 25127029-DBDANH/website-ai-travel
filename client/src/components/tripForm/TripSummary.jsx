@@ -80,12 +80,17 @@ function buildRows(form, t, lang, budgetDraft = null) {
     { id: 'group', step: 'who', label: t('form.summary.group'), value: groupTags.join(' · ') },
     {
       id: 'budget',
-      step: 'vibe',
+      step: 'budget',
       label: t('form.summary.budget'),
       value: formatVnd(effectiveBudget, lang),
       sub: t('form.summary.perPersonDay', { amount: compactVnd(perPersonPerDay, lang) })
     },
-    ...(extras.length ? [{ id: 'extras', step: 'vibe', label: t('form.summary.extras'), value: extras.join(' · ') }] : [])
+    {
+      id: 'extras',
+      step: 'options',
+      label: t('form.summary.optionsLabel'),
+      value: extras.length ? extras.join(' · ') : t('form.summary.optionsDefault')
+    }
   ];
 }
 

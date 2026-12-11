@@ -128,11 +128,12 @@ test('issue #120 i18n keys exist across all 5 languages with {maxDays} placehold
   assert.ok(!translations.en['form.sentence.missing'].includes('kept the current values'));
 });
 
-// T-213: điền nhanh không còn nhảy cóc tới bước còn thiếu / bước cuối.
+// T-213: điền nhanh không còn nhảy cóc tới bước còn thiếu / bước cuối; vẫn giữ banner nâng cấp khi vượt số ngày.
 test('wizard UI opens QUICK_FILL_STEP after quick fill (no skipping) and preserves upgrade banner on days_locked', () => {
   const tripFormSrc = fs.readFileSync(path.join(ROOT, 'src/components/TripForm.jsx'), 'utf8');
   assert.match(tripFormSrc, /goToStep\(QUICK_FILL_STEP\);/);
   assert.doesNotMatch(tripFormSrc, /firstIncompleteStep/);
+  assert.match(tripFormSrc, /targetErrors\.days === 'days_locked'/);
 
   const whenWhereSrc = fs.readFileSync(path.join(ROOT, 'src/components/tripForm/StepWhenWhere.jsx'), 'utf8');
   assert.match(whenWhereSrc, /errors\?\.days === 'days_locked'/);

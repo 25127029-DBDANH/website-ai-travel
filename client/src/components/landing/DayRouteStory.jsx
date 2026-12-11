@@ -288,7 +288,7 @@ export default function DayRouteStory({ catalogPlaces }) {
               className="editorial-h2 text-[clamp(32px,6vw,54px)] text-vn-ink"
             >
               {t('landing.day.title')}{' '}
-              <em className="text-vn-lacquer-deep italic tabular-nums">
+              <em className="not-italic text-vn-lacquer-deep tabular-nums">
                 {t('landing.day.titleAccent', { amount: roundedDayTotal })}
               </em>
             </h2>
@@ -565,10 +565,10 @@ export default function DayRouteStory({ catalogPlaces }) {
                     isActive ? 'border-vn-lacquer' : 'border-vn-rule'
                   )}
                 >
-                  <time className="row-span-2 whitespace-nowrap font-serif text-xl tabular-nums sm:text-2xl">
+                  <time className="row-span-2 whitespace-nowrap text-xl font-bold tabular-nums sm:text-2xl">
                     {formatClockTime(stop.time, prefs.timeFormat)}
                   </time>
-                  <span id={`day-name-${idx}`} className="font-serif text-xl leading-tight text-vn-ink">{name}</span>
+                  <span id={`day-name-${idx}`} className="text-xl font-bold leading-tight text-vn-ink">{name}</span>
                   <span className="text-sm text-vn-ink-2">{district} · {formatLandingVnd(stop.foodCost, lang)}</span>
                 </button>
               </li>
