@@ -18,7 +18,7 @@ import { cn } from '../../lib/cn.js';
 import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl, resolveCoords } from '../../lib/externalApps.js';
 import { formatDayLabel, formatDistance, formatVnd } from '../../lib/format.js';
 import { resolveEffectiveGoogleMapsMode } from '../../lib/itineraryAdaptive.js';
-import { formatStopUnitCost } from '../../lib/tripSummary.js';
+import { formatStopUnitCost, stopDurationMinutes } from '../../lib/tripSummary.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import DayAnchorModal from '../itinerary/DayAnchorModal.jsx';
 import CheckinModal from './CheckinModal.jsx';
@@ -308,7 +308,7 @@ export default function LiveCompanionView({
                   <span>
                     {t('companion.live.durationPrefix')}{' '}
                     <strong>
-                      {t('itinerary.transit.durationMin', { min: nextStop.suggested_duration || 90 })}
+                      {t('itinerary.transit.durationMin', { min: stopDurationMinutes(nextStop) })}
                     </strong>
                   </span>
                 </div>

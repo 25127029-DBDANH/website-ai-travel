@@ -32,12 +32,21 @@ import { translateApiError } from '../lib/errors.js';
 import {
   adjustBudgetWithDayAnchors,
   applyDayAnchorsToItems,
+  clearLegacyDayAnchors,
   computeReturnLegs,
   readDayAnchors,
   resolveAllDayAnchors,
-  saveDayAnchors
+  sanitizeDayAnchors
 } from '../lib/dayAnchors.js';
 import { formatVnd } from '../lib/format.js';
+import {
+  clampAnchorTransit,
+  normalizeCompanion,
+  planLegacyAnchorMigration,
+  togglePacked
+} from '../lib/tripCompanion.js';
+
+const EMPTY_COMPANION = normalizeCompanion(null);
 
 function PageShell({ children }) {
   return (
@@ -76,7 +85,10 @@ export default function TripPage() {
   const [trip, setTrip] = useState(null);
   const [items, setItems] = useState([]);
   const [budget, setBudget] = useState(null);
-  const [dayAnchors, setDayAnchors] = useState(() => readDayAnchors(id));
+  // T-218: expenses, day anchors and packing are stored with the trip on the backend.
+  const [companion, setCompanion] = useState(EMPTY_COMPANION);
+  const [companionReady, setCompanionReady] = useState(false);
+  const dayAnchors = companion.anchors;
   const [activeDay, setActiveDay] = useState(1);
   const [loading, setLoading] = useState(true);
   const [swappingKey, setSwappingKey] = useState(null);
@@ -95,19 +107,65 @@ export default function TripPage() {
   const aiNoticeHandledRef = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
+  const idRef = useRef(id);
+  idRef.current = id;
+  const companionRef = useRef(EMPTY_COMPANION);
+  const companionQueueRef = useRef(Promise.resolve());
+  const canPersistCompanionRef = useRef(false);
 
-  useEffect(() => {
-    setDayAnchors(readDayAnchors(id));
-  }, [id]);
+  // Saves run one after another so an older PATCH never lands after a newer one.
+  const persistCompanion = useCallback((patch) => {
+    if (!canPersistCompanionRef.current) return Promise.resolve(false);
+    const tripId = idRef.current;
+    const run = companionQueueRef.current.then(async () => {
+      try {
+        const res = await api.updateTripCompanion(tripId, patch);
+        if (tripId === idRef.current && res?.budget_summary) setBudget(res.budget_summary);
+        return true;
+      } catch {
+        if (tripId === idRef.current) {
+          setToast({ message: tRef.current('trip.companion.saveError'), tone: 'error' });
+        }
+        return false;
+      }
+    });
+    companionQueueRef.current = run;
+    return run;
+  }, []);
+
+  const updateCompanion = useCallback(
+    (section, updater) => {
+      const prevValue = companionRef.current[section];
+      const nextValue = typeof updater === 'function' ? updater(prevValue) : updater;
+      const next = { ...companionRef.current, [section]: nextValue };
+      companionRef.current = next;
+      setCompanion(next);
+      return persistCompanion({ [section]: nextValue });
+    },
+    [persistCompanion]
+  );
 
   const updateDayAnchors = useCallback(
     (updater) => {
-      setDayAnchors((prev) => {
-        const nextRaw = typeof updater === 'function' ? updater(prev) : updater;
-        return saveDayAnchors(id, nextRaw);
-      });
+      updateCompanion('anchors', (prev) =>
+        sanitizeDayAnchors(typeof updater === 'function' ? updater(prev) : updater)
+      );
     },
-    [id]
+    [updateCompanion]
+  );
+
+  const handleExpenseStateChange = useCallback(
+    (updater) => {
+      updateCompanion('expenses', updater);
+    },
+    [updateCompanion]
+  );
+
+  const handleTogglePacked = useCallback(
+    (itemId) => {
+      updateCompanion('packing', (prev) => togglePacked(prev, itemId));
+    },
+    [updateCompanion]
   );
 
   const handleSetDayStart = useCallback(
@@ -238,6 +296,15 @@ export default function TripPage() {
     [trip, items, budget, effectiveItems, returnLegs]
   );
 
+  // My Trips reads the backend total; keep the anchor leg cost stored there equal to the
+  // one this page computes so both show the same number (T-218 #10).
+  const anchorTransitCost = clampAnchorTransit(effectiveBudget?.anchor_transit_cost);
+  useEffect(() => {
+    if (!companionReady || !trip || loading) return;
+    if (anchorTransitCost === companionRef.current.anchor_transit_vnd) return;
+    updateCompanion('anchor_transit_vnd', anchorTransitCost);
+  }, [companionReady, trip, loading, anchorTransitCost, updateCompanion]);
+
   const dismissToast = useCallback(() => setToast(null), []);
 
   const loadTrip = useCallback(async () => {
@@ -251,6 +318,25 @@ export default function TripPage() {
       setTrip(tripData.trip);
       setItems(tripData.itinerary_items || []);
       setBudget(tripData.budget_summary || null);
+
+      const persistable = tripData.trip?.source !== 'demo' && id !== 'demo';
+      let loadedCompanion = normalizeCompanion(tripData.companion);
+      const migration = persistable
+        ? planLegacyAnchorMigration(loadedCompanion.anchors, readDayAnchors(id))
+        : { upload: null, clearLegacy: false };
+      if (migration.upload) loadedCompanion = { ...loadedCompanion, anchors: migration.upload };
+      companionRef.current = loadedCompanion;
+      canPersistCompanionRef.current = persistable;
+      setCompanion(loadedCompanion);
+      setCompanionReady(persistable);
+      if (migration.upload) {
+        // One-time hand-off: the old key is removed only once the backend has the data.
+        persistCompanion({ anchors: migration.upload }).then((saved) => {
+          if (saved) clearLegacyDayAnchors(id);
+        });
+      } else if (migration.clearLegacy) {
+        clearLegacyDayAnchors(id);
+      }
     } catch (error) {
       if (token !== requestIdRef.current) return;
       if (error instanceof ApiError && error.status === 404) {
@@ -261,12 +347,16 @@ export default function TripPage() {
     } finally {
       if (token === requestIdRef.current) setLoading(false);
     }
-  }, [id]);
+  }, [id, persistCompanion]);
 
   useEffect(() => {
     setTrip(null);
     setItems([]);
     setBudget(null);
+    companionRef.current = EMPTY_COMPANION;
+    canPersistCompanionRef.current = false;
+    setCompanion(EMPTY_COMPANION);
+    setCompanionReady(false);
     setActiveDay(1);
     setSwappingKey(null);
     setToast(null);
@@ -626,6 +716,8 @@ export default function TripPage() {
                 onSetDayEnd={handleSetDayEnd}
                 onClearDayEnd={handleClearDayEnd}
                 onToggleReturnVisited={handleToggleReturnVisited}
+                packedItems={companion.packing}
+                onTogglePacked={handleTogglePacked}
                 duplicating={duplicating}
                 swappingKey={swappingKey}
                 loading={false}
@@ -657,7 +749,15 @@ export default function TripPage() {
 
           {viewMode === 'expense' && (
             <div className="w-full">
-              <ExpenseTrackerView trip={trip} items={effectiveItems} returnLegs={returnLegs} />
+              <ExpenseTrackerView
+                trip={trip}
+                items={effectiveItems}
+                returnLegs={returnLegs}
+                expenseState={companion.expenses}
+                onExpenseStateChange={handleExpenseStateChange}
+                activeDay={activeDay}
+                dayCount={effectiveDayCount}
+              />
             </div>
           )}
 

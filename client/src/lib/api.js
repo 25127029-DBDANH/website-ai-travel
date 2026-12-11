@@ -1735,7 +1735,11 @@ function cacheBackendTrip(trip, items) {
   const state = readState();
   const existing = state.trips?.[trip.id]?.trip || {};
   const cachedTrip = { ...existing, ...trip };
-  state.trips = { ...state.trips, [trip.id]: { trip: cachedTrip, items: items || [] } };
+  const companion = state.trips?.[trip.id]?.companion;
+  state.trips = {
+    ...state.trips,
+    [trip.id]: { trip: cachedTrip, items: items || [], ...(companion ? { companion } : {}) }
+  };
   save(state);
   return { trip: cachedTrip, items: items || [] };
 }
@@ -1744,7 +1748,8 @@ function cacheBackendItems(tripId, items, tripUpdates = {}) {
   const state = readState();
   const existing = state.trips?.[tripId]?.trip || { id: tripId };
   const trip = { ...existing, ...tripUpdates };
-  state.trips = { ...state.trips, [tripId]: { trip, items } };
+  const companion = state.trips?.[tripId]?.companion;
+  state.trips = { ...state.trips, [tripId]: { trip, items, ...(companion ? { companion } : {}) } };
   save(state);
   return { items, budget_summary: budgetFor(trip, items) };
 }
@@ -1755,7 +1760,25 @@ function getLocalTripData(tripId) {
     trip: entry.trip,
     itinerary_items: entry.items || [],
     budget_summary: summarize(entry.trip, entry.items || []),
+    companion: entry.companion || null,
   };
+}
+
+// T-218: offline (no backend) copy of PATCH /trips/{id}/companion: each section sent
+// replaces that section.
+const COMPANION_SECTIONS = ['expenses', 'anchors', 'packing', 'anchor_transit_vnd'];
+
+function updateLocalCompanion(tripId, patch = {}) {
+  const state = readState();
+  const entry = state.trips?.[tripId];
+  if (!entry) throw new ApiError('Trip not found', 'NOT_FOUND', 404);
+  const next = { ...(entry.companion || {}) };
+  for (const key of COMPANION_SECTIONS) {
+    if (patch[key] !== undefined && patch[key] !== null) next[key] = patch[key];
+  }
+  state.trips = { ...state.trips, [tripId]: { ...entry, companion: next } };
+  save(state);
+  return { companion: next, budget_summary: summarize(entry.trip, entry.items || []) };
 }
 
 async function getBackendTrip(tripId) {
@@ -2730,6 +2753,20 @@ export const api = {
   },
 
   getTrip: getBackendTrip,
+
+  // T-218: expenses, day anchors and packing of a trip (owner only, never shared).
+  getTripCompanion: async (id) => {
+    if (!isBackendEnabled()) {
+      const local = getLocalTripData(id);
+      return { companion: local.companion, budget_summary: local.budget_summary };
+    }
+    return request('GET', `/api/v1/trips/${id}/companion`);
+  },
+
+  updateTripCompanion: async (id, patch = {}) => {
+    if (!isBackendEnabled()) return updateLocalCompanion(id, patch);
+    return request('PATCH', `/api/v1/trips/${id}/companion`, patch);
+  },
 
   updateTrip: async (id, updates) => {
     if (!isBackendEnabled()) {

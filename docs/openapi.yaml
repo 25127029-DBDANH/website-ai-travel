@@ -480,6 +480,86 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/trips/{trip_id}/companion:
+    get:
+      tags:
+      - trips
+      summary: Get Trip Companion
+      operationId: get_trip_companion_api_v1_trips__trip_id__companion_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: trip_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Trip Id
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripCompanionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+    patch:
+      tags:
+      - trips
+      summary: Update Trip Companion
+      description: Replace only the sections sent; the itinerary itself is never touched here.
+      operationId: update_trip_companion_api_v1_trips__trip_id__companion_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: trip_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Trip Id
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TripCompanionPatch'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripCompanionResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/trips/{trip_id}/clone:
     post:
       tags:
@@ -1485,6 +1565,157 @@ components:
       required:
       - kinds
       title: ActivityAvailability
+    CompanionAnchorEnd:
+      properties:
+        mode:
+          type: string
+          enum:
+          - return_start
+          - custom
+          title: Mode
+        label:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Label
+        lat:
+          anyOf:
+          - type: number
+            maximum: 12.0
+            minimum: 8.0
+          - type: 'null'
+          title: Lat
+        lng:
+          anyOf:
+          - type: number
+            maximum: 108.0
+            minimum: 104.0
+          - type: 'null'
+          title: Lng
+        visited:
+          type: boolean
+          title: Visited
+          default: false
+      additionalProperties: false
+      type: object
+      required:
+      - mode
+      title: CompanionAnchorEnd
+    CompanionAnchorPoint:
+      properties:
+        mode:
+          type: string
+          const: custom
+          title: Mode
+          default: custom
+        label:
+          type: string
+          maxLength: 200
+          title: Label
+          default: ''
+        lat:
+          type: number
+          maximum: 12.0
+          minimum: 8.0
+          title: Lat
+        lng:
+          type: number
+          maximum: 108.0
+          minimum: 104.0
+          title: Lng
+      additionalProperties: false
+      type: object
+      required:
+      - lat
+      - lng
+      title: CompanionAnchorPoint
+    CompanionCustomExpense:
+      properties:
+        id:
+          type: string
+          pattern: ^custom-[A-Za-z0-9_-]{1,64}$
+          title: Id
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+          title: Name
+        amount:
+          type: integer
+          maximum: 1000000000.0
+          minimum: 0.0
+          title: Amount
+        category:
+          type: string
+          enum:
+          - transport
+          - food
+          - cafe
+          - sightseeing
+          - other
+          title: Category
+          default: other
+        day_number:
+          type: integer
+          maximum: 14.0
+          minimum: 1.0
+          title: Day Number
+          default: 1
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - name
+      - amount
+      title: CompanionCustomExpense
+    CompanionDayAnchor:
+      properties:
+        start:
+          anyOf:
+          - $ref: '#/components/schemas/CompanionAnchorPoint'
+          - type: 'null'
+        end:
+          anyOf:
+          - $ref: '#/components/schemas/CompanionAnchorEnd'
+          - type: 'null'
+      additionalProperties: false
+      type: object
+      title: CompanionDayAnchor
+    CompanionExpenseOverride:
+      properties:
+        actual:
+          type: integer
+          maximum: 1000000000.0
+          minimum: 0.0
+          title: Actual
+      additionalProperties: false
+      type: object
+      required:
+      - actual
+      title: CompanionExpenseOverride
+    CompanionExpenses:
+      properties:
+        overrides:
+          additionalProperties:
+            $ref: '#/components/schemas/CompanionExpenseOverride'
+          type: object
+          title: Overrides
+        removed:
+          items:
+            type: string
+          type: array
+          maxItems: 400
+          title: Removed
+        custom:
+          items:
+            $ref: '#/components/schemas/CompanionCustomExpense'
+          type: array
+          maxItems: 100
+          title: Custom
+      additionalProperties: false
+      type: object
+      title: CompanionExpenses
     SessionCounts:
       properties:
         morning:
@@ -1647,6 +1878,10 @@ components:
           type: string
           title: Health
           default: under_budget
+        anchor_transit_cost:
+          type: integer
+          title: Anchor Transit Cost
+          default: 0
       type: object
       title: BudgetSummary
     CheckoutRequest:
@@ -2649,6 +2884,73 @@ components:
       - end_time
       title: TransitInfoResponse
       description: Thông tin chặng di chuyển do backend bổ sung cho mỗi điểm.
+    TripCompanion:
+      properties:
+        expenses:
+          $ref: '#/components/schemas/CompanionExpenses'
+        anchors:
+          additionalProperties:
+            $ref: '#/components/schemas/CompanionDayAnchor'
+          type: object
+          title: Anchors
+        packing:
+          items:
+            type: string
+          type: array
+          maxItems: 30
+          title: Packing
+        anchor_transit_vnd:
+          type: integer
+          maximum: 100000000.0
+          minimum: -100000000.0
+          title: Anchor Transit Vnd
+          default: 0
+      type: object
+      title: TripCompanion
+      description: Owner-only companion data of a trip (never part of the public share view).
+    TripCompanionPatch:
+      properties:
+        expenses:
+          anyOf:
+          - $ref: '#/components/schemas/CompanionExpenses'
+          - type: 'null'
+        anchors:
+          anyOf:
+          - additionalProperties:
+              $ref: '#/components/schemas/CompanionDayAnchor'
+            type: object
+          - type: 'null'
+          title: Anchors
+        packing:
+          anyOf:
+          - items:
+              type: string
+            type: array
+            maxItems: 30
+          - type: 'null'
+          title: Packing
+        anchor_transit_vnd:
+          anyOf:
+          - type: integer
+            maximum: 100000000.0
+            minimum: -100000000.0
+          - type: 'null'
+          title: Anchor Transit Vnd
+      additionalProperties: false
+      type: object
+      title: TripCompanionPatch
+      description: 'Partial update: every section sent replaces that section, others are kept.'
+    TripCompanionResponse:
+      properties:
+        companion:
+          $ref: '#/components/schemas/TripCompanion'
+        budget_summary:
+          $ref: '#/components/schemas/BudgetSummary'
+      type: object
+      required:
+      - companion
+      - budget_summary
+      title: TripCompanionResponse
     TripConceptRequest:
       properties:
         language:
@@ -2868,6 +3170,10 @@ components:
           title: Itinerary Items
         budget_summary:
           $ref: '#/components/schemas/BudgetSummary'
+        companion:
+          anyOf:
+          - $ref: '#/components/schemas/TripCompanion'
+          - type: 'null'
       type: object
       required:
       - trip

@@ -81,6 +81,30 @@ export function shouldShowExpenseDiff(expense) {
   return Boolean(expense?.isRecorded);
 }
 
+// T-218 #13: the stop's own time slot decides how long it lasts (a 60-minute slot is 60
+// minutes), not a fixed 90-minute default.
+function hhmmToMinutes(value) {
+  const match = /^\s*(\d{1,2}):(\d{2})/.exec(String(value || ''));
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const mins = Number(match[2]);
+  if (hours > 23 || mins > 59) return null;
+  return hours * 60 + mins;
+}
+
+export function stopDurationMinutes(stop, fallback = 60) {
+  const start = hhmmToMinutes(stop?.start_time);
+  const end = hhmmToMinutes(stop?.end_time);
+  if (start !== null && end !== null && end > start) return end - start;
+  const slot = String(stop?.time_slot || '').split(/\s*[-–]\s*/);
+  const slotStart = hhmmToMinutes(slot[0]);
+  const slotEnd = hhmmToMinutes(slot[1]);
+  if (slotStart !== null && slotEnd !== null && slotEnd > slotStart) return slotEnd - slotStart;
+  const suggested = Math.round(Number(stop?.suggested_duration));
+  if (Number.isFinite(suggested) && suggested > 0) return suggested;
+  return fallback;
+}
+
 export function formatStopUnitCost(estimatedCost, memberCount, formatVndFn, lang, t) {
   const cost = Number(estimatedCost) || 0;
   if (cost <= 0) return t('itinerary.free');

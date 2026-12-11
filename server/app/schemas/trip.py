@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
@@ -246,12 +246,209 @@ class BudgetSummary(BaseModel):
     per_person_estimated: int = 0
     percentage: int = 0
     health: str = "under_budget"
+    # T-218: transit cost added by the owner's per-day start/return anchors (already
+    # included in transit_cost and total_estimated). Can be negative.
+    anchor_transit_cost: int = 0
+
+
+# ---------------------------------------------------------------------------
+# T-218: companion data (expenses, day anchors, packing) stored per trip
+# ---------------------------------------------------------------------------
+COMPANION_MAX_JSON_CHARS = 64_000
+_MAX_VND = 1_000_000_000
+_MAX_ANCHOR_DELTA_VND = 100_000_000
+_ROW_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,96}$")
+_PACKING_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+ExpenseCategory = Literal["transport", "food", "cafe", "sightseeing", "other"]
+
+
+def _check_row_id(value: str) -> str:
+    if not isinstance(value, str) or not _ROW_ID_RE.fullmatch(value):
+        raise ValueError("Invalid expense row id.")
+    return value
+
+
+class CompanionExpenseOverride(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    actual: int = Field(ge=0, le=_MAX_VND)
+
+    @field_validator("actual", mode="before")
+    @classmethod
+    def _reject_bool(cls, value: Any) -> Any:
+        return _reject_bool_value(value)
+
+
+class CompanionCustomExpense(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^custom-[A-Za-z0-9_-]{1,64}$")
+    name: str = Field(min_length=1, max_length=120)
+    amount: int = Field(ge=0, le=_MAX_VND)
+    category: ExpenseCategory = "other"
+    day_number: int = Field(default=1, ge=1, le=14)
+
+    @field_validator("amount", "day_number", mode="before")
+    @classmethod
+    def _reject_bool(cls, value: Any) -> Any:
+        return _reject_bool_value(value)
+
+    @field_validator("name")
+    @classmethod
+    def _strip_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Expense name must not be blank.")
+        return cleaned
+
+
+class CompanionExpenses(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    overrides: dict[str, CompanionExpenseOverride] = Field(default_factory=dict)
+    removed: list[str] = Field(default_factory=list, max_length=400)
+    custom: list[CompanionCustomExpense] = Field(default_factory=list, max_length=100)
+
+    @field_validator("overrides")
+    @classmethod
+    def _check_overrides(
+        cls, value: dict[str, CompanionExpenseOverride]
+    ) -> dict[str, CompanionExpenseOverride]:
+        if len(value) > 400:
+            raise ValueError("Too many expense overrides.")
+        for key in value:
+            _check_row_id(key)
+        return value
+
+    @field_validator("removed")
+    @classmethod
+    def _check_removed(cls, value: list[str]) -> list[str]:
+        return list(dict.fromkeys(_check_row_id(item) for item in value))
+
+    @field_validator("custom")
+    @classmethod
+    def _unique_custom_ids(
+        cls, value: list[CompanionCustomExpense]
+    ) -> list[CompanionCustomExpense]:
+        ids = [item.id for item in value]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Duplicate custom expense id.")
+        return value
+
+
+class CompanionAnchorPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["custom"] = "custom"
+    label: str = Field(default="", max_length=200)
+    lat: float = Field(ge=8.0, le=12.0, allow_inf_nan=False)
+    lng: float = Field(ge=104.0, le=108.0, allow_inf_nan=False)
+
+
+class CompanionAnchorEnd(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["return_start", "custom"]
+    label: str | None = Field(default=None, max_length=200)
+    lat: float | None = Field(default=None, ge=8.0, le=12.0, allow_inf_nan=False)
+    lng: float | None = Field(default=None, ge=104.0, le=108.0, allow_inf_nan=False)
+    visited: bool = False
+
+    @model_validator(mode="after")
+    def _custom_needs_coords(self) -> CompanionAnchorEnd:
+        if self.mode == "custom" and (self.lat is None or self.lng is None):
+            raise ValueError("A custom end anchor needs lat and lng.")
+        if self.mode == "return_start":
+            self.label = None
+            self.lat = None
+            self.lng = None
+        return self
+
+
+class CompanionDayAnchor(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: CompanionAnchorPoint | None = None
+    end: CompanionAnchorEnd | None = None
+
+
+def _check_anchor_days(value: dict[str, CompanionDayAnchor]) -> dict[str, CompanionDayAnchor]:
+    cleaned: dict[str, CompanionDayAnchor] = {}
+    for key, entry in value.items():
+        if not re.fullmatch(r"\d{1,2}", key) or not 1 <= int(key) <= 14:
+            raise ValueError("Anchor day must be between 1 and 14.")
+        if entry.start is not None or entry.end is not None:
+            cleaned[str(int(key))] = entry
+    return cleaned
+
+
+def _check_packing(value: list[str]) -> list[str]:
+    for item in value:
+        if not isinstance(item, str) or not _PACKING_ID_RE.fullmatch(item):
+            raise ValueError("Invalid packing item id.")
+    return list(dict.fromkeys(value))
+
+
+class TripCompanion(BaseModel):
+    """Owner-only companion data of a trip (never part of the public share view)."""
+
+    expenses: CompanionExpenses = Field(default_factory=CompanionExpenses)
+    anchors: dict[str, CompanionDayAnchor] = Field(default_factory=dict)
+    packing: list[str] = Field(default_factory=list, max_length=30)
+    anchor_transit_vnd: int = Field(default=0, ge=-_MAX_ANCHOR_DELTA_VND, le=_MAX_ANCHOR_DELTA_VND)
+
+    @field_validator("anchors")
+    @classmethod
+    def _anchor_days(cls, value: dict[str, CompanionDayAnchor]) -> dict[str, CompanionDayAnchor]:
+        return _check_anchor_days(value)
+
+    @field_validator("packing")
+    @classmethod
+    def _packing_ids(cls, value: list[str]) -> list[str]:
+        return _check_packing(value)
+
+
+class TripCompanionPatch(BaseModel):
+    """Partial update: every section sent replaces that section, others are kept."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expenses: CompanionExpenses | None = None
+    anchors: dict[str, CompanionDayAnchor] | None = None
+    packing: list[str] | None = Field(default=None, max_length=30)
+    anchor_transit_vnd: int | None = Field(
+        default=None, ge=-_MAX_ANCHOR_DELTA_VND, le=_MAX_ANCHOR_DELTA_VND
+    )
+
+    @field_validator("anchors")
+    @classmethod
+    def _anchor_days(
+        cls, value: dict[str, CompanionDayAnchor] | None
+    ) -> dict[str, CompanionDayAnchor] | None:
+        return None if value is None else _check_anchor_days(value)
+
+    @field_validator("packing")
+    @classmethod
+    def _packing_ids(cls, value: list[str] | None) -> list[str] | None:
+        return None if value is None else _check_packing(value)
+
+    @field_validator("anchor_transit_vnd", mode="before")
+    @classmethod
+    def _reject_bool(cls, value: Any) -> Any:
+        return _reject_bool_value(value)
+
+
+class TripCompanionResponse(BaseModel):
+    companion: TripCompanion
+    budget_summary: BudgetSummary
 
 
 class TripDetailOut(BaseModel):
     trip: TripOut
     itinerary_items: list[dict[str, Any]] = Field(default_factory=list)
     budget_summary: BudgetSummary = Field(default_factory=BudgetSummary)
+    # T-218: owner view only; None on the public share view and the demo trip.
+    companion: TripCompanion | None = None
 
 
 class TripListOut(BaseModel):

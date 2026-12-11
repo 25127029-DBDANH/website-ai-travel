@@ -53,6 +53,7 @@ COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("trips", "start_lat", "FLOAT"),
     ("trips", "start_lng", "FLOAT"),
     ("trips", "swap_options_json", "TEXT"),
+    ("trips", "companion_json", "TEXT"),
 )
 
 # Declarative list of indexes: (index_name, table, column_or_columns, is_unique)
