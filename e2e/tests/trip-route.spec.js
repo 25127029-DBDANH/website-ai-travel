@@ -93,10 +93,14 @@ test('three legs share numbers and colors between map and itinerary', async ({ p
     } }));
   await page.goto('/trip/t114');
   const paths = page.locator('.trip-leg-line');
-  const badges = page.locator('.trip-leg-marker .trip-leg-badge');
+  const mapBadges = page.locator('.trip-leg-marker .trip-leg-badge');
   await expect(paths).toHaveCount(3);
   await expect(page.locator('.trip-leg-line[data-leg-index="0"]')).toHaveAttribute('stroke-dasharray', /.+/);
-  await expect(badges).toHaveText(['→1', '→2', '→3']);
+  // T-234: map shows only the active next leg badge by default (numeric, no "→"); other legs reveal on hover/highlight.
+  await expect(page.locator('.trip-leg-marker[data-leg-badge-index="0"] .trip-leg-badge')).toBeVisible();
+  await expect(page.locator('.trip-leg-marker[data-leg-badge-index="0"] .trip-leg-badge')).toHaveText('1');
+  await expect(page.locator('.trip-leg-marker[data-leg-badge-index="1"]')).toBeHidden();
+  await expect(page.locator('.trip-leg-marker[data-leg-badge-index="2"]')).toBeHidden();
   const strokes = [];
   for (let i = 0; i < 3; i++) {
     strokes.push(
@@ -108,8 +112,11 @@ test('three legs share numbers and colors between map and itinerary', async ({ p
     const badge = page.locator(`#stop-1-${i + 1} .trip-leg-badge`);
     await expect(badge.locator('[aria-hidden]')).toHaveText(`→${i + 1}`);
     await expect(badge).toHaveCSS('background-color', color);
-    await expect(badges.nth(i)).toHaveCSS('background-color', color);
+    await expect(mapBadges.nth(i)).toHaveCSS('background-color', color);
   }
+  await page.locator('#stop-1-2 .trip-leg-badge').hover();
+  await expect(page.locator('.trip-leg-marker[data-leg-badge-index="1"] .trip-leg-badge')).toBeVisible();
+  await expect(page.locator('.trip-leg-marker[data-leg-badge-index="1"] .trip-leg-badge')).toHaveText('2');
 });
 
 test('hovering the second list badge highlights its map leg', async ({ page }) => {
