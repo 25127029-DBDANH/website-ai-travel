@@ -945,6 +945,7 @@ export const zh = {
   'auth.switch.register': '立即注册',
   'auth.switch.login': '去登录',
   'auth.claimed': '已将 {count} 个行程移入您的账户。',
+  'auth.logoutFailed': '未能退出登录。请检查网络连接后重试。',
   'recovery.panel.title': '保存您的恢复码',
   'recovery.panel.description': '忘记密码时可使用此恢复码重置，仅显示一次，请务必保存。',
   'recovery.panel.codeLabel': '恢复码',

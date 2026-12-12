@@ -834,6 +834,7 @@ export const translations = {
     'auth.switch.register': 'Create one',
     'auth.switch.login': 'Sign in instead',
     'auth.claimed': '{count} trip(s) moved into your account.',
+    'auth.logoutFailed': 'Could not sign out. Check your connection and try again.',
 
     'recovery.panel.title': 'Save your recovery code',
     'recovery.panel.description':
@@ -2430,6 +2431,7 @@ export const translations = {
     'auth.switch.register': 'Đăng ký',
     'auth.switch.login': 'Đăng nhập',
     'auth.claimed': 'Đã chuyển {count} chuyến vào tài khoản của bạn.',
+    'auth.logoutFailed': 'Chưa đăng xuất được. Hãy kiểm tra kết nối rồi thử lại.',
 
     'recovery.panel.title': 'Lưu mã khôi phục',
     'recovery.panel.description':

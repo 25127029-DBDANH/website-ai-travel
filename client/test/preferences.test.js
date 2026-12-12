@@ -190,15 +190,18 @@ test('clears draft and preferences while preserving unrelated keys and restoring
     USER_TILE_PROVIDER_STORAGE_KEY,
     'hcmc_skip:a',
     'hcmc_skip:b',
-    'hcmc_auth_token'
+    'hcmc_auth_token',
+    'hcmc_session_hint'
   ]) {
     local.setItem(key, 'saved');
   }
   session.setItem('saigon_guide_trip_draft_v1', 'draft');
   session.setItem(TILE_PROVIDER_STORAGE_KEY, 'osmfr');
   assert.equal(clearDeviceData(local, session), true);
-  assert.equal(local.length, 1);
+  // Sign-in state survives: the pre-cookie token waiting for its upgrade and the session hint.
+  assert.equal(local.length, 2);
   assert.equal(local.getItem('hcmc_auth_token'), 'saved');
+  assert.equal(local.getItem('hcmc_session_hint'), 'saved');
   assert.equal(session.length, 0);
   assert.deepEqual(readPreferences(local), defaults);
 });

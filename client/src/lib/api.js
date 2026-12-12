@@ -5,7 +5,7 @@ import { getInitialLanguage, matchNavigatorLanguage } from '../i18n/localeTag.js
 import { normalizeAvailability } from './activityKinds.js';
 import { mockDistrictPlaces, mockMealItinerary } from './mockMealItinerary.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
-import { getAuthToken, setAuthToken, clearAuthToken, getSessionId } from './auth.js';
+import { getSessionId, hasSessionHint, setSessionHint, withCsrfHeader } from './auth.js';
 import {
   DEFAULT_PLANS,
   PLAN_LIMIT_EVENT,
@@ -33,10 +33,29 @@ import {
   WALK_THRESHOLD_KM
 } from './transitPricing.js';
 
-const RAW_API_BASE = (import.meta.env?.VITE_API_BASE || 'http://localhost:8000').replace(/\/$/, '');
-const API_ORIGIN = RAW_API_BASE.replace(/\/api\/v1$/, '');
+// T-227: the browser calls the API on its own origin. Vercel proxies /api/* to Render
+// (client/vercel.json) and Vite proxies it in dev/preview (vite.config.js), so the httpOnly
+// session cookie is first-party. VITE_API_BASE is ignored on purpose: the Vercel project still
+// holds the old Render URL there, and honouring it would bring back cross-site requests that
+// Safari strips cookies from. Only VITE_API_ORIGIN, an explicit absolute http(s) URL, points the
+// client at another origin (local tools); that origin must allow credentialed CORS.
+export function resolveApiBase(env = {}) {
+  const raw = String(env?.VITE_API_ORIGIN ?? '').trim();
+  if (!raw) return '';
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'http:' || url.protocol === 'https:') return url.origin;
+  } catch {
+    // Not an absolute URL: stay same-origin.
+  }
+  return '';
+}
+
+const API_ORIGIN = resolveApiBase({ VITE_API_ORIGIN: import.meta.env?.VITE_API_ORIGIN });
 export const API_BASE = API_ORIGIN;
 const AI_API_BASE = `${API_ORIGIN}/api/v1`;
+// Same-origin requests carry the cookie by default; a cross-origin override must opt in.
+export const API_CREDENTIALS = API_ORIGIN ? 'include' : 'same-origin';
 
 // ---------------------------------------------------------------------------
 // VITE_USE_BACKEND Gateway Toggle (Issue #11)
@@ -57,15 +76,16 @@ export function isBackendEnabled() {
   return USE_BACKEND;
 }
 
-// Render Free sleeps after 15 idle minutes and needs 30-50 s to boot. Ping /health once
+// Render Free sleeps after 15 idle minutes and needs 30-50 s to boot. Ping the API once
 // when the visitor starts the trip form, so the boot overlaps with typing (T-221). A plain
-// GET without headers: no CORS preflight, and failures are ignored.
+// GET without headers, and failures are ignored. T-227: only /api/* is proxied to Render, so
+// the ping uses the cheap /api/v1/auth/config instead of the root /health.
 let backendWarmRequested = false;
 export function warmBackend(fetchImpl = globalThis.fetch) {
   if (backendWarmRequested || !isBackendEnabled() || typeof fetchImpl !== 'function') return false;
   backendWarmRequested = true;
   Promise.resolve()
-    .then(() => fetchImpl(`${API_BASE}/health`, { cache: 'no-store' }))
+    .then(() => fetchImpl(`${API_BASE}/api/v1/auth/config`, { cache: 'no-store', credentials: API_CREDENTIALS }))
     .catch(() => {});
   return true;
 }
@@ -140,16 +160,15 @@ async function postAiRequest(path, payload, { signal } = {}) {
   if (signal?.aborted) throw createAbortError();
   let response;
   try {
-    const headers = {
+    const headers = withCsrfHeader('POST', {
       'Content-Type': 'application/json',
       'x-session-id': getSessionId()
-    };
-    const token = getAuthToken();
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    });
     const language = matchNavigatorLanguage(globalThis.document?.documentElement?.lang) ?? getInitialLanguage();
     const fetchOptions = {
       method: 'POST',
       headers,
+      credentials: API_CREDENTIALS,
       body: JSON.stringify({ ...payload, language })
     };
     if (signal) fetchOptions.signal = signal;
@@ -217,9 +236,9 @@ async function request(method, path, body, optionsOrHeaders = null) {
   if (signal?.aborted) throw createAbortError();
   // Content-Type only when there is a JSON body: on a GET it makes the request
   // "non-simple" and costs a CORS preflight (OPTIONS) on every read (T-214 #3).
-  const headers = body != null ? { 'Content-Type': 'application/json' } : {};
-  const token = getAuthToken();
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  // Writes add X-Requested-With (the backend's CSRF check for cookie sessions); reads stay
+  // header-free. The session itself travels in the httpOnly cookie, never in a header.
+  const headers = withCsrfHeader(method, body != null ? { 'Content-Type': 'application/json' } : {});
   if (
     path.startsWith('/api/v1/trips') ||
     path.startsWith('/api/v1/auth/') ||
@@ -237,6 +256,7 @@ async function request(method, path, body, optionsOrHeaders = null) {
     const fetchOptions = {
       method,
       headers,
+      credentials: API_CREDENTIALS,
       body: body != null ? JSON.stringify(body) : undefined,
     };
     if (signal) fetchOptions.signal = signal;
@@ -252,10 +272,12 @@ async function request(method, path, body, optionsOrHeaders = null) {
 
   if (res.status === 401) {
     const data = await res.json().catch(() => ({}));
-    const fallbackAuthCode = token ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
+    // The cookie is invisible to JS: the session hint tells "signed-in session ended" from "guest".
+    const hadSession = hasSessionHint();
+    const fallbackAuthCode = hadSession ? 'AUTH_TOKEN_EXPIRED' : 'AUTH_REQUIRED';
     const parsed = parseErrorDetail(data.detail, 'Unauthorized', fallbackAuthCode);
-    if (token && parsed.code !== 'AUTH_REAUTH_REQUIRED') {
-      clearAuthToken();
+    if (hadSession && parsed.code !== 'AUTH_REAUTH_REQUIRED') {
+      setSessionHint(false);
       if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
         window.dispatchEvent(new Event('hcmc-auth-expired'));
       }
@@ -272,6 +294,8 @@ async function request(method, path, body, optionsOrHeaders = null) {
     const parsed = parseErrorDetail(data.detail, 'Request failed', 'default');
     throw new ApiError(parsed.message, parsed.code, res.status);
   }
+
+  if (res.status === 204) return null;
 
   let data;
   try {
@@ -2266,20 +2290,17 @@ export async function downloadIcsFile(trip, items) {
 
   if (isBackendEnabled() && typeof fetch === 'function') {
     try {
-      const headers = {};
-      const token = getAuthToken();
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      } else {
-        headers['x-session-id'] = getSessionId();
-      }
+      // The session cookie identifies a signed-in owner; x-session-id covers guest trips.
+      const headers = { 'x-session-id': getSessionId() };
 
       let res;
       if (safeItems.length > 0) {
         headers['Content-Type'] = 'application/json';
+        withCsrfHeader('POST', headers);
         res = await fetch(`${API_BASE}/api/v1/calendar/export-ics`, {
           method: 'POST',
           headers,
+          credentials: API_CREDENTIALS,
           body: JSON.stringify({
             id: safeTripId,
             title: trip?.title || 'Chuyến đi Sài Gòn',
@@ -2302,7 +2323,8 @@ export async function downloadIcsFile(trip, items) {
           `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}${query}`,
           {
             method: 'GET',
-            headers
+            headers,
+            credentials: API_CREDENTIALS
           }
         );
       }
@@ -2381,28 +2403,39 @@ export const api = {
   },
   getMe: async () => {
     if (!isBackendEnabled()) {
+      // Mock mode mirrors the cookie API: no signed-in mock user means a guest (401).
       const state = readState();
-      const user = state.user || {
-        id: 'mock-user-demo',
-        username: 'demo',
-        display_name: 'Demo Traveler',
-        has_password: true,
-        has_recovery_code: true,
-        email_verified: false
-      };
-      return { user };
+      if (!state.user) throw new ApiError('Unauthorized', 'AUTH_REQUIRED', 401);
+      return { user: state.user };
     }
     return request('GET', '/api/v1/auth/me');
+  },
+  // POST /auth/logout clears the httpOnly cookie (JS cannot); 204 resolves to null.
+  logout: async () => {
+    if (!isBackendEnabled()) {
+      const state = readState();
+      state.user = null;
+      save(state);
+      return null;
+    }
+    return request('POST', '/api/v1/auth/logout');
+  },
+  // One-time upgrade for visitors signed in before T-227: the backend turns the stored Bearer
+  // token into the session cookie and returns { user }. The only request that sends Bearer.
+  upgradeSession: async (legacyToken) => {
+    const token = typeof legacyToken === 'string' ? legacyToken.trim() : '';
+    if (!token) throw new ApiError('Missing token', 'AUTH_REQUIRED', 401);
+    if (!isBackendEnabled()) {
+      throw new ApiError('Unauthorized', 'AUTH_REQUIRED', 401);
+    }
+    return request('POST', '/api/v1/auth/session', null, { headers: { Authorization: `Bearer ${token}` } });
   },
   changePassword: async (payload) => {
     if (!isBackendEnabled()) {
       return { success: true };
     }
-    const data = await request('POST', '/api/v1/auth/change-password', payload);
-    if (data?.token) {
-      setAuthToken(data.token);
-    }
-    return data;
+    // The backend rotates the session cookie itself; the token in the body is not stored.
+    return request('POST', '/api/v1/auth/change-password', payload);
   },
   getAuthConfig: async () => {
     if (!isBackendEnabled()) {

@@ -3,6 +3,9 @@ import { test, expect } from './fixtures.js';
 // T-218 (T-215 #1, #10, #11): expenses, day anchors and the packing list are stored with the
 // trip on the backend, so they survive a tab switch, a reload and another browser.
 const API_BASE = process.env.E2E_API_URL || 'http://127.0.0.1:8000';
+// T-227: the web keeps the session in the backend's httpOnly cookie ("sg_session" outside production).
+const WEB_BASE = process.env.E2E_BASE_URL || 'http://127.0.0.1:4173';
+const SESSION_COOKIE = 'sg_session';
 const transparentPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   'base64'
@@ -73,17 +76,19 @@ async function setupAccountAndTrip(request) {
 
 async function openAs(browser, token, extraInit = null) {
   const context = await browser.newContext();
+  if (token) {
+    await context.addCookies([{ name: SESSION_COOKIE, value: token, url: WEB_BASE, httpOnly: true, sameSite: 'Lax' }]);
+  }
   await context.addInitScript(
-    ({ authToken, init }) => {
+    ({ init }) => {
       localStorage.setItem('hcmc_skip:welcome_auth', JSON.stringify({ forever: true }));
       localStorage.setItem('hcmc_lang', 'en');
-      if (authToken) localStorage.setItem('hcmc_auth_token', authToken);
       if (init && !sessionStorage.getItem('t218-init-done')) {
         localStorage.setItem(init.key, init.value);
         sessionStorage.setItem('t218-init-done', '1');
       }
     },
-    { authToken: token, init: extraInit }
+    { init: extraInit }
   );
   const page = await context.newPage();
   await page.route(

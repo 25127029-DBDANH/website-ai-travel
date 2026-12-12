@@ -24,7 +24,7 @@ test('AI requests follow the displayed language across locale changes', async (t
   });
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    calls.push([new URL(url).pathname, JSON.parse(options.body).language]);
+    calls.push([new URL(url, 'http://app.test').pathname, JSON.parse(options.body).language]);
     return { ok: true, json: async () => ({}) };
   });
 

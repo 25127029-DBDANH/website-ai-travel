@@ -152,9 +152,23 @@ test('client/vercel.json sets X-Frame-Options, Permissions-Policy, and CSP Repor
   const config = JSON.parse(vercelRaw);
 
   assert.equal(config.git?.deploymentEnabled, false);
+  // T-227: /api/* never falls into the SPA fallback; it is proxied to Render (same origin = first-party cookie).
   assert.ok(
-    config.rewrites?.some((rule) => rule.source === '/((?!assets/).*)' && rule.destination === '/index.html')
+    config.rewrites?.some((rule) => rule.source === '/((?!assets/|api/).*)' && rule.destination === '/index.html')
   );
+  const apiRoute = config.routes?.find((rule) => rule.src === '/api/(.*)');
+  assert.equal(apiRoute?.dest, 'https://website-ai-travel.onrender.com/api/$1');
+  // The origin secret is set (not appended) from the Vercel env, so a visitor cannot forge it.
+  assert.deepEqual(apiRoute?.transforms, [
+    {
+      type: 'request.headers',
+      op: 'set',
+      target: { key: 'x-origin-secret' },
+      args: '$ORIGIN_SECRET',
+      env: ['ORIGIN_SECRET']
+    }
+  ]);
+  assert.equal(vercelRaw.includes('ORIGIN_SECRET='), false, 'the secret value must never be committed');
   const assetsRule = config.headers?.find((rule) => rule.source === '/assets/(.*)');
   assert.ok(assetsRule?.headers?.some((h) => h.key === 'Cache-Control' && h.value.includes('immutable')));
 
