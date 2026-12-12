@@ -164,6 +164,8 @@
     justify-content: center;
     width: 30px;
     height: 38px;
+    transform-origin: 50% 34px;
+    transition: transform 180ms var(--ease-out-strong);
     background: transparent !important;
     border: 0 !important;
     border-radius: 0 !important;
@@ -179,7 +181,7 @@
     transform: rotate(-45deg);
     border: 2.5px solid #ffffff;
     box-shadow: 0 3px 8px rgba(29, 25, 21, 0.34);
-    transition: transform 180ms var(--ease-out-strong), box-shadow 180ms var(--ease-out-strong);
+    transition: box-shadow 180ms var(--ease-out-strong);
   }
 
   .trip-map-pin-label {
@@ -200,7 +202,7 @@
     height: 15px;
     border-radius: 9999px;
     border: 1.5px solid #ffffff;
-    background-color: #059669;
+    background-color: #047857;
     color: #ffffff;
     font-size: 9px;
     font-weight: 900;
@@ -208,14 +210,48 @@
     box-shadow: 0 1px 4px rgba(29, 25, 21, 0.32);
   }
 
+  .trip-map-pin--next {
+    transform: scale(1.1);
+  }
+
   .trip-map-pin--next .trip-map-pin-body {
-    box-shadow: 0 0 0 4px rgba(192, 57, 43, 0.28), 0 4px 10px rgba(29, 25, 21, 0.38);
-    transform: rotate(-45deg) scale(1.1);
+    box-shadow: 0 0 0 4px rgba(192, 57, 43, 0.3), 0 4px 10px rgba(29, 25, 21, 0.38);
+  }
+
+  .trip-map-pin--active {
+    transform: scale(1.18);
   }
 
   .trip-map-pin--active .trip-map-pin-body {
-    box-shadow: 0 0 0 5px rgba(29, 25, 21, 0.2), 0 5px 12px rgba(29, 25, 21, 0.4);
-    transform: rotate(-45deg) scale(1.18);
+    box-shadow: 0 0 0 5px rgba(29, 25, 21, 0.22), 0 5px 12px rgba(29, 25, 21, 0.4);
+  }
+
+  .trip-map-popup-detail {
+    margin-top: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 28px;
+    padding: 4px 10px;
+    border-radius: 8px;
+    border: 1px solid #1d1915;
+    background: #1d1915;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: background-color 150ms ease-out, border-color 150ms ease-out;
+  }
+
+  .trip-map-popup-detail:hover {
+    background: #8e2a20;
+    border-color: #8e2a20;
+  }
+
+  .trip-map-popup-detail:focus-visible {
+    outline: 2px solid #c0392b;
+    outline-offset: 2px;
   }
 }
 
@@ -1402,12 +1438,10 @@ details[open] .faq-pm::after {
   font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
 }
 
-.trip-leg-line--animated {
-  animation: trip-dash-flow 1.35s linear infinite;
-}
-
-.trip-leg-line--next {
-  animation-duration: 0.9s;
+@media (prefers-reduced-motion: no-preference) {
+  .trip-leg-line--animated.trip-leg-line--next {
+    animation: trip-dash-flow 0.9s linear infinite;
+  }
 }
 
 .trip-leg-badge-wrap {
@@ -1424,10 +1458,11 @@ details[open] .faq-pm::after {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-width: 28px;
+  min-width: 24px;
   height: 20px;
   padding: 0 6px;
   flex-shrink: 0;
+  pointer-events: auto;
   border: 1.5px solid white;
   border-radius: 6px;
   box-shadow: 0 2px 6px rgba(29, 25, 21, 0.28);
@@ -1457,6 +1492,14 @@ details[open] .faq-pm::after {
 }
 
 .trip-leg-marker { pointer-events: none; }
+
+.trip-leg-marker--hidden {
+  visibility: hidden;
+}
+
+.trip-leg-marker--hidden .trip-leg-badge {
+  pointer-events: none;
+}
 
 .trip-map-leaflet.leaflet-container .leaflet-control-attribution {
   background-color: white;

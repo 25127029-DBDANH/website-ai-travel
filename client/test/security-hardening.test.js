@@ -143,7 +143,7 @@ test('TripMap coerces stop order with Number/Math.trunc before divIcon interpola
   assert.match(mapSrc, /Number\.isFinite\(parsed\)/);
   assert.match(mapSrc, /Math\.trunc\(parsed\)/);
   assert.match(mapSrc, /const safeOrder = Number\(order\);/);
-  assert.match(mapSrc, /Chặng \$\{safeOrder\}/);
+  assert.match(mapSrc, /trip-map-pin-label">\$\{safeOrder\}/);
   assert.doesNotMatch(mapSrc, /stop\.order_index \?\? index \+ 1/);
 });
 

@@ -8,10 +8,10 @@ import { compactHighlights, parseRouteOverviewDays, truncateSentence } from '../
 import {
   computeMidpointBearingDeg,
   getLegVisualStyle,
-  getStopPinColor,
+  getStopPinTone,
   resolveDayLegStatuses,
   ROUTE_STATE_COLORS,
-  STOP_PIN_COLORS
+  STOP_PIN_TONES
 } from '../src/lib/tripMapRouteStyle.js';
 import {
   buildQuickSampleParsed,
@@ -165,7 +165,7 @@ test('ConceptDialog & lockBodyScroll lock html/body scroll and pause Lenis', () 
   assert.equal(fakeDoc.documentElement.style.overflow, 'auto');
 });
 
-test('tripMapRouteStyle marks checked-in legs as solid emerald and unvisited legs as animated dashed', () => {
+test('tripMapRouteStyle marks checked-in legs solid, next leg animated dashed, upcoming static dashed, and pins by status', () => {
   const statusesStart = resolveDayLegStatuses({
     stops: [{ visited: false }, { visited: false }, { visited: false }],
     hasStart: true,
@@ -201,6 +201,11 @@ test('tripMapRouteStyle marks checked-in legs as solid emerald and unvisited leg
   const upcomingNormal = getLegVisualStyle('upcoming');
   assert.ok(nextStyle.weight > upcomingNormal.weight);
   assert.ok(nextStyle.opacity > upcomingNormal.opacity);
+  assert.equal(upcomingNormal.weight, 4);
+  assert.equal(upcomingNormal.opacity, 0.85);
+  assert.equal(upcomingNormal.casingOpacity, 0.8);
+  assert.equal(upcomingNormal.dashArray, '6 8');
+  assert.equal(upcomingNormal.className.includes('trip-leg-line--animated'), false);
 
   const upStyle = getLegVisualStyle('upcoming', { hasOtherHighlight: true, isHighlighted: false });
   assert.equal(upStyle.color, ROUTE_STATE_COLORS.upcoming);
@@ -212,15 +217,15 @@ test('tripMapRouteStyle marks checked-in legs as solid emerald and unvisited leg
   ]);
   assert.equal(eastDeg, 0);
 
-  const firstFiveColors = [1, 2, 3, 4, 5].map((idx) => getStopPinColor(idx));
-  assert.equal(new Set(firstFiveColors).size, 5);
-  assert.ok(firstFiveColors.every((hex) => /^#[0-9A-F]{6}$/i.test(hex)));
-  assert.equal(getStopPinColor(STOP_PIN_COLORS.length + 1), getStopPinColor(1));
+  assert.equal(getStopPinTone('visited'), STOP_PIN_TONES.visited);
+  assert.equal(getStopPinTone('next'), STOP_PIN_TONES.next);
+  assert.equal(getStopPinTone('upcoming'), STOP_PIN_TONES.upcoming);
+  assert.equal(getStopPinTone('unknown'), STOP_PIN_TONES.upcoming);
 
   const tripMapSrc = readText('../src/components/itinerary/TripMap.jsx');
   const css = readText('../src/styles.css');
   assert.match(tripMapSrc, /trip-map-pin--stop/);
-  assert.match(tripMapSrc, /getStopPinColor/);
+  assert.match(tripMapSrc, /getStopPinTone/);
   assert.match(css, /\.trip-map-pin--stop/);
   assert.match(css, /\.trip-leg-badge\s*\{[\s\S]*border-radius:\s*6px/);
 });
