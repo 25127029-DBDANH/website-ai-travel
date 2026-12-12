@@ -9,16 +9,33 @@ from dataclasses import dataclass
 from datetime import timezone
 from uuid import UUID
 
-from fastapi import Depends, Header, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, Header, HTTPException, Request, status
+from fastapi.security import APIKeyCookie, OAuth2PasswordBearer
 from sqlalchemy import false, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import decode_access_token
+from app.core.session_cookie import session_cookie_name
 from app.db.models import User
 from app.db.session import get_db
 
+cookie_scheme = APIKeyCookie(
+    name="__Host-sg_session",
+    scheme_name="cookieAuth",
+    auto_error=False,
+)
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
+
+
+async def get_request_token(
+    request: Request,
+    _cookie: str | None = Depends(cookie_scheme),
+    bearer: str | None = Depends(oauth2_scheme),
+) -> str | None:
+    cookie_token = request.cookies.get(session_cookie_name())
+    if cookie_token and cookie_token.strip():
+        return cookie_token.strip()
+    return bearer
 
 
 @dataclass(frozen=True)
@@ -30,7 +47,7 @@ class TripOwner:
 
 
 async def get_current_user(
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(get_request_token),
     db: AsyncSession = Depends(get_db),
 ) -> User:
     """Return the authenticated User row or raise 401."""
@@ -38,7 +55,7 @@ async def get_current_user(
 
 
 async def get_current_user_for_update(
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(get_request_token),
     db: AsyncSession = Depends(get_db),
 ) -> User:
     return await _authenticate(token, db, for_update=True)
@@ -88,7 +105,7 @@ async def _authenticate(token: str | None, db: AsyncSession, *, for_update: bool
 
 
 async def get_optional_user(
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(get_request_token),
     db: AsyncSession = Depends(get_db),
 ) -> User | None:
     """Return the authenticated user or None (no error)."""
@@ -101,11 +118,11 @@ async def get_optional_user(
 
 
 async def get_owner(
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(get_request_token),
     session_id: UUID | None = Header(default=None, alias="x-session-id"),
     db: AsyncSession = Depends(get_db),
 ) -> TripOwner:
-    """Use a valid bearer token when present, otherwise require a guest UUID."""
+    """Use a valid session token when present, otherwise require a guest UUID."""
     if token is not None:
         return TripOwner(user=await get_current_user(token=token, db=db))
     if session_id is not None:

@@ -6,6 +6,7 @@ import re
 import secrets
 import sys
 import time
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 
 import httpx
 
@@ -364,7 +365,11 @@ if __name__ == "__main__":
     if args.prod and args.include_ai_fallback:
         parser.error("--include-ai-fallback cannot be used with --prod")
     try:
-        with httpx.Client(base_url=args.base_url, timeout=30 if args.prod else 10) as client:
+        # Bearer-only like the cross-origin web app: never keep the session cookie.
+        no_cookies = CookieJar(policy=DefaultCookiePolicy(allowed_domains=[]))
+        with httpx.Client(
+            base_url=args.base_url, timeout=30 if args.prod else 10, cookies=no_cookies
+        ) as client:
             smoke(
                 client,
                 prod=args.prod,

@@ -52,7 +52,8 @@ async function setupAccountAndTrip(request) {
   expect(reg.status(), await reg.text()).toBe(201);
   const token = (await reg.json()).token;
   const created = await request.post(`${API_BASE}/api/v1/trips/`, {
-    headers: { Authorization: `Bearer ${token}` },
+    // Playwright keeps the session cookie from register, so send the CSRF header too.
+    headers: { Authorization: `Bearer ${token}`, 'X-Requested-With': 'saigonguide' },
     data: {
       title: 'T-218 lưu dữ liệu chuyến',
       days: 2,
@@ -173,7 +174,7 @@ test('T-218: expenses, anchors and packing persist across tabs, reloads and brow
 
   // ---- Share link: no expenses, budget or anchors for viewers.
   const share = await request.post(`${API_BASE}/api/v1/trips/${tripId}/share`, {
-    headers: { Authorization: `Bearer ${token}` }
+    headers: { Authorization: `Bearer ${token}`, 'X-Requested-With': 'saigonguide' }
   });
   expect(share.ok()).toBeTruthy();
   const shareToken = (await share.json()).token;
