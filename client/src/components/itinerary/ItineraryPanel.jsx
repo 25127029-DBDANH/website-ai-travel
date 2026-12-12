@@ -51,7 +51,7 @@ import EmptyItinerary from './EmptyItinerary.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import PlanLoading from './PlanLoading.jsx';
 import TimelineItem from './TimelineItem.jsx';
-import { getStopPinColor, resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
+import { getStopPinTone, resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
@@ -989,12 +989,19 @@ export default function ItineraryPanel({
                         </div>
                       )}
 
-                      {dayItems.map((item, index) => {
+                      {(() => {
+                        const nextDayStopIdx = dayItems.findIndex((stopItem) => !stopItem.visited);
+                        return dayItems.map((item, index) => {
                       const key = `${item.day_number}-${item.order_index}`;
                       const position = entries.findIndex(entry => entry.kind === 'stop' && entry.index === index);
                       const previous = entries[position - 1];
                       const leg = route?.legs[position - 1];
                       const transit = routeLegTransit(item.transit_info, leg, mode);
+                      const stopOrder = Number.isFinite(Number(item.order_index)) && item.order_index !== '' && item.order_index !== null
+                        ? Math.trunc(Number(item.order_index))
+                        : index + 1;
+                      const stopStatus = item.visited ? 'visited' : index === nextDayStopIdx ? 'next' : 'upcoming';
+                      const stopTone = getStopPinTone(stopStatus);
                       return (
                         <div
                           key={key}
@@ -1069,9 +1076,12 @@ export default function ItineraryPanel({
                           >
                             <span
                               aria-hidden="true"
-                              className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi sm:block"
-                              style={{ backgroundColor: getStopPinColor(Number(item.order_index) || index + 1) }}
-                            />
+                              data-stop-order-badge={stopOrder}
+                              className="mb-1.5 mr-1.5 inline-grid h-6 min-w-6 place-items-center rounded-full border-2 border-vn-paper-hi px-1 text-[11px] font-extrabold leading-none text-white shadow-sm sm:absolute sm:left-[3px] sm:top-4 sm:z-10 sm:mb-0 sm:mr-0"
+                              style={{ backgroundColor: stopTone }}
+                            >
+                              {stopOrder}
+                            </span>
                             {itineraryMeal(item) && <span className="mb-1 inline-block rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
                               {t(`itinerary.meal.${itineraryMeal(item)}`)}
                             </span>}
@@ -1088,7 +1098,8 @@ export default function ItineraryPanel({
                           </motion.div>
                         </div>
                       );
-                    })}
+                    });
+                      })()}
 
                       {/* Điểm kết thúc / Chặng quay về cuối ngày */}
                       {end && activeReturnLeg ? (() => {

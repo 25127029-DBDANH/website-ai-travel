@@ -1,24 +1,36 @@
 export const ROUTE_STATE_COLORS = Object.freeze({
-  completed: '#059669',
+  completed: '#047857',
   next: '#C0392B',
   upcoming: '#2563EB',
   casing: '#FFFFFF'
 });
 
-export const STOP_PIN_COLORS = Object.freeze([
-  '#7C3AED', // Violet
-  '#EA580C', // Orange
-  '#0284C7', // Ocean Blue
-  '#DB2777', // Berry Magenta
-  '#0D9488', // Deep Teal
-  '#CA8A04', // Amber Gold
-  '#4F46E5', // Indigo
-  '#B91C1C'  // Crimson Ruby
-]);
+export const STOP_PIN_TONES = Object.freeze({
+  visited: '#1F5E4D',
+  next: '#C0392B',
+  upcoming: '#1D1915'
+});
 
-export function getStopPinColor(orderOrIndex = 1) {
-  const n = Math.max(1, Math.round(Number(orderOrIndex) || 1));
-  return STOP_PIN_COLORS[(n - 1) % STOP_PIN_COLORS.length];
+export function getStopPinTone(status = 'upcoming') {
+  if (status === 'visited') return STOP_PIN_TONES.visited;
+  if (status === 'next') return STOP_PIN_TONES.next;
+  return STOP_PIN_TONES.upcoming;
+}
+
+export function computePolylinePixelLength(points = []) {
+  if (!Array.isArray(points) || points.length < 2) return 0;
+  let total = 0;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (!a || !b) continue;
+    const dx = Number(b.x) - Number(a.x);
+    const dy = Number(b.y) - Number(a.y);
+    if (Number.isFinite(dx) && Number.isFinite(dy)) {
+      total += Math.hypot(dx, dy);
+    }
+  }
+  return total;
 }
 
 export function resolveDayLegStatuses({ stops = [], hasStart = false, end = null } = {}) {
@@ -81,12 +93,12 @@ export function getLegVisualStyle(
   return {
     color: ROUTE_STATE_COLORS.upcoming,
     casingColor: ROUTE_STATE_COLORS.casing,
-    weight: isHighlighted ? 5 : 3,
-    casingWeight: isHighlighted ? 9 : 6.5,
-    opacity: dimmed ? 0.18 : 0.62,
-    casingOpacity: dimmed ? 0.25 : 0.72,
+    weight: isHighlighted ? 5 : 4,
+    casingWeight: isHighlighted ? 9 : 7.5,
+    opacity: dimmed ? 0.18 : 0.85,
+    casingOpacity: dimmed ? 0.25 : 0.8,
     dashArray: '6 8',
-    className: 'trip-leg-line trip-leg-line--animated trip-leg-line--upcoming'
+    className: 'trip-leg-line trip-leg-line--upcoming'
   };
 }
 
