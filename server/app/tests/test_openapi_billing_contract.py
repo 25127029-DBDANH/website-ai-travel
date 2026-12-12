@@ -33,7 +33,11 @@ def test_plan_codes(spec):
     }
     assert names
     for name in names:
-        assert set(schemas[name]["properties"]["plan_code"]["enum"]) == expected, name
+        plan_code = schemas[name]["properties"]["plan_code"]
+        codes = set(plan_code["enum"])
+        assert codes - {None} == expected, name
+        if None in codes:
+            assert isinstance(plan_code["type"], list) and "null" in plan_code["type"], name
 
 
 def test_retired_trip_pass_absent():

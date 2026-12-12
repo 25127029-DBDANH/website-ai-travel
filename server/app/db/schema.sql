@@ -169,6 +169,21 @@ CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 
 CREATE UNIQUE INDEX uq_users_username_lower ON users (lower(username));
 
+CREATE TABLE admin_audit_log (
+	id VARCHAR(32) NOT NULL, 
+	admin_user_id VARCHAR(32), 
+	action VARCHAR(32) NOT NULL, 
+	target VARCHAR(200), 
+	meta TEXT DEFAULT '{}' NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	FOREIGN KEY(admin_user_id) REFERENCES users (id) ON DELETE SET NULL
+);
+
+CREATE INDEX ix_admin_audit_log_action ON admin_audit_log (action);
+
+CREATE INDEX ix_admin_audit_log_created_at ON admin_audit_log (created_at);
+
 CREATE TABLE dishes (
 	code VARCHAR(40) NOT NULL, 
 	cuisine_code VARCHAR(40), 

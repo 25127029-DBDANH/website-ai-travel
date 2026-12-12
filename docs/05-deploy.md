@@ -60,6 +60,7 @@ Backend xác thực ID token trả về từ nút **Google Sign-In (GIS)**, nên
   - `GEMINI_API_KEY`: API key Gemini từ Google AI Studio.
   - `GOOGLE_CLIENT_ID`: Client ID từ bước 2.
   - `CORS_ORIGINS`: tạm đặt `http://localhost:5173` (sẽ cập nhật domain Vercel ở bước 5).
+- [ ] Để cấp quyền CRM, mở **saigon-guide-api → Environment** trên Render, đặt `ADMIN_EMAILS` thành danh sách email quản trị cách nhau bằng dấu phẩy, lưu và triển khai lại backend. Chỉ tài khoản đang hoạt động với email hiện tại đã xác minh trong danh sách mới có quyền. Để trống biến này để tắt quyền quản trị.
 - [ ] Biến `JWT_SECRET` được Render tự sinh ngẫu nhiên (`generateValue: true`); `APP_ENV=production` đã cài sẵn.
 - [ ] Bấm **Apply** → chờ build hoàn tất và kiểm tra `GET https://<service>.onrender.com/health` trả HTTP `200`.
 

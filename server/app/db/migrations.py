@@ -27,7 +27,7 @@ from sqlalchemy.schema import CreateIndex, CreateTable
 logger = logging.getLogger(__name__)
 
 # New tables created on databases that only run ensure_schema() (CREATE TABLE IF NOT EXISTS).
-TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures", "app_meta")
+TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures", "app_meta", "admin_audit_log")
 
 # Declarative list of additive columns: (table, column, sql_ddl_type)
 COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (

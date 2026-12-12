@@ -403,6 +403,12 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
                 <span>{q('account')}</span>
                 <ExternalLink size={16} aria-hidden="true" />
               </Link>
+              {!authLoading && user?.is_admin ? (
+                <Link to="/admin" onClick={close} className="quick-action-link">
+                  <span>{t('nav.admin')}</span>
+                  <ExternalLink size={16} aria-hidden="true" />
+                </Link>
+              ) : null}
               {!authLoading && user ? (
                 <button
                   type="button"

@@ -249,6 +249,7 @@ const ko = {
   "nav.newTrip": "새 여행",
   "nav.myTrips": "내 여행",
   "nav.pricing": "요금",
+  "nav.admin": "관리자",
   "nav.backHome": "홈으로",
   "nav.menuTitle": "메뉴",
   "nav.menuOpen": "탐색 메뉴 열기",

@@ -249,6 +249,7 @@ const ja = {
   "nav.newTrip": "新しい旅行",
   "nav.myTrips": "マイトリップ",
   "nav.pricing": "料金",
+  "nav.admin": "管理",
   "nav.backHome": "ホームに戻る",
   "nav.menuTitle": "メニュー",
   "nav.menuOpen": "ナビゲーションメニューを開く",

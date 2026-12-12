@@ -14,6 +14,7 @@ import { PlaceDrawerProvider } from './context/PlaceDrawerContext.jsx';
 import { I18nProvider, useI18n } from './i18n/I18nContext.jsx';
 import LandingPage from './pages/LandingPage.jsx';
 
+const AdminApp = lazy(() => import('./admin/AdminApp.jsx'));
 const BillingCheckoutPage = lazy(() => import('./pages/BillingCheckoutPage.jsx'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage.jsx'));
 const MyTripsPage = lazy(() => import('./pages/MyTripsPage.jsx'));
@@ -140,6 +141,7 @@ function Application() {
                     <Route path="/settings" element={<SettingsPage />} />
                     <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                     <Route path="/reset-password" element={<ResetPasswordPage />} />
+                    <Route path="/admin/*" element={<AdminApp />} />
                     <Route path="*" element={<NotFoundPage />} />
                   </Routes>
                 </Suspense>

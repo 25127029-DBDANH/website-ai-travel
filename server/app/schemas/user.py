@@ -74,6 +74,7 @@ class UserOut(BaseModel):
     email: str | None = None
     full_name: str | None = None
     avatar_url: str | None = None
+    is_admin: bool
     has_password: bool
     has_recovery_code: bool
     email_verified: bool

@@ -6,6 +6,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   UserRound,
   X
 } from 'lucide-react';
@@ -31,6 +32,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const isMyTrips = location.pathname === '/trips';
   const isPricing = location.pathname === '/pricing';
   const isSettings = location.pathname === '/settings';
+  const isAdmin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
   const planBadge = getPlanBadgeLabel(plan, lang);
 
   const [scrolled, setScrolled] = useState(false);
@@ -215,6 +217,15 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
             >
               {t('nav.pricing')}
             </Link>
+            {!loading && user?.is_admin ? (
+              <Link
+                to="/admin"
+                aria-current={isAdmin ? 'page' : undefined}
+                className={cn(navLinkClass, isAdmin && navLinkActiveClass)}
+              >
+                {t('nav.admin')}
+              </Link>
+            ) : null}
           </nav>
         </div>
 
@@ -365,6 +376,19 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                   <span>{t('nav.pricing')}</span>
                 </Link>
               </li>
+              {!loading && user?.is_admin ? (
+                <li>
+                  <Link
+                    to="/admin"
+                    aria-current={isAdmin ? 'page' : undefined}
+                    onClick={() => closeMobileMenu({ restoreFocus: false })}
+                    className={cn(drawerItemClass, isAdmin && drawerActiveItemClass)}
+                  >
+                    <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('nav.admin')}</span>
+                  </Link>
+                </li>
+              ) : null}
             </ul>
 
             <div className="my-4 space-y-2 border-t border-vn-rule/80 pt-4">
