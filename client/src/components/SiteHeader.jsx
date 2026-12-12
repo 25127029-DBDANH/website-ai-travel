@@ -131,7 +131,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const activePillClass = 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep';
 
   const navLinkClass =
-    'relative inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium text-vn-ink-2 transition-colors duration-150 lg:px-3.5 lg:text-[15px] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-vn-paper-2/70 [@media(hover:hover)_and_(pointer:fine)]:hover:text-vn-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer';
+    'relative inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-2 text-[13px] font-medium text-vn-ink-2 transition-colors duration-150 md:px-2.5 lg:px-3.5 lg:text-[15px] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-vn-paper-2/70 [@media(hover:hover)_and_(pointer:fine)]:hover:text-vn-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer';
 
   const navLinkActiveClass =
     "bg-vn-lacquer/10 font-bold text-vn-lacquer-deep after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1.5 after:h-[2px] after:rounded-full after:bg-vn-lacquer after:content-['']";
@@ -166,8 +166,8 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
 
   const ctaContent = (
     <>
-      <span className="min-[641px]:hidden">{t('nav.planMobile')}</span>
-      <span className="hidden min-[641px]:inline">{t('nav.plan')}</span>
+      <span className="lg:hidden">{t('nav.planMobile')}</span>
+      <span className="hidden lg:inline">{t('nav.plan')}</span>
       <ArrowRight className="hidden h-3.5 w-3.5 btn-lacquer-arrow lg:inline-block" aria-hidden="true" />
     </>
   );
@@ -238,10 +238,10 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
             {ctaContent}
           </Link>
 
-          <span aria-hidden="true" className="hidden h-5 w-px bg-vn-rule/80 min-[641px]:block" />
+          <span aria-hidden="true" className="hidden h-5 w-px bg-vn-rule/80 md:block" />
 
           <div className="flex items-center gap-1.5">
-            <LanguageSelect variant="header" className="hidden xl:inline-block" />
+            <LanguageSelect variant="header" className={cn('hidden', !user?.is_admin && 'xl:inline-block')} />
             <NotificationBell />
             <QuickSettingsMenu ref={quickSettingsRef} triggerClassName="quick-trigger--desktop" />
           </div>
@@ -259,7 +259,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                 )}
               >
                 <UserRound className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
-                <span className="sr-only lg:not-sr-only lg:truncate">{user.display_name || user.username}</span>
+                <span className="sr-only xl:not-sr-only xl:truncate">{user.display_name || user.username}</span>
                 <span className={cn(planBadgeClass, 'hidden md:inline')}>{planBadge}</span>
               </Link>
               <button
@@ -267,7 +267,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                 onClick={logout}
                 aria-label={t('auth.signOut')}
                 title={t('auth.signOut')}
-                className={cn(pillClass, 'hidden w-[44px] px-0', !user.is_admin && 'xl:inline-flex')}
+                className={cn(pillClass, 'w-[44px] px-0')}
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
               </button>
