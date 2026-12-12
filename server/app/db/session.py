@@ -11,14 +11,16 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from urllib.parse import parse_qsl, urlsplit
 
+from sqlalchemy import Engine, event
 from sqlalchemy.ext.asyncio import (
+    AsyncEngine,
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
 
 from app.core.config import settings
-from app.db.migrations import ensure_schema
+from app.db.migrations import ensure_schema, upgrade_payments_schema
 from app.db.models import Base
 
 _SSL_MODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
@@ -63,6 +65,26 @@ def normalize_database_url(url: str) -> tuple[str, dict[str, object]]:
 # ---------------------------------------------------------------------------
 DATABASE_URL, CONNECT_ARGS = normalize_database_url(settings.DATABASE_URL)
 
+
+def _set_sqlite_foreign_keys(dbapi_connection: object, _connection_record: object) -> None:
+    cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
+    try:
+        cursor.execute("PRAGMA foreign_keys=ON")
+    finally:
+        cursor.close()
+
+
+def enable_sqlite_foreign_keys(target_engine: Engine | AsyncEngine) -> None:
+    """Attach a connect listener enabling PRAGMA foreign_keys=ON when dialect is SQLite."""
+    sync_engine = (
+        target_engine.sync_engine if isinstance(target_engine, AsyncEngine) else target_engine
+    )
+    if sync_engine.dialect.name != "sqlite":
+        return
+    if not event.contains(sync_engine, "connect", _set_sqlite_foreign_keys):
+        event.listen(sync_engine, "connect", _set_sqlite_foreign_keys)
+
+
 # ---------------------------------------------------------------------------
 # Engine Configuration
 # ---------------------------------------------------------------------------
@@ -74,6 +96,7 @@ if IS_SQLITE:
         connect_args=CONNECT_ARGS,
         echo=False,
     )
+    enable_sqlite_foreign_keys(engine)
 else:
     engine = create_async_engine(
         DATABASE_URL,
@@ -104,12 +127,14 @@ AsyncSessionLocal = async_sessionmaker(
 # ---------------------------------------------------------------------------
 async def create_tables() -> None:
     """
-    Create all tables defined in ORM models and apply additive column migrations.
-    Safe to call on startup; does not drop or alter existing columns.
+    Create all tables defined in ORM models and apply additive/integrity migrations.
+    Safe to call on startup; does not drop existing rows.
     """
+    enable_sqlite_foreign_keys(engine)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         await ensure_schema(conn)
+    await upgrade_payments_schema(engine)
 
 
 # ---------------------------------------------------------------------------

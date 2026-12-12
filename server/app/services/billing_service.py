@@ -522,7 +522,7 @@ async def _find_subscription_for_payment(
         .where(Subscription.payment_id == payment.id)
         .order_by(Subscription.created_at.desc())
     )
-    if sub is not None:
+    if sub is not None or payment.user_id is None:
         return sub
     return await db.scalar(
         select(Subscription)
@@ -536,12 +536,14 @@ async def _apply_paid_payment_tx(
     payment_id: str,
     *,
     provider_ref: str | None = None,
-) -> tuple[Payment, Subscription]:
+) -> tuple[Payment, Subscription | None]:
     payment = await db.get(Payment, payment_id)
     if payment is None:
         raise PaymentNotFoundError()
 
     if payment.status == "paid":
+        if payment.user_id is None:
+            return payment, None
         existing_sub = await _find_subscription_for_payment(db, payment)
         if existing_sub is None:
             raise PaymentStateConflictError("SUBSCRIPTION_NOT_FOUND")
@@ -560,11 +562,18 @@ async def _apply_paid_payment_tx(
     if updated.rowcount == 0:
         await db.refresh(payment)
         if payment.status == "paid":
+            if payment.user_id is None:
+                return payment, None
             existing_sub = await _find_subscription_for_payment(db, payment)
             if existing_sub is None:
                 raise PaymentStateConflictError("SUBSCRIPTION_NOT_FOUND")
             return payment, existing_sub
         raise PaymentStateConflictError("PAYMENT_STATE_CONFLICT")
+
+    if payment.user_id is None:
+        await db.commit()
+        await db.refresh(payment)
+        return payment, None
 
     plans_cfg = get_plans_config()
     plan = plans_cfg.get(normalize_plan_code(payment.plan_code))
@@ -654,7 +663,7 @@ async def apply_paid_payment(
     payment_id: str,
     *,
     provider_ref: str | None = None,
-) -> tuple[Payment, Subscription]:
+) -> tuple[Payment, Subscription | None]:
     """Idempotently mark a payment paid, activate/extend subscription, and notify user."""
     if _is_sqlite(db):
         async with _get_sqlite_lock():

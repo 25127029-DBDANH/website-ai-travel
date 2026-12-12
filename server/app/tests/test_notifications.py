@@ -233,6 +233,8 @@ async def test_duplicate_does_not_break_surrounding_transaction(
 ) -> None:
     _, factory = test_database
     async with factory() as db:
+        db.add(User(id="u1", username="u1", hashed_password="!unusable"))
+        await db.flush()
         db.add(Trip(user_id="u1", title="kept by outer transaction"))
         await db.flush()
         kwargs = {"user_id": "u1", "type": "demo", "title": "t", "body": "b", "dedupe_key": "k"}

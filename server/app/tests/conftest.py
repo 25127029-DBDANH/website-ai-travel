@@ -74,12 +74,14 @@ def _reset_catalog_cache() -> None:
 async def test_database() -> AsyncIterator[tuple[Any, async_sessionmaker[AsyncSession]]]:
     """Create a fresh SQLite database from all registered ORM models."""
     from app.db.models import Base
+    from app.db.session import enable_sqlite_foreign_keys
 
     engine = create_async_engine(
         "sqlite+aiosqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    enable_sqlite_foreign_keys(engine)
     session_factory = async_sessionmaker(engine, expire_on_commit=False)
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
