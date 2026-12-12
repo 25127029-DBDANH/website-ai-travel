@@ -1,4 +1,5 @@
-import { API_BASE, isBackendEnabled } from './api.js';
+import { API_BASE, API_CREDENTIALS, isBackendEnabled } from './api.js';
+import { withCsrfHeader } from './auth.js';
 import { resolveCoords } from './externalApps.js';
 
 const cache = new Map();
@@ -16,7 +17,9 @@ export async function fetchDayRoute(points, mode, signal) {
   try {
     const response = await fetch(`${API_BASE}/api/v1/geo/route`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // A signed-in visitor sends the session cookie, so the CSRF header is required here too.
+      headers: withCsrfHeader('POST', { 'Content-Type': 'application/json' }),
+      credentials: API_CREDENTIALS,
       body: JSON.stringify({ points, mode }),
       signal
     });

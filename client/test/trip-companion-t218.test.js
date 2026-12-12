@@ -142,7 +142,7 @@ test('#10 api client reads and patches /trips/{id}/companion', async (t) => {
   setUseBackend(true);
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (url, options) => {
-    calls.push([options.method, new URL(url).pathname, options.body ? JSON.parse(options.body) : null]);
+    calls.push([options.method, new URL(url, 'http://app.test').pathname, options.body ? JSON.parse(options.body) : null]);
     return { ok: true, status: 200, json: async () => ({ companion: { packing: ['1'] } }) };
   });
   await api.getTripCompanion('abc');

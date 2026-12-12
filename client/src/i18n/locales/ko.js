@@ -834,6 +834,7 @@ const ko = {
   "auth.switch.register": "가입하기",
   "auth.switch.login": "로그인으로 이동",
   "auth.claimed": "여행 {count}개를 계정으로 옮겼습니다.",
+  "auth.logoutFailed": "로그아웃하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.",
   "recovery.panel.title": "복구 코드를 보관하세요",
   "recovery.panel.description": "비밀번호를 잊으면 이 코드로 재설정할 수 있습니다. 코드는 한 번만 표시됩니다.",
   "recovery.panel.codeLabel": "복구 코드",

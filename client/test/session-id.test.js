@@ -100,14 +100,18 @@ test('request sends x-session-id on /api/v1/trips, /api/v1/auth/, /api/v1/billin
     assert.ok(tripCall.url.endsWith('/api/v1/trips/trip-123'));
     assert.equal(tripCall.headers['x-session-id'], expectedSessionId);
 
-    // 2. /api/v1/auth/... with token -> still has x-session-id alongside Authorization
+    // 2. /api/v1/auth/... while signed in -> x-session-id, and no Authorization even if an old
+    //    pre-cookie token is still in storage (T-227: the session is the httpOnly cookie)
     globalThis.window = { localStorage: globalThis.localStorage };
     globalThis.localStorage.setItem('hcmc_auth_token', 'jwt-test-token');
+    globalThis.localStorage.setItem('hcmc_session_hint', '1');
     await api.getMe();
     const authCall = captured.at(-1);
     assert.ok(authCall.url.endsWith('/api/v1/auth/me'));
-    assert.equal(authCall.headers['Authorization'], 'Bearer jwt-test-token');
+    assert.equal('Authorization' in authCall.headers, false);
     assert.equal(authCall.headers['x-session-id'], expectedSessionId);
+    globalThis.localStorage.removeItem('hcmc_auth_token');
+    globalThis.localStorage.removeItem('hcmc_session_hint');
 
     // 3. /api/v1/places/... -> NO x-session-id
     await api.searchPlaces({ q: 'Dinh', limit: 5 });

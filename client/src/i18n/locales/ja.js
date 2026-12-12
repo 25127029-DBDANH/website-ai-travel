@@ -834,6 +834,7 @@ const ja = {
   "auth.switch.register": "新規登録",
   "auth.switch.login": "ログインに切り替え",
   "auth.claimed": "旅行{count}件をアカウントに移しました。",
+  "auth.logoutFailed": "ログアウトできませんでした。接続を確認して、もう一度お試しください。",
   "recovery.panel.title": "復旧コードを保管してください",
   "recovery.panel.description": "パスワードを忘れたとき、このコードで再設定できます。表示は一度だけです。",
   "recovery.panel.codeLabel": "復旧コード",

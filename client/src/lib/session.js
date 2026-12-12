@@ -1,41 +1,36 @@
-const STORAGE_KEY = 'hcmc_session_id';
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { clearLegacyAuthToken, hasSessionHint, readLegacyAuthToken } from './auth.js';
 
-let cachedSessionId = null;
+// HTTP answers that settle what a stored pre-cookie token is worth: spent either way.
+const DEFINITIVE_UPGRADE_STATUSES = new Set([401, 403]);
 
-function fallbackUuid() {
-  const bytes = new Uint8Array(16);
-  if (globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let index = 0; index < bytes.length; index += 1) {
-      bytes[index] = Math.floor(Math.random() * 256);
+/**
+ * Work out who is signed in when the app opens (T-227).
+ * 1. A token saved by an older build is exchanged once for the session cookie
+ *    (POST /auth/session). Success, 401 or 403 removes it; a network or server error
+ *    keeps it for the next visit.
+ * 2. Otherwise GET /auth/me answers from the cookie: 401 means guest.
+ * A browser that never signed in (no old token, no session hint) skips the request: the
+ * answer would always be 401, and Chrome logs every 401 as a console error on each visit.
+ * Resolves the user, or null for a guest. Rejects only when /auth/me fails for another
+ * reason (offline, 5xx), so the caller can keep its current state.
+ */
+export async function restoreSession(client) {
+  const legacyToken = readLegacyAuthToken();
+  if (legacyToken) {
+    try {
+      const data = await client.upgradeSession(legacyToken);
+      clearLegacyAuthToken();
+      if (data?.user) return data.user;
+    } catch (err) {
+      if (DEFINITIVE_UPGRADE_STATUSES.has(err?.status)) clearLegacyAuthToken();
     }
   }
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
-
-export function getSessionId() {
-  if (cachedSessionId) return cachedSessionId;
-
+  if (!legacyToken && !hasSessionHint()) return null;
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored && UUID_V4.test(stored)) {
-      cachedSessionId = stored;
-      return cachedSessionId;
-    }
-  } catch {
-    // Fall through to a fresh identifier.
+    const data = await client.getMe();
+    return data?.user || null;
+  } catch (err) {
+    if (err?.status === 401) return null;
+    throw err;
   }
-
-  cachedSessionId = globalThis.crypto?.randomUUID?.() || fallbackUuid();
-  try {
-    window.localStorage.setItem(STORAGE_KEY, cachedSessionId);
-  } catch {
-    // Session still works for this page view.
-  }
-  return cachedSessionId;
 }

@@ -45,10 +45,10 @@ function withMockEnv(run) {
     });
 }
 
-test('api.changePassword posts payload to /api/v1/auth/change-password with Authorization when backend is enabled', async () => {
+test('api.changePassword posts payload to /api/v1/auth/change-password over the session cookie with the CSRF header (T-227)', async () => {
   await withMockEnv(async ({ storage }) => {
     setUseBackend(true);
-    storage.setItem('hcmc_auth_token', 'jwt-change-pw');
+    storage.setItem('hcmc_session_hint', '1');
 
     const calls = [];
     globalThis.fetch = async (url, options = {}) => {
@@ -69,14 +69,16 @@ test('api.changePassword posts payload to /api/v1/auth/change-password with Auth
     assert.ok(url.endsWith('/api/v1/auth/change-password'), `unexpected url: ${url}`);
     assert.equal(options.method, 'POST');
     assert.deepEqual(JSON.parse(options.body), payload);
-    assert.equal(options.headers['Authorization'], 'Bearer jwt-change-pw');
+    assert.equal(options.headers['X-Requested-With'], 'saigonguide');
+    assert.equal('Authorization' in options.headers, false, 'the JWT travels only in the httpOnly cookie');
+    assert.equal(options.credentials, 'same-origin');
   });
 });
 
 test('api.changePassword throws ApiError AUTH_PASSWORD_INVALID on 403 without logging out', async () => {
   await withMockEnv(async ({ storage, events }) => {
     setUseBackend(true);
-    storage.setItem('hcmc_auth_token', 'jwt-change-pw');
+    storage.setItem('hcmc_session_hint', '1');
 
     globalThis.fetch = async () => ({
       ok: false,
@@ -89,7 +91,7 @@ test('api.changePassword throws ApiError AUTH_PASSWORD_INVALID on 403 without lo
       (err) => err instanceof ApiError && err.code === 'AUTH_PASSWORD_INVALID' && err.status === 403
     );
 
-    assert.equal(storage.getItem('hcmc_auth_token'), 'jwt-change-pw');
+    assert.equal(storage.getItem('hcmc_session_hint'), '1');
     assert.deepEqual(events, []);
   });
 });
@@ -139,10 +141,10 @@ test('request 401 without token throws ApiError without emitting hcmc-auth-expir
   });
 });
 
-test('request 401 with token clears auth token and emits hcmc-auth-expired', async () => {
+test('request 401 during a signed-in session clears the session hint and emits hcmc-auth-expired', async () => {
   await withMockEnv(async ({ storage, events }) => {
     setUseBackend(true);
-    storage.setItem('hcmc_auth_token', 'jwt-expired-token');
+    storage.setItem('hcmc_session_hint', '1');
 
     globalThis.fetch = async () => ({
       ok: false,
@@ -155,7 +157,7 @@ test('request 401 with token clears auth token and emits hcmc-auth-expired', asy
       (err) => err instanceof ApiError && err.code === 'AUTH_TOKEN_EXPIRED' && err.status === 401
     );
 
-    assert.equal(storage.getItem('hcmc_auth_token'), null);
+    assert.equal(storage.getItem('hcmc_session_hint'), null);
     assert.deepEqual(events, ['hcmc-auth-expired']);
   });
 });

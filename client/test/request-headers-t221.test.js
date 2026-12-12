@@ -51,7 +51,7 @@ test('T-221: requests with a JSON body still declare Content-Type', async (t) =>
   assert.equal(post.init.headers['Content-Type'], 'application/json');
 });
 
-test('T-221: warmBackend pings /health once, without headers', async () => {
+test('T-221: warmBackend pings the proxied API once, without headers', async () => {
   setUseBackend(true);
   const calls = [];
   const fakeFetch = async (url, init) => {
@@ -63,6 +63,7 @@ test('T-221: warmBackend pings /health once, without headers', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0));
   setUseBackend(null);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /\/health$/);
+  // T-227: only /api/* reaches Render through the Vercel proxy, so the ping stays under /api.
+  assert.equal(calls[0].url, '/api/v1/auth/config');
   assert.deepEqual(headerNames(calls[0].init), []);
 });

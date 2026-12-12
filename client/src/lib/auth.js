@@ -45,26 +45,65 @@ export function getSessionId() {
   return memorySessionId;
 }
 
-export function getAuthToken() {
+// T-227: the session lives in an httpOnly cookie set by the backend; JavaScript never
+// stores the JWT. Two localStorage keys remain:
+// - LEGACY_TOKEN_KEY: a token saved by builds before the cookie, read once at start-up to
+//   upgrade it into a cookie (POST /auth/session), then removed.
+// - SESSION_HINT_KEY: "1" while a cookie session is believed to exist. It carries no secret;
+//   it only lets the UI show a loading state (instead of the guest UI) while GET /auth/me
+//   answers, and marks a 401 as "session expired" rather than "guest".
+const LEGACY_TOKEN_KEY = 'hcmc_auth_token';
+const SESSION_HINT_KEY = 'hcmc_session_hint';
+
+export const CSRF_HEADER = 'X-Requested-With';
+export const CSRF_HEADER_VALUE = 'saigonguide';
+const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+// The backend rejects cookie-authenticated writes without this header (403 CSRF_REJECTED).
+export function withCsrfHeader(method, headers = {}) {
+  if (UNSAFE_METHODS.has(String(method || 'GET').toUpperCase())) {
+    headers[CSRF_HEADER] = CSRF_HEADER_VALUE;
+  }
+  return headers;
+}
+
+function storage() {
   try {
-    return window.localStorage.getItem(TOKEN_KEY) || null;
+    return globalThis.window?.localStorage ?? globalThis.localStorage ?? null;
   } catch {
     return null;
   }
 }
 
-export function setAuthToken(token) {
+export function readLegacyAuthToken() {
   try {
-    window.localStorage.setItem(TOKEN_KEY, token);
+    return storage()?.getItem(LEGACY_TOKEN_KEY) || null;
   } catch {
-    // Token only lives for this page view if storage is unavailable.
+    return null;
   }
 }
 
-export function clearAuthToken() {
+export function clearLegacyAuthToken() {
   try {
-    window.localStorage.removeItem(TOKEN_KEY);
+    storage()?.removeItem(LEGACY_TOKEN_KEY);
   } catch {
     // Nothing to clean up.
+  }
+}
+
+export function hasSessionHint() {
+  try {
+    return storage()?.getItem(SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setSessionHint(active) {
+  try {
+    if (active) storage()?.setItem(SESSION_HINT_KEY, '1');
+    else storage()?.removeItem(SESSION_HINT_KEY);
+  } catch {
+    // Storage blocked: the cookie still works, only the loading hint is lost.
   }
 }

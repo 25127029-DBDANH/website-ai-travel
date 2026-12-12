@@ -216,7 +216,7 @@ test('api.activityAvailability returns null when backend is off, on 404 (remembe
     const ok = await api.activityAvailability({ districts: ['Quận 1', 'Quận 3'] });
     assert.deepEqual(ok, { cinema: { morning: 0, afternoon: 2, evening: 2 } });
     assert.ok(lastUrl.includes('/api/v1/places/activity-availability'));
-    assert.equal(new URL(lastUrl).searchParams.get('districts'), 'Quận 1,Quận 3');
+    assert.equal(new URL(lastUrl, 'http://app.test').searchParams.get('districts'), 'Quận 1,Quận 3');
 
     globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
     assert.equal(await api.activityAvailability({ districts: ['Quận 1'] }), null);

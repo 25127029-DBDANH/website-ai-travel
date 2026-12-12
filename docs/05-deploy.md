@@ -73,17 +73,28 @@ Backend xác thực ID token trả về từ nút **Google Sign-In (GIS)**, nên
   - **Framework Preset**: `Vite` (Build Command `npm run build`, Output Directory `dist`).
 - [ ] Mở mục **Environment Variables** và nhập 3 biến:
   - `VITE_USE_BACKEND` = `true`
-  - `VITE_API_BASE` = `https://<service>.onrender.com` *(URL Render từ bước 3, không có dấu `/` cuối)*
   - `VITE_GOOGLE_CLIENT_ID` = `<client-id>.apps.googleusercontent.com` *(từ bước 2)*
+  - `ORIGIN_SECRET` = chuỗi ngẫu nhiên *(xem mục "Đăng nhập bằng cookie và proxy `/api`" ngay dưới)*
+- [ ] **Không cần `VITE_API_BASE` nữa (T-227).** Web gọi API bằng đường dẫn tương đối `/api/v1/...`; `client/vercel.json` chuyển tiếp `/api/*` sang Render. Biến `VITE_API_BASE` cũ còn trên dashboard thì bị bỏ qua, xoá đi cho gọn. Chỉ công cụ đặc biệt mới dùng `VITE_API_ORIGIN` (URL tuyệt đối) để gọi thẳng một origin khác.
+- [ ] Nếu đổi tên service Render, sửa `dest` của route `/api/(.*)` trong `client/vercel.json`.
 - [ ] Bấm **Deploy** và ghi lại domain Vercel production (ví dụ `https://saigon-guide.vercel.app`).
 
 ---
 
-### IP khách khi chuyển tiếp API qua Vercel
+### Đăng nhập bằng cookie và proxy `/api` (T-225/T-227)
 
-Tạo một giá trị ngẫu nhiên dài (ví dụ bằng `openssl rand -hex 32`). Đặt cùng giá trị vào biến môi trường `ORIGIN_SECRET` của dịch vụ Render và của dự án Vercel (Production và các Preview tin cậy dùng chung API), rồi triển khai lại để áp dụng.
+Phiên đăng nhập nằm trong cookie `HttpOnly` `__Host-sg_session` do backend đặt. Web `*.vercel.app` và API `*.onrender.com` khác site, nên trình duyệt (nhất là Safari) chặn cookie nếu gọi thẳng Render. Vì vậy web gọi `/api/*` **cùng origin**, Vercel chuyển tiếp sang Render (route trong `client/vercel.json`, timeout tối đa 120 s) và gắn header `x-origin-secret`. Frontend không còn lưu token trong `localStorage`; người đang đăng nhập bằng bản cũ được đổi sang cookie một lần (`POST /api/v1/auth/session`) khi mở web.
 
-Cấu hình proxy phía Vercel phải ghi đè header `x-origin-secret` bằng giá trị này trước khi chuyển tiếp đến Render. Giữ biến ở phía máy chủ, tránh tiền tố `VITE_`. Backend dùng `x-real-ip` để tính hạn mức khi secret khớp và IP hợp lệ. Khi để trống biến, backend tiếp tục dùng cơ chế IP hiện tại.
+**Thứ tự triển khai (bắt buộc):**
+1. Tạo một giá trị ngẫu nhiên dài, ví dụ `openssl rand -hex 32`. Không commit, không đặt tiền tố `VITE_`.
+2. **Render** → `saigon-guide-api` → Environment: đặt `ORIGIN_SECRET` = giá trị trên, Save rồi deploy lại backend.
+3. **Vercel** → Settings → Environment Variables: đặt `ORIGIN_SECRET` cùng giá trị cho **Production** và **Preview**.
+4. Kiểm `CORS_ORIGINS` trên Render có đúng domain Vercel production (bước 5). Request ghi dữ liệu kèm cookie bị kiểm `Origin` theo danh sách này, thiếu domain sẽ bị `403 CSRF_REJECTED`.
+5. Merge PR frontend rồi để workflow `Deploy production` deploy Vercel.
+
+Thiếu `ORIGIN_SECRET` ở một phía thì đăng nhập vẫn chạy, nhưng backend không tin `x-real-ip`, nên mọi khách đi qua proxy bị tính hạn mức theo IP chung của Vercel. Backend so khớp secret theo kiểu timing-safe; Vercel dùng phép `set` nên khách không tự gửi header giả được.
+
+**Chạy local:** `npm run dev` (cổng 5173) và `vite preview` chuyển tiếp `/api` sang `http://127.0.0.1:8000`. Backend ở cổng khác thì đặt `API_PROXY_TARGET=http://127.0.0.1:<cổng>` trước lệnh. Ở môi trường không phải production, cookie tên `sg_session` và không có cờ `Secure` nên chạy được trên `http://localhost`.
 
 ---
 
@@ -117,6 +128,8 @@ Branch Protection chặn merge PR khi check CI chưa xanh; sau khi merge vào `m
 
 - [ ] Mở `https://<service>.onrender.com/health` → thấy `{"status":"healthy", ...}`.
 - [ ] Mở `https://<ten-app>.vercel.app` → giao diện tải đầy đủ, bấm F5 tại một route con (ví dụ `/trip/demo`) không bị lỗi 404.
+- [ ] Mở `https://<ten-app>.vercel.app/api/v1/auth/config` → thấy JSON `{"email_recovery_enabled": ...}` (proxy `/api` tới Render), không phải trang HTML.
+- [ ] Đăng nhập rồi F5 → vẫn đăng nhập. DevTools → Application → Cookies có `__Host-sg_session` (HttpOnly, Secure, SameSite=Lax); Local Storage **không** có `hcmc_auth_token`.
 - [ ] Bấm **Đăng nhập với Google** → popup mở bình thường, đăng nhập thành công bằng email đã thêm vào *Test users*.
 - [ ] Tạo mới một lịch trình TP.HCM bằng AI → nhận lịch trình đầy đủ, tải lại trang vẫn giữ chuyến đi trong tài khoản.
 
@@ -126,10 +139,13 @@ Branch Protection chặn merge PR khi check CI chưa xanh; sau khi merge vào `m
 
 | Sự cố | Nguyên nhân | Cách khắc phục |
 | --- | --- | --- |
-| Request đầu tiên chậm ~50 giây rồi mới phản hồi | Gói **Render Free** tự đưa service vào trạng thái ngủ sau ~15 phút không có truy cập | Bình thường với gói Free. Trang web tự gọi `GET /health` một lần khi người dùng bắt đầu điền form (T-221), nên phần khởi động chạy song song lúc gõ. Trước khi demo có thể tự mở `/health`. Không thêm cron giữ ấm (gói Free giới hạn 750 giờ/tháng). |
+| Request đầu tiên chậm ~50 giây rồi mới phản hồi | Gói **Render Free** tự đưa service vào trạng thái ngủ sau ~15 phút không có truy cập | Bình thường với gói Free. Trang web tự gọi `GET /api/v1/auth/config` (qua proxy `/api`) một lần khi người dùng bắt đầu điền form (T-221, T-227), nên phần khởi động chạy song song lúc gõ. Trước khi demo có thể tự mở `/health`. Không thêm cron giữ ấm (gói Free giới hạn 750 giờ/tháng). |
 | Sửa tay bảng `places` (SQL console) mà API vẫn trả dữ liệu cũ | `/api/v1/places/*` được cache trong RAM của tiến trình (T-221); seed lúc khởi động bỏ qua khi `places_catalog.json` không đổi (hash trong bảng `app_meta`) | Restart service trên Render để xoá cache. Muốn ghi đè lại từ `places_catalog.json` thì chạy `seed_places(force=True)` hoặc xoá dòng `places_catalog_sha256` trong `app_meta` rồi restart. |
 | Lỗi Google `origin_mismatch` / `The given origin is not allowed` | Origin đang mở chưa có trong *Authorized JavaScript origins*, có dấu `/` cuối, hoặc đang mở `127.0.0.1` | Kiểm tra đúng scheme + host + port (không `/` cuối), local mở `http://localhost:5173`, đợi 5–10 phút sau khi lưu, kiểm tra email có trong *Test users*. |
 | Lỗi **CORS** trên trình duyệt (`Blocked by CORS policy`) | `CORS_ORIGINS` trên Render thiếu domain Vercel hoặc dư dấu `/` cuối | Cập nhật chính xác `CORS_ORIGINS` trên Render (dạng `https://app.vercel.app`) rồi redeploy backend. |
+| Đã đăng nhập mà lưu, xoá chuyến… báo `403 CSRF_REJECTED` | Request ghi dữ liệu có cookie nhưng `Origin` không nằm trong `CORS_ORIGINS`/`CORS_ORIGIN_REGEX`, hoặc thiếu header `X-Requested-With: saigonguide` | Thêm đúng domain đang mở vào `CORS_ORIGINS` trên Render. Code gọi API mới phải đi qua `request()` trong `client/src/lib/api.js` hoặc dùng `withCsrfHeader()`. |
+| `/api/...` trên Vercel trả trang HTML hoặc 404 | Route `/api/(.*)` trong `client/vercel.json` sai hoặc bị rewrite SPA bắt trước | Kiểm `routes[0]` trỏ đúng Render và rewrite SPA giữ `/((?!assets/|api/).*)`. Test `client/test/security-hardening.test.js` khoá cấu hình này. |
+| Đăng nhập xong F5 lại thành khách | Trình duyệt không nhận cookie: web đang gọi thẳng Render (còn `VITE_API_ORIGIN` trỏ Render) | Xoá `VITE_API_ORIGIN` trên Vercel; web phải gọi `/api` cùng origin. |
 | PostgreSQL không nhận `sslmode` / `channel_binding` | Driver URL hoặc tham số TLS không đúng định dạng | Backend chuẩn hóa URL sang Psycopg 3 async và giữ nguyên các tùy chọn libpq hợp lệ; với `channel_binding=require`, máy chủ cần hỗ trợ SCRAM qua TLS. |
 | Backend thoát ngay khi khởi động do `JWT_SECRET` | Khi `APP_ENV=production`, app chặn khởi động nếu `JWT_SECRET` còn giữ giá trị mặc định | Giữ `generateValue: true` trong Blueprint hoặc đặt chuỗi bí mật ngẫu nhiên (≥ 32 ký tự) trực tiếp trên Render Dashboard. |
 

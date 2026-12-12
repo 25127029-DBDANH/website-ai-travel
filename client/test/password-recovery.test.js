@@ -154,7 +154,7 @@ test('validatePasswordResetForm & passwordsMatch check equality and password pol
 test('api password recovery endpoints call exact contract URLs and bodies', async () => {
   await withMockEnv(async ({ storage }) => {
     setUseBackend(true);
-    storage.setItem('hcmc_auth_token', 'jwt-auth-1');
+    storage.setItem('hcmc_session_hint', '1');
 
     const calls = [];
     globalThis.fetch = async (url, options = {}) => {
@@ -224,12 +224,12 @@ test('api password recovery endpoints call exact contract URLs and bodies', asyn
 
     assert.ok(calls[2].url.endsWith('/api/v1/auth/recovery-code'));
     assert.equal(calls[2].options.method, 'POST');
-    assert.equal(calls[2].options.headers['Authorization'], 'Bearer jwt-auth-1');
+    assert.equal(calls[2].options.headers['X-Requested-With'], 'saigonguide');
     assert.deepEqual(JSON.parse(calls[2].options.body), { current_password: 'oldPassword1' });
 
     assert.ok(calls[3].url.endsWith('/api/v1/auth/email'));
     assert.equal(calls[3].options.method, 'POST');
-    assert.equal(calls[3].options.headers['Authorization'], 'Bearer jwt-auth-1');
+    assert.equal(calls[3].options.headers['X-Requested-With'], 'saigonguide');
     assert.deepEqual(JSON.parse(calls[3].options.body), {
       email: 'u@example.com',
       current_password: 'oldPassword1',
@@ -237,7 +237,12 @@ test('api password recovery endpoints call exact contract URLs and bodies', asyn
 
     assert.ok(calls[4].url.endsWith('/api/v1/auth/email/verify'));
     assert.equal(calls[4].options.method, 'POST');
-    assert.equal(calls[4].options.headers['Authorization'], 'Bearer jwt-auth-1');
+    assert.equal(calls[4].options.headers['X-Requested-With'], 'saigonguide');
+    // T-227: no request carries the JWT; the browser sends the httpOnly cookie.
+    for (const call of calls) {
+      assert.equal('Authorization' in (call.options.headers || {}), false, call.url);
+    }
+    assert.equal(calls[0].options.headers['X-Requested-With'], undefined, 'reads stay header-free');
     assert.deepEqual(JSON.parse(calls[4].options.body), { code: '123456' });
 
     assert.ok(calls[5].url.endsWith('/api/v1/auth/forgot-password'));
@@ -277,10 +282,10 @@ test('api handles 404 gracefully when backend endpoints are not deployed yet', a
   });
 });
 
-test('api.changePassword stores rotated JWT token when backend returns token', async () => {
+test('api.changePassword never stores the rotated JWT: the backend rotates the cookie (T-227)', async () => {
   await withMockEnv(async ({ storage }) => {
     setUseBackend(true);
-    storage.setItem('hcmc_auth_token', 'old-jwt-token');
+    storage.setItem('hcmc_session_hint', '1');
 
     globalThis.fetch = async () => ({
       ok: true,
@@ -294,7 +299,8 @@ test('api.changePassword stores rotated JWT token when backend returns token', a
     });
 
     assert.equal(res.token, 'rotated-jwt-token');
-    assert.equal(storage.getItem('hcmc_auth_token'), 'rotated-jwt-token');
+    assert.equal(storage.getItem('hcmc_auth_token'), null);
+    assert.equal(storage.getItem('hcmc_session_hint'), '1');
   });
 });
 
@@ -315,7 +321,7 @@ test('api mock mode returns sensible recovery defaults when backend is disabled'
 test('api.addEmail forwards current_password or id_token cleanly and omits empty proof fields', async () => {
   await withMockEnv(async ({ storage }) => {
     setUseBackend(true);
-    storage.setItem('hcmc_auth_token', 'jwt-auth-1');
+    storage.setItem('hcmc_session_hint', '1');
 
     const sentBodies = [];
     globalThis.fetch = async (url, options = {}) => {
@@ -352,10 +358,10 @@ test('api.addEmail forwards current_password or id_token cleanly and omits empty
   });
 });
 
-test('request preserves JWT on 401 AUTH_REAUTH_REQUIRED but still clears on 401 AUTH_TOKEN_EXPIRED', async () => {
+test('request keeps the session on 401 AUTH_REAUTH_REQUIRED but ends it on 401 AUTH_TOKEN_EXPIRED', async () => {
   await withMockEnv(async ({ storage, events }) => {
     setUseBackend(true);
-    storage.setItem('hcmc_auth_token', 'active-jwt-token');
+    storage.setItem('hcmc_session_hint', '1');
 
     globalThis.fetch = async () => ({
       ok: false,
@@ -367,7 +373,7 @@ test('request preserves JWT on 401 AUTH_REAUTH_REQUIRED but still clears on 401 
       () => api.addEmail({ email: 'u@example.com' }),
       (err) => err instanceof ApiError && err.code === 'AUTH_REAUTH_REQUIRED' && err.status === 401
     );
-    assert.equal(storage.getItem('hcmc_auth_token'), 'active-jwt-token');
+    assert.equal(storage.getItem('hcmc_session_hint'), '1');
     assert.deepEqual(events, []);
 
     globalThis.fetch = async () => ({
@@ -380,7 +386,7 @@ test('request preserves JWT on 401 AUTH_REAUTH_REQUIRED but still clears on 401 
       () => api.getMe(),
       (err) => err instanceof ApiError && err.code === 'AUTH_TOKEN_EXPIRED' && err.status === 401
     );
-    assert.equal(storage.getItem('hcmc_auth_token'), null);
+    assert.equal(storage.getItem('hcmc_session_hint'), null);
     assert.deepEqual(events, ['hcmc-auth-expired']);
   });
 });

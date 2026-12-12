@@ -124,10 +124,14 @@ start_backend() {
 }
 
 start_preview() {
-  (cd client && exec "$vite" preview --configLoader native --outDir "$tmp/dist" \
+  # T-227: web gọi /api cùng origin; preview proxy /api sang backend E2E (cookie httpOnly first-party).
+  (cd client && API_PROXY_TARGET="$api" exec "$vite" preview --configLoader native --outDir "$tmp/dist" \
     --host 127.0.0.1 --port "$frontend_port" --strictPort) &
   frontend_pid=$!
-  wait_ready "$frontend_pid" "$preview/" 'import sys; assert "<div id=\"root\">" in sys.stdin.read()'
+  wait_ready "$frontend_pid" "$preview/" 'import sys; assert "<div id=\"root\">" in sys.stdin.read()' || return 1
+  # T-227: /api trên origin preview phải tới backend (JSON), không rơi vào index.html của SPA.
+  wait_ready "$frontend_pid" "$preview/api/v1/places/search?limit=1" \
+    'import json, sys; assert json.load(sys.stdin)["total"] >= 1'
 }
 
 run_playwright() {
@@ -160,7 +164,7 @@ if [[ "$mode" == --e2e ]]; then
   wait_low_load
   if step 'Cổng E2E' choose_ports &&
     step 'Backend E2E' start_backend &&
-    VITE_USE_BACKEND=true VITE_API_BASE="$api" step 'Vite build E2E' build_client &&
+    VITE_USE_BACKEND=true step 'Vite build E2E' build_client &&
     step 'Vite preview' start_preview; then
     step 'Playwright' run_playwright || :
   fi

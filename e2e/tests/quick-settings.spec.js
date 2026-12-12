@@ -340,13 +340,15 @@ test('Map group omits vehicle selector, Map reset, 12h time format, and device d
 });
 
 test('signed-in billing summary, header controls, and clearing device data preserve auth session', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('hcmc_auth_token', 'fixture-session'));
+  // T-227: signed-in state comes from GET /auth/me (cookie session), never from a stored token.
+  // The hint only says "this browser signed in before", so the app asks /auth/me at start-up.
+  await page.addInitScript(() => localStorage.setItem('hcmc_session_hint', '1'));
   await page.route('**/api/v1/auth/me', (route) =>
     route.fulfill({
       json: { user: { id: 42, username: 'traveller', display_name: 'Nguyễn Minh Anh', email: 'minhanh@saigonguide.vn' } }
     })
   );
-  // Token giả: mọi API cần đăng nhập mà header/chuông/billing gọi phải được giả, nếu không 401 sẽ mở bảng "phiên hết hạn".
+  // Phiên giả: mọi API cần đăng nhập mà header/chuông/billing gọi phải được giả, nếu không 401 sẽ mở bảng "phiên hết hạn".
   await page.route('**/api/v1/notifications?*', (route) =>
     route.fulfill({
       json: { items: [], unread_count: 0, has_more: false }
@@ -405,10 +407,14 @@ test('signed-in billing summary, header controls, and clearing device data prese
   await expect(billingGroup.getByRole('link', { name: 'View plans' })).toBeVisible();
   await expect(billingGroup.getByRole('button', { name: 'Sign out' })).toBeVisible();
 
-  // Clear device data and confirm session token survives.
+  // Clear device data and confirm the sign-in survives (no JWT in storage, the session hint stays).
   const privacyGroup = await openSettingsGroup(panel, 1440, 'Privacy');
   await privacyGroup.getByRole('button', { name: 'Clear data on this device' }).click();
   await privacyGroup.getByRole('button', { name: 'Confirm deletion' }).click();
   await expect(privacyGroup.locator('p[role="status"]')).toHaveText('Device data cleared.');
-  expect(await page.evaluate(() => localStorage.getItem('hcmc_auth_token'))).toBe('fixture-session');
+  expect(await page.evaluate(() => localStorage.getItem('hcmc_auth_token'))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem('hcmc_session_hint'))).toBe('1');
+  const accountAfterClear = await openSettingsGroup(panel, 1440, 'Plan & account');
+  await expect(accountAfterClear).toContainText('Nguyễn Minh Anh');
+  await expect(accountAfterClear.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });

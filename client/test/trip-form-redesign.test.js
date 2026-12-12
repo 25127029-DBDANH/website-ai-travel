@@ -341,8 +341,8 @@ test('api.matchCount hides the counter (null) when backend is off, on 404 or on 
     const ok = await api.matchCount({ interests: ['street_food', 'history'], districts: ['Quận 5', 'Quận 10'] });
     assert.deepEqual(ok, { count: 42, samples: [{ id: '1', name_vi: 'Chợ Bến Thành', photo_url: '/images/a.jpg' }] });
     assert.ok(lastUrl.includes('/api/v1/places/match-count?'));
-    assert.equal(new URL(lastUrl).searchParams.get('interests'), 'street_food,history');
-    assert.equal(new URL(lastUrl).searchParams.get('districts'), 'Quận 5,Quận 10');
+    assert.equal(new URL(lastUrl, 'http://app.test').searchParams.get('interests'), 'street_food,history');
+    assert.equal(new URL(lastUrl, 'http://app.test').searchParams.get('districts'), 'Quận 5,Quận 10');
 
     globalThis.fetch = async () => ({ ok: false, status: 500, json: async () => ({}) });
     assert.equal(await api.matchCount({ interests: ['street_food'] }), null);

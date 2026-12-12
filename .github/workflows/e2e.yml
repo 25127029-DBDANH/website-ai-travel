@@ -112,7 +112,8 @@ jobs:
         working-directory: client
         env:
           VITE_USE_BACKEND: "true"
-          VITE_API_BASE: http://127.0.0.1:8000
+          # T-227: no API origin in the bundle; vite preview proxies /api to 127.0.0.1:8000
+          # (client/vite.config.js), so the session cookie is same-origin as in production.
         run: |
           npm ci
           npm run build
@@ -122,6 +123,7 @@ jobs:
         run: |
           nohup npx vite preview --host 127.0.0.1 --port 4173 --strictPort > /tmp/frontend.log 2>&1 < /dev/null &
           python - <<'PY'
+          import json
           import sys
           import time
           import urllib.request
@@ -135,14 +137,25 @@ jobs:
                   with urllib.request.urlopen(url, timeout=3) as resp:
                       last_body = resp.read().decode("utf-8", errors="replace")
                       if resp.status == 200 and '<div id="root">' in last_body:
-                          print("Frontend preview ready at http://127.0.0.1:4173")
-                          sys.exit(0)
+                          break
               except Exception as exc:
                   last_error = str(exc)
               time.sleep(1)
+          else:
+              print(f"Frontend preview did not become ready. last_error={last_error} last_body={last_body[:500]}", file=sys.stderr)
+              sys.exit(1)
 
-          print(f"Frontend preview did not become ready. last_error={last_error} last_body={last_body[:500]}", file=sys.stderr)
-          sys.exit(1)
+          # T-227: the app calls /api on the preview origin; the proxy must reach the backend
+          # (JSON, not the SPA index.html), or every cookie-session spec fails confusingly.
+          proxy_url = "http://127.0.0.1:4173/api/v1/places/search?limit=1"
+          try:
+              with urllib.request.urlopen(proxy_url, timeout=10) as resp:
+                  body = resp.read().decode("utf-8", errors="replace")
+                  json.loads(body)
+          except Exception as exc:
+              print(f"Preview /api proxy is not reaching the backend: {exc}", file=sys.stderr)
+              sys.exit(1)
+          print("Frontend preview ready at http://127.0.0.1:4173 (/api proxied to the backend)")
           PY
 
       - name: Install E2E dependencies and Chromium
