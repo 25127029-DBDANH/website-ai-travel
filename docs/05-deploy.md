@@ -79,6 +79,14 @@ Backend xác thực ID token trả về từ nút **Google Sign-In (GIS)**, nên
 
 ---
 
+### IP khách khi chuyển tiếp API qua Vercel
+
+Tạo một giá trị ngẫu nhiên dài (ví dụ bằng `openssl rand -hex 32`). Đặt cùng giá trị vào biến môi trường `ORIGIN_SECRET` của dịch vụ Render và của dự án Vercel (Production và các Preview tin cậy dùng chung API), rồi triển khai lại để áp dụng.
+
+Cấu hình proxy phía Vercel phải ghi đè header `x-origin-secret` bằng giá trị này trước khi chuyển tiếp đến Render. Giữ biến ở phía máy chủ, tránh tiền tố `VITE_`. Backend dùng `x-real-ip` để tính hạn mức khi secret khớp và IP hợp lệ. Khi để trống biến, backend tiếp tục dùng cơ chế IP hiện tại.
+
+---
+
 ## 5. Cập Nhật `CORS_ORIGINS` trên Render & Origin trên Google
 
 - [ ] Quay lại **Render Dashboard → `saigon-guide-api` → Environment**.

@@ -24,6 +24,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
         '422':
           description: Validation Error
           content:
@@ -49,12 +51,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/logout:
+    post:
+      tags:
+      - auth
+      summary: Logout
+      description: Xoá cookie phiên (`Max-Age=0`). Không cần đăng nhập.
+      operationId: logout_api_v1_auth_logout_post
+      responses:
+        '204':
+          description: Successful Response
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+  /api/v1/auth/session:
+    post:
+      tags:
+      - auth
+      summary: Upgrade Session
+      description: Xác thực token hiện tại (cookie hoặc Bearer) và đặt cookie phiên httpOnly.
+      operationId: upgrade_session_api_v1_auth_session_post
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+        '401':
+          description: AUTH_REQUIRED / AUTH_TOKEN_EXPIRED
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
   /api/v1/auth/me:
     get:
       tags:
@@ -68,6 +105,7 @@ paths:
             application/json:
               schema: {}
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
     delete:
       tags:
@@ -86,6 +124,8 @@ paths:
           content:
             application/json:
               schema: {}
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
         '422':
           description: Validation Error
           content:
@@ -93,6 +133,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
   /api/v1/billing/plans:
     get:
@@ -116,6 +157,7 @@ paths:
       description: Return current plan, subscription, limits, features, and usage for user or guest.
       operationId: get_billing_me_api_v1_billing_me_get
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: x-session-id
@@ -147,6 +189,7 @@ paths:
       description: Create (or idempotently replay) a payment session priced strictly from plans.json.
       operationId: create_billing_checkout_api_v1_billing_checkout_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: Idempotency-Key
@@ -193,6 +236,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/PaymentListOut'
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
   /api/v1/billing/payments/{payment_id}:
     get:
@@ -202,6 +246,7 @@ paths:
       description: Return payment summary for the checkout screen (owner-only).
       operationId: get_billing_payment_api_v1_billing_payments__payment_id__get
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: payment_id
@@ -231,6 +276,7 @@ paths:
       description: Complete a mock checkout session when PAYMENT_PROVIDER=mock.
       operationId: complete_mock_payment_api_v1_billing_mock__payment_id__complete_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: payment_id
@@ -317,6 +363,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/PlanLimitErrorOut'
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
   /api/v1/trips/me:
     get:
@@ -332,6 +379,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/TripListOut'
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
   /api/v1/trips/demo:
     get:
@@ -354,6 +402,7 @@ paths:
       summary: Get Trip
       operationId: get_trip_api_v1_trips__trip_id__get
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -381,6 +430,7 @@ paths:
       summary: Update Trip
       operationId: update_trip_api_v1_trips__trip_id__put
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -414,6 +464,7 @@ paths:
       summary: Delete Trip
       operationId: delete_trip_api_v1_trips__trip_id__delete
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -442,6 +493,7 @@ paths:
       description: Persist a stop's visited state and check-in note/photo.
       operationId: update_trip_item_api_v1_trips__trip_id__items__day_number___order_index__patch
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -487,6 +539,7 @@ paths:
       summary: Get Trip Companion
       operationId: get_trip_companion_api_v1_trips__trip_id__companion_get
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -524,6 +577,7 @@ paths:
       description: Replace only the sections sent; the itinerary itself is never touched here.
       operationId: update_trip_companion_api_v1_trips__trip_id__companion_patch
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -567,6 +621,7 @@ paths:
       summary: Clone Trip
       operationId: clone_trip_api_v1_trips__trip_id__clone_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -596,6 +651,7 @@ paths:
       summary: Create Share Link
       operationId: create_share_link_api_v1_trips__trip_id__share_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -623,6 +679,7 @@ paths:
       summary: Revoke Share Link
       operationId: revoke_share_link_api_v1_trips__trip_id__share_delete
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: trip_id
@@ -676,6 +733,7 @@ paths:
       summary: Clone Shared Trip
       operationId: clone_shared_trip_api_v1_trips_shared__token__clone_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: token
@@ -946,6 +1004,7 @@ paths:
       description: Kiểm tra số ngày và lượt AI còn lại. Bước đề xuất concept không trừ lượt.
       operationId: suggest_trip_concept_api_v1_ai_concept_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: x-session-id
@@ -988,6 +1047,7 @@ paths:
       summary: Tạo lịch trình chi tiết
       operationId: generate_trip_itinerary_api_v1_ai_generate_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: x-session-id
@@ -1025,6 +1085,7 @@ paths:
       summary: Gợi ý địa điểm thay thế
       operationId: suggest_place_swaps_api_v1_ai_swap_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: x-session-id
@@ -1066,6 +1127,7 @@ paths:
         swaps_per_trip.'
       operationId: prefetch_place_swaps_api_v1_ai_swap_prefetch_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       parameters:
       - name: x-session-id
@@ -1216,6 +1278,7 @@ paths:
         (UUID).
       operationId: get_notifications_api_v1_notifications_get
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       - GuestSession: []
       parameters:
@@ -1275,6 +1338,7 @@ paths:
       summary: Đánh dấu đã đọc tất cả thông báo
       operationId: read_all_notifications_api_v1_notifications_read_all_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       - GuestSession: []
       parameters:
@@ -1310,6 +1374,7 @@ paths:
       description: Trả 404 NOTIFICATION_NOT_FOUND nếu thông báo không tồn tại hoặc thuộc người khác (chống IDOR).
       operationId: read_notification_api_v1_notifications__notification_id__read_post
       security:
+      - cookieAuth: []
       - OAuth2PasswordBearer: []
       - GuestSession: []
       parameters:
@@ -1990,6 +2055,18 @@ components:
       - confirmation_question
       title: ConceptResponse
       description: Concept AI trả về trước khi tạo lịch trình chi tiết.
+    CsrfErrorOut:
+      properties:
+        detail:
+          type: string
+          const: CSRF_REJECTED
+          title: Detail
+          default: CSRF_REJECTED
+      type: object
+      required:
+      - detail
+      title: CsrfErrorOut
+      description: Phản hồi 403 khi request có cookie phiên vi phạm hợp đồng chống CSRF.
     DeleteAccountRequest:
       properties:
         password:
@@ -2591,6 +2668,14 @@ components:
       - duration_days
       title: PlanPrice
       description: Single billing cycle price definition for a plan.
+    SessionResponse:
+      properties:
+        user:
+          $ref: '#/components/schemas/UserOut'
+      type: object
+      required:
+      - user
+      title: SessionResponse
     ShareResponse:
       properties:
         token:
@@ -4363,7 +4448,19 @@ components:
       - mode
       - targets
       title: AlternativesResponse
+  responses:
+    CsrfRejected:
+      description: 'CSRF_REJECTED — request có cookie phiên thiếu `X-Requested-With: saigonguide` hoặc `Origin` không hợp lệ.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/CsrfErrorOut'
   securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-sg_session
+      description: Cookie phiên httpOnly (`__Host-sg_session` ở production, `sg_session` ở dev/test).
     GuestSession:
       type: apiKey
       in: header

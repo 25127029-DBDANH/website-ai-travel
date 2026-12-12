@@ -26,6 +26,7 @@ load_dotenv()
 
 from app.api.v1.api import api_router  # noqa: E402
 from app.core.config import settings  # noqa: E402
+from app.core.csrf import CookieCSRFMiddleware  # noqa: E402
 from app.core.plans import load_plans_config  # noqa: E402
 from app.core.trip_migrations import upgrade_trip_ownership_schema  # noqa: E402
 from app.db.models import Place  # noqa: E402
@@ -105,13 +106,11 @@ def _resolve_cors_origin_regex(raw_regex: str | None) -> str | None:
     return pattern
 
 
-def configure_cors(
-    application: FastAPI,
+def _current_cors_inputs(
     *,
     cors_origins: str | None = None,
     cors_origin_regex: str | None = None,
-) -> None:
-    """Attach CORSMiddleware using explicit origins and optional preview regex."""
+) -> tuple[str, str]:
     raw_origins = (
         cors_origins
         if cors_origins is not None
@@ -123,11 +122,55 @@ def configure_cors(
         raw_regex = os.environ["CORS_ORIGIN_REGEX"]
     else:
         raw_regex = settings.CORS_ORIGIN_REGEX
+    return raw_origins, raw_regex
+
+
+def configure_cors(
+    application: FastAPI,
+    *,
+    cors_origins: str | None = None,
+    cors_origin_regex: str | None = None,
+) -> None:
+    """Attach CORSMiddleware using explicit origins and optional preview regex."""
+    raw_origins, raw_regex = _current_cors_inputs(
+        cors_origins=cors_origins,
+        cors_origin_regex=cors_origin_regex,
+    )
+    origins = _parse_cors_origins(raw_origins)
+    origin_regex = _resolve_cors_origin_regex(raw_regex)
+
+    cached_inputs: tuple[str, str] | None = None
+    cached_policy: tuple[frozenset[str], re.Pattern[str] | None] = (
+        frozenset(origins),
+        re.compile(origin_regex) if origin_regex else None,
+    )
+
+    def resolve_csrf_policy() -> tuple[frozenset[str], re.Pattern[str] | None]:
+        nonlocal cached_inputs, cached_policy
+        inputs = _current_cors_inputs(
+            cors_origins=cors_origins,
+            cors_origin_regex=cors_origin_regex,
+        )
+        if inputs != cached_inputs:
+            parsed_origins = frozenset(_parse_cors_origins(inputs[0]))
+            resolved_regex = _resolve_cors_origin_regex(inputs[1])
+            cached_policy = (
+                parsed_origins,
+                re.compile(resolved_regex) if resolved_regex else None,
+            )
+            cached_inputs = inputs
+        return cached_policy
 
     application.add_middleware(
+        CookieCSRFMiddleware,
+        origins=origins,
+        origin_regex=origin_regex,
+        policy_resolver=resolve_csrf_policy,
+    )
+    application.add_middleware(
         CORSMiddleware,
-        allow_origins=_parse_cors_origins(raw_origins),
-        allow_origin_regex=_resolve_cors_origin_regex(raw_regex),
+        allow_origins=origins,
+        allow_origin_regex=origin_regex,
         allow_credentials=True,
         allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=[
@@ -135,6 +178,7 @@ def configure_cors(
             "Content-Type",
             "Idempotency-Key",
             "X-Session-ID",
+            "X-Requested-With",
         ],
         # Browsers may reuse a preflight for 24 h (Chrome caps it at 2 h) instead of
         # paying an extra OPTIONS round-trip before each request with custom headers.

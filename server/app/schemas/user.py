@@ -82,8 +82,11 @@ class UserOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class AuthResponse(BaseModel):
+class SessionResponse(BaseModel):
     user: UserOut
+
+
+class AuthResponse(SessionResponse):
     token: str
     claimed_trips: int = 0
     recovery_code: str | None = None

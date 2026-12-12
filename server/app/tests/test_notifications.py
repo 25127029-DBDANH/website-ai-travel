@@ -1263,6 +1263,7 @@ async def test_notification_writes_visible_when_response_is_sent(
         ) as api:
             if action == "change-password":
                 account = await _register(api)
+                api.cookies.clear()
                 response = await api.post(
                     path,
                     headers=_bearer(account["token"]),
