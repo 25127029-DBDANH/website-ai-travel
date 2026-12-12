@@ -643,6 +643,9 @@ export default function SettingsPage() {
               <p className="mt-2 text-xs leading-relaxed text-vn-ink-2">
                 {t('settings.privacy.body')}
               </p>
+              <p className="mt-2 text-xs leading-relaxed text-vn-ink-2">
+                {t('settings.privacy.cookies')}
+              </p>
             </section>
 
             <section className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6">

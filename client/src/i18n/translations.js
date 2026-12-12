@@ -141,6 +141,7 @@ export const translations = {
     'quick.guestHint': 'Sign in to sync saved trips and manage your plan.',
     'quick.viewPlans': 'View plans',
     'quick.privacyNote': 'Clears local settings, trip drafts, and dismissed prompts. Your sign-in session stays active.',
+    'quick.privacyCookies': 'Uses 1 essential cookie to keep you signed in; no advertising or tracking cookies.',
     'quick.clear': 'Clear data on this device',
     'quick.confirm': 'Confirm deletion',
     'quick.cancel': 'Cancel',
@@ -912,6 +913,8 @@ export const translations = {
     'settings.privacy.title': 'Privacy',
     'settings.privacy.body':
       'Trips, chat history and your travel profile are stored with your account so you can reopen them on any device. Shared links are read-only and can be revoked any time. Deleting your account removes your trips, profile and login data.',
+    'settings.privacy.cookies':
+      'This site uses one essential cookie to keep you signed in. No advertising or tracking cookies.',
     'settings.signIn.title': 'Sign in to manage settings',
     'settings.signIn.body': 'Settings are stored with your account, not on this device.',
     'settings.signIn.cta': 'Sign in or create an account',
@@ -1736,6 +1739,7 @@ export const translations = {
     'quick.guestHint': 'Đăng nhập để đồng bộ chuyến đi và quản lý gói.',
     'quick.viewPlans': 'Xem gói',
     'quick.privacyNote': 'Xoá cài đặt cục bộ, bản nháp lập lịch và lời nhắc đã bỏ qua. Phiên đăng nhập vẫn được giữ nguyên.',
+    'quick.privacyCookies': 'Chỉ dùng 1 cookie bắt buộc để giữ đăng nhập; không có cookie quảng cáo hay theo dõi.',
     'quick.clear': 'Xoá dữ liệu lưu trên máy này',
     'quick.confirm': 'Xác nhận xoá',
     'quick.cancel': 'Huỷ',
@@ -2509,6 +2513,8 @@ export const translations = {
     'settings.privacy.title': 'Quyền riêng tư',
     'settings.privacy.body':
       'Chuyến đi, lịch sử chat và hồ sơ du lịch được lưu cùng tài khoản để bạn mở lại trên mọi thiết bị. Link chia sẻ chỉ để xem và có thể thu hồi bất cứ lúc nào. Xóa tài khoản sẽ xóa chuyến đi, hồ sơ và dữ liệu đăng nhập.',
+    'settings.privacy.cookies':
+      'Trang chỉ dùng 1 cookie bắt buộc để giữ bạn đăng nhập. Không dùng cookie quảng cáo hay theo dõi.',
     'settings.signIn.title': 'Đăng nhập để quản lý cài đặt',
     'settings.signIn.body': 'Cài đặt được lưu cùng tài khoản, không phải trên thiết bị này.',
     'settings.signIn.cta': 'Đăng nhập hoặc tạo tài khoản',
