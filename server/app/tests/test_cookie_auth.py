@@ -394,6 +394,10 @@ async def test_csrf_enforced_for_cookie_writes_and_skipped_without_cookie(
     trip_payload: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # main.py reads CORS_ORIGINS/FRONTEND_ORIGINS from the environment before settings, and
+    # load_dotenv() fills them from a developer's server/.env: clear them so settings decide.
+    for name in ("CORS_ORIGINS", "FRONTEND_ORIGINS", "CORS_ORIGIN_REGEX"):
+        monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(settings, "CORS_ORIGINS", "https://saigon-guide.vercel.app")
     monkeypatch.setattr(
         settings,

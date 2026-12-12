@@ -131,7 +131,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const activePillClass = 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep';
 
   const navLinkClass =
-    'relative inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium text-vn-ink-2 transition-colors duration-150 md:px-3.5 md:text-[14px] lg:text-[15px] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-vn-paper-2/70 [@media(hover:hover)_and_(pointer:fine)]:hover:text-vn-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer';
+    'relative inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-2.5 text-[13px] font-medium text-vn-ink-2 transition-colors duration-150 lg:px-3.5 lg:text-[15px] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-vn-paper-2/70 [@media(hover:hover)_and_(pointer:fine)]:hover:text-vn-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer';
 
   const navLinkActiveClass =
     "bg-vn-lacquer/10 font-bold text-vn-lacquer-deep after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1.5 after:h-[2px] after:rounded-full after:bg-vn-lacquer after:content-['']";
@@ -154,7 +154,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
       alt={t('brand.name')}
       width="320"
       height="82"
-      className="h-auto w-[96px] min-[390px]:w-[112px] min-[641px]:w-[96px] md:w-[132px] lg:w-[152px]"
+      className="h-auto w-[96px] min-[390px]:w-[112px] min-[641px]:w-[96px] lg:w-[152px]"
     />
   );
 
@@ -168,7 +168,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
     <>
       <span className="min-[641px]:hidden">{t('nav.planMobile')}</span>
       <span className="hidden min-[641px]:inline">{t('nav.plan')}</span>
-      <ArrowRight className="hidden h-3.5 w-3.5 btn-lacquer-arrow md:inline-block" aria-hidden="true" />
+      <ArrowRight className="hidden h-3.5 w-3.5 btn-lacquer-arrow lg:inline-block" aria-hidden="true" />
     </>
   );
 
@@ -221,7 +221,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
               <Link
                 to="/admin"
                 aria-current={isAdmin ? 'page' : undefined}
-                className={cn(navLinkClass, isAdmin && navLinkActiveClass)}
+                className={cn(navLinkClass, 'hidden xl:inline-flex', isAdmin && navLinkActiveClass)}
               >
                 {t('nav.admin')}
               </Link>
@@ -241,7 +241,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
           <span aria-hidden="true" className="hidden h-5 w-px bg-vn-rule/80 min-[641px]:block" />
 
           <div className="flex items-center gap-1.5">
-            <LanguageSelect variant="header" className="hidden min-[641px]:inline-block" />
+            <LanguageSelect variant="header" className="hidden xl:inline-block" />
             <NotificationBell />
             <QuickSettingsMenu ref={quickSettingsRef} triggerClassName="quick-trigger--desktop" />
           </div>
@@ -254,20 +254,20 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                 aria-current={isSettings ? 'page' : undefined}
                 className={cn(
                   pillClass,
-                  'max-w-[126px] gap-1.5 px-2.5 md:max-w-[180px] md:px-3 lg:max-w-[216px]',
+                  'max-w-[126px] gap-1.5 px-2.5 md:max-w-[180px] md:px-3 lg:max-w-[168px]',
                   isSettings && activePillClass
                 )}
               >
                 <UserRound className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
-                <span className="truncate">{user.display_name || user.username}</span>
-                <span className={planBadgeClass}>{planBadge}</span>
+                <span className="sr-only lg:not-sr-only lg:truncate">{user.display_name || user.username}</span>
+                <span className={cn(planBadgeClass, 'hidden md:inline')}>{planBadge}</span>
               </Link>
               <button
                 type="button"
                 onClick={logout}
                 aria-label={t('auth.signOut')}
                 title={t('auth.signOut')}
-                className={cn(pillClass, 'w-[44px] px-0')}
+                className={cn(pillClass, 'hidden w-[44px] px-0', !user.is_admin && 'xl:inline-flex')}
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
               </button>

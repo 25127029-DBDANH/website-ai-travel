@@ -425,10 +425,10 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
                 lit && !reduced && 'is-lit'
               )}
             >
-              <span className="saigon-sign-word relative block pb-1 text-[clamp(54px,17.5vw,92px)] sm:text-[clamp(72px,8.5vw,122px)]">
+              <span className="saigon-sign-word relative block pb-1 pt-[0.16em] text-[clamp(54px,17.5vw,92px)] sm:text-[clamp(72px,8.5vw,122px)]">
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 translate-x-[0.035em] translate-y-[0.04em] text-vn-ink select-none"
+                  className="pointer-events-none absolute inset-0 pt-[0.16em] translate-x-[0.035em] translate-y-[0.04em] text-vn-ink select-none"
                 >
                   {signWord}
                 </span>
