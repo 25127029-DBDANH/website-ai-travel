@@ -167,6 +167,8 @@ CREATE UNIQUE INDEX ix_users_username ON users (username);
 
 CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 
+CREATE UNIQUE INDEX uq_users_username_lower ON users (lower(username));
+
 CREATE TABLE dishes (
 	code VARCHAR(40) NOT NULL, 
 	cuisine_code VARCHAR(40), 

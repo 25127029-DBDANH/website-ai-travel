@@ -449,7 +449,7 @@ async def test_legacy_sqlite_migration_with_dirty_data_warns_skips_constraints_a
                 "VALUES "
                 "('u1', 'dup_one', 'SecretUser@Example.com', '!hash', 1, "
                 "'2026-01-01 00:00:00', '2026-01-01 00:00:00'), "
-                "('u2', 'dup_two', 'secretuser@example.com', '!hash', 1, "
+                "('u2', 'DUP_ONE', 'secretuser@example.com', '!hash', 1, "
                 "'2026-01-01 00:00:00', '2026-01-01 00:00:00')"
             )
             await conn.exec_driver_sql(
@@ -478,6 +478,8 @@ async def test_legacy_sqlite_migration_with_dirty_data_warns_skips_constraints_a
         assert any("orphan" in msg.lower() and "1" in msg for msg in warning_messages), (
             warning_messages
         )
+        assert any("uq_users_username_lower: found 1 duplicate" in msg for msg in warning_messages)
+        assert "dup_one" not in caplog.text.lower()
         # Never leak email addresses in logs
         for msg in warning_messages:
             assert "secretuser@example.com" not in msg.lower()
@@ -490,6 +492,11 @@ async def test_legacy_sqlite_migration_with_dirty_data_warns_skips_constraints_a
                 )
             ).scalar()
             assert has_email_idx is None
+            assert (
+                await conn.exec_driver_sql(
+                    "SELECT 1 FROM sqlite_master WHERE name = 'uq_users_username_lower'"
+                )
+            ).scalar() is None
 
             trip_fks = await conn.run_sync(lambda s: inspect(s).get_foreign_keys("trips"))
             assert trip_fks == []
@@ -664,3 +671,37 @@ async def test_postgresql_guarded_ddl_logs_and_continues_when_constraint_ddl_fai
     assert any("fk_payments_user_id" in m for m in messages)
     # Driver detail may quote row values (emails); it must never reach the log.
     assert not any("a@b.c" in m for m in messages)
+
+
+async def test_username_index_on_new_database(test_database):
+    engine, _ = test_database
+    async with engine.connect() as conn:
+        ddl = await conn.scalar(
+            text("SELECT sql FROM sqlite_master WHERE name = 'uq_users_username_lower'")
+        )
+        assert "UNIQUE INDEX" in ddl and "lower(username)" in ddl
+
+
+async def test_global_integrity_error_is_redacted(test_database, caplog):
+    from httpx import ASGITransport
+
+    from main import create_app
+
+    app = create_app()
+    _, factory = test_database
+    email = "private@example.test"
+
+    @app.get("/conflict")
+    async def conflict():
+        async with factory() as db:
+            db.add_all(
+                [User(username=name, email=email, hashed_password="!") for name in ("one", "two")]
+            )
+            await db.commit()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as http:
+        response = await http.get("/conflict")
+    assert response.status_code == 409
+    assert response.json() == {"detail": "RESOURCE_CONFLICT"}
+    assert "IntegrityError" in caplog.messages
+    assert email not in caplog.text

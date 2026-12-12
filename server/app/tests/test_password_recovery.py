@@ -6,7 +6,7 @@ import logging
 import re
 import smtplib
 from datetime import datetime, timedelta, timezone
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 import jwt
 import pytest
@@ -704,3 +704,28 @@ async def test_migration_preserves_legacy_users_and_creates_recovery_table(tmp_p
             assert await conn.run_sync(lambda c: inspect(c).has_table("password_reset_tokens"))
     finally:
         await engine.dispose()
+
+
+async def test_register_username_race(client, monkeypatch):
+    await register(client, "RaceUser")
+    monkeypatch.setattr(auth, "_username_available", AsyncMock(return_value=True))
+    response = await client.post(
+        f"{API}/register", json={"username": "raceuser", "password": PASSWORD}
+    )
+    assert_error(response, 409, "AUTH_USERNAME_TAKEN")
+
+
+async def test_verify_email_race_preserves_old_email(client, smtp, test_database, monkeypatch):
+    account = await verified_account(client, smtp)
+    headers = bearer(account["token"])
+    email = "taken@example.test"
+    code = await add_email(client, smtp, headers, email)
+    _, factory = test_database
+    async with factory() as db:
+        db.add(User(username="winner", email=email, hashed_password="!"))
+        await db.commit()
+    monkeypatch.setattr(auth, "_email_available", AsyncMock(return_value=True))
+    assert_error(await verify(client, headers, code), 409, "AUTH_EMAIL_TAKEN")
+    async with factory() as db:
+        stored = await db.get(User, account["user"]["id"])
+        assert stored.email == EMAIL and stored.pending_email == email

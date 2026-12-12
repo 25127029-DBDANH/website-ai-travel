@@ -1170,7 +1170,9 @@ async def test_claim_write_failure_rolls_back_and_can_retry(
     async with factory() as db:
         owner = (await db.get(Trip, trip.json()["id"])).user_id
         receipt_key = await db.scalar(select(NotificationRead.recipient_key))
-    assert (failed.status_code // 100, owner, receipt_key) == (5, None, f"session:{sid}")
+    assert failed.status_code == 409
+    assert failed.json() == {"detail": "RESOURCE_CONFLICT"}
+    assert (owner, receipt_key) == (None, f"session:{sid}")
     assert await _count(factory, session_id=sid, type="trip_created") == 1
     assert await _count(factory, user_id=uid) == 0
 

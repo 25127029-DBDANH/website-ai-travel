@@ -10,6 +10,7 @@ import hmac
 import logging
 import re
 import secrets
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from email.errors import HeaderParseError
 from email.headerregistry import Address
@@ -30,6 +31,7 @@ from google.auth.exceptions import GoogleAuthError
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -160,6 +162,45 @@ def _sanitize_email_username(email: str) -> str:
     return cleaned[:26].strip("_")
 
 
+async def _username_available(db: AsyncSession, username: str) -> bool:
+    return (
+        await db.scalar(select(User.id).where(func.lower(User.username) == username.lower()))
+        is None
+    )
+
+
+@asynccontextmanager
+async def _handle_user_conflicts(db: AsyncSession):
+    try:
+        yield
+    except IntegrityError as exc:
+        await db.rollback()
+        driver = exc.orig
+        constraint = getattr(getattr(driver, "diag", None), "constraint_name", None) or getattr(
+            getattr(driver, "__cause__", None), "constraint_name", None
+        )
+        # SQLite identifies the expression index or column in its unique violation.
+        sqlite_error = (
+            str(driver)
+            if getattr(driver, "sqlite_errorname", "") == "SQLITE_CONSTRAINT_UNIQUE"
+            else ""
+        )
+        for name, column, detail in (
+            ("uq_users_email_lower", "email", "AUTH_EMAIL_TAKEN"),
+            ("uq_users_username_lower", "username", "AUTH_USERNAME_TAKEN"),
+        ):
+            if constraint in (
+                name,
+                f"ix_users_{column}",
+                f"users_{column}_key",
+            ) or sqlite_error in (
+                f"UNIQUE constraint failed: index '{name}'",
+                f"UNIQUE constraint failed: users.{column}",
+            ):
+                raise HTTPException(409, detail) from None
+        raise
+
+
 async def _generate_unique_username(db: AsyncSession, email: str) -> str:
     base = _sanitize_email_username(email)
     candidates: list[str] = []
@@ -177,10 +218,7 @@ async def _generate_unique_username(db: AsyncSession, email: str) -> str:
             validated = validate_username(candidate)
         except HTTPException:
             continue
-        exists = await db.execute(
-            select(User.id).where(func.lower(User.username) == validated.lower())
-        )
-        if exists.scalar_one_or_none() is None:
+        if await _username_available(db, validated):
             return validated
 
     raise HTTPException(
@@ -220,7 +258,12 @@ async def _claim_guest_trips(user: User, session_id: UUID | None, db: AsyncSessi
 # ---------------------------------------------------------------------------
 # POST /register
 # ---------------------------------------------------------------------------
-@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={409: {"description": "AUTH_USERNAME_TAKEN"}},
+)
 async def register(
     payload: UserCreate,
     request: Request,
@@ -242,8 +285,7 @@ async def register(
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED")
 
     # Check if username already taken (case-insensitive)
-    result = await db.execute(select(User).where(func.lower(User.username) == name.lower()))
-    if result.scalars().first():
+    if not await _username_available(db, name):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="AUTH_USERNAME_TAKEN",
@@ -255,12 +297,13 @@ async def register(
         hashed_password=await run_bcrypt(hash_password, payload.password),
         recovery_code_hash=recovery_hash,
     )
-    db.add(user)
-    await db.flush()
-    await db.refresh(user)
+    async with _handle_user_conflicts(db):
+        db.add(user)
+        await db.flush()
+        await db.refresh(user)
 
-    claimed_trips = await _claim_guest_trips(user, session_id, db)
-    await db.commit()
+        claimed_trips = await _claim_guest_trips(user, session_id, db)
+        await db.commit()
     token = _user_token(user, response)
     return AuthResponse(
         user=UserOut.model_validate(user),
@@ -520,7 +563,7 @@ async def add_email(
     return {"success": True}
 
 
-@router.post("/email/verify")
+@router.post("/email/verify", responses={409: {"description": "AUTH_EMAIL_TAKEN"}})
 async def verify_email(
     payload: VerifyEmailRequest,
     background: BackgroundTasks,
@@ -549,15 +592,16 @@ async def verify_email(
         raise HTTPException(400, "AUTH_EMAIL_CODE_INVALID")
 
     old_email = user.email
-    if user.pending_email:
-        if not await _email_available(db, user.pending_email, user.id):
-            raise HTTPException(409, "AUTH_EMAIL_TAKEN")
-        user.email = user.pending_email
-        user.pending_email = None
-        await _invalidate_reset_links(db, user)
-    user.email_verified = True
-    proof.used_at = now
-    await db.commit()
+    async with _handle_user_conflicts(db):
+        if user.pending_email:
+            if not await _email_available(db, user.pending_email, user.id):
+                raise HTTPException(409, "AUTH_EMAIL_TAKEN")
+            user.email = user.pending_email
+            user.pending_email = None
+            await _invalidate_reset_links(db, user)
+        user.email_verified = True
+        proof.used_at = now
+        await db.commit()
     if old_email and old_email.lower() != (user.email or "").lower():
         background.add_task(email_service.send_recovery_email_changed_notice, old_email)
     return {"email_verified": True}
@@ -629,7 +673,11 @@ async def reset_with_token(payload: TokenResetRequest, db: AsyncSession = Depend
 # ---------------------------------------------------------------------------
 # POST /google
 # ---------------------------------------------------------------------------
-@router.post("/google", response_model=AuthResponse)
+@router.post(
+    "/google",
+    response_model=AuthResponse,
+    responses={409: {"description": "AUTH_EMAIL_TAKEN, AUTH_USERNAME_TAKEN or RESOURCE_CONFLICT"}},
+)
 async def google_login(
     payload: GoogleAuthRequest,
     request: Request,
@@ -680,55 +728,58 @@ async def google_login(
     user = await lock_user(db, User.google_sub == google_sub)
     created = False
 
-    if user is None:
-        username = await _generate_unique_username(db, email)
-        available = await _email_available(db, email, None)
-        user = User(
-            username=username,
-            email=email if available else None,
-            email_verified=available,
-            google_sub=google_sub,
-            hashed_password=make_unusable_password("google"),
-            full_name=full_name,
-            avatar_url=avatar_url,
-        )
-        db.add(user)
-        await db.flush()
-        await db.refresh(user)
-        created = True
-    else:
-        updated = False
-        if not user.full_name and full_name:
-            user.full_name = full_name
-            updated = True
-        if not user.avatar_url and avatar_url:
-            user.avatar_url = avatar_url
-            updated = True
-        if not user.email and await _email_available(db, email, user.id):
-            user.email = email
-            user.email_verified = True
-            updated = True
-        elif user.email == email and not user.email_verified:
-            user.email_verified = True
-            updated = True
-        if updated:
-            user.updated_at = utc_now()
+    async with _handle_user_conflicts(db):
+        if user is None:
+            username = await _generate_unique_username(db, email)
+            available = await _email_available(db, email, None)
+            user = User(
+                username=username,
+                email=email if available else None,
+                email_verified=available,
+                google_sub=google_sub,
+                hashed_password=make_unusable_password("google"),
+                full_name=full_name,
+                avatar_url=avatar_url,
+            )
+            db.add(user)
             await db.flush()
             await db.refresh(user)
+            created = True
+        else:
+            updated = False
+            if not user.full_name and full_name:
+                user.full_name = full_name
+                updated = True
+            if not user.avatar_url and avatar_url:
+                user.avatar_url = avatar_url
+                updated = True
+            if not user.email and await _email_available(db, email, user.id):
+                user.email = email
+                user.email_verified = True
+                updated = True
+            elif user.email == email and not user.email_verified:
+                user.email_verified = True
+                updated = True
+            if updated:
+                user.updated_at = utc_now()
+                await db.flush()
+                await db.refresh(user)
 
-    logger.info("Google login succeeded for sub=%s (created=%s)", _mask_sub(google_sub), created)
-    if created:
-        await safe_create_notification(
-            db,
-            user_id=user.id,
-            type="security_google_first_login",
-            title="Chào mừng bạn đăng nhập bằng Google",
-            body="Tài khoản Google đã được liên kết. Bạn có thể quản lý bảo mật tại Cài đặt.",
-            link="/settings",
-            dedupe_key=f"google_first_login:{user.id}",
+        logger.info(
+            "Google login succeeded for sub=%s (created=%s)", _mask_sub(google_sub), created
         )
-    claimed_trips = await _claim_guest_trips(user, session_id, db)
-    await db.commit()
+        if created:
+            await safe_create_notification(
+                db,
+                user_id=user.id,
+                type="security_google_first_login",
+                title="Chào mừng bạn đăng nhập bằng Google",
+                body="Tài khoản Google đã được liên kết. Bạn có thể quản lý bảo mật tại Cài đặt.",
+                link="/settings",
+                dedupe_key=f"google_first_login:{user.id}",
+            )
+        claimed_trips = await _claim_guest_trips(user, session_id, db)
+        await db.commit()
     token = _user_token(user, response)
     return AuthResponse(
         user=UserOut.model_validate(user),
