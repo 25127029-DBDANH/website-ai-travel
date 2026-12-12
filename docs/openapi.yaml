@@ -26,12 +26,91 @@ paths:
                 $ref: '#/components/schemas/AuthResponse'
         '403':
           $ref: '#/components/responses/CsrfRejected'
+        '409':
+          description: AUTH_USERNAME_TAKEN
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail: {type: string, enum: [AUTH_USERNAME_TAKEN]}
         '422':
           description: Validation Error
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/auth/google:
+    post:
+      tags:
+      - auth
+      summary: Google Login
+      operationId: google_login_api_v1_auth_google_post
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthRequest'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '409':
+          description: AUTH_EMAIL_TAKEN, AUTH_USERNAME_TAKEN or RESOURCE_CONFLICT
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+  /api/v1/auth/email/verify:
+    post:
+      tags:
+      - auth
+      summary: Verify Email
+      operationId: verify_email_api_v1_auth_email_verify_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmailRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '409':
+          description: AUTH_EMAIL_TAKEN
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
   /api/v1/auth/login:
     post:
       tags:
@@ -1835,6 +1914,26 @@ components:
       - state
       - last_error_kind
       title: AiStatusOut
+    GoogleAuthRequest:
+      properties:
+        id_token:
+          type: string
+          maxLength: 4096
+          minLength: 1
+          title: Id Token
+      type: object
+      required:
+      - id_token
+      title: GoogleAuthRequest
+    VerifyEmailRequest:
+      properties:
+        code:
+          type: string
+          title: Code
+      type: object
+      required:
+      - code
+      title: VerifyEmailRequest
     AuthResponse:
       properties:
         user:

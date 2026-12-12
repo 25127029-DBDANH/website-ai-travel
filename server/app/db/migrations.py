@@ -144,42 +144,35 @@ async def run_guarded_ddl(conn: AsyncConnection, sql: str | list[str], label: st
     return True
 
 
-async def _ensure_unique_lower_email_index(
+async def _ensure_unique_user_indexes(
     conn: AsyncConnection, existing_columns: dict[str, set[str]]
 ) -> None:
-    user_cols = existing_columns.get("users")
-    if user_cols is None or "email" not in user_cols:
-        return
-    if await _has_index(conn, "users", "uq_users_email_lower"):
-        return
-
-    dup_groups = int(
-        (
-            await conn.execute(
-                text(
-                    "SELECT COUNT(*) FROM ("
-                    "SELECT lower(email) FROM users "
-                    "WHERE email IS NOT NULL "
-                    "GROUP BY lower(email) HAVING COUNT(*) > 1"
-                    ") AS dup_emails"
-                )
+    for column in ("email", "username"):
+        index = f"uq_users_{column}_lower"
+        if column not in existing_columns.get("users", set()) or await _has_index(
+            conn, "users", index
+        ):
+            continue
+        duplicates = await conn.scalar(
+            text(
+                f"SELECT COUNT(*) FROM (SELECT lower({column}) FROM users "
+                f"WHERE {column} IS NOT NULL GROUP BY lower({column}) "
+                "HAVING COUNT(*) > 1) AS duplicates"
             )
-        ).scalar()
-        or 0
-    )
-    if dup_groups > 0:
-        logger.warning(
-            "Skipping unique index uq_users_email_lower: found %d duplicate "
-            "lower(email) group(s) in users.",
-            dup_groups,
         )
-        return
-
-    await run_guarded_ddl(
-        conn,
-        "CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_lower ON users (lower(email))",
-        "unique index uq_users_email_lower",
-    )
+        if duplicates:
+            logger.warning(
+                "Skipping unique index %s: found %d duplicate lower(%s) group(s) in users.",
+                index,
+                duplicates,
+                column,
+            )
+            continue
+        await run_guarded_ddl(
+            conn,
+            f"CREATE UNIQUE INDEX IF NOT EXISTS {index} ON users (lower({column}))",
+            f"unique index {index}",
+        )
 
 
 async def ensure_schema(conn: AsyncConnection) -> None:
@@ -208,7 +201,7 @@ async def ensure_schema(conn: AsyncConnection) -> None:
             text(f"CREATE {unique_kw}INDEX IF NOT EXISTS {index_name} ON {table} ({column_expr})")
         )
 
-    await _ensure_unique_lower_email_index(conn, existing_columns)
+    await _ensure_unique_user_indexes(conn, existing_columns)
 
 
 def _strip_foreign_keys(table_obj) -> None:
