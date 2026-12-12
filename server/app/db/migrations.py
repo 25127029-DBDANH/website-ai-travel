@@ -147,19 +147,20 @@ async def run_guarded_ddl(conn: AsyncConnection, sql: str | list[str], label: st
 async def _ensure_unique_user_indexes(
     conn: AsyncConnection, existing_columns: dict[str, set[str]]
 ) -> None:
-    for column in ("email", "username"):
+    # Literal SQL per column: no string building inside text() (Semgrep avoid-sqlalchemy-text).
+    duplicate_counts = {
+        "email": "SELECT COUNT(*) FROM (SELECT lower(email) FROM users WHERE email IS NOT NULL "
+        "GROUP BY lower(email) HAVING COUNT(*) > 1) AS duplicates",
+        "username": "SELECT COUNT(*) FROM (SELECT lower(username) FROM users "
+        "WHERE username IS NOT NULL GROUP BY lower(username) HAVING COUNT(*) > 1) AS duplicates",
+    }
+    for column, count_sql in duplicate_counts.items():
         index = f"uq_users_{column}_lower"
         if column not in existing_columns.get("users", set()) or await _has_index(
             conn, "users", index
         ):
             continue
-        duplicates = await conn.scalar(
-            text(
-                f"SELECT COUNT(*) FROM (SELECT lower({column}) FROM users "
-                f"WHERE {column} IS NOT NULL GROUP BY lower({column}) "
-                "HAVING COUNT(*) > 1) AS duplicates"
-            )
-        )
+        duplicates = await conn.scalar(text(count_sql))
         if duplicates:
             logger.warning(
                 "Skipping unique index %s: found %d duplicate lower(%s) group(s) in users.",
