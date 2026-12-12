@@ -32,7 +32,7 @@ jobs:
     outputs:
       backend: ${{ steps.detect.outputs.backend }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
@@ -222,9 +222,9 @@ jobs:
           echo "VERCEL_ORG_ID len=${#ORG_ID} (team_…=29), VERCEL_PROJECT_ID len=${#PROJECT_ID} (prj_…=32)"
           { echo "VERCEL_ORG_ID=${ORG_ID}"; echo "VERCEL_PROJECT_ID=${PROJECT_ID}"; } >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 

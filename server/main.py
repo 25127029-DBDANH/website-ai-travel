@@ -20,6 +20,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import MutableHeaders
 
 load_dotenv()
 
@@ -70,18 +71,6 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 
 # ---------------------------------------------------------------------------
-# FastAPI app
-# ---------------------------------------------------------------------------
-app = FastAPI(
-    title="🧭 Sài Gòn Guide — AI Travel Planner API",
-    description="Backend API for the HCMC AI Travel Planner — CSC10014 Group 7",
-    version="2.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
-    lifespan=lifespan,
-)
-
-# ---------------------------------------------------------------------------
 # CORS
 # ---------------------------------------------------------------------------
 def _parse_cors_origins(raw: str) -> list[str]:
@@ -100,9 +89,10 @@ def _resolve_cors_origin_regex(raw_regex: str | None) -> str | None:
     """
     if not raw_regex:
         return None
-    pattern = raw_regex.strip()
-    if not pattern:
+    cleaned = raw_regex.strip()
+    if not cleaned:
         return None
+    pattern = f"^(?:{cleaned})$"
     try:
         re.compile(pattern)
     except re.error as exc:
@@ -139,29 +129,48 @@ def configure_cors(
         allow_origins=_parse_cors_origins(raw_origins),
         allow_origin_regex=_resolve_cors_origin_regex(raw_regex),
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-Session-ID",
+        ],
         # Browsers may reuse a preflight for 24 h (Chrome caps it at 2 h) instead of
         # paying an extra OPTIONS round-trip before each request with custom headers.
         max_age=86400,
     )
 
 
-# Added before CORS so CORS stays the outermost middleware. Catalog JSON is ~400 KB per
-# 100 places raw; responses under 1 KB are not worth the CPU.
-app.add_middleware(GZipMiddleware, minimum_size=1000)
-configure_cors(app)
+class SecurityHeadersMiddleware:
+    """Add response security headers without buffering the ASGI body stream."""
+
+    def __init__(self, application):
+        self.application = application
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.application(scope, receive, send)
+            return
+
+        async def send_with_security_headers(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "DENY")
+                if settings.APP_ENV.strip().lower() == "production":
+                    headers.setdefault(
+                        "Strict-Transport-Security",
+                        "max-age=31536000; includeSubDomains",
+                    )
+            await send(message)
+
+        await self.application(scope, receive, send_with_security_headers)
+
 
 # ---------------------------------------------------------------------------
-# Router (already prefixed with /api/v1)
+# Global exception handlers — return consistent JSON error responses
 # ---------------------------------------------------------------------------
-app.include_router(api_router)
-
-
-# ---------------------------------------------------------------------------
-# Global exception handler — return consistent JSON error responses
-# ---------------------------------------------------------------------------
-@app.exception_handler(PlanLimitReachedError)
 async def plan_limit_reached_handler(request: Request, exc: PlanLimitReachedError):
     return JSONResponse(
         status_code=402,
@@ -176,7 +185,6 @@ async def plan_limit_reached_handler(request: Request, exc: PlanLimitReachedErro
     )
 
 
-@app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
@@ -190,7 +198,6 @@ async def global_exception_handler(request: Request, exc: Exception):
 # ---------------------------------------------------------------------------
 # Root & Health endpoints
 # ---------------------------------------------------------------------------
-@app.get("/")
 async def root():
     return {"status": "ok", "app": "Sài Gòn Guide API", "version": "2.0.0"}
 
@@ -200,7 +207,6 @@ def _get_commit() -> str | None:
     return commit or None
 
 
-@app.get("/health", tags=["Health"])
 async def health_check():
     return {
         "status": "healthy",
@@ -211,7 +217,6 @@ async def health_check():
     }
 
 
-@app.get("/health/ready", tags=["Health"])
 async def readiness_check(db: AsyncSession = Depends(get_db)):
     try:
         await db.execute(text("SELECT 1"))
@@ -241,6 +246,41 @@ async def readiness_check(db: AsyncSession = Depends(get_db)):
         "places": int(places_count),
         "commit": _get_commit(),
     }
+
+
+# ---------------------------------------------------------------------------
+# FastAPI app factory
+# ---------------------------------------------------------------------------
+def create_app() -> FastAPI:
+    is_production = settings.APP_ENV.strip().lower() == "production"
+    application = FastAPI(
+        title="🧭 Sài Gòn Guide — AI Travel Planner API",
+        description="Backend API for the HCMC AI Travel Planner — CSC10014 Group 7",
+        version="2.0.0",
+        docs_url=None if is_production else "/docs",
+        redoc_url=None if is_production else "/redoc",
+        openapi_url=None if is_production else "/openapi.json",
+        lifespan=lifespan,
+    )
+
+    # Added before CORS so CORS stays outside GZip; SecurityHeadersMiddleware wraps both.
+    # Catalog JSON is ~400 KB per 100 places raw; responses under 1 KB are not worth the CPU.
+    application.add_middleware(GZipMiddleware, minimum_size=1000)
+    configure_cors(application)
+    application.add_middleware(SecurityHeadersMiddleware)
+
+    application.include_router(api_router)
+
+    application.add_exception_handler(PlanLimitReachedError, plan_limit_reached_handler)
+    application.add_exception_handler(Exception, global_exception_handler)
+
+    application.add_api_route("/", root, methods=["GET"])
+    application.add_api_route("/health", health_check, methods=["GET"], tags=["Health"])
+    application.add_api_route("/health/ready", readiness_check, methods=["GET"], tags=["Health"])
+    return application
+
+
+app = create_app()
 
 
 if __name__ == "__main__":

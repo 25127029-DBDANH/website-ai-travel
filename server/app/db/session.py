@@ -3,13 +3,13 @@ session.py — SQLAlchemy async session & connection pool configuration.
 Authors : Ngô Tấn Đạt (Places), Đỗ Nguyễn An Khang (Auth & Trips)
 
 Supports both SQLite (local development with aiosqlite) and PostgreSQL
-(production/Neon/Supabase with asyncpg).
+(production/Neon/Supabase with Psycopg 3's async SQLAlchemy dialect).
 """
 
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
@@ -21,41 +21,39 @@ from app.core.config import settings
 from app.db.migrations import ensure_schema
 from app.db.models import Base
 
-_SSL_REQUIRE_MODES = frozenset({"require", "verify-ca", "verify-full"})
+_SSL_MODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
+_CHANNEL_BINDING_MODES = frozenset({"disable", "prefer", "require"})
 
 
 def normalize_database_url(url: str) -> tuple[str, dict[str, object]]:
-    """Normalize DB URL to an async driver scheme and return driver connect_args."""
+    """Normalize DB URLs to async drivers and validate PostgreSQL TLS options."""
     normalized = url.strip()
     if normalized.startswith("postgres://"):
-        normalized = normalized.replace("postgres://", "postgresql+asyncpg://", 1)
-    elif normalized.startswith("postgresql://") and not normalized.startswith(
-        "postgresql+asyncpg://"
-    ):
-        normalized = normalized.replace("postgresql://", "postgresql+asyncpg://", 1)
+        normalized = normalized.replace("postgres://", "postgresql+psycopg://", 1)
+    elif normalized.startswith("postgresql://"):
+        normalized = normalized.replace("postgresql://", "postgresql+psycopg://", 1)
+    elif normalized.startswith("postgresql+asyncpg://"):
+        normalized = normalized.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
     elif normalized.startswith("sqlite://") and not normalized.startswith("sqlite+aiosqlite://"):
         normalized = normalized.replace("sqlite://", "sqlite+aiosqlite://", 1)
 
     if normalized.startswith("sqlite"):
         return normalized, {"check_same_thread": False}
 
-    if normalized.startswith("postgresql+asyncpg://"):
+    if normalized.startswith("postgresql+psycopg://"):
         parts = urlsplit(normalized)
-        connect_args: dict[str, object] = {}
-        kept_query: list[tuple[str, str]] = []
         for key, value in parse_qsl(parts.query, keep_blank_values=True):
             lower_key = key.lower()
             if lower_key == "sslmode":
-                if value.lower() in _SSL_REQUIRE_MODES:
-                    connect_args["ssl"] = "require"
+                ssl_mode = value.lower()
+                if ssl_mode not in _SSL_MODES:
+                    raise ValueError(f"Unsupported PostgreSQL sslmode: {value}")
             elif lower_key == "channel_binding":
-                continue
-            else:
-                kept_query.append((key, value))
-        clean_url = urlunsplit(
-            (parts.scheme, parts.netloc, parts.path, urlencode(kept_query), parts.fragment)
-        )
-        return clean_url, connect_args
+                if value.lower() not in _CHANNEL_BINDING_MODES:
+                    raise ValueError(f"Unsupported PostgreSQL channel_binding: {value}")
+        # Keep libpq options in the URL so Psycopg applies sslmode and
+        # channel_binding instead of silently dropping them from the connection.
+        return normalized, {}
 
     return normalized, {}
 

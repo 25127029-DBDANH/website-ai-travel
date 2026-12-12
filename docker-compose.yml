@@ -24,9 +24,9 @@ services:
       context: ./server
       dockerfile: Dockerfile
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/travel_ai_hcmc
+      DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/travel_ai_hcmc
       CORS_ORIGINS: "http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}"
-      JWT_SECRET: ${JWT_SECRET:-local-only-change-this-secret}
+      JWT_SECRET: "${JWT_SECRET:?JWT_SECRET is required}"
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-10080}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}

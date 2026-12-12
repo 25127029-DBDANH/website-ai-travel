@@ -19,7 +19,7 @@
 ## 1. Tổng quan Kiến trúc Hệ thống
 
 - **Backend (`server/`):** Python **FastAPI** (`server/main.py`, `server/app/`), chạy bằng `uvicorn` ở cổng `8000`, toàn bộ REST API nghiệp vụ gắn tiền tố `/api/v1` (qua `server/app/api/v1/api.py`), tài liệu tương tác tại `/docs` và `/redoc`.
-- **Cơ sở dữ liệu (`server/app/db/`):** **SQLAlchemy 2.0 Async ORM**, mặc định dùng SQLite cục bộ (`sqlite+aiosqlite:///./travel.db`) và hỗ trợ PostgreSQL (`postgresql+asyncpg://...`) thông qua biến môi trường `DATABASE_URL`.
+- **Cơ sở dữ liệu (`server/app/db/`):** **SQLAlchemy 2.0 Async ORM**, mặc định dùng SQLite cục bộ (`sqlite+aiosqlite:///./travel.db`) và hỗ trợ PostgreSQL (`postgresql+psycopg://...`) thông qua biến môi trường `DATABASE_URL`.
 - **AI Engine (`server/app/services/gemini_service.py`):** Tích hợp **Google Gemini** qua SDK `google-genai`, model cấu hình qua biến `GEMINI_MODEL` (mặc định `gemini-3.5-flash`), sinh dữ liệu bằng **Structured Output JSON** bám sát catalog địa điểm TP.HCM cục bộ.
 - **Frontend (`client/`):** React 18 + Vite + Tailwind CSS + Leaflet (dùng tile OpenStreetMap France), gọi API backend qua HTTP JSON.
 - **Vòng đời khởi động (`lifespan` trong `server/main.py`):**
@@ -42,7 +42,7 @@ Phụ trách: **Đỗ Nguyễn An Khang** (Backend Lead & Auth Service).
   Authorization: Bearer <JWT>
   ```
 - **Ký và giải mã JWT (`server/app/core/security.py`):**
-  - Thư viện `python-jose` với thuật toán `JWT_ALGORITHM = "HS256"`, khoá bí mật `JWT_SECRET`, thời hạn `JWT_EXPIRE_MINUTES = 10080` (7 ngày).
+  - Thư viện `PyJWT` với thuật toán `JWT_ALGORITHM = "HS256"`, khoá bí mật `JWT_SECRET`, thời hạn `JWT_EXPIRE_MINUTES = 10080` (7 ngày).
   - Payload gồm `{"sub": user.id, "exp": <utc_timestamp>}`.
   - Mật khẩu được băm bằng `bcrypt` (rounds = 12, cắt tối đa 72 byte theo chuẩn bcrypt) và kiểm tra bằng `bcrypt.checkpw`.
 - **Hai FastAPI dependency trong `server/app/core/dependencies.py`:**
@@ -107,7 +107,7 @@ Phụ trách: **Hạo** (PR #18 đang mở; `server/app/api/v1/api.py` đã dự
 ### 4.1. Cấu hình Session & Engine (`server/app/db/session.py`)
 
 - **Mặc định phát triển cục bộ:** `DATABASE_URL = "sqlite+aiosqlite:///./travel.db"` (`connect_args={"check_same_thread": False}`).
-- **Hỗ trợ PostgreSQL / Production:** Tự động chuẩn hoá tiền tố `postgres://` hoặc `postgresql://` sang driver async `postgresql+asyncpg://` với connection pool (`pool_size=10`, `max_overflow=20`, `pool_timeout=30`, `pool_recycle=1800`).
+- **Hỗ trợ PostgreSQL / Production:** Tự động chuẩn hoá tiền tố `postgres://` hoặc `postgresql://` sang driver async `postgresql+psycopg://` với connection pool (`pool_size=10`, `max_overflow=20`, `pool_timeout=30`, `pool_recycle=1800`). Các tùy chọn `sslmode` và `channel_binding` được giữ nguyên trong URL.
 - **Quản lý giao dịch:** Dependency `get_db()` cấp `AsyncSession` cho từng request, tự `commit()` khi thành công và `rollback()` khi phát sinh ngoại lệ.
 
 ### 4.2. Chi tiết 4 Bảng ORM (`server/app/db/models.py`)
@@ -299,7 +299,7 @@ FastAPI trả lỗi theo 3 dạng chuẩn:
 | Biện pháp / Rủi ro | Hiện trạng triển khai trong FastAPI |
 | :--- | :--- |
 | **Chống SQL Injection** | Toàn bộ truy vấn dùng SQLAlchemy 2.0 ORM tham số hoá (`select`, `where`, `ilike`), không ghép chuỗi SQL thô. |
-| **Băm mật khẩu & JWT** | `bcrypt` trực tiếp trong `security.py` (rounds = 12, giới hạn 72 byte; gói `passlib[bcrypt]` cũng có trong `requirements.txt`). Không trả `hashed_password` qua `UserOut`. JWT ký `HS256` bằng `python-jose` với `JWT_SECRET` từ `server/.env` và hạn `JWT_EXPIRE_MINUTES` (mặc định 7 ngày). |
+| **Băm mật khẩu & JWT** | `bcrypt` trực tiếp trong `security.py` (rounds = 12, giới hạn 72 byte; gói `passlib[bcrypt]` cũng có trong `requirements.txt`). Không trả `hashed_password` qua `UserOut`. JWT ký `HS256` bằng `PyJWT` với `JWT_SECRET` từ `server/.env` và hạn `JWT_EXPIRE_MINUTES` (mặc định 7 ngày). |
 | **Chống truy cập trái phép (IDOR)** | `_get_user_trip` ràng buộc cả `Trip.id` và `Trip.user_id == user.id`, trả `404 NOT_FOUND` để không lộ sự tồn tại chuyến đi của người khác. *(🚧 #31 sẽ bổ sung kiểm tra sở hữu theo `x-session-id` cho khách).* |
 | **Giữ API Key phía server** | `GEMINI_API_KEY` chỉ lưu trong `server/.env` (bị `.gitignore`, không commit). |
 | **Kiểm soát CORS** | `CORSMiddleware` đọc danh sách origin hợp lệ từ biến môi trường `CORS_ORIGINS` (hoặc `FRONTEND_ORIGINS`), mặc định chỉ mở cho `localhost:5173`, `localhost:3000`, `127.0.0.1:5173`, `127.0.0.1:3000`. |

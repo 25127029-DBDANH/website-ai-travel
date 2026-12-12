@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 def utc_now() -> datetime:
     """Return current UTC time as a naive datetime (tzinfo=None).
 
-    ORM DateTime columns map to TIMESTAMP WITHOUT TIME ZONE, and asyncpg rejects
-    timezone-aware datetimes when writing to those columns on PostgreSQL.
+    ORM DateTime columns map to TIMESTAMP WITHOUT TIME ZONE, so keep values naive
+    when writing to those columns on PostgreSQL.
     """
     return datetime.now(timezone.utc).replace(tzinfo=None)

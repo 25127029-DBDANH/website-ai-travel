@@ -8,8 +8,8 @@ import smtplib
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock
 
+import jwt
 import pytest
-from jose import jwt
 from sqlalchemy import inspect, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -219,7 +219,7 @@ def test_production_email_defaults_and_warning(monkeypatch, caplog):
         monkeypatch.setenv(field, "")
     config = Settings(
         APP_ENV="production",
-        JWT_SECRET="test-production-secret",
+        JWT_SECRET="test-production-jwt-secret-minimum-32b",
         SMTP_USER="sender@example.test",
         SMTP_PASSWORD="test-app-password",
         _env_file=None,
