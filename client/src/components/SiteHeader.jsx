@@ -154,7 +154,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
       alt={t('brand.name')}
       width="320"
       height="82"
-      className="h-auto w-[96px] min-[390px]:w-[112px] min-[641px]:w-[96px] md:w-[132px] lg:w-[152px]"
+      className="h-auto w-[96px] min-[390px]:w-[112px] min-[641px]:w-[96px] lg:w-[152px]"
     />
   );
 
@@ -168,7 +168,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
     <>
       <span className="min-[641px]:hidden">{t('nav.planMobile')}</span>
       <span className="hidden min-[641px]:inline">{t('nav.plan')}</span>
-      <ArrowRight className="hidden h-3.5 w-3.5 btn-lacquer-arrow md:inline-block" aria-hidden="true" />
+      <ArrowRight className="hidden h-3.5 w-3.5 btn-lacquer-arrow lg:inline-block" aria-hidden="true" />
     </>
   );
 
@@ -254,7 +254,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                 aria-current={isSettings ? 'page' : undefined}
                 className={cn(
                   pillClass,
-                  'max-w-[126px] gap-1.5 px-2.5 md:max-w-[180px] md:px-3 lg:max-w-[216px]',
+                  'max-w-[126px] gap-1.5 px-2.5 md:max-w-[180px] md:px-3 lg:max-w-[168px]',
                   isSettings && activePillClass
                 )}
               >
