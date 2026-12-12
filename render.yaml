@@ -26,9 +26,10 @@ services:
 
     # Biến môi trường: giá trị nhạy cảm đặt sync: false để nhập trực tiếp trên Render Dashboard
     envVars:
-      # Lấy IP thật của người dùng qua proxy Render, để rate limit đăng nhập tính theo từng người
+      # Do not trust X-Forwarded-For from Render's shared proxy chain. Rate-limit
+      # identity uses Cloudflare's CF-Connecting-IP in app/core/request_ip.py.
       - key: FORWARDED_ALLOW_IPS
-        value: "*"
+        value: "127.0.0.1"
       # Chế độ production (bắt buộc JWT_SECRET khác giá trị mặc định)
       - key: APP_ENV
         value: production

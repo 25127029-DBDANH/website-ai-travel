@@ -8,7 +8,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from main import configure_cors
+from main import _resolve_cors_origin_regex, configure_cors
 
 PREVIEW_REGEX = r"^https://website-ai-travel-[a-z0-9-]+-saigon-team\.vercel\.app$"
 PROD_ORIGIN = "https://website-ai-travel.vercel.app"
@@ -44,7 +44,9 @@ async def _preflight(application: FastAPI, origin: str):
             headers={
                 "Origin": origin,
                 "Access-Control-Request-Method": "GET",
-                "Access-Control-Request-Headers": "Authorization, Content-Type",
+                "Access-Control-Request-Headers": (
+                    "Authorization, Content-Type, Idempotency-Key, X-Session-ID"
+                ),
             },
         )
 
@@ -58,6 +60,7 @@ async def test_cors_allows_preview_origin_matching_regex() -> None:
     assert response.status_code == 200, response.text
     assert response.headers.get("access-control-allow-origin") == PREVIEW_ORIGIN
     assert response.headers.get("access-control-allow-credentials") == "true"
+    assert response.headers.get("access-control-max-age") == "86400"
 
 
 @pytest.mark.asyncio
@@ -128,3 +131,20 @@ async def test_cors_reads_origin_regex_from_env(
 
     rejected = await _preflight(test_app, "https://evil.vercel.app")
     assert "access-control-allow-origin" not in rejected.headers
+
+
+@pytest.mark.asyncio
+async def test_cors_whitespace_regex_returns_none_and_preserves_explicit_origins() -> None:
+    assert _resolve_cors_origin_regex("   ") is None
+    assert _resolve_cors_origin_regex("") is None
+    assert _resolve_cors_origin_regex(None) is None
+
+    test_app = _build_cors_app(cors_origins=PROD_ORIGIN, cors_origin_regex="   ")
+
+    allowed = await _preflight(test_app, PROD_ORIGIN)
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.headers.get("access-control-allow-origin") == PROD_ORIGIN
+    assert allowed.headers.get("access-control-max-age") == "86400"
+
+    preview = await _preflight(test_app, PREVIEW_ORIGIN)
+    assert "access-control-allow-origin" not in preview.headers

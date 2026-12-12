@@ -71,7 +71,7 @@ cd client && npm test
 | Frontend | **Vercel** (free) | React 18 + Vite + Tailwind + Leaflet (tile bản đồ OpenStreetMap France do DNS VNPT chặn `tile.openstreetmap.org`). Auto deploy từ nhánh `main`; cấu hình SPA rewrite về `index.html` để `/trips`, `/trip/:id`, `/s/:token`, `/settings` không bị 404 khi tải lại trang |
 | Backend | **Render** (free tier) | Python 3.11–3.13 + FastAPI + Uvicorn (cổng `8000` local hoặc biến `PORT` do Render cấp). **Lưu ý**: Free Tier tự sleep sau 15 phút không có request |
 | Database (local) | **SQLite** (mặc định) | `sqlite+aiosqlite:///./travel.db` — tự tạo 4 bảng ORM (`users`, `trips`, `places`, `places_cache`) và tự seed 327 địa điểm TP.HCM từ `server/app/db/hcmc_data.py` ngay khi khởi động |
-| Database (prod) | **Supabase PostgreSQL** (free tier) | Kết nối bằng `DATABASE_URL` dạng `postgresql+asyncpg://...`, dùng chung 4 model SQLAlchemy Async ORM trong `server/app/db/models.py` |
+| Database (prod) | **Supabase PostgreSQL** (free tier) | Kết nối bằng `DATABASE_URL` dạng `postgresql+psycopg://...`, dùng chung 4 model SQLAlchemy Async ORM trong `server/app/db/models.py` |
 
 ### 9.1. Environment Variables cần thiết lập
 
@@ -84,10 +84,10 @@ PORT=8000
 # Local mặc định (SQLite):
 DATABASE_URL=sqlite+aiosqlite:///./travel.db
 # Production (PostgreSQL / Supabase):
-# DATABASE_URL=postgresql+asyncpg://postgres:[password]@[host]:5432/postgres
+# DATABASE_URL=postgresql+psycopg://postgres:[password]@[host]:5432/postgres
 
 # JWT Auth (HS256)
-JWT_SECRET=replace-with-a-strong-random-secret
+JWT_SECRET=
 JWT_ALGORITHM=HS256
 JWT_EXPIRE_MINUTES=10080
 
@@ -188,7 +188,7 @@ VITE_API_BASE=https://your-api.onrender.com
 > *Trả lời: Dạ, endpoint `POST /api/v1/trips/{id}/share` tạo `share_token` ngẫu nhiên. Khi người nhận mở `GET /api/v1/trips/shared/{token}` (không cần đăng nhập), Backend lọc toàn bộ lịch trình qua hàm `_public_items()` để loại bỏ các trường chứa `user`, `session`, `email`, `phone`, `checkin`, `cost`, `budget`, `expense`, `note`. Trang chia sẻ chỉ cho xem (chỉ đọc) hoặc nhân bản sang chuyến mới, và chủ sở hữu có thể thu hồi link bất kỳ lúc nào qua `DELETE /api/v1/trips/{id}/share` (link cũ sẽ trả `404`).*
 
 **Q4: Vì sao dự án hỗ trợ cả SQLite lẫn PostgreSQL mà không bị lệch code truy vấn?**
-> *Trả lời: Dạ, nhóm đã thống nhất toàn bộ 4 bảng (`users`, `trips`, `places`, `places_cache`) bằng SQLAlchemy 2.0 Async ORM trong `server/app/db/models.py` thay vì viết raw SQL đặc thù cho một hệ quản trị. Nhờ đó khi code local hoặc demo offline chỉ cần chạy mặc định SQLite (`sqlite+aiosqlite:///./travel.db`) không tốn công cài đặt DB, còn khi deploy production trên Render/Supabase chỉ cần đổi biến môi trường `DATABASE_URL` sang `postgresql+asyncpg://...`.*
+> *Trả lời: Dạ, nhóm đã thống nhất toàn bộ 4 bảng (`users`, `trips`, `places`, `places_cache`) bằng SQLAlchemy 2.0 Async ORM trong `server/app/db/models.py` thay vì viết raw SQL đặc thù cho một hệ quản trị. Nhờ đó khi code local hoặc demo offline chỉ cần chạy mặc định SQLite (`sqlite+aiosqlite:///./travel.db`) không tốn công cài đặt DB, còn khi deploy production trên Render/Supabase chỉ cần đổi biến môi trường `DATABASE_URL` sang `postgresql+psycopg://...`.*
 
 **Q5: Kịch bản dự phòng trời mưa và xuất lịch `.ics` được xử lý ra sao?**
 > *Trả lời: Dạ, ngay từ tầng dữ liệu, mỗi địa điểm trong 327 điểm TP.HCM đều đã có thuộc tính `is_indoor` (trong nhà / ngoài trời) và khung giờ `open_time`/`close_time`. Mô-đun tính cước Haversine, lọc thay thế các điểm `is_indoor=False` khi trời mưa và xuất file iCalendar `.ics` hiện đang được nhóm hoàn thiện và review trên PR `#18` (**🚧 Đang triển khai (#8/#18)**).*

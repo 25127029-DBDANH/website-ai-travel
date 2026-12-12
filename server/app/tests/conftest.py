@@ -50,12 +50,16 @@ def fake_ai_uses_place_ids(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _reset_rate_limit() -> None:
+def _reset_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.core import rate_limit
+    from app.core.config import settings
+    from app.core.request_ip import reset_request_ip_warnings
     from app.services.geo_service import reset_geo_rate_limit
 
     rate_limit.reset()
     reset_geo_rate_limit()
+    reset_request_ip_warnings()
+    monkeypatch.setattr(settings, "JWT_SECRET", "test-only-jwt-secret-minimum-32-bytes")
 
 
 @pytest.fixture(autouse=True)

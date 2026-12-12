@@ -13,8 +13,9 @@ from datetime import datetime, timedelta, timezone
 
 import anyio
 import bcrypt
+import jwt
 from fastapi import HTTPException, status
-from jose import JWTError, jwt
+from jwt.exceptions import PyJWTError
 
 from app.core.config import settings
 
@@ -102,9 +103,9 @@ def decode_access_token(token: str) -> dict:
             or not isinstance(payload.get("iat"), int)
             or isinstance(payload.get("iat"), bool)
         ):
-            raise JWTError("Token must contain numeric exp and integer iat claims")
+            raise jwt.InvalidTokenError("Token must contain numeric exp and integer iat claims")
         return payload
-    except JWTError:
+    except PyJWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="AUTH_TOKEN_EXPIRED",

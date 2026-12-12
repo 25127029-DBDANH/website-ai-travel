@@ -68,11 +68,11 @@ jobs:
 
       - name: Checkout repository
         if: steps.config.outputs.configured == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
         if: steps.config.outputs.configured == 'true'
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -262,7 +262,7 @@ jobs:
             exit 1
           fi
 
-          if [ "$ALLOW_ORIGIN" != "$PROD_WEB_URL" ] && [ "$ALLOW_ORIGIN" != "*" ]; then
+          if [ "$ALLOW_ORIGIN" != "$PROD_WEB_URL" ]; then
             echo "FAIL [CORS preflight]: access-control-allow-origin='${ALLOW_ORIGIN}', expected '${PROD_WEB_URL}'" >&2
             cat "$CORS_HEADERS" >&2 || true
             cat "$CORS_BODY" >&2 || true
@@ -270,3 +270,60 @@ jobs:
           fi
 
           echo "PASS [CORS preflight]: HTTP ${CORS_STATUS}, access-control-allow-origin=${ALLOW_ORIGIN}"
+
+      - name: Check production security headers and hidden API docs
+        if: steps.config.outputs.configured == 'true'
+        env:
+          PROD_API_URL: ${{ steps.config.outputs.api_url }}
+          PROD_WEB_URL: ${{ steps.config.outputs.web_url }}
+        run: |
+          set -euo pipefail
+
+          API_HEADERS="$(mktemp)"
+          WEB_HEADERS="$(mktemp)"
+          trap 'rm -f "$API_HEADERS" "$WEB_HEADERS"' EXIT
+
+          API_STATUS="$(curl -sS --max-time 30 -D "$API_HEADERS" -o /dev/null -w "%{http_code}" "${PROD_API_URL}/health")"
+          WEB_STATUS="$(curl -sS -L --max-time 30 -D "$WEB_HEADERS" -o /dev/null -w "%{http_code}" "${PROD_WEB_URL}/")"
+          if [ "$API_STATUS" != "200" ] || [ "$WEB_STATUS" != "200" ]; then
+            echo "FAIL [security headers]: expected API/web HTTP 200, got ${API_STATUS}/${WEB_STATUS}" >&2
+            exit 1
+          fi
+
+          header_value() {
+            grep -i "^$2:" "$1" | tail -n 1 | sed -E 's/^[^:]+:[[:space:]]*//' | tr -d '\r' || true
+          }
+          require_header_prefix() {
+            local value
+            value="$(header_value "$1" "$2")"
+            if [[ "$value" != "$3"* ]]; then
+              echo "FAIL [security header]: ${2} missing or unexpected (${value:-missing})" >&2
+              exit 1
+            fi
+            echo "PASS [security header]: ${2}"
+          }
+
+          require_header_prefix "$API_HEADERS" "x-content-type-options" "nosniff"
+          require_header_prefix "$API_HEADERS" "x-frame-options" "DENY"
+          require_header_prefix "$API_HEADERS" "strict-transport-security" "max-age="
+          require_header_prefix "$WEB_HEADERS" "x-frame-options" "DENY"
+          require_header_prefix "$WEB_HEADERS" "strict-transport-security" "max-age="
+
+          CSP="$(header_value "$WEB_HEADERS" "content-security-policy-report-only")"
+          if [ -z "$CSP" ]; then
+            CSP="$(header_value "$WEB_HEADERS" "content-security-policy")"
+          fi
+          if [[ "$CSP" != "default-src"* ]]; then
+            echo "FAIL [security header]: Content-Security-Policy missing or unexpected" >&2
+            exit 1
+          fi
+          echo "PASS [security header]: Content-Security-Policy"
+
+          for path in /docs /redoc /openapi.json; do
+            STATUS="$(curl -sS --max-time 30 -o /dev/null -w "%{http_code}" "${PROD_API_URL}${path}")"
+            if [ "$STATUS" != "404" ]; then
+              echo "FAIL [production API ${path}]: expected HTTP 404, got ${STATUS}" >&2
+              exit 1
+            fi
+            echo "PASS [production API ${path}]: HTTP 404"
+          done
