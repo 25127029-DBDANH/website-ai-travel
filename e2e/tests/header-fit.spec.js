@@ -2,7 +2,7 @@ import { expect, test } from './fixtures.js';
 
 // Signed-in desktop header: the nav links (My trips, Pricing, Admin) must never run under the
 // "Create itinerary" button. Lost space before: admin link, header language picker, logout and
-// a long display name all sat in one row from 641px up (fix 12/12).
+// a long display name all sat in one row from 641px up (fix 12/12). Sign-out stays in the header.
 const SIGNED_IN_ADMIN = {
   id: 1,
   username: 'phamgiahung',
@@ -37,6 +37,9 @@ for (const lang of ['vi', 'en']) {
       });
       expect(gap.gap, `${width}px: nav overlaps plan button`).toBeGreaterThanOrEqual(0);
       expect(gap.overflow, `${width}px: page scrolls sideways`).toBeLessThanOrEqual(0);
+      // The project owner wants sign-out one click away in the header at every desktop width.
+      await expect(page.locator('header').getByRole('button', { name: /^(Sign out|Đăng xuất)$/ }).first(),
+        `${width}px: sign-out button hidden`).toBeVisible();
     }
   });
 }
