@@ -29,9 +29,11 @@ from app.core.password_policy import RESERVED_USERNAMES, validate_password, vali
 from app.core.rate_limit import (
     MAX_FAILED_ATTEMPTS,
     check_login_rate_limit,
+    clear_identity_attempts,
     clear_login_failures,
     record_login_failure,
     release_attempt,
+    release_identity_attempt,
     reserve_attempt,
 )
 from app.core.request_ip import _client_ip
@@ -43,6 +45,7 @@ from app.core.security import (
     is_usable_password,
     make_unusable_password,
     normalize_recovery_code,
+    run_bcrypt,
     verify_password,
 )
 from app.db.models import PasswordResetToken, PlaceExposure, Trip, User
@@ -54,6 +57,7 @@ from app.schemas.user import (
     DeleteAccountRequest,
     EmailRequest,
     GoogleAuthRequest,
+    RecoveryEmailChangeRequest,
     RecoveryResetRequest,
     TokenResetRequest,
     UserCreate,
@@ -76,6 +80,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 _GOOGLE_VALID_ISSUERS = frozenset({"accounts.google.com", "https://accounts.google.com"})
 _GOOGLE_RATE_LIMIT_KEY = "__google__"
+MAX_AUTH_IP_ATTEMPTS = 30
 
 
 def _user_token(user: User) -> str:
@@ -198,11 +203,22 @@ async def _claim_guest_trips(user: User, session_id: UUID | None, db: AsyncSessi
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     payload: UserCreate,
+    request: Request,
     session_id: UUID | None = Header(default=None, alias="x-session-id"),
     db: AsyncSession = Depends(get_db),
 ):
     name = validate_username(payload.username)
     validate_password(payload.password, name)
+    normalized_name = name.strip().lower()
+    stamp = reserve_attempt(
+        "register",
+        normalized_name,
+        _client_ip(request),
+        MAX_FAILED_ATTEMPTS,
+        ip_limit=MAX_AUTH_IP_ATTEMPTS,
+    )
+    if stamp is None:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED")
 
     # Check if username already taken (case-insensitive)
     result = await db.execute(select(User).where(func.lower(User.username) == name.lower()))
@@ -212,10 +228,10 @@ async def register(
             detail="AUTH_USERNAME_TAKEN",
         )
 
-    recovery_code, recovery_hash = await anyio.to_thread.run_sync(generate_recovery_code)
+    recovery_code, recovery_hash = await run_bcrypt(generate_recovery_code)
     user = User(
         username=name,
-        hashed_password=await anyio.to_thread.run_sync(hash_password, payload.password),
+        hashed_password=await run_bcrypt(hash_password, payload.password),
         recovery_code_hash=recovery_hash,
     )
     db.add(user)
@@ -244,7 +260,16 @@ async def login(
     db: AsyncSession = Depends(get_db),
 ):
     client_ip = _client_ip(request)
-    check_login_rate_limit(payload.username, client_ip)
+    normalized_name = payload.username.strip().lower()
+    stamp = reserve_attempt(
+        "login",
+        normalized_name,
+        client_ip,
+        MAX_FAILED_ATTEMPTS,
+        ip_limit=MAX_AUTH_IP_ATTEMPTS,
+    )
+    if stamp is None:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "AUTH_RATE_LIMITED")
 
     result = await db.execute(
         select(User).where(func.lower(User.username) == payload.username.strip().lower())
@@ -252,21 +277,20 @@ async def login(
     user = result.scalars().first()
 
     if user is None or not is_usable_password(user.hashed_password):
-        verify_password(payload.password, DUMMY_HASH)
-        record_login_failure(payload.username, client_ip)
+        await run_bcrypt(verify_password, payload.password, DUMMY_HASH)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="AUTH_INVALID_CREDENTIALS",
         )
 
-    if not verify_password(payload.password, user.hashed_password):
-        record_login_failure(payload.username, client_ip)
+    if not await run_bcrypt(verify_password, payload.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="AUTH_INVALID_CREDENTIALS",
         )
 
-    clear_login_failures(payload.username, client_ip)
+    release_identity_attempt("login", normalized_name, stamp)
+    clear_identity_attempts("login", normalized_name)
     claimed_trips = await _claim_guest_trips(user, session_id, db)
     await db.commit()
     token = _user_token(user)
@@ -283,7 +307,7 @@ async def _check_current_password(user: User, password: str) -> None:
             status_code=status.HTTP_409_CONFLICT,
             detail="AUTH_PASSWORD_NOT_SET",
         )
-    if not await anyio.to_thread.run_sync(verify_password, password, user.hashed_password):
+    if not await run_bcrypt(verify_password, password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="AUTH_PASSWORD_INVALID",
@@ -304,7 +328,7 @@ async def _invalidate_reset_links(db: AsyncSession, user: User) -> None:
 
 async def _set_password(db: AsyncSession, user: User, password: str) -> None:
     validate_password(password, user.username)
-    user.hashed_password = await anyio.to_thread.run_sync(hash_password, password)
+    user.hashed_password = await run_bcrypt(hash_password, password)
     user.password_changed_at = user.updated_at = utc_now()
     await _invalidate_reset_links(db, user)
     await db.flush()
@@ -341,7 +365,7 @@ async def regenerate_recovery_code(
     user: User = Depends(get_current_user_for_update),
 ):
     await _check_current_password(user, payload.current_password)
-    code, user.recovery_code_hash = await anyio.to_thread.run_sync(generate_recovery_code)
+    code, user.recovery_code_hash = await run_bcrypt(generate_recovery_code)
     return {"recovery_code": code}
 
 
@@ -360,13 +384,13 @@ async def reset_with_recovery_code(
         user = await lock_user(db, func.lower(User.username) == name)
     stored = user.recovery_code_hash if user and user.has_password else None
     code = normalize_recovery_code(payload.recovery_code)
-    valid = await anyio.to_thread.run_sync(verify_password, code, stored or DUMMY_HASH)
+    valid = await run_bcrypt(verify_password, code, stored or DUMMY_HASH)
     if not valid or not stored:
         raise HTTPException(400, "AUTH_RECOVERY_INVALID")
 
     release_attempt("recovery", name, ip, stamp)
     await _set_password(db, user, payload.new_password)
-    new_code, user.recovery_code_hash = await anyio.to_thread.run_sync(generate_recovery_code)
+    new_code, user.recovery_code_hash = await run_bcrypt(generate_recovery_code)
     await db.flush()
     await safe_create_notification(
         db,
@@ -416,7 +440,8 @@ def _verification_hash(user_id: str, token_id: str, code: str) -> str:
 
 @router.post("/email")
 async def add_email(
-    payload: EmailRequest,
+    payload: RecoveryEmailChangeRequest,
+    request: Request,
     background: BackgroundTasks,
     user: User = Depends(get_current_user_for_update),
     db: AsyncSession = Depends(get_db),
@@ -426,11 +451,31 @@ async def add_email(
     email = _email_address(payload.email)
     if email is None:
         raise HTTPException(400, "AUTH_EMAIL_INVALID")
+    has_password_proof = payload.current_password is not None
+    has_google_proof = payload.id_token is not None
+    if has_password_proof == has_google_proof:
+        raise HTTPException(401, "AUTH_REAUTH_REQUIRED")
+    if has_password_proof:
+        if not is_usable_password(user.hashed_password):
+            raise HTTPException(409, "AUTH_PASSWORD_NOT_SET")
+        if not await run_bcrypt(verify_password, payload.current_password, user.hashed_password):
+            raise HTTPException(403, "AUTH_PASSWORD_INVALID")
+    else:
+        if not user.google_sub:
+            raise HTTPException(403, "AUTH_GOOGLE_INVALID")
+        claims = await _verify_google_id_token(payload.id_token, invalid_status=403)
+        if not secrets.compare_digest(claims["sub"].strip(), user.google_sub):
+            raise HTTPException(403, "AUTH_GOOGLE_INVALID")
+    if email == (user.email or "").lower() and user.email_verified:
+        raise HTTPException(409, "AUTH_EMAIL_UNCHANGED")
     if not await _email_available(db, email, user.id):
         raise HTTPException(409, "AUTH_EMAIL_TAKEN")
 
-    user.email, user.email_verified = email, False
-    await _invalidate_reset_links(db, user)
+    stamp = reserve_attempt("email_change", user.id, _client_ip(request), 3, ip_limit=10)
+    if stamp is None:
+        raise HTTPException(429, "AUTH_RATE_LIMITED")
+
+    user.pending_email = email
     await db.execute(
         delete(PasswordResetToken).where(
             PasswordResetToken.user_id == user.id, PasswordResetToken.purpose == "email_verify"
@@ -455,6 +500,7 @@ async def add_email(
 @router.post("/email/verify")
 async def verify_email(
     payload: VerifyEmailRequest,
+    background: BackgroundTasks,
     user: User = Depends(get_current_user_for_update),
     db: AsyncSession = Depends(get_db),
 ):
@@ -479,8 +525,18 @@ async def verify_email(
         await db.commit()
         raise HTTPException(400, "AUTH_EMAIL_CODE_INVALID")
 
-    proof.used_at = now
+    old_email = user.email
+    if user.pending_email:
+        if not await _email_available(db, user.pending_email, user.id):
+            raise HTTPException(409, "AUTH_EMAIL_TAKEN")
+        user.email = user.pending_email
+        user.pending_email = None
+        await _invalidate_reset_links(db, user)
     user.email_verified = True
+    proof.used_at = now
+    await db.commit()
+    if old_email and old_email.lower() != (user.email or "").lower():
+        background.add_task(email_service.send_recovery_email_changed_notice, old_email)
     return {"email_verified": True}
 
 
@@ -675,7 +731,9 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
 ):
     if is_usable_password(user.hashed_password):
-        if not payload.password or not verify_password(payload.password, user.hashed_password):
+        if not payload.password or not await run_bcrypt(
+            verify_password, payload.password, user.hashed_password
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="AUTH_PASSWORD_INVALID",

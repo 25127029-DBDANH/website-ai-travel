@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import re
 import secrets
+import threading
 import unicodedata
 from datetime import datetime, timedelta, timezone
 
+import anyio
 import bcrypt
 import jwt
 from fastapi import HTTPException, status
@@ -20,6 +22,17 @@ from app.core.config import settings
 MAX_BCRYPT_BYTES = 72
 UNUSABLE_PASSWORD_PREFIX = "!"
 _BCRYPT_PREFIXES = ("$2a$", "$2b$", "$2y$")
+_BCRYPT_SEMAPHORE = threading.BoundedSemaphore(4)
+
+
+def _run_limited_bcrypt(function, args):
+    with _BCRYPT_SEMAPHORE:
+        return function(*args)
+
+
+async def run_bcrypt(function, *args):
+    """Run bcrypt work off-loop with a process-wide cap on concurrent jobs."""
+    return await anyio.to_thread.run_sync(_run_limited_bcrypt, function, args)
 
 
 # ---------------------------------------------------------------------------
@@ -84,6 +97,13 @@ def create_access_token(data: dict) -> str:
 def decode_access_token(token: str) -> dict:
     try:
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        if (
+            not isinstance(payload.get("exp"), (int, float))
+            or isinstance(payload.get("exp"), bool)
+            or not isinstance(payload.get("iat"), int)
+            or isinstance(payload.get("iat"), bool)
+        ):
+            raise jwt.InvalidTokenError("Token must contain numeric exp and integer iat claims")
         return payload
     except PyJWTError:
         raise HTTPException(

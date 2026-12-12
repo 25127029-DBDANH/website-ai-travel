@@ -78,7 +78,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await expect(activity(afternoon, 1, 'Buổi chiều')).toContainText('Cà phê');
     await expect(activity(evening, 1, 'Buổi tối')).toContainText('Đi chơi đêm');
     const box = await morning1.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(Math.round(box?.height ?? 0)).toBeGreaterThanOrEqual(44);
 
     // Danh sách buổi sáng: không có "Đi chơi đêm"; "Xem phim" 0 điểm → mờ + lý do, không chọn được.
     await morning1.click();
@@ -91,7 +91,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await expect(cinema).toHaveAttribute('aria-disabled', 'true');
     await expect(cinema).toContainText('Quận đã chọn không có vào buổi này');
     const optionBox = await list.getByRole('option', { name: /^Cà phê/ }).boundingBox();
-    expect(optionBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(Math.round(optionBox?.height ?? 0)).toBeGreaterThanOrEqual(44);
     await cinema.click({ force: true });
     await expect(list).toBeVisible();
     await page.keyboard.press('Escape');

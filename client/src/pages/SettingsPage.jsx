@@ -1,13 +1,11 @@
 import {
   ArrowRight,
-  CheckCircle2,
   Crown,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
   Lock,
-  Mail,
   Receipt,
   RefreshCw,
   Settings as SettingsIcon,
@@ -19,6 +17,7 @@ import { Link } from 'react-router-dom';
 import GoogleSignInButton from '../components/GoogleSignInButton.jsx';
 import Modal from '../components/Modal.jsx';
 import RecoveryCodePanel from '../components/RecoveryCodePanel.jsx';
+import RecoveryEmailSection from '../components/settings/RecoveryEmailSection.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -102,18 +101,6 @@ export default function SettingsPage() {
   const regenTriggerRef = useRef(null);
   const regenPasswordRef = useRef(null);
 
-  // Security: recovery email state
-  const [emailInput, setEmailInput] = useState('');
-  const [emailSending, setEmailSending] = useState(false);
-  const [emailError, setEmailError] = useState('');
-  const [emailNotice, setEmailNotice] = useState('');
-  const [emailCodeSent, setEmailCodeSent] = useState(false);
-  const [verifyCode, setVerifyCode] = useState('');
-  const [verifyingEmail, setVerifyingEmail] = useState(false);
-  const [verifyError, setVerifyError] = useState('');
-  const recoveryEmailRef = useRef(null);
-  const verifyCodeRef = useRef(null);
-
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -139,12 +126,6 @@ export default function SettingsPage() {
     const rafId = requestAnimationFrame(() => regenPasswordRef.current?.focus());
     return () => cancelAnimationFrame(rafId);
   }, [showRegenForm]);
-
-  useEffect(() => {
-    if (user?.email) {
-      setEmailInput((current) => current || user.email);
-    }
-  }, [user?.email]);
 
   useEffect(() => {
     if (authLoading) return undefined;
@@ -278,61 +259,6 @@ export default function SettingsPage() {
       requestAnimationFrame(() => regenPasswordRef.current?.focus());
     } finally {
       setRegenSubmitting(false);
-    }
-  };
-
-  const handleAddEmail = async (event) => {
-    event.preventDefault();
-    if (emailSending) return;
-    const cleanEmail = emailInput.trim();
-    if (!cleanEmail) {
-      setEmailError(t('error.AUTH_EMAIL_INVALID'));
-      requestAnimationFrame(() => recoveryEmailRef.current?.focus());
-      return;
-    }
-
-    setEmailSending(true);
-    setEmailError('');
-    setVerifyError('');
-    setEmailNotice('');
-    try {
-      await api.addEmail({ email: cleanEmail });
-      updateUser({ email: cleanEmail, email_verified: false });
-      setEmailCodeSent(true);
-      setVerifyCode('');
-      setEmailNotice(t('settings.security.email.codeSent', { email: cleanEmail }));
-    } catch (error) {
-      setEmailError(translateApiError(t, error));
-      requestAnimationFrame(() => recoveryEmailRef.current?.focus());
-    } finally {
-      setEmailSending(false);
-    }
-  };
-
-  const handleVerifyEmail = async (event) => {
-    event.preventDefault();
-    if (verifyingEmail) return;
-    const cleanCode = verifyCode.replace(/\D/g, '').slice(0, 6);
-    if (cleanCode.length !== 6) {
-      setVerifyError(t('error.AUTH_EMAIL_CODE_INVALID'));
-      requestAnimationFrame(() => verifyCodeRef.current?.focus());
-      return;
-    }
-
-    setVerifyingEmail(true);
-    setVerifyError('');
-    try {
-      await api.verifyEmail({ code: cleanCode });
-      updateUser({ email_verified: true });
-      setEmailCodeSent(false);
-      setVerifyCode('');
-      setEmailNotice('');
-      setToast({ message: t('settings.security.email.verifiedToast'), tone: 'success' });
-    } catch (error) {
-      setVerifyError(translateApiError(t, error));
-      requestAnimationFrame(() => verifyCodeRef.current?.focus());
-    } finally {
-      setVerifyingEmail(false);
     }
   };
 
@@ -1049,181 +975,13 @@ export default function SettingsPage() {
 
                 {/* Recovery email (only when email_recovery_enabled) */}
                 {emailRecoveryEnabled ? (
-                  <div className="min-w-0 rounded-xl border border-vn-rule bg-vn-paper p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <Mail className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
-                        <h3
-                          id="settings-email-heading"
-                          className="text-sm font-bold text-vn-ink"
-                        >
-                          {t('settings.security.email.title')}
-                        </h3>
-                      </div>
-                      {user.email ? (
-                        <span
-                          className={cn(
-                            'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold',
-                            user.email_verified || !user.has_password
-                              ? 'bg-vn-lacquer/15 text-vn-ink-2'
-                              : 'bg-amber-100 text-amber-800'
-                          )}
-                        >
-                          {user.email_verified || !user.has_password ? (
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                          ) : null}
-                          {user.email_verified || !user.has_password
-                            ? t('settings.security.email.verified')
-                            : t('settings.security.email.unverified')}
-                        </span>
-                      ) : null}
-                    </div>
-
-                    {!user.has_password ? (
-                      <div className="mt-2 grid min-w-0 gap-1">
-                        {user.email ? (
-                          <p className="text-sm font-semibold text-vn-ink [overflow-wrap:anywhere]">
-                            {user.email}
-                          </p>
-                        ) : null}
-                        <p className="text-xs text-vn-ink-2">
-                          {t('settings.security.email.googleNote')}
-                        </p>
-                      </div>
-                    ) : (
-                      <div className="mt-2.5 grid min-w-0 gap-3">
-                        <p className="text-xs text-vn-ink-2 [overflow-wrap:anywhere]">
-                          {user.email ? user.email : t('settings.security.email.none')}
-                        </p>
-
-                        <form
-                          aria-labelledby="settings-email-heading"
-                          onSubmit={handleAddEmail}
-                          onKeyDown={blockImeEnter}
-                          className="grid gap-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-                        >
-                          <div className="grid min-w-0 gap-1.5">
-                            <label htmlFor="settings-recovery-email" className="label !mb-0">
-                              {t('settings.security.email.label')}
-                            </label>
-                            <input
-                              id="settings-recovery-email"
-                              name="email"
-                              ref={recoveryEmailRef}
-                              type="email"
-                              className="input bg-vn-paper-hi"
-                              value={emailInput}
-                              onChange={(event) => {
-                                setEmailInput(event.target.value);
-                                if (emailError) setEmailError('');
-                              }}
-                              placeholder={t('settings.security.email.placeholder')}
-                              autoComplete="email"
-                              spellCheck={false}
-                              enterKeyHint="done"
-                              maxLength={254}
-                              aria-invalid={Boolean(emailError) || undefined}
-                              aria-describedby={emailError ? 'settings-email-error' : undefined}
-                              required
-                            />
-                          </div>
-                          <button
-                            type="submit"
-                            disabled={emailSending}
-                            className="btn-primary !px-4 !py-2.5 text-xs"
-                          >
-                            {emailSending ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                            ) : null}
-                            {emailSending
-                              ? t('settings.security.email.sending')
-                              : emailCodeSent
-                                ? t('settings.security.email.resendCode')
-                                : t('settings.security.email.sendCode')}
-                          </button>
-                        </form>
-
-                        {emailError ? (
-                          <p
-                            id="settings-email-error"
-                            role="alert"
-                            className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
-                          >
-                            {emailError}
-                          </p>
-                        ) : null}
-
-                        {emailNotice ? (
-                          <p
-                            role="status"
-                            aria-live="polite"
-                            className="rounded-xl bg-vn-lacquer/10 px-3 py-2 text-xs font-medium text-vn-ink [overflow-wrap:anywhere]"
-                          >
-                            {emailNotice}
-                          </p>
-                        ) : null}
-
-                        {emailCodeSent || (user.email && !user.email_verified) ? (
-                          <form
-                            aria-labelledby="settings-email-heading"
-                            onSubmit={handleVerifyEmail}
-                            onKeyDown={blockImeEnter}
-                            className="grid gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-                          >
-                            <div className="grid min-w-0 gap-1.5">
-                              <label htmlFor="settings-verify-code" className="label !mb-0">
-                                {t('settings.security.email.codeLabel')}
-                              </label>
-                              <input
-                                id="settings-verify-code"
-                                name="code"
-                                ref={verifyCodeRef}
-                                type="text"
-                                inputMode="numeric"
-                                pattern="[0-9]{6}"
-                                maxLength={12}
-                                autoComplete="one-time-code"
-                                spellCheck={false}
-                                enterKeyHint="done"
-                                className="input font-semibold tabular-nums tracking-[0.2em]"
-                                value={verifyCode}
-                                onChange={(event) => {
-                                  setVerifyCode(event.target.value.replace(/\D/g, '').slice(0, 6));
-                                  if (verifyError) setVerifyError('');
-                                }}
-                                aria-invalid={Boolean(verifyError) || undefined}
-                                aria-describedby={verifyError ? 'settings-verify-error' : undefined}
-                                placeholder={t('settings.security.email.codePlaceholder')}
-                                required
-                              />
-                            </div>
-                            <button
-                              type="submit"
-                              disabled={verifyingEmail || verifyCode.length !== 6}
-                              className="btn-primary !px-4 !py-2.5 text-xs"
-                            >
-                              {verifyingEmail ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                              ) : null}
-                              {verifyingEmail
-                                ? t('settings.security.email.verifying')
-                                : t('settings.security.email.verify')}
-                            </button>
-
-                            {verifyError ? (
-                              <p
-                                id="settings-verify-error"
-                                role="alert"
-                                className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 sm:col-span-2"
-                              >
-                                {verifyError}
-                              </p>
-                            ) : null}
-                          </form>
-                        ) : null}
-                      </div>
-                    )}
-                  </div>
+                  <RecoveryEmailSection
+                    user={user}
+                    updateUser={updateUser}
+                    onVerified={() =>
+                      setToast({ message: t('settings.security.email.verifiedToast'), tone: 'success' })
+                    }
+                  />
                 ) : null}
               </div>
             </section>

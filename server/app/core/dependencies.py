@@ -2,6 +2,7 @@
 dependencies.py — FastAPI dependency injection for auth & DB session.
 Author  : Đỗ Nguyễn An Khang (Backend Lead & Auth Service)
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -72,7 +73,7 @@ async def _authenticate(token: str | None, db: AsyncSession, *, for_update: bool
     user = await lock_user(db, User.id == user_id) if for_update else await db.get(User, user_id)
     if user is not None:
         changed = user.password_changed_at
-        if changed is None or "iat" not in payload:
+        if changed is None:
             return user
         changed_second = int(changed.replace(tzinfo=timezone.utc).timestamp())
         # The credential stamp distinguishes sessions issued in the same UTC second.
