@@ -16,7 +16,7 @@ from uuid import uuid4
 
 import pytest
 import pytest_asyncio
-from httpx import ASGITransport, AsyncClient
+from httpx import ASGITransport, AsyncClient, Response
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -59,7 +59,9 @@ def _reset_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     rate_limit.reset()
     reset_geo_rate_limit()
     reset_request_ip_warnings()
-    monkeypatch.setattr(settings, "JWT_SECRET", "test-only-jwt-secret-minimum-32-bytes")
+    test_jwt = "test-only-jwt-secret-minimum-32-bytes"  # gitleaks:allow
+    monkeypatch.setattr(settings, "JWT_SECRET", test_jwt)
+    monkeypatch.setattr(settings, "ORIGIN_SECRET", "")
 
 
 @pytest.fixture(autouse=True)
@@ -114,9 +116,14 @@ async def client(
     application.dependency_overrides[get_db] = override_get_db
     application.dependency_overrides[get_db_readonly] = override_get_db
     transport = ASGITransport(app=application)
+
+    async def _keep_stateless(_response: Response) -> None:
+        test_client.cookies.clear()
+
     async with AsyncClient(
         transport=transport,
         base_url="http://test",
+        event_hooks={"response": [_keep_stateless]},
     ) as test_client:
         try:
             yield test_client

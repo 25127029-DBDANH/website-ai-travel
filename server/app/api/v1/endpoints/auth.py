@@ -16,7 +16,16 @@ from email.headerregistry import Address
 from uuid import UUID, uuid4
 
 import anyio
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from google.auth.exceptions import GoogleAuthError
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
@@ -24,7 +33,12 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.dependencies import get_current_user, get_current_user_for_update, lock_user
+from app.core.dependencies import (
+    get_current_user,
+    get_current_user_for_update,
+    get_request_token,
+    lock_user,
+)
 from app.core.password_policy import RESERVED_USERNAMES, validate_password, validate_username
 from app.core.rate_limit import (
     MAX_FAILED_ATTEMPTS,
@@ -48,6 +62,7 @@ from app.core.security import (
     run_bcrypt,
     verify_password,
 )
+from app.core.session_cookie import set_session_cookie
 from app.db.models import PasswordResetToken, PlaceExposure, Trip, User
 from app.db.session import get_db
 from app.schemas.user import (
@@ -59,6 +74,7 @@ from app.schemas.user import (
     GoogleAuthRequest,
     RecoveryEmailChangeRequest,
     RecoveryResetRequest,
+    SessionResponse,
     TokenResetRequest,
     UserCreate,
     UserLogin,
@@ -83,9 +99,13 @@ _GOOGLE_RATE_LIMIT_KEY = "__google__"
 MAX_AUTH_IP_ATTEMPTS = 30
 
 
-def _user_token(user: User) -> str:
+def _user_token(user: User, response: Response) -> str:
     changed = user.password_changed_at
-    return create_access_token({"sub": user.id, "pwd_at": changed.isoformat() if changed else None})
+    token = create_access_token(
+        {"sub": user.id, "pwd_at": changed.isoformat() if changed else None}
+    )
+    set_session_cookie(response, token)
+    return token
 
 
 def _mask_sub(sub: str) -> str:
@@ -204,6 +224,7 @@ async def _claim_guest_trips(user: User, session_id: UUID | None, db: AsyncSessi
 async def register(
     payload: UserCreate,
     request: Request,
+    response: Response,
     session_id: UUID | None = Header(default=None, alias="x-session-id"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -240,7 +261,7 @@ async def register(
 
     claimed_trips = await _claim_guest_trips(user, session_id, db)
     await db.commit()
-    token = _user_token(user)
+    token = _user_token(user, response)
     return AuthResponse(
         user=UserOut.model_validate(user),
         token=token,
@@ -256,6 +277,7 @@ async def register(
 async def login(
     payload: UserLogin,
     request: Request,
+    response: Response,
     session_id: UUID | None = Header(default=None, alias="x-session-id"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -293,7 +315,7 @@ async def login(
     clear_identity_attempts("login", normalized_name)
     claimed_trips = await _claim_guest_trips(user, session_id, db)
     await db.commit()
-    token = _user_token(user)
+    token = _user_token(user, response)
     return AuthResponse(
         user=UserOut.model_validate(user),
         token=token,
@@ -337,6 +359,7 @@ async def _set_password(db: AsyncSession, user: User, password: str) -> None:
 @router.post("/change-password")
 async def change_password(
     payload: ChangePasswordRequest,
+    response: Response,
     user: User = Depends(get_current_user_for_update),
     db: AsyncSession = Depends(get_db),
 ):
@@ -351,7 +374,7 @@ async def change_password(
         link="/settings",
     )
     await db.commit()
-    return {"success": True, "token": _user_token(user)}
+    return {"success": True, "token": _user_token(user, response)}
 
 
 @router.get("/config")
@@ -610,6 +633,7 @@ async def reset_with_token(payload: TokenResetRequest, db: AsyncSession = Depend
 async def google_login(
     payload: GoogleAuthRequest,
     request: Request,
+    response: Response,
     session_id: UUID | None = Header(default=None, alias="x-session-id"),
     db: AsyncSession = Depends(get_db),
 ):
@@ -705,12 +729,27 @@ async def google_login(
         )
     claimed_trips = await _claim_guest_trips(user, session_id, db)
     await db.commit()
-    token = _user_token(user)
+    token = _user_token(user, response)
     return AuthResponse(
         user=UserOut.model_validate(user),
         token=token,
         claimed_trips=claimed_trips,
     )
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(response: Response) -> None:
+    set_session_cookie(response, None)
+
+
+@router.post("/session", response_model=SessionResponse)
+async def upgrade_session(
+    response: Response,
+    user: User = Depends(get_current_user),
+    token: str | None = Depends(get_request_token),
+):
+    set_session_cookie(response, token)
+    return SessionResponse(user=UserOut.model_validate(user))
 
 
 # ---------------------------------------------------------------------------
@@ -727,6 +766,7 @@ async def get_me(user: User = Depends(get_current_user)):
 @router.delete("/me")
 async def delete_account(
     payload: DeleteAccountRequest,
+    response: Response,
     user: User = Depends(get_current_user_for_update),
     db: AsyncSession = Depends(get_db),
 ):
@@ -765,4 +805,5 @@ async def delete_account(
     )
     await db.delete(user)
     await db.commit()
+    set_session_cookie(response, None)
     return {"success": True}

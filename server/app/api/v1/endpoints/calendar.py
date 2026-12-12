@@ -31,7 +31,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.endpoints.trips import _owner_filter, _parse_items, _public_items
-from app.core.dependencies import TripOwner, get_current_user, oauth2_scheme
+from app.core.dependencies import TripOwner, get_current_user, get_request_token
 from app.db.models import Trip
 from app.db.session import get_db
 from app.schemas.calendar import (
@@ -388,7 +388,7 @@ async def get_trip_ics(
         max_length=128,
         description="Share token công khai của chuyến đi (nếu xem từ liên kết chia sẻ)",
     ),
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(get_request_token),
     session_id: UUID | None = Header(default=None, alias="x-session-id"),
 ) -> Response:
     """
@@ -549,7 +549,7 @@ async def preview_calendar(
         max_length=128,
         description="Share token công khai của chuyến đi (nếu xem từ liên kết chia sẻ)",
     ),
-    token: str | None = Depends(oauth2_scheme),
+    token: str | None = Depends(get_request_token),
     session_id: UUID | None = Header(default=None, alias="x-session-id"),
 ) -> CalendarExportResponse:
     """Return summary metadata and a snippet of the generated .ics file."""

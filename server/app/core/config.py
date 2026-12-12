@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DATABASE_URL: str = "sqlite+aiosqlite:///./travel.db"
     JWT_SECRET: str = DEFAULT_JWT_SECRET
+    ORIGIN_SECRET: str = ""
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRE_MINUTES: int = 10080  # 7 days
     CORS_ORIGINS: str = (
