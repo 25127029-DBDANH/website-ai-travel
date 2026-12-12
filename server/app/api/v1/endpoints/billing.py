@@ -171,8 +171,16 @@ async def complete_mock_payment(
             )
             return MockCompleteResponse(
                 payment=to_payment_out(paid_payment),
-                subscription=SubscriptionOut.model_validate(subscription),
-                plan=normalize_plan_code(subscription.plan_code),
+                subscription=(
+                    SubscriptionOut.model_validate(subscription)
+                    if subscription is not None
+                    else None
+                ),
+                plan=(
+                    normalize_plan_code(subscription.plan_code)
+                    if subscription is not None
+                    else "free"
+                ),
             )
 
         failed_payment = await mark_payment_failed(db, payment.id)

@@ -7,6 +7,7 @@ import logging
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -623,3 +624,18 @@ async def test_google_login_logs_do_not_leak_token_or_email(
     assert secret_token not in combined_logs
     assert secret_email not in combined_logs
     assert "1122...99" in combined_logs
+
+
+async def test_google_new_user_email_race(client, test_database, monkeypatch):
+    claims = _make_claims()
+    _patch_google_verify(monkeypatch, lambda token, req, aud: claims)
+    _, factory = test_database
+    async with factory() as db:
+        db.add(User(username="winner", email=claims["email"], hashed_password="!"))
+        await db.commit()
+    monkeypatch.setattr("app.api.v1.endpoints.auth._email_available", AsyncMock(return_value=True))
+    response = await client.post("/api/v1/auth/google", json={"id_token": "valid-google-token"})
+    assert response.status_code == 409
+    assert response.json() == {"detail": "AUTH_EMAIL_TAKEN"}
+    async with factory() as db:
+        assert await db.scalar(select(func.count()).select_from(User)) == 1

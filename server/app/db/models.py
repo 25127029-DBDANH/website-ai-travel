@@ -8,7 +8,7 @@ Tables created by Base.metadata.create_all():
   users, password_reset_tokens, trips, places, places_cache,
   place_types, cuisines, dishes, place_dishes,
   notifications, notification_reads, subscriptions, payments, usage_counters,
-  place_exposures
+  place_exposures, app_meta
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     false,
+    func,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -70,6 +71,11 @@ class User(Base):
     created_at = Column(DateTime, nullable=False, default=utc_now)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
 
+    __table_args__ = (
+        Index("uq_users_email_lower", func.lower(email), unique=True),
+        Index("uq_users_username_lower", func.lower(username), unique=True),
+    )
+
     @property
     def has_password(self) -> bool:
         from app.core.security import is_usable_password
@@ -108,7 +114,12 @@ class Trip(Base):
     )
 
     id = Column(String(32), primary_key=True, default=_new_id)
-    user_id = Column(String(32), nullable=True, index=True)
+    user_id = Column(
+        String(32),
+        ForeignKey("users.id", ondelete="CASCADE", name="fk_trips_user_id"),
+        nullable=True,
+        index=True,
+    )
     session_id = Column(String(36), nullable=True, index=True)
     title = Column(String(200), nullable=False)
     days = Column(Integer, nullable=False, default=1)
@@ -488,8 +499,8 @@ class Payment(Base):
     id = Column(String(32), primary_key=True, default=_new_id)
     user_id = Column(
         String(32),
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_payments_user_id"),
+        nullable=True,
         index=True,
     )
     plan_code = Column(String(20), nullable=False)

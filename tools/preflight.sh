@@ -71,6 +71,11 @@ step 'Ruff lint' in_dir server ruff check app main.py scripts || :
 step 'Ruff format' in_dir server ruff format --check app/tests scripts || :
 step 'Smoke API redaction' in_dir server python -m doctest scripts/smoke_api.py || :
 step 'pytest' in_dir server python -m pytest -q || :
+# Giống job CI "Scan changed Python and React code" (lỗi gốc T-228 12/12: text(f"...") chỉ lộ ở CI).
+if command -v semgrep >/dev/null 2>&1; then
+  step 'Semgrep (diff với origin/main)' semgrep scan --config p/owasp-top-ten --config p/python --config p/react \
+    --metrics=off --quiet --baseline-commit "$(git merge-base HEAD origin/main)" --error server/app client/src || :
+fi
 step 'Frontend tests' in_dir client npm test || :
 step 'Vite build' build_client || :
 step 'Bundle budget and static imports' env BUNDLE_BUDGET_BYTES=152000 node client/scripts/check-bundle.mjs "$tmp/dist" || :

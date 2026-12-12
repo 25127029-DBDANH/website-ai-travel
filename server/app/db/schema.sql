@@ -1,196 +1,312 @@
--- ============================================================
--- HCMC AI Travel Planner — Database Schema
--- Author  : Ngô Tấn Đạt (Member 3 — Places & Interactive Map)
--- Version : 1.0.0
--- Engine  : PostgreSQL 16
--- ============================================================
+-- File sinh tự động từ app/db/models.py bằng scripts/dump_schema.py. Không sửa tay.
 
--- Extensions
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
-CREATE EXTENSION IF NOT EXISTS "pg_trgm";   -- for ILIKE full-text search on names
-
--- ============================================================
--- TABLE 1: users
--- ============================================================
-CREATE TABLE IF NOT EXISTS users (
-    id            UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
-    username      VARCHAR(60)  NOT NULL UNIQUE,
-    email         VARCHAR(255) NOT NULL UNIQUE,
-    hashed_password TEXT       NOT NULL,
-    full_name     VARCHAR(120),
-    avatar_url    TEXT,
-    is_active     BOOLEAN     NOT NULL DEFAULT TRUE,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE app_meta (
+	key VARCHAR(64) NOT NULL, 
+	value TEXT NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_users_email    ON users (email);
-CREATE INDEX IF NOT EXISTS idx_users_username ON users (username);
-
--- ============================================================
--- TABLE 2: user_preferences
--- ============================================================
-CREATE TABLE IF NOT EXISTS user_preferences (
-    id                 UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id            UUID        NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-    -- Travel style tags (array of strings, e.g. ["ẩm thực", "di sản", "check-in"])
-    travel_styles      TEXT[]      NOT NULL DEFAULT '{}',
-    -- Preferred districts (e.g. ["Quận 1", "Quận 3", "Thủ Đức"])
-    preferred_districts TEXT[]     NOT NULL DEFAULT '{}',
-    -- Budget range per day in VND
-    budget_min         BIGINT      NOT NULL DEFAULT 200000,
-    budget_max         BIGINT      NOT NULL DEFAULT 1000000,
-    -- Default transport mode: "walk" | "motorbike" | "taxi" | "bus"
-    default_transport  VARCHAR(20) NOT NULL DEFAULT 'motorbike',
-    -- Pace preference: "relaxed" | "moderate" | "packed"
-    default_pace       VARCHAR(20) NOT NULL DEFAULT 'moderate',
-    -- Default number of travelers
-    default_travelers  SMALLINT    NOT NULL DEFAULT 1,
-    updated_at         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE cuisines (
+	code VARCHAR(40) NOT NULL, 
+	parent_code VARCHAR(40), 
+	name_vi VARCHAR(120) NOT NULL, 
+	name_en VARCHAR(120) NOT NULL, 
+	sort_order INTEGER NOT NULL, 
+	PRIMARY KEY (code), 
+	FOREIGN KEY(parent_code) REFERENCES cuisines (code)
 );
 
--- ============================================================
--- TABLE 3: places  (100+ HCMC locations — seeded via hcmc_data.py)
--- ============================================================
-CREATE TABLE IF NOT EXISTS places (
-    id              UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name            VARCHAR(200) NOT NULL,
-    name_vi         VARCHAR(200),                    -- Vietnamese display name
-    address         TEXT        NOT NULL,
-    district        VARCHAR(60)  NOT NULL,            -- "Quận 1", "Thủ Đức", …
-    latitude        DOUBLE PRECISION NOT NULL,
-    longitude       DOUBLE PRECISION NOT NULL,
-    category        VARCHAR(60)  NOT NULL,            -- "attraction" | "food" | "culture" | "shopping" | "park"
-    is_indoor       BOOLEAN     NOT NULL DEFAULT FALSE,  -- used for rain contingency
-    open_time       TIME,                             -- opening time (local)
-    close_time      TIME,                             -- closing time (local)
-    open_days       TEXT[]      NOT NULL DEFAULT '{Mon,Tue,Wed,Thu,Fri,Sat,Sun}',
-    entry_fee_vnd   INTEGER     NOT NULL DEFAULT 0,   -- 0 = free
-    average_rating  NUMERIC(3,2),                    -- sourced from Google Places / manual
-    google_place_id VARCHAR(100),                    -- Google Places API place_id for live enrichment
-    photo_url       TEXT,                             -- primary photo
-    description     TEXT,
-    tags            TEXT[]      NOT NULL DEFAULT '{}', -- e.g. ["check-in", "ẩm thực", "gia đình"]
-    is_active       BOOLEAN     NOT NULL DEFAULT TRUE,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE notifications (
+	id VARCHAR(32) NOT NULL, 
+	user_id VARCHAR(32), 
+	session_id VARCHAR(36), 
+	recipient_key VARCHAR(80) NOT NULL, 
+	audience VARCHAR(16) NOT NULL, 
+	type VARCHAR(48) NOT NULL, 
+	title VARCHAR(200) NOT NULL, 
+	body TEXT NOT NULL, 
+	link VARCHAR(500), 
+	meta TEXT NOT NULL, 
+	read_at TIMESTAMP WITHOUT TIME ZONE, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	dedupe_key VARCHAR(160), 
+	PRIMARY KEY (id), 
+	CONSTRAINT ck_notifications_audience CHECK (audience IN ('user', 'broadcast')), 
+	CONSTRAINT uq_notifications_recipient_dedupe UNIQUE (recipient_key, dedupe_key)
 );
 
-CREATE INDEX IF NOT EXISTS idx_places_district  ON places (district);
-CREATE INDEX IF NOT EXISTS idx_places_category  ON places (category);
-CREATE INDEX IF NOT EXISTS idx_places_indoor    ON places (is_indoor);
-CREATE INDEX IF NOT EXISTS idx_places_latlon    ON places (latitude, longitude);
-CREATE INDEX IF NOT EXISTS idx_places_name_trgm ON places USING gin (name gin_trgm_ops);
+CREATE INDEX ix_notifications_audience_created ON notifications (audience, created_at);
 
--- ============================================================
--- TABLE 4: trips
--- ============================================================
-CREATE TABLE IF NOT EXISTS trips (
-    id              UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
-    user_id         UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    title           VARCHAR(200) NOT NULL,
-    -- 8-criteria form snapshot
-    num_days        SMALLINT    NOT NULL DEFAULT 1,
-    district_focus  VARCHAR(60),
-    budget_per_day  BIGINT,
-    travel_styles   TEXT[]      NOT NULL DEFAULT '{}',
-    num_travelers   SMALLINT    NOT NULL DEFAULT 1,
-    transport_mode  VARCHAR(20) NOT NULL DEFAULT 'motorbike',
-    pace            VARCHAR(20) NOT NULL DEFAULT 'moderate',
-    special_notes   TEXT,
-    -- state machine: "draft" | "suggested" | "confirmed" | "shared"
-    status          VARCHAR(20) NOT NULL DEFAULT 'draft',
-    share_token     VARCHAR(64)  UNIQUE,            -- populated on share action
-    is_featured     BOOLEAN     NOT NULL DEFAULT FALSE,
-    -- Google Calendar sync
-    calendar_synced BOOLEAN     NOT NULL DEFAULT FALSE,
-    calendar_event_ids TEXT[]   NOT NULL DEFAULT '{}',
-    -- AI quality rating
-    ai_rating       SMALLINT    CHECK (ai_rating BETWEEN 1 AND 5),
-    ai_rating_note  TEXT,
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE INDEX ix_notifications_created_at ON notifications (created_at);
+
+CREATE INDEX ix_notifications_recipient_created ON notifications (recipient_key, created_at);
+
+CREATE INDEX ix_notifications_recipient_key ON notifications (recipient_key);
+
+CREATE INDEX ix_notifications_session_id ON notifications (session_id);
+
+CREATE INDEX ix_notifications_type ON notifications (type);
+
+CREATE INDEX ix_notifications_user_id ON notifications (user_id);
+
+CREATE TABLE place_exposures (
+	owner_key VARCHAR(64) NOT NULL, 
+	place_id VARCHAR(128) NOT NULL, 
+	shown_count INTEGER NOT NULL, 
+	visited_count INTEGER NOT NULL, 
+	last_shown_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (owner_key, place_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_trips_user_id     ON trips (user_id);
-CREATE INDEX IF NOT EXISTS idx_trips_share_token ON trips (share_token) WHERE share_token IS NOT NULL;
-CREATE INDEX IF NOT EXISTS idx_trips_featured    ON trips (is_featured) WHERE is_featured = TRUE;
-
--- ============================================================
--- TABLE 5: trip_days
--- ============================================================
-CREATE TABLE IF NOT EXISTS trip_days (
-    id          UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
-    trip_id     UUID        NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-    day_number  SMALLINT    NOT NULL,           -- 1, 2, 3, …
-    date        DATE,                           -- optional concrete date
-    theme       VARCHAR(120),                   -- e.g. "Khám phá Quận 5 — Chợ Lớn"
-    summary     TEXT,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (trip_id, day_number)
+CREATE TABLE place_types (
+	code VARCHAR(40) NOT NULL, 
+	parent_code VARCHAR(40), 
+	name_vi VARCHAR(120) NOT NULL, 
+	name_en VARCHAR(120) NOT NULL, 
+	legacy_category VARCHAR(60), 
+	sort_order INTEGER NOT NULL, 
+	PRIMARY KEY (code), 
+	FOREIGN KEY(parent_code) REFERENCES place_types (code)
 );
 
-CREATE INDEX IF NOT EXISTS idx_trip_days_trip ON trip_days (trip_id);
-
--- ============================================================
--- TABLE 6: trip_activities
--- ============================================================
-CREATE TABLE IF NOT EXISTS trip_activities (
-    id              UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
-    trip_day_id     UUID        NOT NULL REFERENCES trip_days(id) ON DELETE CASCADE,
-    place_id        UUID        REFERENCES places(id) ON DELETE SET NULL,
-    order_index     SMALLINT    NOT NULL,        -- ordering within the day
-    start_time      TIME        NOT NULL,
-    end_time        TIME        NOT NULL,
-    -- Snapshot of place info at time of generation (denormalised for read speed)
-    place_name      VARCHAR(200) NOT NULL,
-    place_address   TEXT,
-    place_latitude  DOUBLE PRECISION,
-    place_longitude DOUBLE PRECISION,
-    activity_type   VARCHAR(60),                -- "visit" | "meal" | "transit" | "break"
-    notes           TEXT,                       -- AI-generated tips / descriptions
-    estimated_cost  INTEGER     NOT NULL DEFAULT 0,
-    -- Transit to NEXT activity
-    transit_minutes SMALLINT    NOT NULL DEFAULT 0,
-    transit_mode    VARCHAR(20),
-    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE TABLE places (
+	id VARCHAR(36) NOT NULL, 
+	name VARCHAR(200) NOT NULL, 
+	name_vi VARCHAR(200), 
+	name_en VARCHAR(200), 
+	address TEXT NOT NULL, 
+	district VARCHAR(60) NOT NULL, 
+	latitude FLOAT NOT NULL, 
+	longitude FLOAT NOT NULL, 
+	category VARCHAR(60) NOT NULL, 
+	is_indoor BOOLEAN NOT NULL, 
+	open_time VARCHAR(10), 
+	close_time VARCHAR(10), 
+	hours_text TEXT, 
+	entry_fee_vnd INTEGER NOT NULL, 
+	average_rating FLOAT, 
+	google_place_id VARCHAR(100), 
+	photo_url TEXT, 
+	photo_is_generic BOOLEAN NOT NULL, 
+	source_url TEXT, 
+	photo_source_url TEXT, 
+	photos TEXT, 
+	price_tier VARCHAR(16), 
+	price_text TEXT, 
+	verified_at VARCHAR(10), 
+	description TEXT, 
+	tags TEXT NOT NULL, 
+	is_active BOOLEAN NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	type_code VARCHAR(40), 
+	cuisine_code VARCHAR(40), 
+	brand VARCHAR(120), 
+	duration_min INTEGER, 
+	group_key VARCHAR(200), 
+	meal_roles TEXT, 
+	best_times TEXT, 
+	PRIMARY KEY (id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_trip_activities_day ON trip_activities (trip_day_id);
+CREATE INDEX ix_places_category ON places (category);
 
--- ============================================================
--- TABLE 7: trip_ratings
--- ============================================================
-CREATE TABLE IF NOT EXISTS trip_ratings (
-    id         UUID        PRIMARY KEY DEFAULT uuid_generate_v4(),
-    trip_id    UUID        NOT NULL UNIQUE REFERENCES trips(id) ON DELETE CASCADE,
-    user_id    UUID        NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    stars      SMALLINT    NOT NULL CHECK (stars BETWEEN 1 AND 5),
-    comment    TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+CREATE INDEX ix_places_district ON places (district);
+
+CREATE INDEX ix_places_group_key ON places (group_key);
+
+CREATE INDEX ix_places_is_indoor ON places (is_indoor);
+
+CREATE INDEX ix_places_type_code ON places (type_code);
+
+CREATE TABLE places_cache (
+	id VARCHAR(36) NOT NULL, 
+	place_id VARCHAR(100) NOT NULL, 
+	data_json TEXT NOT NULL, 
+	cached_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	expires_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id)
 );
 
--- ============================================================
--- TRIGGER: auto-update updated_at on users & trips
--- ============================================================
-CREATE OR REPLACE FUNCTION set_updated_at()
-RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+CREATE UNIQUE INDEX ix_places_cache_place_id ON places_cache (place_id);
 
-DROP TRIGGER IF EXISTS trg_users_updated_at ON users;
-CREATE TRIGGER trg_users_updated_at
-    BEFORE UPDATE ON users
-    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TABLE usage_counters (
+	id VARCHAR(32) NOT NULL, 
+	owner_key VARCHAR(80) NOT NULL, 
+	metric VARCHAR(48) NOT NULL, 
+	period VARCHAR(64) NOT NULL, 
+	count INTEGER NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_usage_counters_owner_metric_period UNIQUE (owner_key, metric, period)
+);
 
-DROP TRIGGER IF EXISTS trg_trips_updated_at ON trips;
-CREATE TRIGGER trg_trips_updated_at
-    BEFORE UPDATE ON trips
-    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE TABLE users (
+	id VARCHAR(32) NOT NULL, 
+	username VARCHAR(60) NOT NULL, 
+	email VARCHAR(254), 
+	pending_email VARCHAR(254), 
+	email_verified BOOLEAN DEFAULT false NOT NULL, 
+	google_sub VARCHAR(64), 
+	hashed_password TEXT NOT NULL, 
+	password_changed_at TIMESTAMP WITHOUT TIME ZONE, 
+	recovery_code_hash TEXT, 
+	full_name VARCHAR(120), 
+	avatar_url TEXT, 
+	is_active BOOLEAN NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id)
+);
 
-DROP TRIGGER IF EXISTS trg_user_preferences_updated_at ON user_preferences;
-CREATE TRIGGER trg_user_preferences_updated_at
-    BEFORE UPDATE ON user_preferences
-    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+CREATE INDEX ix_users_email ON users (email);
+
+CREATE UNIQUE INDEX ix_users_google_sub ON users (google_sub);
+
+CREATE UNIQUE INDEX ix_users_username ON users (username);
+
+CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
+
+CREATE UNIQUE INDEX uq_users_username_lower ON users (lower(username));
+
+CREATE TABLE dishes (
+	code VARCHAR(40) NOT NULL, 
+	cuisine_code VARCHAR(40), 
+	name_vi VARCHAR(120) NOT NULL, 
+	name_en VARCHAR(120) NOT NULL, 
+	meal_roles TEXT NOT NULL, 
+	sort_order INTEGER NOT NULL, 
+	PRIMARY KEY (code), 
+	FOREIGN KEY(cuisine_code) REFERENCES cuisines (code)
+);
+
+CREATE TABLE notification_reads (
+	id VARCHAR(32) NOT NULL, 
+	notification_id VARCHAR(32) NOT NULL, 
+	recipient_key VARCHAR(80) NOT NULL, 
+	read_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_notification_reads_notif_recipient UNIQUE (notification_id, recipient_key), 
+	FOREIGN KEY(notification_id) REFERENCES notifications (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_notification_reads_notification_id ON notification_reads (notification_id);
+
+CREATE INDEX ix_notification_reads_recipient_key ON notification_reads (recipient_key);
+
+CREATE TABLE password_reset_tokens (
+	id VARCHAR(32) NOT NULL, 
+	user_id VARCHAR(32) NOT NULL, 
+	token_hash VARCHAR(64) NOT NULL, 
+	purpose VARCHAR(12) NOT NULL, 
+	expires_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	used_at TIMESTAMP WITHOUT TIME ZONE, 
+	attempts INTEGER NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CHECK (purpose IN ('reset', 'email_verify')), 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE, 
+	UNIQUE (token_hash)
+);
+
+CREATE INDEX ix_password_reset_tokens_user_id ON password_reset_tokens (user_id);
+
+CREATE TABLE payments (
+	id VARCHAR(32) NOT NULL, 
+	user_id VARCHAR(32), 
+	plan_code VARCHAR(20) NOT NULL, 
+	billing VARCHAR(20) NOT NULL, 
+	amount_vnd INTEGER NOT NULL, 
+	provider VARCHAR(32) NOT NULL, 
+	status VARCHAR(20) NOT NULL, 
+	provider_ref VARCHAR(128), 
+	idempotency_key VARCHAR(128) NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	paid_at TIMESTAMP WITHOUT TIME ZONE, 
+	PRIMARY KEY (id), 
+	CONSTRAINT ck_payments_billing CHECK (billing IN ('trip_pass', 'monthly', 'yearly')), 
+	CONSTRAINT ck_payments_status CHECK (status IN ('pending', 'paid', 'failed')), 
+	CONSTRAINT ck_payments_amount_non_negative CHECK (amount_vnd >= 0), 
+	CONSTRAINT fk_payments_user_id FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL, 
+	UNIQUE (idempotency_key)
+);
+
+CREATE INDEX ix_payments_user_created ON payments (user_id, created_at);
+
+CREATE INDEX ix_payments_user_id ON payments (user_id);
+
+CREATE TABLE subscriptions (
+	id VARCHAR(32) NOT NULL, 
+	user_id VARCHAR(32) NOT NULL, 
+	plan_code VARCHAR(20) NOT NULL, 
+	status VARCHAR(20) NOT NULL, 
+	started_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	expires_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	payment_id VARCHAR(32), 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT ck_subscriptions_plan_code CHECK (plan_code IN ('free', 'plus', 'pro')), 
+	CONSTRAINT ck_subscriptions_status CHECK (status IN ('active', 'expired', 'canceled')), 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_subscriptions_payment_id ON subscriptions (payment_id);
+
+CREATE INDEX ix_subscriptions_user_id ON subscriptions (user_id);
+
+CREATE INDEX ix_subscriptions_user_status_expires ON subscriptions (user_id, status, expires_at);
+
+CREATE TABLE trips (
+	id VARCHAR(32) NOT NULL, 
+	user_id VARCHAR(32), 
+	session_id VARCHAR(36), 
+	title VARCHAR(200) NOT NULL, 
+	days INTEGER NOT NULL, 
+	budget INTEGER NOT NULL, 
+	total_estimated INTEGER NOT NULL, 
+	place_count INTEGER NOT NULL, 
+	places_per_day INTEGER NOT NULL, 
+	companion VARCHAR(20) NOT NULL, 
+	member_count INTEGER NOT NULL, 
+	transport_mode VARCHAR(20) NOT NULL, 
+	start_time VARCHAR(10) NOT NULL, 
+	end_time VARCHAR(10) NOT NULL, 
+	start_location VARCHAR(200) NOT NULL, 
+	start_lat FLOAT, 
+	start_lng FLOAT, 
+	preferences TEXT NOT NULL, 
+	special_notes TEXT, 
+	status VARCHAR(20) NOT NULL, 
+	share_token VARCHAR(64), 
+	cover_photo TEXT, 
+	cover_place_name VARCHAR(200), 
+	travel_date VARCHAR(10), 
+	ai_source TEXT, 
+	itinerary_json TEXT NOT NULL, 
+	swap_options_json TEXT, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	companion_json TEXT, 
+	PRIMARY KEY (id), 
+	CONSTRAINT ck_trips_owner_required CHECK (user_id IS NOT NULL OR session_id IS NOT NULL), 
+	CONSTRAINT fk_trips_user_id FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_trips_session_id ON trips (session_id);
+
+CREATE UNIQUE INDEX ix_trips_share_token ON trips (share_token);
+
+CREATE INDEX ix_trips_travel_date ON trips (travel_date);
+
+CREATE INDEX ix_trips_user_id ON trips (user_id);
+
+CREATE TABLE place_dishes (
+	place_id VARCHAR(36) NOT NULL, 
+	dish_code VARCHAR(40) NOT NULL, 
+	PRIMARY KEY (place_id, dish_code), 
+	FOREIGN KEY(place_id) REFERENCES places (id) ON DELETE CASCADE, 
+	FOREIGN KEY(dish_code) REFERENCES dishes (code)
+);
+
+CREATE INDEX ix_place_dishes_dish_code ON place_dishes (dish_code);

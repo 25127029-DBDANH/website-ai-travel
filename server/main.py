@@ -19,6 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import MutableHeaders
 
@@ -229,6 +230,11 @@ async def plan_limit_reached_handler(request: Request, exc: PlanLimitReachedErro
     )
 
 
+async def integrity_error_handler(request: Request, exc: IntegrityError):
+    logger.warning("%s", type(exc).__name__)
+    return JSONResponse(status_code=409, content={"detail": "RESOURCE_CONFLICT"})
+
+
 async def global_exception_handler(request: Request, exc: Exception):
     return JSONResponse(
         status_code=500,
@@ -316,6 +322,7 @@ def create_app() -> FastAPI:
     application.include_router(api_router)
 
     application.add_exception_handler(PlanLimitReachedError, plan_limit_reached_handler)
+    application.add_exception_handler(IntegrityError, integrity_error_handler)
     application.add_exception_handler(Exception, global_exception_handler)
 
     application.add_api_route("/", root, methods=["GET"])
