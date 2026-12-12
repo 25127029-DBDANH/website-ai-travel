@@ -212,7 +212,7 @@ async function postAiRequest(path, payload, { signal } = {}) {
 // ---------------------------------------------------------------------------
 // HTTP helper — calls real backend with JWT auth
 // ---------------------------------------------------------------------------
-async function request(method, path, body, optionsOrHeaders = null) {
+export async function request(method, path, body, optionsOrHeaders = null) {
   let signal;
   let extraHeaders = null;
   if (optionsOrHeaders && typeof optionsOrHeaders === 'object') {

@@ -249,6 +249,7 @@ export const zh = {
   'nav.newTrip': '新建行程',
   'nav.myTrips': '我的行程',
   'nav.pricing': '套餐价格',
+  'nav.admin': '管理后台',
   'nav.backHome': '返回首页',
   'nav.menuTitle': '菜单',
   'nav.menuOpen': '打开导航菜单',

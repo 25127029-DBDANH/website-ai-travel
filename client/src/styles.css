@@ -1487,3 +1487,13 @@ details[open] .faq-pm::after {
     display: none;
   }
 }
+
+.admin-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.admin-dialog::backdrop {
+  background: rgba(29, 25, 21, 0.48);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

@@ -35,6 +35,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from app.core.admin_access import is_admin
 from app.utils.time import utc_now
 
 
@@ -75,6 +76,10 @@ class User(Base):
         Index("uq_users_email_lower", func.lower(email), unique=True),
         Index("uq_users_username_lower", func.lower(username), unique=True),
     )
+
+    @property
+    def is_admin(self) -> bool:
+        return is_admin(self)
 
     @property
     def has_password(self) -> bool:
@@ -558,3 +563,14 @@ class AppMeta(Base):
     key = Column(String(64), primary_key=True)
     value = Column(Text, nullable=False)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
+
+
+class AdminAuditLog(Base):
+    __tablename__ = "admin_audit_log"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_new_id)
+    admin_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    action: Mapped[str] = mapped_column(String(32), index=True)
+    target: Mapped[str | None] = mapped_column(String(200))
+    meta: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)

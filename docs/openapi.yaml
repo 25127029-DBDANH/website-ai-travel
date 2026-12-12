@@ -182,7 +182,8 @@ paths:
           description: Successful Response
           content:
             application/json:
-              schema: {}
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
       security:
       - cookieAuth: []
       - OAuth2PasswordBearer: []
@@ -1661,6 +1662,787 @@ paths:
           content:
             application/json:
               schema: {}
+  /api/v1/admin/me:
+    get:
+      tags:
+      - admin
+      summary: Admin Me
+      operationId: admin_me_api_v1_admin_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminMe'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/overview:
+    get:
+      tags:
+      - admin
+      summary: Admin Overview
+      operationId: admin_overview_api_v1_admin_overview_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: range
+        in: query
+        required: false
+        schema:
+          enum:
+          - 7d
+          - 30d
+          - 90d
+          type: string
+          default: 30d
+          title: Range
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOverview'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/users:
+    get:
+      tags:
+      - admin
+      summary: List Users
+      operationId: list_users_api_v1_admin_users_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: plan
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Plan
+      - name: active
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Active
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - created_at
+          - -created_at
+          - trips
+          - -trips
+          type: string
+          default: -created_at
+          title: Sort
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPage_AdminUser_'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/users/{id}:
+    get:
+      tags:
+      - admin
+      summary: Get User Detail
+      operationId: get_user_detail_api_v1_admin_users__id__get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUserDetail'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/trips:
+    get:
+      tags:
+      - admin
+      summary: List Trips
+      operationId: list_trips_api_v1_admin_trips_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: ai_source
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Source
+      - name: owner
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - user
+            - guest
+            type: string
+          - type: 'null'
+          title: Owner
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPage_AdminTrip_'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/payments:
+    get:
+      tags:
+      - admin
+      summary: List Payments
+      operationId: list_payments_api_v1_admin_payments_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status
+      - name: plan
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Plan
+      - name: provider
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPage_AdminPayment_'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/subscriptions:
+    get:
+      tags:
+      - admin
+      summary: List Subscriptions
+      operationId: list_subscriptions_api_v1_admin_subscriptions_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status
+      - name: plan
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Plan
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPage_AdminSubscription_'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/notifications:
+    get:
+      tags:
+      - admin
+      summary: List Notifications
+      operationId: list_notifications_api_v1_admin_notifications_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPage_AdminNotification_'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/notifications/broadcast:
+    post:
+      tags:
+      - admin
+      summary: Broadcast
+      operationId: broadcast_api_v1_admin_notifications_broadcast_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminBroadcast'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotification'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/export/users.csv:
+    get:
+      tags:
+      - admin
+      summary: Export Users
+      operationId: export_users_api_v1_admin_export_users_csv_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: plan
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Plan
+      - name: active
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          title: Active
+      - name: sort
+        in: query
+        required: false
+        schema:
+          enum:
+          - created_at
+          - -created_at
+          - trips
+          - -trips
+          type: string
+          default: -created_at
+          title: Sort
+      responses:
+        '200':
+          description: UTF-8 CSV with BOM, limited to 10,000 data rows. Formula prefixes are escaped.
+          content:
+            text/csv:
+              schema:
+                type: string
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: attachment
+        '404':
+          description: NOT_FOUND
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/export/trips.csv:
+    get:
+      tags:
+      - admin
+      summary: Export Trips
+      operationId: export_trips_api_v1_admin_export_trips_csv_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: ai_source
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Source
+      - name: owner
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - user
+            - guest
+            type: string
+          - type: 'null'
+          title: Owner
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      responses:
+        '200':
+          description: UTF-8 CSV with BOM, limited to 10,000 data rows. Formula prefixes are escaped.
+          content:
+            text/csv:
+              schema:
+                type: string
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: attachment
+        '404':
+          description: NOT_FOUND
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/export/payments.csv:
+    get:
+      tags:
+      - admin
+      summary: Export Payments
+      operationId: export_payments_api_v1_admin_export_payments_csv_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Status
+      - name: plan
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Plan
+      - name: provider
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Provider
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      responses:
+        '200':
+          description: UTF-8 CSV with BOM, limited to 10,000 data rows. Formula prefixes are escaped.
+          content:
+            text/csv:
+              schema:
+                type: string
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: attachment
+        '404':
+          description: NOT_FOUND
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/audit-log:
+    get:
+      tags:
+      - admin
+      summary: Audit Log
+      operationId: audit_log_api_v1_admin_audit_log_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: action
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Action
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPage_AdminAuditEntry_'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
     ActivitySlot:
@@ -3729,6 +4511,722 @@ components:
       - username
       - password
       title: UserLogin
+    AdminAuditEntry:
+      properties:
+        id:
+          type: string
+          title: Id
+        admin_user_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Admin User Id
+        admin_username:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Admin Username
+        action:
+          type: string
+          title: Action
+        target:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Target
+        meta:
+          additionalProperties: true
+          type: object
+          title: Meta
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - admin_user_id
+      - admin_username
+      - action
+      - target
+      - meta
+      - created_at
+      title: AdminAuditEntry
+    AdminBroadcast:
+      properties:
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Title
+        body:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Body
+        link:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Link
+      type: object
+      required:
+      - title
+      - body
+      title: AdminBroadcast
+    AdminDay:
+      properties:
+        date:
+          type: string
+          format: date
+          title: Date
+        new_users:
+          type: integer
+          title: New Users
+          default: 0
+        trips:
+          type: integer
+          title: Trips
+          default: 0
+        revenue_vnd:
+          type: integer
+          title: Revenue Vnd
+          default: 0
+      type: object
+      required:
+      - date
+      title: AdminDay
+    AdminEvent:
+      properties:
+        at:
+          type: string
+          format: date-time
+          title: At
+        kind:
+          type: string
+          enum:
+          - signup
+          - trip
+          - payment
+          - subscription
+          title: Kind
+        label:
+          type: string
+          title: Label
+        ref_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ref Id
+      type: object
+      required:
+      - at
+      - kind
+      - label
+      - ref_id
+      title: AdminEvent
+    AdminMe:
+      properties:
+        is_admin:
+          type: boolean
+          const: true
+          title: Is Admin
+        email:
+          type: string
+          title: Email
+      type: object
+      required:
+      - is_admin
+      - email
+      title: AdminMe
+    AdminNotFound:
+      properties:
+        detail:
+          type: string
+          const: NOT_FOUND
+          title: Detail
+      type: object
+      required:
+      - detail
+      title: AdminNotFound
+    AdminNotification:
+      properties:
+        id:
+          type: string
+          title: Id
+        type:
+          type: string
+          title: Type
+        title:
+          type: string
+          title: Title
+        body:
+          type: string
+          title: Body
+        link:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Link
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+      type: object
+      required:
+      - id
+      - type
+      - title
+      - body
+      - link
+      - created_at
+      title: AdminNotification
+    AdminOverview:
+      properties:
+        range:
+          type: string
+          enum:
+          - 7d
+          - 30d
+          - 90d
+          title: Range
+        totals:
+          $ref: '#/components/schemas/AdminTotals'
+        series:
+          items:
+            $ref: '#/components/schemas/AdminDay'
+          type: array
+          title: Series
+      type: object
+      required:
+      - range
+      - totals
+      - series
+      title: AdminOverview
+    AdminOwner:
+      properties:
+        type:
+          type: string
+          enum:
+          - user
+          - guest
+          title: Type
+        user_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+        username:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Username
+      type: object
+      required:
+      - type
+      - user_id
+      - username
+      title: AdminOwner
+    AdminPage_AdminAuditEntry_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminAuditEntry'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: AdminPage[AdminAuditEntry]
+    AdminPage_AdminNotification_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminNotification'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: AdminPage[AdminNotification]
+    AdminPage_AdminPayment_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminPayment'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: AdminPage[AdminPayment]
+    AdminPage_AdminSubscription_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminSubscription'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: AdminPage[AdminSubscription]
+    AdminPage_AdminTrip_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminTrip'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: AdminPage[AdminTrip]
+    AdminPage_AdminUser_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AdminUser'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: AdminPage[AdminUser]
+    AdminPayment:
+      properties:
+        id:
+          type: string
+          title: Id
+        user_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+        username:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Username
+        plan_code:
+          type: string
+          enum: [free, plus]
+          title: Plan Code
+        billing:
+          type: string
+          title: Billing
+        amount_vnd:
+          type: integer
+          title: Amount Vnd
+        provider:
+          type: string
+          title: Provider
+        status:
+          type: string
+          title: Status
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        paid_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Paid At
+      type: object
+      required:
+      - id
+      - user_id
+      - username
+      - plan_code
+      - billing
+      - amount_vnd
+      - provider
+      - status
+      - created_at
+      - paid_at
+      title: AdminPayment
+    AdminSubscription:
+      properties:
+        id:
+          type: string
+          title: Id
+        user_id:
+          type: string
+          title: User Id
+        username:
+          type: string
+          title: Username
+        plan_code:
+          type: string
+          enum: [free, plus]
+          title: Plan Code
+        status:
+          type: string
+          title: Status
+        started_at:
+          type: string
+          format: date-time
+          title: Started At
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+      type: object
+      required:
+      - id
+      - user_id
+      - username
+      - plan_code
+      - status
+      - started_at
+      - expires_at
+      title: AdminSubscription
+    AdminTotals:
+      properties:
+        users:
+          type: integer
+          title: Users
+        new_users:
+          type: integer
+          title: New Users
+        guest_sessions:
+          type: integer
+          title: Guest Sessions
+        trips:
+          type: integer
+          title: Trips
+        new_trips:
+          type: integer
+          title: New Trips
+        revenue_vnd:
+          type: integer
+          title: Revenue Vnd
+        active_subscriptions:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Active Subscriptions
+        trips_by_ai_source:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Trips By Ai Source
+      type: object
+      required:
+      - users
+      - new_users
+      - guest_sessions
+      - trips
+      - new_trips
+      - revenue_vnd
+      - active_subscriptions
+      - trips_by_ai_source
+      title: AdminTotals
+    AdminTrip:
+      properties:
+        id:
+          type: string
+          title: Id
+        title:
+          type: string
+          title: Title
+        days:
+          type: integer
+          title: Days
+        place_count:
+          type: integer
+          title: Place Count
+        budget:
+          type: integer
+          title: Budget
+        total_estimated:
+          type: integer
+          title: Total Estimated
+        ai_source:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ai Source
+        status:
+          type: string
+          title: Status
+        travel_date:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Travel Date
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        owner:
+          $ref: '#/components/schemas/AdminOwner'
+      type: object
+      required:
+      - id
+      - title
+      - days
+      - place_count
+      - budget
+      - total_estimated
+      - ai_source
+      - status
+      - travel_date
+      - created_at
+      - owner
+      title: AdminTrip
+    AdminUsage:
+      properties:
+        metric:
+          type: string
+          title: Metric
+        period:
+          type: string
+          title: Period
+        count:
+          type: integer
+          title: Count
+      type: object
+      required:
+      - metric
+      - period
+      - count
+      title: AdminUsage
+    AdminUser:
+      properties:
+        id:
+          type: string
+          title: Id
+        username:
+          type: string
+          title: Username
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        full_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Full Name
+        email_verified:
+          type: boolean
+          title: Email Verified
+        is_active:
+          type: boolean
+          title: Is Active
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        plan_code:
+          type: [string, 'null']
+          enum: [free, plus, null]
+          title: Plan Code
+        trip_count:
+          type: integer
+          title: Trip Count
+        last_trip_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Trip At
+      type: object
+      required:
+      - id
+      - username
+      - email
+      - full_name
+      - email_verified
+      - is_active
+      - created_at
+      - plan_code
+      - trip_count
+      - last_trip_at
+      title: AdminUser
+    AdminUserDetail:
+      properties:
+        user:
+          $ref: '#/components/schemas/AdminUserProfile'
+        subscriptions:
+          items:
+            $ref: '#/components/schemas/AdminSubscription'
+          type: array
+          title: Subscriptions
+        payments:
+          items:
+            $ref: '#/components/schemas/AdminPayment'
+          type: array
+          title: Payments
+        trips:
+          items:
+            $ref: '#/components/schemas/AdminTrip'
+          type: array
+          title: Trips
+        usage:
+          items:
+            $ref: '#/components/schemas/AdminUsage'
+          type: array
+          title: Usage
+        timeline:
+          items:
+            $ref: '#/components/schemas/AdminEvent'
+          type: array
+          title: Timeline
+      type: object
+      required:
+      - user
+      - subscriptions
+      - payments
+      - trips
+      - usage
+      - timeline
+      title: AdminUserDetail
+    AdminUserProfile:
+      properties:
+        id:
+          type: string
+          title: Id
+        username:
+          type: string
+          title: Username
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
+        full_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Full Name
+        email_verified:
+          type: boolean
+          title: Email Verified
+        is_active:
+          type: boolean
+          title: Is Active
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        plan_code:
+          type: [string, 'null']
+          enum: [free, plus, null]
+          title: Plan Code
+        trip_count:
+          type: integer
+          title: Trip Count
+        last_trip_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Trip At
+        avatar_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Avatar Url
+        has_password:
+          type: boolean
+          title: Has Password
+        has_google:
+          type: boolean
+          title: Has Google
+      type: object
+      required:
+      - id
+      - username
+      - email
+      - full_name
+      - email_verified
+      - is_active
+      - created_at
+      - plan_code
+      - trip_count
+      - last_trip_at
+      - avatar_url
+      - has_password
+      - has_google
+      title: AdminUserProfile
     UserOut:
       properties:
         id:
@@ -3737,6 +5235,11 @@ components:
         username:
           type: string
           title: Username
+        email:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Email
         full_name:
           anyOf:
           - type: string
@@ -3747,6 +5250,18 @@ components:
           - type: string
           - type: 'null'
           title: Avatar Url
+        is_admin:
+          type: boolean
+          title: Is Admin
+        has_password:
+          type: boolean
+          title: Has Password
+        has_recovery_code:
+          type: boolean
+          title: Has Recovery Code
+        email_verified:
+          type: boolean
+          title: Email Verified
         created_at:
           type: string
           format: date-time
@@ -3755,6 +5270,10 @@ components:
       required:
       - id
       - username
+      - is_admin
+      - has_password
+      - has_recovery_code
+      - email_verified
       - created_at
       title: UserOut
     ValidationError:

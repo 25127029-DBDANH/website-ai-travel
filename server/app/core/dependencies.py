@@ -14,6 +14,7 @@ from fastapi.security import APIKeyCookie, OAuth2PasswordBearer
 from sqlalchemy import false, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.admin_access import is_admin
 from app.core.security import decode_access_token
 from app.core.session_cookie import session_cookie_name
 from app.db.models import User
@@ -115,6 +116,12 @@ async def get_optional_user(
         return await get_current_user(token=token, db=db)
     except HTTPException:
         return None
+
+
+async def require_admin(user: User | None = Depends(get_optional_user)) -> User:
+    if user is None or not is_admin(user):
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    return user
 
 
 async def get_owner(
