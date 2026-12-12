@@ -963,6 +963,13 @@ export const translations = {
     'settings.security.email.verify': 'Verify email',
     'settings.security.email.verifying': 'Verifying...',
     'settings.security.email.verifiedToast': 'Recovery email verified.',
+    'settings.security.email.pending': 'Pending verification: {email}',
+    'settings.security.email.passwordPrompt':
+      'Confirm your current password to add or update your recovery email.',
+    'settings.security.email.googleHint':
+      'To add or update your recovery email, enter the new address and confirm with Google.',
+    'settings.security.email.googlePrompt':
+      'Confirm with Google to send a verification code to {email}.',
     'settings.danger.title': 'Delete account',
     'settings.danger.body':
       'This permanently deletes your account, trips and travel profile. This cannot be undone.',
@@ -1185,6 +1192,8 @@ export const translations = {
     'error.AUTH_GOOGLE_INVALID': 'Could not verify your Google account. Please try again.',
     'error.AUTH_GOOGLE_NOT_CONFIGURED': 'Google Sign-In is not enabled on the server yet.',
     'error.AUTH_EMAIL_TAKEN': 'This email is already linked to another account.',
+    'error.AUTH_EMAIL_UNCHANGED': 'This email is already your verified recovery email.',
+    'error.AUTH_REAUTH_REQUIRED': 'Please confirm your password or Google account to continue.',
     'error.AUTH_PASSWORD_NOT_SET': 'This account signs in with Google and has no password.',
     'error.AUTH_PASSWORD_INVALID': 'Password is incorrect.',
     'error.TRIP_SESSION_LIMIT_REACHED': 'Guests can create up to 10 trips. Sign up to save more.',
@@ -2552,6 +2561,13 @@ export const translations = {
     'settings.security.email.verify': 'Xác minh',
     'settings.security.email.verifying': 'Đang xác minh...',
     'settings.security.email.verifiedToast': 'Đã xác minh email khôi phục.',
+    'settings.security.email.pending': 'Đang chờ xác minh: {email}',
+    'settings.security.email.passwordPrompt':
+      'Nhập mật khẩu hiện tại để đổi hoặc thêm email khôi phục.',
+    'settings.security.email.googleHint':
+      'Để thêm hoặc đổi email khôi phục, nhập email mới rồi xác nhận lại bằng Google.',
+    'settings.security.email.googlePrompt':
+      'Xác nhận lại bằng Google để gửi mã xác minh tới {email}.',
     'settings.danger.title': 'Xóa tài khoản',
     'settings.danger.body':
       'Thao tác này xóa vĩnh viễn tài khoản, các chuyến đi và hồ sơ du lịch. Không thể hoàn tác.',
@@ -2775,6 +2791,8 @@ export const translations = {
     'error.AUTH_GOOGLE_INVALID': 'Không xác minh được tài khoản Google. Thử lại nhé.',
     'error.AUTH_GOOGLE_NOT_CONFIGURED': 'Đăng nhập Google chưa được bật trên máy chủ.',
     'error.AUTH_EMAIL_TAKEN': 'Email này đã gắn với một tài khoản khác.',
+    'error.AUTH_EMAIL_UNCHANGED': 'Email này đã là email khôi phục đã xác minh của bạn.',
+    'error.AUTH_REAUTH_REQUIRED': 'Vui lòng xác nhận lại mật khẩu hoặc tài khoản Google để tiếp tục.',
     'error.AUTH_PASSWORD_NOT_SET': 'Tài khoản này đăng nhập bằng Google nên không có mật khẩu.',
     'error.AUTH_PASSWORD_INVALID': 'Mật khẩu không đúng.',
     'error.TRIP_SESSION_LIMIT_REACHED': 'Khách chỉ tạo được tối đa 10 chuyến. Hãy đăng ký để lưu thêm.',

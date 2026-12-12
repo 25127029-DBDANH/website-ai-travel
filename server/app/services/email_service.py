@@ -41,6 +41,22 @@ async def send_verification_code(recipient: str, code: str) -> None:
     )
 
 
+async def send_recovery_email_changed_notice(recipient: str) -> None:
+    await asyncio.to_thread(
+        _deliver,
+        recipient,
+        "Sài Gòn Guide · Email khôi phục đã thay đổi / Recovery email changed",
+        "Email khôi phục tài khoản Sài Gòn Guide vừa được thay đổi. "
+        "Nếu bạn không thực hiện thay đổi này, hãy liên hệ bộ phận hỗ trợ.\n\n"
+        "The recovery email for your Sài Gòn Guide account was changed. "
+        "If you did not make this change, contact support.",
+        '<p lang="vi">Email khôi phục tài khoản Sài Gòn Guide vừa được thay đổi. '
+        "Nếu bạn không thực hiện thay đổi này, hãy liên hệ bộ phận hỗ trợ.</p>"
+        '<p lang="en">The recovery email for your Sài Gòn Guide account was changed. '
+        "If you did not make this change, contact support.</p>",
+    )
+
+
 async def send_reset_link(recipient: str, token: str) -> None:
     url = f"{settings.PUBLIC_WEB_URL.rstrip('/')}/reset-password?token={token}"
     href = escape(url, quote=True)

@@ -13,6 +13,15 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 logger = logging.getLogger(__name__)
 
 DEFAULT_JWT_SECRET = "change-me-to-a-random-string"
+MIN_PRODUCTION_JWT_SECRET_BYTES = 32
+
+
+def _valid_production_jwt_secret(secret: str) -> bool:
+    return (
+        bool(secret.strip())
+        and secret != DEFAULT_JWT_SECRET
+        and len(secret.encode("utf-8")) >= MIN_PRODUCTION_JWT_SECRET_BYTES
+    )
 
 
 class Settings(BaseSettings):
@@ -106,10 +115,10 @@ class Settings(BaseSettings):
         if not self.SMTP_FROM:
             self.SMTP_FROM = self.SMTP_USER
         if self.APP_ENV.strip().lower() == "production":
-            if not self.JWT_SECRET.strip() or self.JWT_SECRET == DEFAULT_JWT_SECRET:
+            if not _valid_production_jwt_secret(self.JWT_SECRET):
                 raise ValueError(
-                    "JWT_SECRET must be set to a strong, non-default secret when "
-                    "APP_ENV=production."
+                    "JWT_SECRET must contain at least 32 bytes and be non-default "
+                    "when APP_ENV=production."
                 )
             if self.email_recovery_enabled and self.PUBLIC_WEB_URL == "http://localhost:5173":
                 logger.warning("Set PUBLIC_WEB_URL to the public frontend URL for recovery emails.")
@@ -119,9 +128,10 @@ class Settings(BaseSettings):
         """Validate critical production settings and warn about non-persistent DBs."""
         if self.APP_ENV.strip().lower() != "production":
             return
-        if not self.JWT_SECRET.strip() or self.JWT_SECRET == DEFAULT_JWT_SECRET:
+        if not _valid_production_jwt_secret(self.JWT_SECRET):
             raise ValueError(
-                "JWT_SECRET must be set to a strong, non-default secret when APP_ENV=production."
+                "JWT_SECRET must contain at least 32 bytes and be non-default "
+                "when APP_ENV=production."
             )
         if self.PAYMENT_PROVIDER == "mock":
             if self.mock_payments_allowed:

@@ -1053,7 +1053,7 @@ async def test_mock_checkout_enabled(client, monkeypatch, environment, allow):
 
 def test_mock_payment_warning_in_production(monkeypatch, caplog):
     monkeypatch.setattr(settings, "APP_ENV", "production")
-    monkeypatch.setattr(settings, "JWT_SECRET", "test-production-jwt-secret-minimum-32b")
+    monkeypatch.setattr(settings, "JWT_SECRET", "test-production-secret-at-least-32-bytes")
     monkeypatch.setattr(settings, "PAYMENT_PROVIDER", "mock")
     monkeypatch.setattr(settings, "ALLOW_MOCK_PAYMENTS", True)
     settings.validate_runtime_config()
