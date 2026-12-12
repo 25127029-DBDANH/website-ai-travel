@@ -117,3 +117,33 @@ test('CI guard (T-161): no hardcoded Gemini in UI translations and dynamic {mode
   assert.equal(withDefault.confirmation_question.includes('{model}'), false);
 });
 
+test('i18n (T-229): essential cookie notice keys exist across all 5 locales with expected vi/en copy', async () => {
+  const dicts = {
+    vi: translations.vi,
+    en: translations.en,
+    zh: await loadLocaleDictionary('zh'),
+    ko: await loadLocaleDictionary('ko'),
+    ja: await loadLocaleDictionary('ja')
+  };
+
+  for (const [lang, dict] of Object.entries(dicts)) {
+    for (const key of ['settings.privacy.cookies', 'quick.privacyCookies']) {
+      assert.equal(typeof dict[key], 'string', `${lang} missing ${key}`);
+      assert.ok(dict[key].trim().length > 0, `${lang} empty ${key}`);
+    }
+  }
+
+  assert.equal(
+    dicts.vi['settings.privacy.cookies'],
+    'Trang chỉ dùng 1 cookie bắt buộc để giữ bạn đăng nhập. Không dùng cookie quảng cáo hay theo dõi.'
+  );
+  assert.equal(
+    dicts.en['settings.privacy.cookies'],
+    'This site uses one essential cookie to keep you signed in. No advertising or tracking cookies.'
+  );
+  assert.equal(
+    dicts.vi['quick.privacyCookies'],
+    'Chỉ dùng 1 cookie bắt buộc để giữ đăng nhập; không có cookie quảng cáo hay theo dõi.'
+  );
+});
+

@@ -436,6 +436,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
         return (
           <div className="quick-group-fields">
             <p className="quick-privacy-note">{q('privacyNote')}</p>
+            <p className="quick-privacy-note">{q('privacyCookies')}</p>
             <div className="quick-privacy-actions">
               {status === 'confirm' ? (
                 <div className="quick-choices quick-choices--cols-2">
