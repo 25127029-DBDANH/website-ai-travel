@@ -28,6 +28,7 @@ TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures", "app_meta")
 # Declarative list of additive columns: (table, column, sql_ddl_type)
 COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
     ("users", "email", "VARCHAR(254)"),
+    ("users", "pending_email", "VARCHAR(254)"),
     ("users", "google_sub", "VARCHAR(64)"),
     ("users", "email_verified", "BOOLEAN NOT NULL DEFAULT FALSE"),
     ("users", "password_changed_at", "TIMESTAMP"),

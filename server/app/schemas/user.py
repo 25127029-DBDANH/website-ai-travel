@@ -2,6 +2,7 @@
 user.py — Pydantic schemas for authentication & user management.
 Author  : Đỗ Nguyễn An Khang (Backend Lead & Auth Service)
 """
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -38,6 +39,12 @@ class RecoveryResetRequest(BaseModel):
 
 class EmailRequest(BaseModel):
     email: str
+
+
+class RecoveryEmailChangeRequest(BaseModel):
+    email: str
+    current_password: str | None = None
+    id_token: str | None = Field(None, min_length=1, max_length=4096)
 
 
 class VerifyEmailRequest(BaseModel):
