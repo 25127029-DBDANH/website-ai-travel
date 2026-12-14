@@ -57,7 +57,8 @@ Backend xác thực ID token trả về từ nút **Google Sign-In (GIS)**, nên
 - [ ] Kết nối GitHub và chọn repository này (nhánh `main`). Render sẽ tự đọc file [`render.yaml`](../render.yaml) ở gốc repo (`saigon-guide-api`, runtime Docker, region Oregon, `autoDeployTrigger: "off"` — deploy do GitHub Actions gọi deploy hook).
 - [ ] Nhập các biến môi trường `sync: false` được Render hỏi trên giao diện:
   - `DATABASE_URL`: chuỗi pooled Neon từ bước 1.
-  - `GEMINI_API_KEY`: API key Gemini từ Google AI Studio.
+  - `AI_PROVIDER` (`openai_compatible`), `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_FALLBACK_MODELS` *(AI chính GPT / OpenAI-compatible; có `AI_DAILY_TOKEN_BUDGET=3000000` và `AI_MAX_COST_PER_CALL=0` bảo vệ chi phí)*.
+  - `GEMINI_API_KEY`: API key Gemini từ Google AI Studio *(AI dự phòng khi provider chính lỗi hoặc hết hạn mức)*.
   - `GOOGLE_CLIENT_ID`: Client ID từ bước 2.
   - `CORS_ORIGINS`: tạm đặt `http://localhost:5173` (sẽ cập nhật domain Vercel ở bước 5).
 - [ ] Để cấp quyền CRM, mở **saigon-guide-api → Environment** trên Render, đặt `ADMIN_EMAILS` thành danh sách email quản trị cách nhau bằng dấu phẩy, lưu và triển khai lại backend. Chỉ tài khoản đang hoạt động với email hiện tại đã xác minh trong danh sách mới có quyền. Để trống biến này để tắt quyền quản trị.
@@ -116,11 +117,14 @@ Thiếu `ORIGIN_SECRET` ở một phía thì đăng nhập vẫn chạy, nhưng 
 Branch Protection chặn merge PR khi check CI chưa xanh; sau khi merge vào `main`, workflow `Deploy production` ([`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)) điều khiển toàn bộ quá trình kiểm tra và deploy Render → Vercel → Smoke.
 
 - [ ] Vào GitHub repo → **Settings → Branches** (hoặc **Rules → Rulesets**) → tạo rule cho nhánh `main`.
-- [ ] Bật **Require a pull request before merging** (khuyến nghị).
-- [ ] Bật **Require status checks to pass before merging** và chọn đủ 3 check của workflow `CI`:
+- [ ] Bật **Require a pull request before merging** và **Require branches to be up to date before merging** (`strict_required_status_checks_policy`).
+- [ ] Bật **Require status checks to pass before merging** và chọn đủ 6 check CI bắt buộc:
   - `Frontend build`
   - `Backend lint and tests`
   - `Postgres startup smoke`
+  - `Docker build`
+  - `API smoke (Postgres + uvicorn)`
+  - `E2E (Playwright)`
 - [ ] Lưu thay đổi.
 
 ---
