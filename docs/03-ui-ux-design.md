@@ -1,182 +1,85 @@
 # 🎨 03. Hệ Thống Thiết Kế Giao Diện & Trải Nghiệm (UI/UX Design System)
 
+> Đồng bộ 100% với mã nguồn Frontend hiện tại trên `main` (`client/src/`): thống nhất font **Be Vietnam Pro**, trang lập lịch riêng `/plan`, modal `ConceptDialog` tối giản và Workspace 3 chế độ `/trip/:id` với bản đồ đa sắc lộ trình OSRM.
 
 ## Mục lục
-- 1. Design System (Màu sắc, Typography, Component Tokens)
-- 2. Wireframes & Bố cục màn hình
-- 3. Cài đặt giao diện & Tương tác (Settings & Micro-interactions)
+1. [Design System (Màu sắc, Typography & Spacing)](#1-design-system-màu-sắc-typography--spacing)
+2. [Hệ thống Trang & Wireframes Hiện hành](#2-hệ-thống-trang--wireframes-hiện-hành)
+3. [Tương tác Chi tiết & Thiết kế Bản đồ Nâng cấp](#3-tương-tác-chi-tiết--thiết-kế-bản-đồ-nâng-cấp)
 
 ---
 
-## 10. UI/UX Design
+## 1. Design System (Màu sắc, Typography & Spacing)
 
-### 10.1. Design System
+### 1.1. Bảng màu & Ngôn ngữ thị giác Sài Gòn
+Giao diện mang tông giấy ấm và sơn mài đặc trưng kết hợp phân màu rõ ràng cho trạng thái di chuyển:
 
-#### Bảng màu (Color Palette)
-
-| Token | Light Mode | Dark Mode | Sử dụng |
-| --- | --- | --- | --- |
-| Primary | `#2563EB` (Blue 600) | `#60A5FA` (Blue 400) | Nút chính, link, focus ring, thẻ lịch trình active |
-| Accent | `#F97316` (Orange 500) | `#FB923C` (Orange 400) | CTA nổi bật ("Plan My Trip"), highlight giá tiền |
-| Background | `#FFFFFF` | `#111827` (Gray 900) | Nền trang |
-| Surface | `#F9FAFB` (Gray 50) | `#1F2937` (Gray 800) | Nền card, panel |
-| AI Bubble | `#EEF2FF` (Indigo 50) | `#1E293B` (Slate 800) | Nền thẻ gợi ý AI |
-| Text Primary | `#111827` (Gray 900) | `#F9FAFB` (Gray 50) | Tiêu đề, nội dung chính |
-| Text Secondary | `#6B7280` (Gray 500) | `#9CA3AF` (Gray 400) | Mô tả phụ, timestamp |
-| Border | `#E5E7EB` (Gray 200) | `#374151` (Gray 700) | Viền card, divider |
-| Success | `#10B981` (Emerald 500) | `#34D399` (Emerald 400) | Under budget, thành công |
-| Warning | `#F59E0B` (Amber 500) | `#FBBF24` (Amber 400) | Gần hết budget, cảnh báo |
-| Error | `#EF4444` (Red 500) | `#F87171` (Red 400) | Lỗi, over budget |
-
-> **Ý đồ thiết kế**: Blue (`#2563EB`) gợi sự tin tưởng + khám phá, Orange (`#F97316`) mang hơi ấm Việt Nam. Tổ hợp tương tự Airbnb (coral + neutral) nhưng chuyên nghiệp hơn cho AI tool. *(Hiện tại giao diện triển khai ở Light Mode; các token Dark Mode giữ làm tham chiếu thiết kế).*
-
-#### Category Colors (dùng cho timeline)
-
-| Category | Màu | Icon |
+| Nhóm Token | Giá trị chủ đạo | Mục đích sử dụng |
 | --- | --- | --- |
-| 🍜 Food/Restaurant | `#F59E0B` (Amber) | 🍜 |
-| 🏛️ Sightseeing | `#3B82F6` (Blue) | 🏛️ |
-| ☕ Café / Rest | `#8B5CF6` (Purple) | ☕ |
-| 🛍️ Shopping | `#EC4899` (Pink) | 🛍️ |
-| 🌿 Nature / Park | `#10B981` (Green) | 🌿 |
-| 🎭 Entertainment | `#F97316` (Orange) | 🎭 |
+| **Saigon Paper / Cream** | `#FAF6EE` / `#FFFFFF` (`vn-paper`) | Nền trang và bề mặt thẻ đọc thoáng dịu mắt ngoài trời |
+| **Saigon Lacquer / Crimson** | `#C83E2B` (`vn-lacquer`) | Nút hành động chính (CTA *Tạo lịch trình*, *Đồng ý tạo lịch*), chặng đang di chuyển |
+| **Saigon Ink** | `#1E1B18` / `#5C554E` (`vn-ink`) | Tiêu đề, văn bản chính & mô tả phụ tương phản cao |
+| **Emerald Success** | `#059669` / `#ECFDF5` | Điểm đã check-in (`✓`), chặng đường nét liền đã đi, trạng thái trong ngân sách |
+| **Upcoming Route Blue** | `#3B82F6` | Đường nét đứt mảnh của các chặng kế tiếp chưa đi |
+| **Amber / Warning** | `#D97706` / `#FFFBEB` | Cảnh báo giờ cao điểm, gần chạm ngân sách, món ăn địa phương |
 
-#### Typography
+### 1.2. Bảng 8 màu Ghim Bản Đồ (`STOP_PIN_COLORS`)
+Từ bản nâng cấp giao diện PR #141 & #156, thay vì dùng chung một màu gây nhầm lẫn trên bản đồ nhiều điểm, mỗi điểm dừng theo thứ tự được gán **một màu riêng biệt** từ bảng 8 màu tương phản cao, đồng bộ trực tiếp với số thứ tự/nhãn trên danh sách Timeline bên phải.
 
-| Thành phần | Font | Weight | Size | Ghi chú |
-| --- | --- | --- | --- | --- |
-| Heading H1 | Be Vietnam Pro (fallback Inter) | 800 (ExtraBold) / 700 | 2rem (32px) – 3.75rem | Tiêu đề trang (`font-display`) |
-| Heading H2 | Be Vietnam Pro (fallback Inter) | 800 / 700 | 1.5rem (24px) – 2.25rem | Tiêu đề section |
-| Heading H3 | Be Vietnam Pro (fallback Inter) | 700 / 600 | 1rem – 1.25rem (20px) | Tiêu đề card |
-| Body | Be Vietnam Pro (fallback Inter) | 400 (Regular) | 1rem (16px) | Nội dung, `line-height: 1.6` |
-| Timeline desc | Be Vietnam Pro (fallback Inter) | 400 | 0.875rem (14px) | Mô tả chi tiết địa điểm |
-| Caption / Label | Be Vietnam Pro (fallback Inter) | 500–600 | 0.75rem (12px) | Timestamp, label phụ |
-| Cost / Data | Be Vietnam Pro (fallback Inter) | 700–800 | 0.875rem (14px) | Giá tiền VND, rating, KPI số liệu |
+### 1.3. Typography đồng nhất (`Be Vietnam Pro`)
+- Toàn bộ website (Landing Page, Wizard `/plan`, `ConceptDialog`, `/trip/:id`, `/settings`, `/pricing`, `/admin/*`) sử dụng **duy nhất bộ font cơ bản `Be Vietnam Pro`** (nạp từ Google Fonts trong `client/index.html`, khai báo qua `sans` và `display` trong `client/tailwind.config.js`), loại bỏ các font chữ bay/trang trí gây rối mắt và đảm bảo dấu tiếng Việt rõ nét ở mọi kích thước.
+- Trọng số chuẩn: Heading `700–800`, Label/Badge `500–600`, Body/Mô tả `400` (`line-height: 1.5–1.6`), Số tiền & Cự ly dùng `tabular-nums` để căn thẳng hàng khi so sánh chi phí.
 
-> Font **Be Vietnam Pro** (tải từ Google Fonts trong `client/index.html` với các độ đậm 400–800, cấu hình làm font `sans` và `display` trong `client/tailwind.config.js`, fallback sang `Inter` và font hệ thống) được thiết kế tối ưu cho dấu tiếng Việt rõ nét ở mọi kích thước.
-
-#### Spacing & Border Radius
-
-```
-Spacing scale (Tailwind default):
-  4px (p-1) → 8px (p-2) → 12px (p-3) → 16px (p-4) → 24px (p-6) → 32px (p-8)
-
-Border radius:
-  Card:          12px (rounded-xl) – 24px (rounded-3xl)
-  Timeline card: 16px (rounded-2xl)
-  Button:        8px  (rounded-lg) – full pill (rounded-full)
-  Input field:   8px  (rounded-lg) – 12px (rounded-xl)
-  Tag/Chip:      20px (rounded-full)
-  Avatar:        50%  (rounded-full)
-
-Box shadow (card):
-  Default:  0 1px 3px rgba(0,0,0,0.1)
-  Hover:    0 4px 6px rgba(0,0,0,0.1)   + translateY(-2px)
-  Active:   0 1px 2px rgba(0,0,0,0.1)
-```
+### 1.4. Đa ngôn ngữ & Responsive
+- Hỗ trợ tức thì **5 ngôn ngữ** qua `I18nContext`: Tiếng Việt (`vi`), English (`en`), 简体中文 (`zh`), 한국어 (`ko`), 日本語 (`ja`), kiểm chứng khớp 100% key bằng unit test tự động.
+- Bố cục responsive từ mobile (`375px`) đến desktop (`1280px+`), thanh header co giãn sạch sẽ giữ nút Đăng xuất hiển thị ở mọi độ rộng desktop (PR #157).
 
 ---
 
-## 📐 10b. Thiết kế Giao diện & Wireframes
+## 2. Hệ thống Trang & Wireframes Hiện hành
 
-### Màn hình 1: Landing Page (Mở cho cả Khách vãng lai & Người dùng đã đăng nhập)
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ 📍 Sài Gòn Guide   [Cách hoạt động] [Tính năng] [Lên lịch]             │
-│                    [Đăng nhập] [VI/EN] [Chuyến đi của tôi] [Lên lịch →]│
-├────────────────────────────────────────────────────────────────────────┤
-│                                                                        │
-│   ✈️ LÊN LỊCH TRÌNH DU LỊCH TP. HỒ CHÍ MINH   ┌──────────────────────┐ │
-│   Khám phá Sài Gòn đúng gu, rõ ngân sách      │ 🗓️ Lịch trình mẫu    │ │
-│   [ 👉 Tạo lịch trình ngay (#plan) ]          │ • 09:00 Di tích Q3   │ │
-│   [ Xem cách hoạt động ]                      │ • 11:30 Ẩm thực Q1   │ │
-│   327 địa điểm · Theo dõi ngân sách · 2 chiều │ • 14:30 Cà phê Q1    │ │
-│                                               └──────────────────────┘ │
-├────────────────────────────────────────────────────────────────────────┤
-│  ✨ Cách hoạt động (3 bước) · Tính năng nổi bật · Chuyến đi gợi ý mẫu  │
-├────────────────────────────────────────────────────────────────────────┤
-│  🧭 BẢNG THIẾT KẾ CHUYẾN ĐI (#plan — Khách thấy & tạo ngay, 🚧 #31)   │
-│  [Form 8 tiêu chí TP.HCM đặt trực tiếp trên trang chủ]                 │
-└────────────────────────────────────────────────────────────────────────┘
-```
+### 2.1. Trang chủ (`/` — `LandingPage.jsx`)
+- **Thanh điều hướng:** Logo sơn mài *Sài Gòn Guide*, *Chuyến đi của tôi* (`/trips`), *Bảng giá* (`/pricing`), nút đỏ nổi bật **`Tạo lịch trình ->`** (điều hướng hẳn sang trang riêng `/plan`), chọn **5 ngôn ngữ**, chuông thông báo, cài đặt, hồ sơ người dùng & nút đăng xuất.
+- **Hero & Landmark 81 3D:** 4 khung ảnh xoay vòng từ 50 ảnh TP.HCM (`heroPhotoPool.js`) + tháp Landmark 81 3D tương tác (`Three.js / R3F`, kèm `CanvasErrorBoundary` và SVG fallback).
+- **Trải nghiệm mẫu & Dữ liệu thực:** Câu chuyện tương tác *"Một ngày ở Sài Gòn"* (7 điểm, chọn 8 loại phương tiện so sánh cước 3 hãng), thống kê **1.212 địa điểm tại 7 quận** (`ZonesSection`), và FAQ.
 
-> **Chế độ Khách (🚧 Đang triển khai #31):** Khách vãng lai thấy trực tiếp form tạo lịch trình ngay tại `#plan` trên Landing Page và tạo chuyến đi bằng header `x-session-id` (hiện tại `POST /api/v1/trips/` ở backend vẫn yêu cầu đăng nhập JWT trong lúc #31 đang hoàn thiện). Khi mở màn hình chuyến đi ở chế độ khách, thanh `SaveTripPrompt` gợi ý đăng ký/đăng nhập để claim chuyến đi vào tài khoản.
+### 2.2. Trang Lập lịch Riêng (`/plan` — `PlanTripPage.jsx` & `TripForm.jsx`)
+Khi nhấn **Tạo lịch trình**, ứng dụng mở trang mới hoàn toàn `/plan` thay vì cuộn xuống giữa trang chủ. Wizard gồm **6 bước** liên hoàn:
+1. **Bước 1 (`start` — Mô tả chuyến đi):** Ô gõ 1 câu tự nhiên (*"2 ngày ở Quận 1 với gia đình 4 người, 3 triệu..."*) + nút **`Tự điền từ mô tả`**, nút **`Tạo nhanh`** nằm cùng hàng giúp tạo ngay bộ thông số mẫu không cần nhập câu, và nút **`Tự chọn từng bước`**. Mọi lựa chọn nhanh đều nhảy về Bước 2 để người dùng duyệt lại từng bước.
+2. **Bước 2 (`when_where` — Thời gian & Điểm xuất phát):** Số ngày (1–7 Free / 14 Plus), ngày khởi hành, giờ mặc định hoặc chỉnh riêng từng ngày, tìm địa chỉ xuất phát Photon + ghim bản đồ mini, chọn quận muốn đi.
+3. **Bước 3 (`day_plan` — Bữa ăn & Lịch từng buổi):** Bật/tắt Sáng–Trưa–Tối và chọn 9 loại hoạt động theo từng buổi Sáng/Chiều/Tối, hiển thị số địa điểm khả dụng theo thời gian thực.
+4. **Bước 4 (`who` — Thông tin đoàn):** Kiểu đoàn (`solo`/`couple`/`friends`/`family`), số thành viên (1–20), cờ trẻ em/người lớn tuổi, phương tiện chính.
+5. **Bước 5 (`budget` — Ngân sách riêng biệt):** Tách thành bước độc lập hỗ trợ chọn **10 đơn vị tiền tệ** tự quy đổi VND + nút chọn nhanh.
+6. **Bước 6 (`options` — Tùy chọn riêng biệt):** Tách riêng và mở thẳng gồm tìm tối đa 5 điểm bắt buộc ghé, tối đa 3 quận tránh, ăn kiêng, ưu tiên trong nhà và ghi chú đặc biệt.
 
-### Màn hình 2: Bảng Nhập Yêu Cầu Đầy đủ 8 Tiêu chí (`TripForm.jsx` tại `#plan`)
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ 📍 Sài Gòn Guide          [VI/EN]  [Chuyến đi của tôi]  [👤 Tài khoản] │
-├────────────────────────────────────────────────────────────────────────┤
-│                                                                        │
-│ ┌─ BẢNG THIẾT KẾ CHUYẾN ĐI TP. HỒ CHÍ MINH ──────────────────────────┐ │
-│ │ 1. Số ngày: [ 3 ngày  -/+ ]      2. Khu vực: [ Quận 1, TP.HCM    ▼]│ │
-│ │ 3. Ngân sách: [ 3,000,000 VND ]  4. Nhóm đi: [ 💑 Cặp đôi        ▼]│ │
-│ │ 5. Phương tiện: [ 🛵 Xe máy/Grab ▼] 6. Nhịp độ: [ ⚖️ Cân bằng    ▼]│ │
-│ │ 7. Sở thích: [🍜 Ẩm thực ✓] [☕ Cà phê ✓] [🏛️ Di tích] [🛍️ Mua sắm]│ │
-│ │ 8. Ghi chú: [❄️ Ưu tiên máy lạnh ✓] [🥗 Ăn chay] [🌶️ Không cay]    │ │
-│ │                                                                    │ │
-│ │                  [ 🚀 TẠO LỊCH TRÌNH NGAY ]                         │ │
-│ └────────────────────────────────────────────────────────────────────┘ │
-└────────────────────────────────────────────────────────────────────────┘
-```
+### 2.3. Modal Duyệt Concept (`ConceptDialog.jsx`)
+- Thiết kế tối giản, tách rõ phần **Điểm nổi bật**, chip **Các quận dự kiến**, và **Lộ trình gợi ý** dạng thẻ theo từng ngày có nút *Xem chi tiết / Thu gọn*.
+- Khoá cuộn mượt `Lenis` của trang nền (`hcmc-scroll-lock`) để thao tác cuộn bên trong modal chính xác, nút huỷ ngang (`AbortController`) và nút **`Đồng ý, tạo lịch trình ->`**.
 
-### Màn hình 3: Bước 2 & 3 - AI Gợi Ý Định Hướng & Người Dùng Duyệt (🚧 Đang triển khai #25)
+### 2.4. Không gian Làm việc Chuyến đi (`/trip/:id` — `TripPage.jsx`)
 ```
-┌────────────────────────────────────────────────────────────────────────┐
-│ 🤖 Sài Gòn Guide AI: Gợi ý định hướng chuyến đi của bạn (🚧 #25)       │
-│                                                                        │
-│ "Dựa trên yêu cầu của bạn, tôi đề xuất concept du lịch 2 ngày như sau: │
-│  • Ngày 1: Quận 1 Di sản & Cà phê cổ kính (Dinh Độc Lập, Bảo tàng,...) │
-│  • Ngày 2: Quận 3 Ẩm thực ngõ hẻm & Phố ốc đêm Tân Định               │
-│ Bạn có đồng ý với định hướng này để tôi tạo lịch trình chi tiết không?"│
-│                                                                        │
-│ [ ✅ Đồng ý & Tạo lịch trình chi tiết ]    [ ✍️ Yêu cầu điều chỉnh lại ]│
-└────────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────────────┐
+│  [Ngày 1] [Ngày 2] ...       [Lịch trình] [Đi thực tế] [Chi tiêu] [⋯]      │
+├──────────────────────────────────────┬─────────────────────────────────────┤
+│  🗺️ BẢN ĐỒ NGÀY 1                    │ 📋 1.250.000đ / 3.000.000đ          │
+│  [Ghim vuông đầu/cuối]               │  • Xuất phát Ngày 1 [Dùng GPS|Đổi] │
+│  [Ghim giọt nước 8 màu: 1, 2, 3...]  │  • Chặng →1: GrabCar · 4.2km · 48k  │
+│  • Xanh ngọc nét liền = Đã đi        │  • [Card 3 tầng: Điểm 1] [Đổi điểm] │
+│  • Đỏ nét đứt động   = Đang đi       │  • ...                              │
+│  • Xanh dương mảnh   = Kế tiếp       │  • Chặng về / Khách sạn [Đổi điểm]  │
+│  [Chú thích + Chip giờ cao điểm]     │  [🌧️ Trời mưa] [⏰ Cao điểm] [.ICS] │
+└──────────────────────────────────────┴─────────────────────────────────────┘
 ```
-
-> **Trạng thái (🚧 Đang triển khai #25):** Backend đã có endpoint `POST /api/v1/ai/concept` và `POST /api/v1/ai/generate` (dùng Gemini `GEMINI_MODEL`, mặc định `gemini-3.5-flash`), nhưng `TripForm.jsx` hiện chưa nối vào luồng duyệt Concept và gọi AI thật.
-
-### Màn hình 4: Dashboard 4 Chế Độ Trải Nghiệm (2 Khung hình Song song)
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│ 🧭 Sài Gòn Guide — TP. Hồ Chí Minh   [🌧️ Trời mưa] [⚠️ Giờ cao điểm]  │
-│ [Khám phá Sài Gòn 3 ngày]  ·  3 ngày  ·  5.000.000 đ                   │
-├────────────────────────────────────────────────────────────────────────┤
-│ 🔵 1. Lịch trình Timeline  🟢 2. Đi thực tế  🟠 3. Chi tiêu  🟣 4. Tổng kết │
-├───────────────────────────────────┬────────────────────────────────────┤
-│ 🗺️ KHUNG 1: BẢN ĐỒ TƯƠNG TÁC       │ 📋 KHUNG 2: LỊCH TRÌNH 3 TẦNG     │
-│ ┌─ Leaflet (OSM France) ────────┐ │                                    │
-│ │ [✓ Dinh Độc Lập] -> [2. Phở]   │ │ ┌─ Chặng 1: 08:30 - 10:15 ─── ₫65k─┐
-│ │ (Marker đổi tích xanh khi đi)  │ │ │ Dinh Độc Lập (Quận 1) (100% width)│
-│ │                                │ │ │ Di tích lịch sử kiến trúc đặc sắc│
-│ │                                │ │ │ [✓ Đã hoàn tất] [Xem chi tiết]    │
-│ └────────────────────────────────┘ │ └──────────────────────────────────┘
-│                                   │ ┌─ Chặng 2: 12:00 - 13:30 ─── ₫95k─┐
-│                                   │ │ Phở Hoa Pasteur (Quận 3)         │
-│                                   │ │ Ẩm thực truyền thống lâu đời     │
-│                                   │ │ [Accept Chốt] [🔄 Đổi điểm]      │
-│                                   │ └──────────────────────────────────┘
-│ 💰 Ngân sách: ₫991,000 / ₫5,000,000│ [ 🔗 Chia sẻ ]  [ 📅 Đồng bộ Cal ] │
-└───────────────────────────────────┴────────────────────────────────────┘
-```
-
-> *(Ghi chú trạng thái các nút tiện ích trên Dashboard: `[🌧️ Trời mưa]` và `[⚠️ Giờ cao điểm]` hiện chạy logic cục bộ ở frontend, backend đang triển khai ở **🚧 #8/#18**; `[📅 Đồng bộ Cal]` đang triển khai ở **🚧 #18**).*
+*(Tab `Tổng kết` cũ đã loại bỏ khỏi thanh chính; `Kỷ niệm ảnh Photobook`, `Chia sẻ`, `Nhân bản` đặt gọn trong nút menu `⋯`.)*
 
 ---
 
-## ⚙️ 10c. Cài đặt Hệ thống & Tương tác UI
+## 3. Tương tác Chi tiết & Thiết kế Bản đồ Nâng cấp
 
-### 1. Trang Cài đặt hiện có (`client/src/pages/SettingsPage.jsx`)
-- **Khi chưa đăng nhập:** Hiển thị thẻ `SignInCard` mời đăng nhập hoặc tạo tài khoản để quản lý cài đặt.
-- **Khi đã đăng nhập**, `SettingsPage.jsx` hiển thị 5 khối giao diện:
-  1. **Thông tin Tài khoản (Account):** Avatar chữ cái đầu, tên hiển thị (`display_name` hoặc `username`), email (nếu có) và phương thức đăng nhập.
-  2. **Tùy chọn hiển thị cục bộ (đang chờ dọn dẹp):** Dự án đã bỏ hoàn toàn Persona (`PersonaPicker.jsx` không tồn tại) và không có API settings ở backend; trong `SettingsPage.jsx` hiện vẫn còn form chọn `tone` và `ai_interaction` lưu trên state cục bộ phía client và cần dọn bỏ ở vòng cleanup tiếp theo.
-  3. **Quyền riêng tư (Privacy):** Thẻ thông tin giải thích cách lưu trữ dữ liệu tài khoản.
-  4. **Đổi mật khẩu (Change Password):** Form nhập mật khẩu hiện tại, mật khẩu mới (tối thiểu 8 ký tự) và xác nhận mật khẩu mới (hiển thị với tài khoản mật khẩu). *Lưu ý:* Backend chưa có endpoint đổi mật khẩu (client hiện gọi hàm giả lập cục bộ).
-  5. **Xóa tài khoản (Danger Zone):** Yêu cầu nhập chính xác chuỗi `DELETE` và xác thực lại bằng mật khẩu để gọi `DELETE /api/v1/auth/me` (nhánh xác thực lại qua `GoogleSignInButton` hiện chưa có ở backend).
-- **Tích hợp Google Calendar (🚧 Đang triển khai #18):** Chưa xuất hiện trong `SettingsPage.jsx`, sẽ bổ sung khi hoàn thiện module calendar ở PR #18.
-
-### 2. Micro-interactions chính
-- **Bản đồ ↔ Timeline:** Click vào thẻ lịch trình thì bản đồ Leaflet pan/zoom tới marker tương ứng và ngược lại; khi check-in, marker chuyển thành dấu tích xanh `✓` và nút đổi điểm bị khóa.
-- **Nút `[🌧️ Trời mưa]` / `[⚠️ Giờ cao điểm]` (🚧 Đang triển khai #8/#18):** Hiện toast thông báo và cập nhật lại danh sách chặng (phần gọi API backend đang hoàn thiện ở PR #18).
-- **Nút `[📅 Đồng bộ Google Calendar / Xuất .ICS]` (🚧 Đang triển khai #18):** Hiệu ứng tải và xác nhận trạng thái sau khi xuất/đồng bộ lịch.
+- **Phân biệt hình học & màu sắc trên `TripMap.jsx`:**
+  - **Điểm dừng:** Ghim giọt nước đánh số `1..N`, mỗi điểm một màu riêng (`STOP_PIN_COLORS`), chuyển thành dấu tích `✓` khi đã check-in.
+  - **Điểm xuất phát & Điểm quay về/khách sạn:** Ghim **hình vuông bo góc** màu tối để không lẫn với các điểm tham quan.
+  - **Thẻ đánh dấu tuyến đi (`→1`, `→2`, `✓1`):** Dùng **hình chữ nhật bo góc** đồng màu với điểm đến thay cho hình tròn, gắn `z-index` nổi rõ phía trên đường đi để tránh nhầm với điểm dừng.
+  - **Đường nối lộ trình OSRM có viền trắng:** Chặng đã đi tô **xanh ngọc nét liền**, chặng đang di chuyển tô **đỏ nét đứt động đậm ngang tuyến đã đi**, chặng kế tiếp tô **xanh dương nét đứt mảnh hơn**. Toàn bộ chú thích màu và chip giờ cao điểm đặt gọn **bên ngoài khung bản đồ** để không che khuất đường phố.
+- **Tự động chuyển nguồn bản đồ nền (`mapTiles.js`):** Tự failover tuần tự qua Esri World Street Map → OpenStreetMap → OSM France khi tile gặp lỗi mạng tại Việt Nam.
+- **Trang Cài đặt (`/settings`) & Admin CRM (`/admin/*`):** `/settings` hiển thị thông tin gói cước, giải thích quyền riêng tư Cookie, quản lý mã khôi phục 12 ký tự, xác thực email OTP, đổi mật khẩu và xóa tài khoản; `/admin/*` cung cấp 8 màn hình CRM tối giản chuẩn bảng điều khiển chỉ đọc + xuất CSV + broadcast.
