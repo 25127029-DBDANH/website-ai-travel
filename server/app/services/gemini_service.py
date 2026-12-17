@@ -125,6 +125,8 @@ _PREFERENCE_CATEGORIES = {
 _RETRYABLE_STATUS_CODES = {408, 500, 502, 503, 504}
 _DEFAULT_TIMEOUT_SECONDS = 25.0
 _MAX_TOTAL_TIMEOUT_SECONDS = 39.5
+# Covers two full-length requests back to back.
+_TIMEOUT_STRIKE_WINDOW_SECONDS = 180.0
 _CONCEPT_SHORTLIST_LIMIT = 80
 _MAX_PROMPT_CHARS = 30_000
 _SIGHTSEEING_CATEGORIES = {"sightseeing", "culture", "attraction", "nature", "park"}
@@ -785,6 +787,7 @@ class GeminiService:
         self._semaphore = asyncio.Semaphore(max_concurrent_requests)
         self._request_times: deque[float] = deque()
         self._circuits: dict[str, tuple[float, datetime, AiStatusState]] = {}
+        self._timeout_strikes: dict[str, float] = {}
         self._rate_lock = asyncio.Lock()
         if self._client is not None or ai_provider is not None:
             self._status_state: AiStatusState = "ok"
@@ -833,6 +836,20 @@ class GeminiService:
             self._circuits[model] = (until, utc_now() + timedelta(seconds=duration), state)
             self._last_error_kind = kind
         self._refresh_status()
+
+    def _trip_on_timeout(self, model: str) -> None:
+        """Open the shared circuit only when two requests in a row time out on ``model``.
+
+        One oversized trip can time out on a healthy model; it must not push every
+        other traveler to the local fallback for a minute.
+        """
+        now = time.monotonic()
+        last = self._timeout_strikes.get(model)
+        self._timeout_strikes[model] = now
+        if last is not None and now - last <= _TIMEOUT_STRIKE_WINDOW_SECONDS:
+            self._trip(model, "degraded", "timeout", 60)
+        else:
+            self._last_error_kind = "timeout"
 
     def _record_status(self, state: AiStatusState, error_kind: str) -> None:
         if state != self._status_state:
@@ -1379,6 +1396,7 @@ class GeminiService:
             self._refresh_status()
         pending_model = None
         previous_model = None
+        timed_out: set[str] = set()  # a retry in the same request is not a second strike
         try:
             async with asyncio.timeout_at(deadline):
                 for model in self.models:
@@ -1523,6 +1541,7 @@ class GeminiService:
                             ):
                                 del self._circuits[model]
                                 self._refresh_status()
+                            self._timeout_strikes.pop(model, None)
                             self.active_model = model
                             self._last_error_kind = "none"
                             return parsed
@@ -1561,7 +1580,11 @@ class GeminiService:
                                     "AI %s %s quotaId=%s", model, kind, ",".join(ids) or "unknown"
                                 )
                             existing = self._circuits.get(model)
-                            self._trip(model, state, kind, delay)
+                            if kind != "timeout":
+                                self._trip(model, state, kind, delay)
+                            elif model not in timed_out:
+                                timed_out.add(model)
+                                self._trip_on_timeout(model)
                             if retry and existing is retry_circuit:
                                 retry_circuit = self._circuits.get(model)
                                 backoff = self.retry_base_seconds * random.uniform(0.8, 1.2)
@@ -1572,8 +1595,8 @@ class GeminiService:
                                     continue
                             break
         except TimeoutError:
-            if pending_model is not None:
-                self._trip(pending_model, "degraded", "timeout", 60)
+            if pending_model is not None and pending_model not in timed_out:
+                self._trip_on_timeout(pending_model)
         return None
 
     @staticmethod

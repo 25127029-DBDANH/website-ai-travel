@@ -154,11 +154,12 @@ const CLAUSE_SPLIT_PATTERN = /[.,;!?\n]+|\b(?:nhung|tuy\s+nhien|but|however)\b/g
 const VN_NEGATION_PATTERN =
   /\b(?:(?:khong|ko)\s+(?:thich|muon|can|di|an)|tranh|bo\s+qua)\b/i;
 // Keep diacritics when matching English "no" so Vietnamese "nó/nở/nợ" never falsely negate.
-const EN_NEGATION_PATTERN =
-  /(?:^|[^\p{L}])(?:(?<!ăn\s)no|not|avoid|without)(?=[^\p{L}]|$)/iu;
+// No lookbehind here: Safari below 16.4 throws on it and the whole page chunk fails to load.
+const EN_NEGATION_PATTERN = /(?:^|[^\p{L}])(?:no|not|avoid|without)(?=[^\p{L}]|$)/iu;
+const AN_NO_PATTERN = /ăn\sno(?=[^\p{L}]|$)/giu; // "ăn no" = eat until full, not a negation
 
 function isNegatedPrefix(prefixNorm, prefixRaw) {
-  return VN_NEGATION_PATTERN.test(prefixNorm) || EN_NEGATION_PATTERN.test(prefixRaw);
+  return VN_NEGATION_PATTERN.test(prefixNorm) || EN_NEGATION_PATTERN.test(prefixRaw.replace(AN_NO_PATTERN, 'ăn'));
 }
 
 function splitClauseSpans(text) {
@@ -233,10 +234,15 @@ function parsePreferences(rawChars, norm, normToRaw, areaSpans) {
   });
 }
 
-function parseDays(text) {
+const WORD_NUMBERS = { một: 1, mot: 1, one: 1, hai: 2, two: 2, ba: 3, three: 3, bốn: 4, bon: 4, four: 4, năm: 5, five: 5, sáu: 6, bảy: 7, tám: 8, chín: 9, mười: 10 };
+// Accented text only: "sau/nam ngày" is ambiguous, and "thứ hai ngày 21/12" is a weekday, not a duration.
+const WORD_DAYS_PATTERN =
+  /(?:^|[^\p{L}\d])(thứ\s+|thu\s+|mười\s+|muoi\s+)?(một|mot|one|hai|two|ba|three|bốn|bon|four|năm|five|sáu|bảy|tám|chín|mười)[\s-]+(?:ngày|ngay|days?)(?!\p{L}|\s*\d{1,2}\s*[/-]\s*\d)/giu;
+
+function parseDays(text, raw) {
   const dayMatch =
-    text.match(/(?<!\/)\b(\d{1,2})\s*(?:[a-z]+\s+){0,2}?(?:day|days|ngay)\b/i) ||
-    text.match(/\b(?:day|days|ngay)\s*(\d{1,2})(?!\s*\/\s*\d)\b/i);
+    text.match(/(?:^|[^/\w])(\d{1,2})\s*(?:(?!(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one|two|three|four|five|moi|per|each|a)\s)[a-z]+\s+){0,2}?(?:day|days|ngay)\b/i) ||
+    text.match(/\b(?:day|days|ngay)\s*(\d{1,2})(?!\s*[/:-]\s*\d|\s*(?:gio|thang)\b)\b/i);
   if (dayMatch) {
     const value = Number(dayMatch[1]);
     if (value >= 1 && value <= 14) return value;
@@ -248,6 +254,10 @@ function parseDays(text) {
   if (nightMatch) {
     const value = Math.min(14, Number(nightMatch[1]) + 1);
     if (value >= 1) return value;
+  }
+
+  for (const [, prefix, word] of raw.normalize('NFC').matchAll(WORD_DAYS_PATTERN)) {
+    if (!prefix) return WORD_NUMBERS[word.toLowerCase()];
   }
 
   if (/\b(weekend|cuoi tuan)\b/i.test(text)) return 2;
@@ -282,7 +292,7 @@ function findBudgetMatch(text) {
     }
   }
 
-  const grouped = text.match(/\b(\d{1,3}(?:[.,]\d{3})+)\b/);
+  const grouped = text.match(/\b(\d{1,3}(?:[.,]\d{3})+)(?=(?:d|dong|vnd)?\b)(?![.,]\d)/);
   if (grouped) {
     const value = Number(grouped[1].replace(/[.,]/g, ''));
     if (value > 0 && value <= 1_000_000_000) {
@@ -290,7 +300,7 @@ function findBudgetMatch(text) {
     }
   }
 
-  const plain = text.match(/\b(\d{6,9})\b/);
+  const plain = text.match(/\b(\d{6,9})(?=(?:d|dong|vnd)?\b)/);
   if (plain) {
     const value = Number(plain[1]);
     if (value > 0 && value <= 1_000_000_000) {
@@ -486,7 +496,9 @@ function startsWithDistrict(segment) {
   });
 }
 
-function parseDistricts(text) {
+function parseDistricts(sentence) {
+  // "tham quan 10 điểm" must not read as "quận 10" once diacritics are stripped.
+  const text = sentence.replace(/\btham quan(?=\s*\d)/g, (words) => ' '.repeat(words.length));
   const areaSpans = collectMatcherHits(text, ALL_DISTRICT_MATCHERS).map((hit) => [hit.index, hit.end]);
   const avoidDistricts = [];
   const remainingChars = text.split('');
@@ -593,11 +605,12 @@ function parseTravelDate(text, now) {
     return formatCalendarDate(Number(localFull[3]), Number(localFull[2]), Number(localFull[1]));
   }
 
-  const localShort = text.match(/(?:^|[^0-9/])(?:ngay\s*)?(\d{1,2})\/(\d{1,2})(?!\s*\/\s*\d)\b/);
+  const localShort = text.match(/(?:^|[^0-9/])(?:ngay\s*)?(\d{1,2})\/(\d{1,2})(?!\s*\/\s*\d)\b(\s*,?\s*(?:nam\s+(?:sau|toi)|next\s+year)\b)?/);
   if (localShort) {
     const day = Number(localShort[1]);
     const month = Number(localShort[2]);
     const todayYear = Number(todayStr.slice(0, 4));
+    if (localShort[3]) return formatCalendarDate(todayYear + 1, month, day);
     const thisYearDate = formatCalendarDate(todayYear, month, day);
     if (thisYearDate) {
       return thisYearDate >= todayStr ? thisYearDate : formatCalendarDate(todayYear + 1, month, day);
@@ -662,7 +675,7 @@ export function parseTripSentence(sentence, now = new Date()) {
   }
 
   return {
-    days: parseDays(normalized),
+    days: parseDays(normalized, raw),
     budget,
     budget_is_per_person,
     budget_per_person,

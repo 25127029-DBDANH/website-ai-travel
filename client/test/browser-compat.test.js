@@ -31,7 +31,9 @@ const FORBIDDEN_APIS = [
   { name: 'Object.groupBy', re: /\bObject\s*\.\s*groupBy\s*\(/ },
   { name: 'Map.groupBy', re: /\bMap\s*\.\s*groupBy\s*\(/ },
   { name: 'Array/String.prototype.at', re: /\.\s*at\s*\(/ },
-  { name: 'Object.hasOwn', re: /\bObject\s*\.\s*hasOwn\s*\(/ }
+  { name: 'Object.hasOwn', re: /\bObject\s*\.\s*hasOwn\s*\(/ },
+  // Safari < 16.4: lỗi ngay khi nạp module, hỏng cả trang.
+  { name: 'RegExp lookbehind', re: /\(\?<[=!]/ }
 ];
 
 function walkSourceFiles(dir) {

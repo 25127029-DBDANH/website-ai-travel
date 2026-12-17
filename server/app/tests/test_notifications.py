@@ -886,7 +886,10 @@ async def test_system_status_transitions_ok_degraded_quota_ok_without_leaks(
     assert await _status(client) == degraded
 
     now += 60
-    fake.script[:] = [TimeoutError(f"timed out {_SECRETS[0]}")]
+    fake.script[:] = [TimeoutError(f"timed out {_SECRETS[0]}")] * 2
+    assert await service._generate("prompt", ConceptResponse) is None
+    # T-235: a single slow request does not mark the AI as down for everyone.
+    assert (await _status(client))["state"] == "ok"
     assert await service._generate("prompt", ConceptResponse) is None
     timed_out = await _status(client)
     assert (timed_out["state"], timed_out["last_error_kind"]) == ("degraded", "timeout")
