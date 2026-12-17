@@ -459,9 +459,64 @@ async def test_total_deadline_timeout_trips_pending_model(
     service = GeminiService(client=fake, max_total_seconds=0.05, timeout_seconds=5.0)
     monkeypatch.setattr(asyncio, "to_thread", hang)
 
+    # T-235: one slow request must not take the model away from every other traveler.
+    assert await service._generate("PROMPT", ConceptResponse) is None
+    assert "gem-slow" not in service._circuits
+    assert service.get_status()["state"] == "ok"
+    assert service.get_status()["last_error_kind"] == "timeout"
+
     assert await service._generate("PROMPT", ConceptResponse) is None
     assert "gem-slow" in service._circuits
     assert service.budget.reserved == 0
+
+
+@pytest.mark.asyncio
+async def test_timeout_strikes_count_per_request_and_reset_on_success(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from app.schemas.ai import ConceptResponse
+    from app.services.gemini_service import GeminiService
+
+    monkeypatch.setenv("GEMINI_MODELS", "gem")
+    good = SimpleNamespace(
+        text=json.dumps(
+            {
+                "summary": "S",
+                "highlights": ["H"],
+                "recommended_districts": ["Quận 1"],
+                "route_overview": "R",
+                "confirmation_question": "Q?",
+            }
+        )
+    )
+    fake = Mock()
+    fake.models.generate_content = Mock(
+        side_effect=[
+            # Request 1: both attempts time out, still a single strike.
+            TimeoutError("slow"),
+            TimeoutError("slow"),
+            # Request 2 succeeds and clears the strike.
+            good,
+            # Request 3 times out again: first strike, circuit stays closed.
+            TimeoutError("slow"),
+            TimeoutError("slow"),
+            # Request 4 times out right after: now the circuit opens.
+            TimeoutError("slow"),
+            TimeoutError("slow"),
+        ]
+    )
+    service = GeminiService(client=fake, retry_base_seconds=0)
+
+    assert await service._generate("heavy", ConceptResponse) is None
+    assert service._circuits == {}
+    assert await service._generate("normal", ConceptResponse)
+    assert await service._generate("heavy", ConceptResponse) is None
+    assert service._circuits == {}
+    assert await service._generate("heavy", ConceptResponse) is None
+    assert "gem" in service._circuits
 
 
 @pytest.mark.asyncio

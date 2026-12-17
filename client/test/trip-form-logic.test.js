@@ -655,3 +655,57 @@ test('T-184: hand-picked transport_mode stays manual after re-parse', () => {
   assert.equal(second.form.transport_mode, other);
   assert.equal(second.form.transport_manual, true);
 });
+
+test('T-235: quick-fill reads attached đ amounts, worded day counts and "tham quan <n>" correctly', () => {
+  const budgets = [
+    ['ngân sách 1.000.000đ', 1_000_000],
+    ['ngân sách 1.000.000 đ', 1_000_000],
+    ['ngân sách 1.000.000đ/người', 1_000_000],
+    ['tối đa 800.000đ', 800_000],
+    ['tối đa 600000đ', 600_000],
+    ['2 triệu đồng', 2_000_000],
+    ['1.500.000VND', 1_500_000],
+    ['1,000,000 VND', 1_000_000],
+    ['500k', 500_000],
+    ['2tr5', 2_500_000]
+  ];
+  for (const [text, budget] of budgets) {
+    assert.equal(parseTripSentence(text, NOW).budget, budget, text);
+  }
+  const perPerson = parseTripSentence('nhóm 3 bạn, 3 người, ngân sách 600.000đ/người', NOW);
+  assert.equal(perPerson.budget_is_per_person, true);
+  assert.equal(perPerson.budget, 1_800_000);
+
+  const days = [
+    ['đi một ngày ở Quận 1', 1],
+    ['một ngày 08:30–17:00 ở Quận 1', 1],
+    ['di mot ngay 8 giờ sáng', 1],
+    ['2 người đi một ngày', 1],
+    ['3 ngày, 500k một ngày', 3],
+    ['hai ngày một đêm', 2],
+    ['năm ngày ở Sài Gòn', 5],
+    ['a three-day trip', 3],
+    ['2 ngày 1 đêm', 2],
+    ['2 full days', 2],
+    ['thứ hai ngày 21/12', null],
+    ['thứ hai ngày 21, đi ba ngày', 3],
+    ['mười hai ngày', null],
+    ['ngày 08:30 bắt đầu', null],
+    ['sau ngày mai', null],
+    ['5 điểm mỗi ngày', null],
+    ['nửa ngày ở Quận 5', null]
+  ];
+  for (const [text, expected] of days) {
+    assert.equal(parseTripSentence(text, NOW).days, expected, text);
+  }
+
+  assert.equal(parseTripSentence('đến ngày 20/12 năm sau', NOW).travel_date, '2027-12-20');
+  assert.equal(parseTripSentence('20/12 next year', NOW).travel_date, '2027-12-20');
+  assert.equal(parseTripSentence('đến ngày 20/12', NOW).travel_date, '2026-12-20');
+
+  const sights = parseTripSentence('muốn tham quan 10 điểm', NOW);
+  assert.deepEqual(sights.districts, []);
+  assert.equal(sights.start_location, null);
+  assert.ok(sights.preferences.includes('culture'));
+  assert.deepEqual(parseTripSentence('tham quan Quận 10', NOW).districts, ['Quận 10']);
+});

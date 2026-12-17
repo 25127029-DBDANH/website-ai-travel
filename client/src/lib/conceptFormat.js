@@ -1,5 +1,20 @@
 const DAY_OR_ZONE_MARKER_RE =
-  /(?:^|(?<=(?:[.!?;|•·\n,]|->|→|=>|➜)\s*))\s*(?:(?:Ngày\s+\d+(?:\s*[–—-]\s*\d+)?|Day\s+\d+(?:\s*[–—-]\s*\d+)?|\d+\s*日目|\d+\s*일차|第\s*\d+\s*天)\s*[:：–—-]?|(?:Quận\s+\d+|District\s+\d+|TP\.?\s*Thủ Đức|Thủ Đức|Bình Thạnh|Phú Nhuận|Tân Bình|Tân Phú|Gò Vấp|Bình Tân|Chợ Lớn|Cho Lon|Binh Thanh|Phu Nhuan|Thu Duc|\d+\s*区|\d+\s*군)\s*[:：])\s*/gi;
+  /(?:(?:Ngày\s+\d+(?:\s*[–—-]\s*\d+)?|Day\s+\d+(?:\s*[–—-]\s*\d+)?|\d+\s*日目|\d+\s*일차|第\s*\d+\s*天)\s*[:：–—-]?|(?:Quận\s+\d+|District\s+\d+|TP\.?\s*Thủ Đức|Thủ Đức|Bình Thạnh|Phú Nhuận|Tân Bình|Tân Phú|Gò Vấp|Bình Tân|Chợ Lớn|Cho Lon|Binh Thanh|Phu Nhuan|Thu Duc|\d+\s*区|\d+\s*군)\s*[:：])\s*/gi;
+
+const MARKER_LEAD_RE = /(?:^|[.!?;|•·\n,]|->|→|=>|➜)\s*$/;
+
+// Markers count only at the start or right after a separator. Checked by hand instead of with a
+// lookbehind, which Safari below 16.4 cannot parse.
+function findMarkers(text) {
+  const matches = [];
+  DAY_OR_ZONE_MARKER_RE.lastIndex = 0;
+  let match;
+  while ((match = DAY_OR_ZONE_MARKER_RE.exec(text)) !== null) {
+    if (MARKER_LEAD_RE.test(text.slice(0, match.index))) matches.push(match);
+    else DAY_OR_ZONE_MARKER_RE.lastIndex = match.index + 1;
+  }
+  return matches;
+}
 
 const ARROW_SPLIT_RE = /\s*(?:->|→|=>|➜)\s*/;
 
@@ -48,7 +63,7 @@ export function splitRouteSteps(text) {
 export function parseRouteOverviewDays(routeOverview) {
   const text = String(routeOverview || '').trim();
   if (!text) return [];
-  const matches = [...text.matchAll(DAY_OR_ZONE_MARKER_RE)];
+  const matches = findMarkers(text);
   if (matches.length === 0) return [];
 
   const days = [];
