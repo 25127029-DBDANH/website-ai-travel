@@ -1,0 +1,79 @@
+% T-03 — Mục 4.2a: kiến trúc và các lớp cốt lõi.
+% Biên dịch trong khung XeLaTeX tiếng Việt của nhóm (do Hưng cung cấp).
+\section{Kiến trúc và các lớp cốt lõi}
+\label{sec:architecture-key-classes}
+
+Phần này mô tả bản phát hành được nhóm chốt tại commit
+\texttt{6f92ddd}. Sơ đồ được rút gọn để làm rõ
+các thành phần chính, không thay thế danh mục đầy đủ các module của mã nguồn.
+
+\subsection{Biểu đồ Use Case}
+Hệ thống có ba nhóm tác nhân. \textbf{Khách} có thể khám phá điểm đến và lập
+lịch trình trong phiên khách; \textbf{Người dùng} có thể đăng ký/đăng nhập,
+quản lý chuyến đi, theo dõi check-in và chia sẻ hành trình; \textbf{Quản trị viên}
+có thể truy cập khu vực quản trị khi tài khoản thỏa điều kiện phân quyền.
+Đăng nhập Google là luồng tùy chọn của tài khoản người dùng, không phải một
+tác nhân nghiệp vụ độc lập. Các thao tác ghi dữ liệu được backend kiểm tra chủ
+sở hữu trước khi thực hiện.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/use_case.png}
+  \caption{Các tác nhân và nhóm chức năng chính của Sài Gòn Guide.}
+  \label{fig:use-case}
+\end{figure}
+
+\subsection{System Blueprint}
+Ứng dụng React/Vite được phân phối dưới dạng SPA trên Vercel. Yêu cầu \texttt{/api/*}
+đi qua rewrite/proxy cùng origin tới dịch vụ FastAPI/Uvicorn trên Render; backend
+truy cập Neon PostgreSQL. Trong backend, middleware bảo mật bao quanh router
+FastAPI. Các dịch vụ ứng dụng dùng danh mục địa điểm và dịch vụ tích hợp: GPT
+qua API tương thích OpenAI là provider chính, Gemini là đường dự phòng; Photon
+phục vụ geocoding, OSRM phục vụ định tuyến và Open ER cung cấp tỷ giá. Các dịch
+vụ ngoài được gọi qua HTTPS; chúng không nằm trong ranh giới tin cậy của ứng dụng.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/system_blueprint.png}
+  \caption{Kiến trúc triển khai và các tích hợp bên ngoài tại build được chốt.}
+  \label{fig:system-blueprint}
+\end{figure}
+
+\subsection{Key Class Diagram}
+Hình~\ref{fig:key-class-diagram} chọn 20 lớp/kiểu tiêu biểu theo vai trò; không
+liệt kê toàn bộ lớp của repository. Nhóm ORM kế thừa \texttt{Base}; khóa ngoại
+biểu diễn các liên kết lưu trữ, chẳng hạn chuyến đi thuộc tài khoản hoặc phiên
+khách, còn các gói thuê bao và thanh toán gắn với người dùng. Đây là quan hệ dữ
+liệu, không hàm ý mọi cặp lớp đều có thuộc tính ORM \texttt{relationship}.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/key_class_diagram.png}
+  \caption{Hai mươi lớp/kiểu được chọn để minh họa kiến trúc Hybrid.}
+  \label{fig:key-class-diagram}
+\end{figure}
+
+Các quan hệ cần đọc trong sơ đồ:
+\begin{itemize}
+  \item \textbf{Kế thừa:} các model ORM kế thừa \texttt{Base};
+  \texttt{MockProvider} cài đặt hợp đồng trừu tượng \texttt{PaymentProvider}.
+  \item \textbf{Tham chiếu dữ liệu:} \texttt{Trip} lưu chủ tài khoản bằng
+  \texttt{user\_id} hoặc chủ phiên khách bằng \texttt{session\_id}.
+  \texttt{Subscription} và
+  \texttt{Payment} tham chiếu \texttt{User}; audit log lưu khóa quản trị viên,
+  có thể rỗng khi tài khoản bị xóa.
+  \item \textbf{Quan hệ sử dụng/runtime:} \texttt{GeminiService} nhận provider
+  tương thích OpenAI và ngân sách token; Gemini là provider dự phòng.
+  \\
+  \texttt{GeoService} và \texttt{FxService} sử dụng cache TTL. Đây là quan hệ
+  runtime, không phải kế thừa.
+  \item \textbf{FastAPI DI:} endpoint dùng \texttt{get\_owner} để nhận chủ
+  chuyến; dependency xác thực đọc cookie/Bearer và dependency DB cấp phiên dữ liệu.
+  \item \textbf{HTTP REST:} trình duyệt gọi API FastAPI qua HTTP JSON cùng origin;
+  đây là ranh giới giao tiếp giữa React và backend, không phải quan hệ lớp nội bộ.
+\end{itemize}
+
+Sơ đồ tập trung vào lớp dữ liệu, dịch vụ, bảo mật và dependency phía server.
+Các ví dụ lỗi/phục hồi phía client như \texttt{ApiError},
+\texttt{CheckinPhotoError} và \texttt{CanvasErrorBoundary} thuộc các module UI
+riêng, không được gộp vào mô hình lớp nghiệp vụ cốt lõi này.

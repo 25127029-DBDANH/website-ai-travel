@@ -1,0 +1,135 @@
+% T-05 — Mục 4.3: bảo mật. Các đoạn mã được trích/thu gọn từ build 6f92ddd.
+% Cần gói listings với hỗ trợ UTF-8 trong khung XeLaTeX chung.
+\section{Bảo mật}
+\label{sec:security}
+
+Các biện pháp dưới đây được đối chiếu với mã nguồn tại commit cố định
+\texttt{6f92ddd}. Code listing là trích đoạn
+đại diện, lược bỏ import và phần xử lý không liên quan; không phải bằng chứng
+cho phép suy rộng thành cam kết bảo mật tuyệt đối.
+
+\subsection{Đăng nhập Google GIS}
+Frontend dùng Google Identity Services để nhận ID token; token được gửi tới
+\texttt{POST /api/v1/auth/google}. Backend xác minh token bằng thư viện Google
+Auth, kiểm tra issuer/audience và yêu cầu email đã xác minh trước khi liên kết
+tài khoản. ID token do trình duyệt gửi không được xem là đáng tin cậy trước bước
+xác minh phía server.
+
+\begin{lstlisting}[language=Python,caption={Kiểm tra Google ID token phía backend (trích đoạn).}]
+claims = await anyio.to_thread.run_sync(
+    _verify_google_token_sync, cleaned_token, client_id
+)
+if (claims.get("iss") not in _GOOGLE_VALID_ISSUERS
+        or claims.get("email_verified") is not True
+        or not isinstance(claims.get("sub"), str)):
+    raise HTTPException(status_code=invalid_status, detail="AUTH_GOOGLE_INVALID")
+\end{lstlisting}
+
+\subsection{Mật khẩu và mã khôi phục}
+Mật khẩu được chuẩn hóa Unicode NFC, giới hạn trong mức bcrypt hỗ trợ và băm
+bằng salt ngẫu nhiên với cost 12. Validator trong repository được mô tả theo
+NIST SP 800-63B/GitHub-style và hiện thực các ngưỡng cụ thể: 8–64 ký tự, với
+yêu cầu chữ thường và chữ số khi mật khẩu ngắn hơn 15 ký tự; ngoài ra chặn danh
+sách 10.001 mật khẩu phổ biến. Đây là mô tả chính sách đã triển khai, không phải
+tuyên bố chứng nhận tuân thủ tiêu chuẩn. Mã khôi phục dùng 12 ký tự Crockford
+Base32; hệ thống chỉ lưu bản băm và xoay mã sau khi sử dụng thành công.
+
+\begin{lstlisting}[language=Python,caption={Băm mật khẩu và mã khôi phục bằng bcrypt.}]
+pwd_bytes = unicodedata.normalize("NFC", plain).encode("utf-8")
+if len(pwd_bytes) > MAX_BCRYPT_BYTES:
+    raise ValueError("Password exceeds bcrypt 72-byte limit")
+salt = bcrypt.gensalt(rounds=12)
+password_hash = bcrypt.hashpw(pwd_bytes, salt)
+\end{lstlisting}
+
+\subsection{Cookie phiên, CSRF và thu hồi phiên}
+Backend đặt JWT trong cookie phiên \texttt{HttpOnly}; trên production tên cookie
+là \texttt{\textunderscore\textunderscore Host-sg\_session}, có \texttt{Secure}, \texttt{SameSite=Lax},
+\texttt{Path=/} và không đặt Domain. Middleware CSRF áp dụng cho các request
+ghi: khi cookie xác thực hiện diện, yêu cầu \texttt{X-Requested-With} đúng giá
+trị và kiểm tra \texttt{Origin} theo danh sách cấu hình. Đổi/đặt lại mật khẩu
+cập nhật \texttt{password\_changed\_at}; dependency xác thực dùng dấu thời gian
+này để từ chối token cũ.
+
+\begin{lstlisting}[language=Python,caption={Thuộc tính cookie phiên và kiểm tra CSRF (rút gọn).}]
+response.set_cookie(
+    key="__Host-sg_session", value=token, path="/",
+    secure=True, httponly=True, samesite="lax",
+)
+# CookieCSRFMiddleware: write + cookie -> require X-Requested-With
+# and an Origin accepted by the configured origin policy.
+\end{lstlisting}
+
+\subsection{Định dạng dữ liệu và bảo vệ khi truyền tải}
+Ứng dụng tuần tự hóa payload API thành JSON; văn bản được mã hóa theo UTF-8 khi
+được tuần tự hóa/gửi qua HTTP. JSON và UTF-8 là định dạng/encoding, \textbf{không
+phải mã hóa bảo mật}. Trong môi trường triển khai, trình duyệt truy cập website
+và API bằng HTTPS; TLS bảo vệ dữ liệu trên đường truyền tới proxy và dịch vụ
+backend theo cấu hình hạ tầng. Không đưa thông tin xác thực vào query string.
+
+\begin{lstlisting}[caption={Request JSON cùng cookie và header chống CSRF (mẫu từ API client).}]
+fetch(url, {
+  method: "POST",
+  credentials: "include",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Requested-With": "saigonguide"
+  },
+  body: JSON.stringify(payload)
+});
+\end{lstlisting}
+
+\subsection{Phân quyền server-side và dữ liệu quản trị}
+Backend xác định chủ chuyến đi từ tài khoản đã xác thực hoặc UUID phiên khách,
+rồi lọc truy vấn theo chủ sở hữu. Tài nguyên không thuộc quyền truy cập trả
+\texttt{404} để không tiết lộ sự tồn tại cho người khác. Quyền quản trị yêu cầu
+tài khoản đang hoạt động, đã xác minh email và email nằm trong danh sách
+\texttt{ADMIN\_EMAILS}; thao tác quản trị được ghi audit log. Khi xuất CSV,
+giá trị bắt đầu bằng ký tự có thể kích hoạt công
+thức bảng tính được escape để giảm nguy cơ CSV Formula Injection.
+
+\begin{lstlisting}[language=Python,caption={Giới hạn quyền theo chủ sở hữu và cấu hình quản trị (rút gọn).}]
+def _owner_filter(owner: TripOwner):
+    if owner.user is not None:
+        return Trip.user_id == owner.user.id
+    return and_(Trip.user_id.is_(None), Trip.session_id == owner.session_id)
+
+async def require_admin(user: User = Depends(get_optional_user)):
+    if user is None or not is_admin(user):
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+
+def is_admin(user: User) -> bool:
+    if not (user.is_active and user.email_verified and user.email):
+        return False
+    email = user.email.strip().lower()
+    return bool(email) and any(
+        email == entry.strip().lower() for entry in settings.ADMIN_EMAILS.split(",")
+    )
+\end{lstlisting}
+
+\subsection{Quản lý bí mật và quyền riêng tư khi dùng AI}
+Secret lấy từ cấu hình môi trường, ví dụ \texttt{JWT\_SECRET}, khóa provider AI
+và thông tin SMTP; file mẫu chỉ chứa giá trị minh họa. Gitleaks được chạy trong
+CI để phát hiện secret bị đưa vào Git. Trước khi đưa sở thích/tên khu vực vào
+prompt, backend gọi \texttt{\_sanitize\_user\_text}: che email/số điện thoại,
+escape dấu ngoặc nhọn và rút gọn khoảng trắng. Backend chỉ tạo context từ các
+trường cần cho việc lập lịch và danh mục địa điểm; username, email tài khoản,
+cookie/JWT và tọa độ GPS thật của người dùng không được đưa vào prompt. Cấu hình
+production từ chối JWT secret mặc định/rỗng hoặc ngắn hơn 32 byte. Tọa độ của
+địa điểm trong danh mục là dữ liệu địa điểm phục vụ lập tuyến, khác với vị
+trí GPS của người dùng.
+
+\begin{lstlisting}[language=Python,caption={Làm sạch văn bản người dùng trước khi đưa vào prompt.}]
+def _sanitize_user_text(value: str) -> str:
+    cleaned = _EMAIL_RE.sub("[REDACTED]", value or "")
+    cleaned = _PHONE_RE.sub("[REDACTED]", cleaned)
+    cleaned = cleaned.replace("<", "&lt;").replace(">", "&gt;")
+    return " ".join(cleaned.split())
+\end{lstlisting}
+
+\paragraph{Phạm vi bằng chứng.} Các listing minh họa được kiểm tra tại commit
+đã nêu và có thể đối chiếu trực tiếp với \texttt{server/app/core/security.py},
+\texttt{server/app/core/csrf.py}, \texttt{server/app/core/dependencies.py},
+\url{server/app/services/gemini_service.py}, cùng các endpoint auth/admin.
+Mục này không tuyên bố đã chạy lại toàn bộ CI hoặc kiểm thử xâm nhập trong quá
+trình biên soạn báo cáo.
