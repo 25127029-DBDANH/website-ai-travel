@@ -236,14 +236,13 @@ def matches_cuisine(place: PlaceResponse, cuisine: str) -> bool:
     )
 
 
-# Only affirmative catalog labels qualify a venue for a dietary request.
+# Only affirmative catalog labels qualify a venue for a dietary request. `no_spicy` is a
+# choice of dish, and `no_seafood` only rules out seafood venues, so neither needs a label.
 _DIET_LABELS = {
     "vegetarian": {"vegetarian", "vegan", "chay"},
     "chay": {"vegetarian", "vegan", "chay"},
     "vegan": {"vegan", "thuần chay"},
     "halal": {"halal"},
-    "no_seafood": {"seafood free", "no seafood", "không hải sản"},
-    "no_spicy": {"non spicy", "not spicy", "không cay"},
     "nut_allergy": {"nut free", "không hạt"},
 }
 
@@ -256,6 +255,12 @@ def food_diet_ok(place: PlaceResponse, dietary: Sequence[str]) -> bool:
         for label in (place.cuisine_code or "", place.place_name, *place.tags)
     ]
     for diet in dietary:
+        if diet == "no_spicy":
+            continue
+        if diet == "no_seafood":
+            if place.cuisine_code == "seafood" or any("hai san" in field for field in evidence):
+                return False
+            continue
         labels = _DIET_LABELS.get(diet.strip().casefold(), {diet.strip()})
         if not any(_words(label) in field for label in labels if label for field in evidence):
             return False
@@ -1091,6 +1096,7 @@ def slot_candidates(
     intervals: Mapping[str, list[tuple[int, int]]],
     meal_cuisines: Sequence[tuple[int, str | None]] = (),
     cuisine_strict: bool = True,
+    diet_strict: bool = True,
     limit: int = SLOT_CANDIDATES,
     cost_cap: int | None = None,
 ) -> tuple[list[PlaceResponse], dict[str, tuple[int, int]]]:
@@ -1112,7 +1118,7 @@ def slot_candidates(
             if (
                 p.category != "food"
                 or is_dessert(p)
-                or (food_trip and not food_diet_ok(p, request.dietary))
+                or (food_trip and diet_strict and not food_diet_ok(p, request.dietary))
                 or (pref.area == "district" and p.district != pref.district)
                 or (cuisine_strict and not matches_cuisine(p, pref.cuisine))
             ):
@@ -1232,10 +1238,22 @@ def plan_slots(
                 food_slots.append((slot, {**common, "day_stops": tuple(day_stops)}))
                 continue
             if slot.meal:
-                attempts = [(inside, True), (inside, False), (places, True), (places, False)]
-                for pool, strict in attempts:
+                # A diet the catalog cannot confirm must never cost the traveler a main meal.
+                attempts = [
+                    (pool, cuisine, diet)
+                    for diet in (True, False)
+                    for pool in (inside, places)
+                    for cuisine in (True, False)
+                ]
+                for pool, strict, diet in attempts:
                     found, times = slot_candidates(
-                        slot, pool, request, kind=None, cuisine_strict=strict, **common
+                        slot,
+                        pool,
+                        request,
+                        kind=None,
+                        cuisine_strict=strict,
+                        diet_strict=diet,
+                        **common,
                     )
                     if found:
                         break

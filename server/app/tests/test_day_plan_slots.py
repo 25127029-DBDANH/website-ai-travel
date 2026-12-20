@@ -522,6 +522,21 @@ def test_food_filters_best_times_diet_and_avoids_nearest_meal_cuisine(catalog):
     assert result.itinerary_items[0].place_id == "z-other"
 
 
+@pytest.mark.parametrize(
+    "diet", ["vegetarian", "vegan", "halal", "no_seafood", "no_spicy", "nut_allergy"]
+)
+def test_food_activity_never_costs_a_main_meal_for_any_diet(catalog, diet):
+    request = _slot_request([dict(session="afternoon", kind="food")], dietary=[diet])
+    items = schedule_slots(request, catalog).itinerary_items
+
+    assert [i.meal for i in items if i.meal] == ["lunch", "dinner"] * 2
+    visits = [i for i in items if i.activity_kind == "food"]
+    if diet in ("no_seafood", "no_spicy"):
+        assert len(visits) == 2
+    if diet == "no_seafood":
+        assert all(i.cuisine_code != "seafood" for i in items)
+
+
 def test_generated_food_visit_has_restaurant_swaps_and_indoor_rain_options(catalog):
     request = _slot_request([dict(session="afternoon", kind="food")], days=1, districts=["Quận 1"])
 

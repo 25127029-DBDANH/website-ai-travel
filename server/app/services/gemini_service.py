@@ -2334,7 +2334,12 @@ class GeminiService:
             # T-206: a slot asked for a kind (cinema, park...), so a cheaper stop keeps it.
             if request.activity_slots and not item.meal and place_kind(place) != place_kind(item):
                 continue
-            if food_trip and (item.meal or food_visit) and not food_diet_ok(place, request.dietary):
+            if (
+                food_trip
+                and (item.meal or food_visit)
+                and food_diet_ok(item, request.dietary)
+                and not food_diet_ok(place, request.dietary)
+            ):
                 continue
             if food_visit and (
                 place.district not in request.districts or not session_ok(place, session)
