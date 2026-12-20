@@ -245,3 +245,52 @@ test('activity lists open fully in view and scroll without moving the page at 13
     await expect(list).toHaveCount(0);
   }
 });
+
+// T-245: address suggestions can open under a resting mouse; Enter must still pick the first one.
+test('Enter picks the first address suggestion when the list opens under a resting mouse', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1200 });
+  await page.addInitScript(() => window.localStorage.setItem('hcmc_lang', 'vi'));
+  const labels = ['1 Nguyễn Trãi, Quận 1', '2 Lê Lợi, Quận 1', '3 Hai Bà Trưng, Quận 3'];
+  await page.route('**/api/v1/geo/search**', (route) =>
+    route.fulfill({
+      json: {
+        results: labels.map((label, index) => ({
+          label,
+          street: label.slice(2, -8),
+          housenumber: String(index + 1),
+          district: label.slice(-6),
+          city: 'TP. Hồ Chí Minh',
+          lat: 10.77 + index / 100,
+          lng: 106.69
+        }))
+      }
+    })
+  );
+  await page.goto('/plan', { waitUntil: 'load' });
+  const plan = page.locator('#plan');
+  await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
+  const input = plan.locator('#trip-start');
+  const options = plan.getByRole('listbox', { name: 'Gợi ý địa chỉ' }).getByRole('option');
+
+  await input.fill('Nguyễn');
+  await expect(options).toHaveCount(3);
+  // The step change scrolls the page smoothly: measure only once the row stops moving.
+  let second = null;
+  await expect
+    .poll(async () => {
+      const previous = second?.y;
+      second = await options.nth(1).boundingBox();
+      return second?.y === previous;
+    }, { intervals: [300] })
+    .toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveCount(0);
+  await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
+
+  await input.fill('Nguyễn Trãi');
+  await expect(options).toHaveCount(3);
+  await page.waitForTimeout(300); // let the browser send its synthetic pointer events
+  expect(await options.nth(1).evaluate((el) => el.matches(':hover'))).toBe(true);
+  await input.press('Enter');
+  await expect(input).toHaveValue(labels[0]);
+});

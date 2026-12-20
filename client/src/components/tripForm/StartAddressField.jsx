@@ -411,7 +411,11 @@ export default function StartAddressField({
                       role="option"
                       aria-selected={isActive}
                       onMouseDown={(event) => event.preventDefault()}
-                      onPointerEnter={() => setActiveIndex(idx)}
+                      // Not pointerenter: the list can open under a resting mouse, and Enter would
+                      // then pick that row instead of the first suggestion.
+                      onPointerMove={(event) => {
+                        if (event.movementX || event.movementY) setActiveIndex(idx);
+                      }}
                       onClick={() => handleSelectSuggestion(item)}
                       className={cn(
                         'flex min-h-11 cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 text-left transition-colors',
