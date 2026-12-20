@@ -729,3 +729,94 @@ async def test_verify_email_race_preserves_old_email(client, smtp, test_database
     async with factory() as db:
         stored = await db.get(User, account["user"]["id"])
         assert stored.email == EMAIL and stored.pending_email == email
+
+
+REAUTH_PATHS = ("email", "change-password", "recovery-code", "me")
+
+
+async def reauthenticate(client, headers, path, password):
+    body = {"password" if path == "me" else "current_password": password}
+    if path == "email":
+        body["email"] = EMAIL
+    elif path == "change-password":
+        body["new_password"] = NEW_PASSWORD
+    return await client.request(
+        "DELETE" if path == "me" else "POST", f"{API}/{path}", json=body, headers=headers
+    )
+
+
+@pytest.mark.parametrize("path", REAUTH_PATHS)
+async def test_reauth_limit_preserves_account(client, test_database, monkeypatch, path):
+    account = await register(client)
+    headers = bearer(account["token"])
+    check = MagicMock(side_effect=lambda password, _: password == PASSWORD)
+    monkeypatch.setattr(auth, "verify_password", check)
+    _, sessions = test_database
+
+    async def account_state():
+        async with sessions() as db:
+            return (await db.execute(select(User.__table__))).one()
+
+    original = await account_state()
+    for _ in range(5):
+        assert_error(
+            await reauthenticate(client, headers, path, "wrong"), 403, "AUTH_PASSWORD_INVALID"
+        )
+    check.reset_mock()
+    assert_error(await reauthenticate(client, headers, path, PASSWORD), 429, "AUTH_RATE_LIMITED")
+    check.assert_not_called()
+    assert await account_state() == original
+
+
+async def test_reauth_shared_window_reset_and_expiry(client, monkeypatch):
+    headers = bearer((await register(client))["token"])
+    monkeypatch.setattr(auth, "verify_password", lambda password, _: password == PASSWORD)
+    now = 1000.0
+    monkeypatch.setattr(rate_limit, "time", MagicMock(monotonic=lambda: now))
+    for path in REAUTH_PATHS:
+        assert_error(
+            await reauthenticate(client, headers, path, "wrong"), 403, "AUTH_PASSWORD_INVALID"
+        )
+    assert (await reauthenticate(client, headers, "recovery-code", PASSWORD)).status_code == 200
+    for path in (*REAUTH_PATHS, "me"):
+        assert_error(
+            await reauthenticate(client, headers, path, "wrong"), 403, "AUTH_PASSWORD_INVALID"
+        )
+    now += 899
+    assert_error(await reauthenticate(client, headers, "email", PASSWORD), 429, "AUTH_RATE_LIMITED")
+    now += 1
+    assert (await reauthenticate(client, headers, "recovery-code", PASSWORD)).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["login", "register"])
+async def test_auth_ip_window(client, monkeypatch, path):
+    monkeypatch.setattr(auth, "verify_password", lambda *_: False)
+    monkeypatch.setattr(auth, "hash_password", lambda _: auth.DUMMY_HASH)
+    monkeypatch.setattr(auth, "generate_recovery_code", lambda: ("demo", auth.DUMMY_HASH))
+    for index in range(31):
+        response = await client.post(
+            f"{API}/{path}", json={"username": f"member{index}", "password": PASSWORD}
+        )
+        if index == 30:
+            assert_error(response, 429, "AUTH_RATE_LIMITED")
+        elif path == "login":
+            assert_error(response, 401, "AUTH_INVALID_CREDENTIALS")
+        else:
+            assert response.status_code == 201
+
+
+async def test_login_identity_window(client, monkeypatch):
+    monkeypatch.setattr(auth, "verify_password", lambda *_: False)
+    monkeypatch.setattr(auth, "_client_ip", lambda _: next(addresses))
+    addresses = iter(f"192.0.2.{i}" for i in range(1, 7))
+    for _ in range(5):
+        assert_error(await login(client, PASSWORD), 401, "AUTH_INVALID_CREDENTIALS")
+    assert_error(await login(client, PASSWORD), 429, "AUTH_RATE_LIMITED")
+
+
+async def test_token_requires_expiration(client):
+    account = await register(client)
+    claims = security.decode_access_token(account["token"])
+    del claims["exp"]
+    token = jwt.encode(claims, settings.JWT_SECRET, settings.JWT_ALGORITHM)
+    assert_error(await client.get(f"{API}/me", headers=bearer(token)), 401, "AUTH_TOKEN_EXPIRED")
