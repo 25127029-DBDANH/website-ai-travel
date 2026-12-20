@@ -461,6 +461,7 @@ export const zh = {
   'form.field.pace': '节奏：{value}',
   'form.field.dietary': '饮食：{value}',
   'form.field.avoid_districts': '避开：{value}',
+  'form.field.day_hours': '{start}–{end}',
   'form.field.travel_date': '日期：{value}',
   'form.field.has_children': '有儿童同行',
   'form.field.has_elderly': '有长辈同行',

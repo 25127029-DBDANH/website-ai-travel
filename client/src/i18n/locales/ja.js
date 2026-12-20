@@ -447,6 +447,7 @@ const ja = {
   "form.field.pace": "ペース：{value}",
   "form.field.dietary": "食事制限：{value}",
   "form.field.avoid_districts": "避けたい地区：{value}",
+  "form.field.day_hours": "{start}–{end}",
   "form.field.travel_date": "出発日：{value}",
   "form.field.has_children": "子ども連れ",
   "form.field.has_elderly": "シニア同伴",

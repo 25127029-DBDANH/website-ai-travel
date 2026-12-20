@@ -346,7 +346,7 @@ export const translations = {
     'form.tab.sentence': 'Describe it',
     'form.quickFill.label': 'Fill it in with one sentence',
     'form.quickFill.placeholder':
-      'e.g. 2 days in District 1, family of 4, 3 million VND, love food and coffee',
+      'e.g. 2 days in District 1, family of 4 people, 3 million VND, love food and coffee, tomorrow, 8am to 9pm',
     'form.quickFill.apply': 'Apply',
     'form.quickFill.hint':
       'Press Enter or click Fill in from my description to auto-fill and review each step from Step 2 before creating your itinerary.',
@@ -409,6 +409,7 @@ export const translations = {
     'form.field.pace': 'Pace: {value}',
     'form.field.dietary': 'Dietary: {value}',
     'form.field.avoid_districts': 'Avoid: {value}',
+    'form.field.day_hours': '{start}–{end}',
     'form.field.travel_date': 'Date: {value}',
     'form.field.has_children': 'With kids',
     'form.field.has_elderly': 'With seniors',
@@ -1946,7 +1947,7 @@ export const translations = {
     'form.tab.sentence': 'Mô tả chuyến đi',
     'form.quickFill.label': 'Điền nhanh bằng 1 câu',
     'form.quickFill.placeholder':
-      'VD: 2 ngày ở Quận 1 với gia đình 4 người, 3 triệu, thích ăn uống và cà phê',
+      'VD: 2 ngày ở Quận 1 với gia đình 4 người, 3 triệu, thích ăn uống và cà phê, ngày mai, 8h đến 21h',
     'form.quickFill.apply': 'Áp dụng',
     'form.quickFill.hint':
       'Nhấn Enter hoặc Tự điền từ mô tả để điền nhanh rồi duyệt lại từng mục từ Bước 2 trước khi tạo lịch trình.',
@@ -2009,6 +2010,7 @@ export const translations = {
     'form.field.pace': 'Nhịp độ: {value}',
     'form.field.dietary': 'Ăn kiêng: {value}',
     'form.field.avoid_districts': 'Tránh: {value}',
+    'form.field.day_hours': '{start}–{end}',
     'form.field.travel_date': 'Ngày đi: {value}',
     'form.field.has_children': 'Có trẻ nhỏ',
     'form.field.has_elderly': 'Có người lớn tuổi',

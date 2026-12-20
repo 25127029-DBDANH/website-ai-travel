@@ -17,7 +17,7 @@ import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
   applyParsedToForm, buildAiRequest, createGenerationSession, defaultTripForm,
   describeFilledFields, selectedDistricts, executeApproveConcept, executeConceptRequest,
-  makeFallbackConcept, missingParsedLabels, validateTripForm
+  makeFallbackConcept, missingParsedLabels, quickSampleTravelDate, validateTripForm
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
@@ -318,7 +318,10 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
   const handleQuickSample = () => {
     setQuickFillError('');
     setFormError('');
-    const sampleParsed = buildQuickSampleParsed(maxDays);
+    const sampleParsed = {
+      ...buildQuickSampleParsed(maxDays),
+      travel_date: quickSampleTravelDate(form.travel_date)
+    };
     const applied = applyParsedToForm(form, sampleParsed, lastParse, districtRows);
     const withDefaultHours = {
       ...applied.form,

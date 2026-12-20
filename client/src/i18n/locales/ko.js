@@ -447,6 +447,7 @@ const ko = {
   "form.field.pace": "속도: {value}",
   "form.field.dietary": "식단 제한: {value}",
   "form.field.avoid_districts": "제외 지역: {value}",
+  "form.field.day_hours": "{start}–{end}",
   "form.field.travel_date": "출발일: {value}",
   "form.field.has_children": "어린이 동반",
   "form.field.has_elderly": "어르신 동반",
