@@ -366,17 +366,25 @@ async def login(
     )
 
 
-async def _check_current_password(user: User, password: str) -> None:
+async def _check_current_password(user: User, password: str, request: Request) -> None:
     if not is_usable_password(user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="AUTH_PASSWORD_NOT_SET",
         )
+    ip = _client_ip(request)
+    stamp = reserve_attempt(
+        "reauth", user.id, ip, MAX_FAILED_ATTEMPTS, ip_limit=MAX_AUTH_IP_ATTEMPTS
+    )
+    if stamp is None:
+        raise HTTPException(429, "AUTH_RATE_LIMITED")
     if not await run_bcrypt(verify_password, password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="AUTH_PASSWORD_INVALID",
         )
+    release_attempt("reauth", user.id, ip, stamp)
+    clear_identity_attempts("reauth", user.id)
 
 
 async def _invalidate_reset_links(db: AsyncSession, user: User) -> None:
@@ -402,11 +410,12 @@ async def _set_password(db: AsyncSession, user: User, password: str) -> None:
 @router.post("/change-password")
 async def change_password(
     payload: ChangePasswordRequest,
+    request: Request,
     response: Response,
     user: User = Depends(get_current_user_for_update),
     db: AsyncSession = Depends(get_db),
 ):
-    await _check_current_password(user, payload.current_password)
+    await _check_current_password(user, payload.current_password, request)
     await _set_password(db, user, payload.new_password)
     await safe_create_notification(
         db,
@@ -428,9 +437,10 @@ async def auth_config():
 @router.post("/recovery-code")
 async def regenerate_recovery_code(
     payload: CurrentPasswordRequest,
+    request: Request,
     user: User = Depends(get_current_user_for_update),
 ):
-    await _check_current_password(user, payload.current_password)
+    await _check_current_password(user, payload.current_password, request)
     code, user.recovery_code_hash = await run_bcrypt(generate_recovery_code)
     return {"recovery_code": code}
 
@@ -522,10 +532,7 @@ async def add_email(
     if has_password_proof == has_google_proof:
         raise HTTPException(401, "AUTH_REAUTH_REQUIRED")
     if has_password_proof:
-        if not is_usable_password(user.hashed_password):
-            raise HTTPException(409, "AUTH_PASSWORD_NOT_SET")
-        if not await run_bcrypt(verify_password, payload.current_password, user.hashed_password):
-            raise HTTPException(403, "AUTH_PASSWORD_INVALID")
+        await _check_current_password(user, payload.current_password, request)
     else:
         if not user.google_sub:
             raise HTTPException(403, "AUTH_GOOGLE_INVALID")
@@ -817,18 +824,18 @@ async def get_me(user: User = Depends(get_current_user)):
 @router.delete("/me")
 async def delete_account(
     payload: DeleteAccountRequest,
+    request: Request,
     response: Response,
     user: User = Depends(get_current_user_for_update),
     db: AsyncSession = Depends(get_db),
 ):
     if is_usable_password(user.hashed_password):
-        if not payload.password or not await run_bcrypt(
-            verify_password, payload.password, user.hashed_password
-        ):
+        if not payload.password:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="AUTH_PASSWORD_INVALID",
             )
+        await _check_current_password(user, payload.password, request)
     else:
         if not user.google_sub or not payload.id_token or not payload.id_token.strip():
             raise HTTPException(
