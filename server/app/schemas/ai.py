@@ -336,6 +336,8 @@ class ItineraryItemResponse(PlaceResponse):
     start_time: str
     end_time: str
     meal: Meal | None = None
+    # Legacy stops infer meals from time. A culinary activity retains its explicit role.
+    activity_kind: Literal["food"] | None = Field(default=None, exclude_if=lambda v: v is None)
     is_lunch: bool = False
     transit_info: TransitInfoResponse | None = None
     visited: bool = False

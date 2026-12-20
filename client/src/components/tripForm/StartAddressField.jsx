@@ -398,7 +398,8 @@ export default function StartAddressField({
                 id={listboxId}
                 role="listbox"
                 aria-label={t('form.address.suggestionsLabel')}
-                className="m-0 max-h-64 list-none divide-y divide-vn-rule/60 overflow-y-auto p-1"
+                data-lenis-prevent
+                className="scrollbar-visible m-0 max-h-64 list-none divide-y divide-vn-rule/60 overflow-y-auto overscroll-contain p-1"
               >
                 {suggestions.map((item, idx) => {
                   const isActive = idx === activeIndex;

@@ -1020,7 +1020,7 @@ paths:
       tags:
       - Places
       summary: Đếm địa điểm theo loại hoạt động và buổi
-      description: Số điểm mỗi loại hoạt động (8 loại, trừ `any`) theo buổi sáng/chiều/tối
+      description: Số điểm mỗi loại hoạt động (9 loại, trừ `any`) theo buổi sáng/chiều/tối
         (T-206).
       operationId: activity_availability_api_v1_places_activity_availability_get
       parameters:
@@ -3068,6 +3068,7 @@ components:
           type: string
           enum:
           - any
+          - food
           - sightseeing
           - cafe
           - dessert
@@ -3636,6 +3637,12 @@ components:
         end_time:
           type: string
           title: End Time
+        activity_kind:
+          anyOf:
+          - type: string
+            const: food
+          - type: 'null'
+          title: Activity Kind
         is_lunch:
           type: boolean
           title: Is Lunch

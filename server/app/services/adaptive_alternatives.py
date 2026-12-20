@@ -112,6 +112,8 @@ def stop_meal(stop: Mapping[str, Any], place: PlaceResponse | None = None) -> st
     meal = stop.get("meal")
     if meal in MEAL_WINDOWS:
         return str(meal)
+    if stop.get("activity_kind"):
+        return None
     if stop.get("is_lunch"):
         return "lunch"
     if place is not None and (place.category != "food" or is_dessert(place)):
@@ -141,12 +143,14 @@ class _CategoryOnly:
 def _target(stop: Mapping[str, Any], by_id: Mapping[str, PlaceResponse]) -> _Target:
     place = by_id.get(str(stop.get("place_id") or ""))
     window = visit_window(stop)
+    saved_kind = str(stop.get("activity_kind") or "") or None
     return _Target(
         stop=stop,
         place=place,
         meal=stop_meal(stop, place),
         type_code=getattr(place, "type_code", None) if place else None,
-        kind=place_kind(place) if place else kind_of(_CategoryOnly(stop.get("category"))),
+        kind=saved_kind
+        or (place_kind(place) if place else kind_of(_CategoryOnly(stop.get("category")))),
         session=_session(window),
         window=window,
     )
@@ -175,7 +179,11 @@ def _match(place: PlaceResponse, target: _Target, mode: Mode) -> Match | None:
         return "type"
     if target.kind and kind == target.kind:
         return "kind"
-    if mode == "rain" and target.kind not in ("cafe", "dessert") and kind in RAIN_ACTIVITY_KINDS:
+    if (
+        mode == "rain"
+        and target.kind not in ("food", "cafe", "dessert")
+        and kind in RAIN_ACTIVITY_KINDS
+    ):
         return "activity"
     return None
 

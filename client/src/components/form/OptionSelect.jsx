@@ -185,11 +185,12 @@ export default function OptionSelect({
           id={listboxId}
           role="listbox"
           tabIndex={-1}
+          data-lenis-prevent
           aria-labelledby={labelId}
           aria-activedescendant={activeIndex >= 0 ? `${baseId}-opt-${activeIndex}` : undefined}
           onKeyDown={handleKeyDown}
           className={cn(
-            'scrollbar-thin absolute z-50 m-0 max-h-64 w-full list-none overflow-y-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1.5 shadow-xl focus:outline-none',
+            'scrollbar-visible absolute z-50 m-0 max-h-64 w-full list-none overflow-y-auto overscroll-contain rounded-2xl border border-vn-rule bg-vn-paper-hi p-1.5 shadow-xl focus:outline-none',
             openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
             align === 'right' ? 'right-0' : 'left-0',
             menuClassName

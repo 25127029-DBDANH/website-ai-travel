@@ -548,6 +548,45 @@ async def test_suggest_swaps_falls_back_to_catalog_order_without_ai() -> None:
     assert all(a.replacement_reason.startswith("Same kind of place") for a in result.alternatives)
 
 
+@pytest.mark.asyncio
+async def test_prefetch_keeps_food_activity_in_lunch_window_out_of_lunch_role(
+    swap_client, monkeypatch: pytest.MonkeyPatch, test_database
+) -> None:
+    from app.db.models import Trip
+
+    client, catalog = swap_client
+    by_id = {p.place_id: p for p in catalog}
+    monkeypatch.setattr(GeminiService, "_generate", AsyncMock(return_value=None))
+    headers = {"x-session-id": str(uuid4())}
+    food_visit = {
+        **_item(by_id["eatery-1"], 1, 1, None, "11:00", "12:00"),
+        "activity_kind": "food",
+    }
+    legacy_lunch = {
+        k: v
+        for k, v in _item(by_id["eatery-2"], 1, 2, None, "11:00", "12:00").items()
+        if k != "meal"
+    }
+    trip_id = await _new_trip(client, headers, [food_visit, legacy_lunch])
+    body = await _prefetch(client, headers, trip_id)
+
+    visit_alts, legacy_alts = (row["alternatives"] for row in body["items"])
+    # Food activity at 11:00-12:00 may swap across food venues (eatery + restaurant), meal=None
+    assert any(by_id[a["place_id"]].type_code == "restaurant" for a in visit_alts)
+    # Legacy stop without activity_kind/meal infers lunch and keeps strict type_code + lunch role
+    assert all(
+        by_id[a["place_id"]].type_code == "eatery" and "lunch" in by_id[a["place_id"]].meal_roles
+        for a in legacy_alts
+    )
+
+    _, session_factory = test_database
+    async with session_factory() as session:
+        trip = await session.scalar(select(Trip).where(Trip.id == trip_id))
+        stops = json.loads(trip.swap_options_json)["stops"]
+    assert stops["eatery-1"]["meal"] is None and stops["eatery-1"]["food_activity"] is True
+    assert stops["eatery-2"]["meal"] == "lunch" and "food_activity" not in stops["eatery-2"]
+
+
 # ---------------------------------------------------------------------------
 # CI guard: the documented contract follows the code
 # ---------------------------------------------------------------------------

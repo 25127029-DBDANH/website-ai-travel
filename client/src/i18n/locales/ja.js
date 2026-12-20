@@ -74,6 +74,7 @@ const ja = {
   'form.activity.any': 'AIにおまかせ',
   'form.activity.sightseeing': '観光',
   'form.activity.cafe': 'カフェ',
+  'form.activity.food': 'グルメ',
   'form.activity.dessert': '軽食・デザート',
   'form.activity.cinema': '映画',
   'form.activity.shopping': 'ショッピング',

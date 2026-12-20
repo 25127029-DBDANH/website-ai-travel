@@ -13,6 +13,7 @@ import {
   ShoppingBag,
   Sparkles,
   Trees,
+  UtensilsCrossed,
   X
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -44,6 +45,7 @@ import { MealDetails, MealSwitch, mealSummaryText } from './StepMeals.jsx';
 // T-209: mỗi ô hoạt động là 1 nút mở danh sách (OptionSelect = listbox dùng chung của wizard).
 const KIND_ICONS = {
   any: Sparkles,
+  food: UtensilsCrossed,
   sightseeing: Landmark,
   cafe: Coffee,
   dessert: IceCreamCone,

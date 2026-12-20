@@ -104,6 +104,7 @@ export function swapItemsSignature(items = []) {
         item.order_index,
         placeIdOf(item),
         item.meal ?? '',
+        item.activity_kind ?? '',
         item.start_time ?? '',
         item.end_time ?? ''
       ].join('~')

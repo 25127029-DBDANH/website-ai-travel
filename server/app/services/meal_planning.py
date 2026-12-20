@@ -6,7 +6,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 
 from app.db.hcmc_data import PLACES
@@ -236,6 +236,32 @@ def matches_cuisine(place: PlaceResponse, cuisine: str) -> bool:
     )
 
 
+# Only affirmative catalog labels qualify a venue for a dietary request.
+_DIET_LABELS = {
+    "vegetarian": {"vegetarian", "vegan", "chay"},
+    "chay": {"vegetarian", "vegan", "chay"},
+    "vegan": {"vegan", "thuần chay"},
+    "halal": {"halal"},
+    "no_seafood": {"seafood free", "no seafood", "không hải sản"},
+    "no_spicy": {"non spicy", "not spicy", "không cay"},
+    "nut_allergy": {"nut free", "không hạt"},
+}
+
+
+def food_diet_ok(place: PlaceResponse, dietary: Sequence[str]) -> bool:
+    if not dietary:
+        return True
+    evidence = [
+        _words(label.replace("-", " "))
+        for label in (place.cuisine_code or "", place.place_name, *place.tags)
+    ]
+    for diet in dietary:
+        labels = _DIET_LABELS.get(diet.strip().casefold(), {diet.strip()})
+        if not any(_words(label) in field for label in labels if label for field in evidence):
+            return False
+    return True
+
+
 def meal_at(category: str | None, start: str | None) -> Meal | None:
     if category == "food" and isinstance(start, str) and len(start) == 5:
         for meal, (low, high) in MEAL_WINDOWS.items():
@@ -350,6 +376,7 @@ _SLOT_MIN, _SLOT_GAP = 30, 10
 SESSION_LABELS = {"morning": "sáng", "afternoon": "chiều", "evening": "tối"}
 KIND_LABELS = {
     "any": "tự chọn",
+    "food": "ẩm thực",
     "sightseeing": "tham quan",
     "cafe": "cà phê",
     "dessert": "ăn vặt, tráng miệng",
@@ -416,7 +443,20 @@ def activity_day_slots(request: TripConceptRequest, day: int) -> tuple[list[Slot
     if not slots:
         session = meal_sessions([(start, None)])[0]
         slots.append(Slot(day, start, end, session=session, kind="any"))
-    return sorted(slots, key=lambda s: s.start), skipped
+    slots.sort(key=lambda s: s.start)
+    # Up to two activities per session. Swap them only if that removes a meal neighbour.
+    for i, slot in enumerate(slots[:-1]):
+        following = slots[i + 1]
+        if slot.session is None or slot.session != following.session:
+            continue
+        before_meal = i > 0 and slots[i - 1].meal is not None
+        after_meal = i + 2 < len(slots) and slots[i + 2].meal is not None
+        if before_meal == after_meal or slot.kind == following.kind:
+            continue
+        if (before_meal and slot.kind == "food") or (after_meal and following.kind == "food"):
+            slots[i] = replace(slot, kind=following.kind)
+            slots[i + 1] = replace(following, kind=slot.kind)
+    return slots, skipped
 
 
 def planned_stop_count(request: TripConceptRequest) -> int:
@@ -494,7 +534,7 @@ def _visit_time(slot, place, intervals, wanted):
         else:
             if place.category == "cafe":
                 windows = [MEAL_WINDOWS[m] for m in wanted]
-            elif place.category == "food":
+            elif place.category == "food" and slot.kind != "food":
                 windows = MEAL_WINDOWS.values()
             else:
                 windows = ()
@@ -948,6 +988,11 @@ def prefer_near_route_meals(
                 haversine_km(n.latitude, n.longitude, p.latitude, p.longitude) for n in neighbors
             )
 
+        food_cuisines = {
+            visit.cuisine_code
+            for visit in items
+            if visit.day_number == item.day_number and visit.activity_kind == "food"
+        }
         best, best_km = item, distance(item)
         taken = {brand_of.get(other.place_id) for other in items if other is not item} - {None}
         for p in places:
@@ -957,6 +1002,11 @@ def prefer_near_route_meals(
                 or p.category != "food"
                 or is_dessert(p)
                 or p.district != item.district
+                or (
+                    p.cuisine_code
+                    and p.cuisine_code in food_cuisines
+                    and p.cuisine_code != item.cuisine_code
+                )
                 or p.estimated_cost > item.estimated_cost
                 or not matches_cuisine(p, cuisine)
             ):
@@ -1016,6 +1066,15 @@ def _day_districts(bases: list[str], days: int) -> list[list[str]]:
     return plan
 
 
+def _repeats_meal_cuisine(
+    place: PlaceResponse, start: int, meals: Sequence[tuple[int, str | None]]
+) -> bool:
+    if not meals or not place.cuisine_code:
+        return False
+    _, cuisine = min(meals, key=lambda meal: abs(meal[0] - start))
+    return cuisine == place.cuisine_code
+
+
 def slot_candidates(
     slot: Slot,
     places: Sequence[PlaceResponse],
@@ -1030,6 +1089,7 @@ def slot_candidates(
     day_stops: Sequence[Stop],
     exposure: Mapping[str, float],
     intervals: Mapping[str, list[tuple[int, int]]],
+    meal_cuisines: Sequence[tuple[int, str | None]] = (),
     cuisine_strict: bool = True,
     limit: int = SLOT_CANDIDATES,
     cost_cap: int | None = None,
@@ -1041,6 +1101,9 @@ def slot_candidates(
     """
     wanted = [p.meal for p in request.wanted_meals(slot.day)]
     pref = slot.meal
+    visit_slot = replace(slot, kind=kind) if slot.kind != kind else slot
+    food_trip = any(row.kind == "food" for row in request.activity_slots)
+    allowed_food_districts = {d.casefold() for d in coverage_targets(request)}
     times: dict[str, tuple[int, int]] = {}
     for p in places:
         if p.place_id in used or (p.place_id not in pinned and place_brand(p) in taken_brands):
@@ -1049,17 +1112,23 @@ def slot_candidates(
             if (
                 p.category != "food"
                 or is_dessert(p)
+                or (food_trip and not food_diet_ok(p, request.dietary))
                 or (pref.area == "district" and p.district != pref.district)
                 or (cuisine_strict and not matches_cuisine(p, pref.cuisine))
             ):
                 continue
         else:
             found = place_kind(p)
-            if found is None or (kind != "any" and found != kind):
+            if found != kind and (kind != "any" or found in (None, "food")):
+                continue
+            if kind == "food" and (
+                p.district.casefold() not in allowed_food_districts
+                or not food_diet_ok(p, request.dietary)
+            ):
                 continue
             if not session_ok(p, slot.session or "afternoon"):
                 continue
-        time = _visit_time(slot, p, intervals[p.place_id], wanted)
+        time = _visit_time(visit_slot, p, intervals[p.place_id], wanted)
         if time:
             times[p.place_id] = time
 
@@ -1077,6 +1146,7 @@ def slot_candidates(
             bool(pref and roles and pref.meal not in roles),
             secondary,
             cost_cap is not None and p.estimated_cost > cost_cap,
+            kind == "food" and _repeats_meal_cuisine(p, times[pid][0], meal_cuisines),
             round(km),
             -interest_score(p, request.interests) if kind == "any" and request.interests else 0,
             exposure.get(pid, 0),
@@ -1135,6 +1205,7 @@ def plan_slots(
     skipped: list[str] = []
     fallbacks: list[str] = []
     meal_notes: list[str] = []
+    food_slots = []
     for day, homes in enumerate(_day_districts(bases, request.days), start=1):
         slots, missing = activity_day_slots(request, day)
         skipped += missing
@@ -1156,6 +1227,10 @@ def plan_slots(
                 limit=limit,
                 cost_cap=cost_cap,
             )
+            if kind == "food":
+                # Main meals (including later days) get first claim on scarce restaurants.
+                food_slots.append((slot, {**common, "day_stops": tuple(day_stops)}))
+                continue
             if slot.meal:
                 attempts = [(inside, True), (inside, False), (places, True), (places, False)]
                 for pool, strict in attempts:
@@ -1195,9 +1270,52 @@ def plan_slots(
             previous = (top.latitude, top.longitude)
             day_stops.append(Stop(top, slot.meal is not None, slot.session or "", kind))
             choices.append(SlotChoice(slot, found, times, kind))
+    for slot, common in food_slots:
+        meals = [
+            (c.times[c.candidates[0].place_id][0], c.candidates[0].cuisine_code)
+            for c in choices
+            if c.slot.day == slot.day and c.slot.meal
+        ]
+        found, times = slot_candidates(
+            slot, inside, request, kind="food", meal_cuisines=meals, **common
+        )
+        kind = "food"
+        if not found:
+            kind = "any"
+            fallbacks.append(
+                f"Ngày {slot.day}, buổi {SESSION_LABELS[slot.session]}: không có điểm "
+                "ẩm thực phù hợp nên chọn hoạt động khác."
+            )
+            found, times = slot_candidates(slot, inside, request, kind=kind, **common)
+        if found:
+            used.add(found[0].place_id)
+            if (brand := place_brand(found[0])) and found[0].place_id not in pinned:
+                brands.add(brand)
+            choices.append(SlotChoice(slot, found, times, kind))
+        else:
+            skipped.append(
+                f"Ngày {slot.day}, buổi {SESSION_LABELS[slot.session]}: bỏ khung ẩm thực."
+            )
+    choices.sort(key=lambda c: (c.slot.day, c.slot.start))
     if not choices:
         raise NoSchedule("Không đủ địa điểm mở cửa phù hợp với các khung đã chọn.")
     _place_pins(choices, pinned.difference(used), places, request, intervals)
+    if food_slots:
+        # A meal and a culinary visit share a pool. Never offer the AI another slot's
+        # reserved restaurant (or another branch of that restaurant).
+        reserved = {c.candidates[0].place_id for c in choices}
+        brands = {place_brand(c.candidates[0]) for c in choices} - {None}
+        for choice in choices:
+            top, *others = choice.candidates
+            choice.candidates = [
+                top,
+                *(
+                    p
+                    for p in others
+                    if p.place_id not in reserved
+                    and (p.place_id in pinned or place_brand(p) not in brands)
+                ),
+            ]
     warnings = []
     if skipped:
         warnings.append("[SLOT_SKIPPED] " + " ".join(skipped))
@@ -1223,6 +1341,9 @@ def _place_pins(
             key=lambda c: c.kind != "any",
         )
         for choice in options:
+            # A pin cannot turn an activity into a restaurant or bypass food constraints.
+            if choice.slot.kind == "food" or place_kind(place) == "food":
+                continue
             wanted = [p.meal for p in request.wanted_meals(choice.slot.day)]
             if time := _visit_time(choice.slot, place, intervals[pid], wanted):
                 choice.candidates.insert(0, place)
@@ -1252,7 +1373,9 @@ def ground_slot_plan(
     items: list[ItineraryItemResponse] = []
     day_stops: dict[int, list[Stop]] = {}
     order: Counter[int] = Counter()
-    for index, choice in enumerate(plan.choices):
+    # Ground food after the actual meal picks, then restore the original time order.
+    ordered = sorted(enumerate(plan.choices), key=lambda pair: pair[1].kind == "food")
+    for index, choice in ordered:
         slot = choice.slot
         by_id = {p.place_id: p for p in choice.candidates}
         pick_id, note = picks.get(index, ("", ""))
@@ -1271,8 +1394,15 @@ def ground_slot_plan(
         def stop_of(p: PlaceResponse) -> Stop:
             return Stop(p, slot.meal is not None, slot.session or "", choice.kind)
 
+        if choice.kind == "food" and free[0].place_id not in pinned:
+            meals = [
+                (clock_minutes(i.start_time), i.cuisine_code)
+                for i in items
+                if i.day_number == slot.day and i.meal
+            ]
+            free.sort(key=lambda p: _repeats_meal_cuisine(p, choice.times[p.place_id][0], meals))
         place = free[0]
-        if place.place_id not in pinned:
+        if place.place_id not in pinned and choice.kind != "food":
             place = next(
                 (p for p in free if len(stops) not in rhythm_conflicts([*stops, stop_of(p)])),
                 place,
@@ -1292,6 +1422,8 @@ def ground_slot_plan(
                 tags=place.tags,
                 catalog_category=place.catalog_category,
                 type_code=place.type_code,
+                cuisine_code=place.cuisine_code,
+                activity_kind="food" if choice.kind == "food" else None,
                 day_number=slot.day,
                 order_index=order[slot.day],
                 start_time=start,
@@ -1301,6 +1433,12 @@ def ground_slot_plan(
                 is_lunch=bool(slot.meal and slot.meal.meal == "lunch"),
             )
         )
+    if any(c.kind == "food" for c in plan.choices):
+        items.sort(key=lambda i: (i.day_number, i.start_time))
+        order.clear()
+        for item in items:
+            order[item.day_number] += 1
+            item.order_index = order[item.day_number]
     return TripGenerationResponse(
         itinerary_items=items,
         district_warning=" ".join(plan.warnings) or None,
@@ -1366,6 +1504,7 @@ class SwapTarget:
     meal: Meal | None = None
     # Neighbouring stops of the same day (lat, lng); distance falls back to the stop.
     near: tuple[tuple[float, float], ...] = ()
+    food_activity: bool = False
 
 
 def swap_meal(place: PlaceResponse, meal: str | None, start: str | None) -> Meal | None:
@@ -1388,9 +1527,14 @@ def swap_target(
     start: str | None,
     end: str | None,
     near: Sequence[tuple[float, float]] = (),
+    activity_kind: str | None = None,
+    food_activity: bool = False,
 ) -> SwapTarget:
+    is_activity = food_activity or (bool(activity_kind) and meal not in MEAL_WINDOWS)
+    is_food_activity = food_activity or (activity_kind == "food" and meal not in MEAL_WINDOWS)
+    role = None if is_activity else swap_meal(place, meal, start)
     return SwapTarget(
-        place, clock_minutes(start), clock_minutes(end), swap_meal(place, meal, start), tuple(near)
+        place, clock_minutes(start), clock_minutes(end), role, tuple(near), is_food_activity
     )
 
 
@@ -1432,7 +1576,9 @@ def swap_fits(
         place.place_id == current.place_id
         or place.place_id in used
         or (brand is not None and (brand == place_brand(current) or brand in taken_brands))
-        or not _same_type(place, current)
+        or not (
+            _same_type(place, current) or (target.food_activity and place_kind(place) == "food")
+        )
         or (target.meal is not None and not _serves(place, target.meal))
         or not _open_for(place, target.start, target.end)
     )

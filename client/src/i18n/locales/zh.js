@@ -73,6 +73,7 @@ export const zh = {
   'form.activity.any': '由 AI 挑选',
   'form.activity.sightseeing': '观光',
   'form.activity.cafe': '咖啡馆',
+  'form.activity.food': '美食',
   'form.activity.dessert': '小吃甜品',
   'form.activity.cinema': '看电影',
   'form.activity.shopping': '购物',

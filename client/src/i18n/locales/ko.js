@@ -74,6 +74,7 @@ const ko = {
   'form.activity.any': 'AI가 선택',
   'form.activity.sightseeing': '관광',
   'form.activity.cafe': '카페',
+  'form.activity.food': '미식',
   'form.activity.dessert': '간식·디저트',
   'form.activity.cinema': '영화',
   'form.activity.shopping': '쇼핑',

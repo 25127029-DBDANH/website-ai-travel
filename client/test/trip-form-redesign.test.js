@@ -112,8 +112,8 @@ test('v1–v5 drafts are migrated cleanly to v6 (day plan) without crashing', ()
   assert.ok(draft);
   assert.equal(draft.version, DRAFT_VERSION);
   assert.equal(draft.step, 'budget');
-  // T-207: preferences food + nightlife, pace packed → mẫu chung có ăn vặt chiều, đi chơi đêm tối, thêm "Để AI chọn".
-  assert.deepEqual(planOf(draft.form), [['sightseeing', 'any'], ['dessert', 'any'], ['night']]);
+  // T-207: preferences food + nightlife, pace packed → mẫu chung có ẩm thực sáng, ăn vặt chiều, đi chơi đêm tối, thêm "Để AI chọn".
+  assert.deepEqual(planOf(draft.form), [['food', 'any'], ['dessert', 'any'], ['night']]);
   assert.equal(draft.form.activity_slots_custom, true);
   assert.equal('interests' in draft.form, false);
   assert.equal('pace_override' in draft.form, false);
