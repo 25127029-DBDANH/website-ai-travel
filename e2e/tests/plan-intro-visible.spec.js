@@ -206,3 +206,42 @@ test.describe('StepWhenWhere manual date/time typing (en-US browser locale)', ()
     await expect(timeInput).not.toHaveAttribute('aria-invalid', 'true');
   });
 });
+
+// T-245: an open activity list must stay between the sticky header and the viewport bottom,
+// scroll under the pointer, and leave the page where it was.
+test('activity lists open fully in view and scroll without moving the page at 1366x640', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 640 });
+  await page.addInitScript(() => window.localStorage.setItem('hcmc_lang', 'vi'));
+  await page.goto('/plan', { waitUntil: 'load' });
+  const plan = page.locator('#plan');
+  await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
+  await plan.getByRole('button', { name: 'Tiếp', exact: true }).click();
+  await expect(plan.getByRole('heading', { level: 3, name: 'Lịch từng buổi', exact: true })).toBeVisible();
+
+  const triggers = plan.getByRole('button', { name: /^Hoạt động 1, / });
+  await expect(triggers).toHaveCount(3);
+  for (let index = 0; index < 3; index += 1) {
+    await triggers.nth(index).scrollIntoViewIfNeeded();
+    await triggers.nth(index).click();
+    const list = page.getByRole('listbox');
+    await expect(list.getByRole('option', { name: /^Ẩm thực/ })).toHaveCount(1);
+    await expect
+      .poll(() =>
+        list.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const header = document.querySelector('header').getBoundingClientRect().bottom;
+          return box.top >= header && box.bottom <= window.innerHeight && el.scrollHeight > el.clientHeight;
+        })
+      )
+      .toBe(true);
+
+    await list.evaluate((el) => { el.scrollTop = 0; });
+    const pageTop = await page.evaluate(() => window.scrollY);
+    await list.hover();
+    await page.mouse.wheel(0, 90);
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(pageTop);
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+  }
+});
