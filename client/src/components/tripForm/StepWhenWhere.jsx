@@ -4,10 +4,12 @@ import { Link } from 'react-router-dom';
 import { useEntitlements } from '../../context/EntitlementsContext.jsx';
 import { isDayLocked } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
+import { formatTravelDate } from '../../lib/dateTimeInput.js';
 import { dayHoursSummaryText, daysPatch, getInvalidScheduleDays, isValidTravelDate, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
 import { addDateDays, DAY_PRESETS, hcmcDate } from '../../lib/tripOptions.js';
 import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper } from './controls.jsx';
 import DistrictPicker from './DistrictPicker.jsx';
+import NativeDateTimeInput from './NativeDateTimeInput.jsx';
 import StartAddressField from './StartAddressField.jsx';
 
 const CARD_BASE =
@@ -28,6 +30,25 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
     return t(`form.validation.${code}`);
   };
 
+  const [badInputs, setBadInputs] = useState({});
+  const setBadInput = (key, next) => {
+    setBadInputs((prev) => {
+      if (Boolean(prev[key]) === Boolean(next)) return prev;
+      const copy = { ...prev };
+      if (next) copy[key] = true;
+      else delete copy[key];
+      return copy;
+    });
+  };
+  const clearBadInputs = (...keys) => {
+    setBadInputs((prev) => {
+      if (!keys.some((key) => prev[key])) return prev;
+      const copy = { ...prev };
+      for (const key of keys) delete copy[key];
+      return copy;
+    });
+  };
+
   const [customDays, setCustomDays] = useState(() => !DAY_PRESETS.includes(form.days));
   const showStepper = customDays || !DAY_PRESETS.includes(form.days) || Boolean(errors?.days);
   const currentDaysLocked = isDayLocked(form.days, maxDays);
@@ -35,7 +56,11 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   const showDayPlanHint =
     (!errors?.days || errors?.days === 'days_locked') && (currentDaysLocked || anyPresetLocked);
   const dayPlanHintKey = 'billing.form.daysLockedPlus';
-  const dayHoursError = errorText('day_start') || errorText('day_end');
+  const dayHoursBadInput = Boolean(badInputs.day_start || badInputs.day_end);
+  const dayHoursError =
+    errorText('day_start') ||
+    errorText('day_end') ||
+    (dayHoursBadInput ? t('form.validation.time_incomplete') : '');
 
   const activeHoursSummary = dayHoursSummaryText(form, t);
 
@@ -61,6 +86,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   };
 
   const clearDayWindow = (dayNumber) => {
+    clearBadInputs(`day_${dayNumber}_start`, `day_${dayNumber}_end`);
     onPatch({
       day_schedules: daySchedules.filter((entry) => entry.day_number !== dayNumber)
     });
@@ -71,7 +97,12 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   const maxDate = addDateDays(today, 365);
   const travelDateError =
     errorText('travel_date') ||
+    (badInputs.travel_date ? t('form.validation.date_incomplete') : '') ||
     (form.travel_date && !isValidTravelDate(form.travel_date) ? t('form.validation.travel_date') : '');
+  const formattedTravelDate =
+    !travelDateError && form.travel_date && isValidTravelDate(form.travel_date)
+      ? formatTravelDate(form.travel_date, lang)
+      : '';
 
   return (
     <div className="space-y-6">
@@ -189,7 +220,10 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
             </span>
             <button
               type="button"
-              onClick={() => onPatch({ day_start: '', day_end: '', day_schedules: [] })}
+              onClick={() => {
+                setBadInputs((prev) => (prev.travel_date ? { travel_date: true } : {}));
+                onPatch({ day_start: '', day_end: '', day_schedules: [] });
+              }}
               className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-100"
             >
               <X className="h-3 w-3" aria-hidden="true" />
@@ -208,7 +242,10 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
             {form.travel_date && (
               <button
                 type="button"
-                onClick={() => onPatch({ travel_date: '' })}
+                onClick={() => {
+                  clearBadInputs('travel_date');
+                  onPatch({ travel_date: '' });
+                }}
                 className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
@@ -221,22 +258,33 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-vn-muted"
               aria-hidden="true"
             />
-            <input
+            <NativeDateTimeInput
               id="trip-travel-date"
               type="date"
               min={minDate}
               max={maxDate}
               value={form.travel_date}
               onChange={(event) => onPatch({ travel_date: event.target.value })}
-              aria-invalid={Boolean(travelDateError) || undefined}
-              aria-describedby={travelDateError ? 'trip-travel-date-error' : 'trip-travel-date-hint'}
-              className={cn('input pl-10', travelDateError && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
+              badInput={Boolean(badInputs.travel_date)}
+              onBadInputChange={(next) => setBadInput('travel_date', next)}
+              invalid={Boolean(travelDateError)}
+              badInputErrorId="trip-travel-date-error"
+              describedBy={travelDateError ? 'trip-travel-date-error' : 'trip-travel-date-hint'}
+              className="input pl-10"
             />
           </div>
           <FieldError id="trip-travel-date-error" message={travelDateError} />
           {!travelDateError && (
             <p id="trip-travel-date-hint" className="mt-1.5 text-xs text-vn-ink-2">
-              {t('form.travelDateHint')}
+              {formattedTravelDate ? (
+                <>
+                  <span className="font-semibold text-vn-ink">{formattedTravelDate}</span>
+                  {' · '}
+                  {t('form.travelDateHint')}
+                </>
+              ) : (
+                t('form.travelDateHint')
+              )}
             </p>
           )}
         </div>
@@ -252,7 +300,10 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
             {(form.day_start || form.day_end) && (
               <button
                 type="button"
-                onClick={() => onPatch({ day_start: '', day_end: '' })}
+                onClick={() => {
+                  clearBadInputs('day_start', 'day_end');
+                  onPatch({ day_start: '', day_end: '' });
+                }}
                 className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
@@ -266,30 +317,36 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
               <label htmlFor="trip-day-start" className="sr-only">
                 {t('form.dayStartLabel')}
               </label>
-              <input
+              <NativeDateTimeInput
                 id="trip-day-start"
                 type="time"
                 value={form.day_start}
                 onChange={(event) => onPatch({ day_start: event.target.value })}
                 aria-label={t('form.dayStartLabel')}
-                aria-invalid={Boolean(errors?.day_start) || undefined}
-                aria-describedby={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
-                className={cn('input px-3', errors?.day_start && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
+                badInput={Boolean(badInputs.day_start)}
+                onBadInputChange={(next) => setBadInput('day_start', next)}
+                invalid={Boolean(errors?.day_start)}
+                badInputErrorId="trip-day-hours-error"
+                describedBy={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
+                className="input px-3"
               />
             </div>
             <div className="min-w-0">
               <label htmlFor="trip-day-end" className="sr-only">
                 {t('form.dayEndLabel')}
               </label>
-              <input
+              <NativeDateTimeInput
                 id="trip-day-end"
                 type="time"
                 value={form.day_end}
                 onChange={(event) => onPatch({ day_end: event.target.value })}
                 aria-label={t('form.dayEndLabel')}
-                aria-invalid={Boolean(errors?.day_end) || undefined}
-                aria-describedby={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
-                className={cn('input px-3', errors?.day_end && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100')}
+                badInput={Boolean(badInputs.day_end)}
+                onBadInputChange={(next) => setBadInput('day_end', next)}
+                invalid={Boolean(errors?.day_end)}
+                badInputErrorId="trip-day-hours-error"
+                describedBy={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
+                className="input px-3"
               />
             </div>
           </div>
@@ -314,6 +371,12 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                     const dayErr = invalidScheduleDays[dayNum] || null;
                     const startInvalid = Boolean(dayErr?.day_start);
                     const endInvalid = Boolean(dayErr?.day_end);
+                    const startBadKey = `day_${dayNum}_start`;
+                    const endBadKey = `day_${dayNum}_end`;
+                    const startBad = Boolean(badInputs[startBadKey]);
+                    const endBad = Boolean(badInputs[endBadKey]);
+                    const dayBad = startBad || endBad;
+                    const dayBadErrorId = `trip-day-${dayNum}-bad-input`;
                     return (
                       <div
                         key={dayNum}
@@ -322,32 +385,44 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                         <span className="min-w-16 text-xs font-bold text-slate-800">
                           {t('form.dayHoursDayItem', { day: dayNum })}
                         </span>
-                        <input
+                        <NativeDateTimeInput
                           id={`trip-day-${dayNum}-start`}
                           type="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayStartLabel')}`}
-                          aria-invalid={startInvalid || undefined}
-                          aria-describedby={startInvalid ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
+                          badInput={startBad}
+                          onBadInputChange={(next) => setBadInput(startBadKey, next)}
+                          invalid={startInvalid}
+                          badInputErrorId={dayBadErrorId}
+                          describedBy={
+                            startInvalid
+                              ? 'trip-day-schedules-error'
+                              : !startBad
+                                ? 'trip-day-schedules-hint'
+                                : undefined
+                          }
                           value={entry?.day_start || ''}
                           onChange={(event) => updateDayWindow(dayNum, 'day_start', event.target.value)}
-                          className={cn(
-                            'input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs',
-                            startInvalid && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                          )}
+                          className="input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs"
                         />
                         <span className="text-xs text-slate-400">–</span>
-                        <input
+                        <NativeDateTimeInput
                           id={`trip-day-${dayNum}-end`}
                           type="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayEndLabel')}`}
-                          aria-invalid={endInvalid || undefined}
-                          aria-describedby={endInvalid ? 'trip-day-schedules-error' : 'trip-day-schedules-hint'}
+                          badInput={endBad}
+                          onBadInputChange={(next) => setBadInput(endBadKey, next)}
+                          invalid={endInvalid}
+                          badInputErrorId={dayBadErrorId}
+                          describedBy={
+                            endInvalid
+                              ? 'trip-day-schedules-error'
+                              : !endBad
+                                ? 'trip-day-schedules-hint'
+                                : undefined
+                          }
                           value={entry?.day_end || ''}
                           onChange={(event) => updateDayWindow(dayNum, 'day_end', event.target.value)}
-                          className={cn(
-                            'input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs',
-                            endInvalid && 'border-rose-400 focus:border-rose-500 focus:ring-rose-100'
-                          )}
+                          className="input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs"
                         />
                         {entry ? (
                           <button
@@ -362,6 +437,11 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                           <span className="text-[11px] font-medium text-slate-500">
                             {t('form.dayHoursFlexibleDay')}
                           </span>
+                        )}
+                        {dayBad && (
+                          <div className="basis-full">
+                            <FieldError id={dayBadErrorId} message={t('form.validation.time_incomplete')} />
+                          </div>
                         )}
                       </div>
                     );
