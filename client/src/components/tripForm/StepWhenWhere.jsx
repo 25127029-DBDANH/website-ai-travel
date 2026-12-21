@@ -1,16 +1,16 @@
-import { Calendar, Clock, Lock, X } from 'lucide-react';
-import { useState } from 'react';
+import { Clock, Lock, X } from 'lucide-react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useEntitlements } from '../../context/EntitlementsContext.jsx';
 import { isDayLocked } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
-import { formatTravelDate } from '../../lib/dateTimeInput.js';
+import { formatTravelDate, joinDescribedBy } from '../../lib/dateTimeInput.js';
 import { dayHoursSummaryText, daysPatch, getInvalidScheduleDays, isValidTravelDate, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
 import { addDateDays, DAY_PRESETS, hcmcDate } from '../../lib/tripOptions.js';
 import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper } from './controls.jsx';
 import DistrictPicker from './DistrictPicker.jsx';
-import NativeDateTimeInput from './NativeDateTimeInput.jsx';
 import StartAddressField from './StartAddressField.jsx';
+import TypedDateTimeInput from './TypedDateTimeInput.jsx';
 
 const CARD_BASE =
   'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors';
@@ -30,23 +30,41 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
     return t(`form.validation.${code}`);
   };
 
-  const [badInputs, setBadInputs] = useState({});
-  const setBadInput = (key, next) => {
-    setBadInputs((prev) => {
-      if (Boolean(prev[key]) === Boolean(next)) return prev;
+  const [parseErrors, setParseErrors] = useState({});
+  const [clearVersions, setClearVersions] = useState({ date: 0, hours: 0 });
+  const setParseError = useCallback((key, next) => {
+    setParseErrors((prev) => {
+      const normalized = next || null;
+      if ((prev[key] || null) === normalized) return prev;
       const copy = { ...prev };
-      if (next) copy[key] = true;
+      if (normalized) copy[key] = normalized;
       else delete copy[key];
       return copy;
     });
-  };
-  const clearBadInputs = (...keys) => {
-    setBadInputs((prev) => {
+  }, []);
+  const clearParseErrors = useCallback((...keys) => {
+    setParseErrors((prev) => {
       if (!keys.some((key) => prev[key])) return prev;
       const copy = { ...prev };
       for (const key of keys) delete copy[key];
       return copy;
     });
+  }, []);
+  const applyDaysChange = (nextDays) => {
+    setParseErrors((prev) => {
+      const next = {};
+      let removed = false;
+      for (const [key, val] of Object.entries(prev)) {
+        const match = /^day_(\d+)_(start|end)$/.exec(key);
+        if (match && Number(match[1]) > nextDays) {
+          removed = true;
+          continue;
+        }
+        next[key] = val;
+      }
+      return removed ? next : prev;
+    });
+    onPatch(daysPatch(form, nextDays));
   };
 
   const [customDays, setCustomDays] = useState(() => !DAY_PRESETS.includes(form.days));
@@ -56,11 +74,11 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   const showDayPlanHint =
     (!errors?.days || errors?.days === 'days_locked') && (currentDaysLocked || anyPresetLocked);
   const dayPlanHintKey = 'billing.form.daysLockedPlus';
-  const dayHoursBadInput = Boolean(badInputs.day_start || badInputs.day_end);
+  const dayHoursParseError = Boolean(parseErrors.day_start || parseErrors.day_end);
   const dayHoursError =
+    (dayHoursParseError ? t('form.validation.time_invalid') : '') ||
     errorText('day_start') ||
-    errorText('day_end') ||
-    (dayHoursBadInput ? t('form.validation.time_incomplete') : '');
+    errorText('day_end');
 
   const activeHoursSummary = dayHoursSummaryText(form, t);
 
@@ -86,7 +104,11 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   };
 
   const clearDayWindow = (dayNumber) => {
-    clearBadInputs(`day_${dayNumber}_start`, `day_${dayNumber}_end`);
+    clearParseErrors(`day_${dayNumber}_start`, `day_${dayNumber}_end`);
+    setClearVersions((prev) => ({
+      ...prev,
+      [`day_${dayNumber}`]: (prev[`day_${dayNumber}`] || 0) + 1
+    }));
     onPatch({
       day_schedules: daySchedules.filter((entry) => entry.day_number !== dayNumber)
     });
@@ -95,9 +117,14 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   const today = hcmcDate();
   const minDate = addDateDays(today, -1);
   const maxDate = addDateDays(today, 365);
+  const travelDateParseError = parseErrors.travel_date || null;
   const travelDateError =
+    (travelDateParseError === 'out_of_range'
+      ? t('form.validation.travel_date')
+      : travelDateParseError
+        ? t('form.validation.date_invalid')
+        : '') ||
     errorText('travel_date') ||
-    (badInputs.travel_date ? t('form.validation.date_incomplete') : '') ||
     (form.travel_date && !isValidTravelDate(form.travel_date) ? t('form.validation.travel_date') : '');
   const formattedTravelDate =
     !travelDateError && form.travel_date && isValidTravelDate(form.travel_date)
@@ -127,7 +154,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                 aria-pressed={selected}
                 onClick={() => {
                   setCustomDays(false);
-                  onPatch(daysPatch(form, days));
+                  applyDaysChange(days);
                 }}
                 className={cn(
                   CARD_BASE,
@@ -187,7 +214,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                       ? 'trip-days-hint'
                       : undefined
               }
-              onChange={(nextDays) => onPatch(daysPatch(form, nextDays))}
+              onChange={(nextDays) => applyDaysChange(nextDays)}
             />
           </div>
         )}
@@ -221,7 +248,8 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
             <button
               type="button"
               onClick={() => {
-                setBadInputs((prev) => (prev.travel_date ? { travel_date: true } : {}));
+                setParseErrors((prev) => (prev.travel_date ? { travel_date: prev.travel_date } : {}));
+                setClearVersions((prev) => ({ ...prev, hours: prev.hours + 1 }));
                 onPatch({ day_start: '', day_end: '', day_schedules: [] });
               }}
               className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-100"
@@ -239,11 +267,12 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
             <label className="label" htmlFor="trip-travel-date">
               {t('form.travelDateLabel')} <span className="font-normal text-vn-muted">({t('common.optional')})</span>
             </label>
-            {form.travel_date && (
+            {(form.travel_date || parseErrors.travel_date) && (
               <button
                 type="button"
                 onClick={() => {
-                  clearBadInputs('travel_date');
+                  clearParseErrors('travel_date');
+                  setClearVersions((prev) => ({ ...prev, date: prev.date + 1 }));
                   onPatch({ travel_date: '' });
                 }}
                 className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
@@ -253,26 +282,22 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
               </button>
             )}
           </div>
-          <div className="relative">
-            <Calendar
-              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-vn-muted"
-              aria-hidden="true"
-            />
-            <NativeDateTimeInput
-              id="trip-travel-date"
-              type="date"
-              min={minDate}
-              max={maxDate}
-              value={form.travel_date}
-              onChange={(event) => onPatch({ travel_date: event.target.value })}
-              badInput={Boolean(badInputs.travel_date)}
-              onBadInputChange={(next) => setBadInput('travel_date', next)}
-              invalid={Boolean(travelDateError)}
-              badInputErrorId="trip-travel-date-error"
-              describedBy={travelDateError ? 'trip-travel-date-error' : 'trip-travel-date-hint'}
-              className="input pl-10"
-            />
-          </div>
+          <TypedDateTimeInput
+            id="trip-travel-date"
+            mode="date"
+            today={today}
+            min={minDate}
+            max={maxDate}
+            value={form.travel_date}
+            clearVersion={clearVersions.date}
+            onValueChange={(next) => onPatch({ travel_date: next })}
+            onErrorChange={(err) => setParseError('travel_date', err)}
+            placeholder={t('form.travelDatePlaceholder')}
+            calendarLabel={t('form.travelDateOpenCalendar')}
+            invalid={Boolean(travelDateError)}
+            describedBy={travelDateError ? 'trip-travel-date-error' : 'trip-travel-date-hint'}
+            className="input px-3"
+          />
           <FieldError id="trip-travel-date-error" message={travelDateError} />
           {!travelDateError && (
             <p id="trip-travel-date-hint" className="mt-1.5 text-xs text-vn-ink-2">
@@ -297,11 +322,12 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                 {t('form.dayHoursLabel')} <span className="font-normal text-vn-muted">({t('common.optional')})</span>
               </span>
             </legend>
-            {(form.day_start || form.day_end) && (
+            {(form.day_start || form.day_end || parseErrors.day_start || parseErrors.day_end) && (
               <button
                 type="button"
                 onClick={() => {
-                  clearBadInputs('day_start', 'day_end');
+                  clearParseErrors('day_start', 'day_end');
+                  setClearVersions((prev) => ({ ...prev, hours: prev.hours + 1 }));
                   onPatch({ day_start: '', day_end: '' });
                 }}
                 className="inline-flex min-h-8 items-center gap-0.5 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
@@ -317,17 +343,23 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
               <label htmlFor="trip-day-start" className="sr-only">
                 {t('form.dayStartLabel')}
               </label>
-              <NativeDateTimeInput
+              <TypedDateTimeInput
                 id="trip-day-start"
-                type="time"
+                mode="time"
                 value={form.day_start}
-                onChange={(event) => onPatch({ day_start: event.target.value })}
+                clearVersion={clearVersions.hours}
+                onValueChange={(next) => onPatch({ day_start: next })}
+                onErrorChange={(err) => setParseError('day_start', err)}
                 aria-label={t('form.dayStartLabel')}
-                badInput={Boolean(badInputs.day_start)}
-                onBadInputChange={(next) => setBadInput('day_start', next)}
-                invalid={Boolean(errors?.day_start)}
-                badInputErrorId="trip-day-hours-error"
-                describedBy={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
+                placeholder="HH:MM"
+                invalid={Boolean(errors?.day_start || parseErrors.day_start)}
+                describedBy={
+                  dayHoursError
+                    ? errors?.day_start || parseErrors.day_start
+                      ? 'trip-day-hours-error'
+                      : undefined
+                    : 'trip-day-hours-hint'
+                }
                 className="input px-3"
               />
             </div>
@@ -335,17 +367,23 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
               <label htmlFor="trip-day-end" className="sr-only">
                 {t('form.dayEndLabel')}
               </label>
-              <NativeDateTimeInput
+              <TypedDateTimeInput
                 id="trip-day-end"
-                type="time"
+                mode="time"
                 value={form.day_end}
-                onChange={(event) => onPatch({ day_end: event.target.value })}
+                clearVersion={clearVersions.hours}
+                onValueChange={(next) => onPatch({ day_end: next })}
+                onErrorChange={(err) => setParseError('day_end', err)}
                 aria-label={t('form.dayEndLabel')}
-                badInput={Boolean(badInputs.day_end)}
-                onBadInputChange={(next) => setBadInput('day_end', next)}
-                invalid={Boolean(errors?.day_end)}
-                badInputErrorId="trip-day-hours-error"
-                describedBy={dayHoursError ? 'trip-day-hours-error' : 'trip-day-hours-hint'}
+                placeholder="HH:MM"
+                invalid={Boolean(errors?.day_end || parseErrors.day_end)}
+                describedBy={
+                  dayHoursError
+                    ? errors?.day_end || parseErrors.day_end
+                      ? 'trip-day-hours-error'
+                      : undefined
+                    : 'trip-day-hours-hint'
+                }
                 className="input px-3"
               />
             </div>
@@ -371,12 +409,13 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                     const dayErr = invalidScheduleDays[dayNum] || null;
                     const startInvalid = Boolean(dayErr?.day_start);
                     const endInvalid = Boolean(dayErr?.day_end);
-                    const startBadKey = `day_${dayNum}_start`;
-                    const endBadKey = `day_${dayNum}_end`;
-                    const startBad = Boolean(badInputs[startBadKey]);
-                    const endBad = Boolean(badInputs[endBadKey]);
-                    const dayBad = startBad || endBad;
-                    const dayBadErrorId = `trip-day-${dayNum}-bad-input`;
+                    const startErrKey = `day_${dayNum}_start`;
+                    const endErrKey = `day_${dayNum}_end`;
+                    const startParseError = Boolean(parseErrors[startErrKey]);
+                    const endParseError = Boolean(parseErrors[endErrKey]);
+                    const dayParseError = startParseError || endParseError;
+                    const dayParseErrorId = `trip-day-${dayNum}-error`;
+                    const dayClearVersion = clearVersions.hours + (clearVersions[`day_${dayNum}`] || 0);
                     return (
                       <div
                         key={dayNum}
@@ -385,46 +424,48 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                         <span className="min-w-16 text-xs font-bold text-slate-800">
                           {t('form.dayHoursDayItem', { day: dayNum })}
                         </span>
-                        <NativeDateTimeInput
+                        <TypedDateTimeInput
                           id={`trip-day-${dayNum}-start`}
-                          type="time"
+                          mode="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayStartLabel')}`}
-                          badInput={startBad}
-                          onBadInputChange={(next) => setBadInput(startBadKey, next)}
-                          invalid={startInvalid}
-                          badInputErrorId={dayBadErrorId}
-                          describedBy={
+                          placeholder="HH:MM"
+                          clearVersion={dayClearVersion}
+                          onErrorChange={(err) => setParseError(startErrKey, err)}
+                          invalid={startInvalid || startParseError}
+                          describedBy={joinDescribedBy(
+                            startParseError ? dayParseErrorId : null,
                             startInvalid
                               ? 'trip-day-schedules-error'
-                              : !startBad
+                              : !startParseError
                                 ? 'trip-day-schedules-hint'
-                                : undefined
-                          }
+                                : null
+                          )}
                           value={entry?.day_start || ''}
-                          onChange={(event) => updateDayWindow(dayNum, 'day_start', event.target.value)}
-                          className="input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs"
+                          onValueChange={(next) => updateDayWindow(dayNum, 'day_start', next)}
+                          className="input !w-[6.5rem] sm:!w-24 !px-2.5 !py-1.5 text-base sm:text-xs"
                         />
                         <span className="text-xs text-slate-400">–</span>
-                        <NativeDateTimeInput
+                        <TypedDateTimeInput
                           id={`trip-day-${dayNum}-end`}
-                          type="time"
+                          mode="time"
                           aria-label={`${t('form.dayHoursDayItem', { day: dayNum })} — ${t('form.dayEndLabel')}`}
-                          badInput={endBad}
-                          onBadInputChange={(next) => setBadInput(endBadKey, next)}
-                          invalid={endInvalid}
-                          badInputErrorId={dayBadErrorId}
-                          describedBy={
+                          placeholder="HH:MM"
+                          clearVersion={dayClearVersion}
+                          onErrorChange={(err) => setParseError(endErrKey, err)}
+                          invalid={endInvalid || endParseError}
+                          describedBy={joinDescribedBy(
+                            endParseError ? dayParseErrorId : null,
                             endInvalid
                               ? 'trip-day-schedules-error'
-                              : !endBad
+                              : !endParseError
                                 ? 'trip-day-schedules-hint'
-                                : undefined
-                          }
+                                : null
+                          )}
                           value={entry?.day_end || ''}
-                          onChange={(event) => updateDayWindow(dayNum, 'day_end', event.target.value)}
-                          className="input !w-auto min-w-[7.5rem] !py-1.5 text-base sm:text-xs"
+                          onValueChange={(next) => updateDayWindow(dayNum, 'day_end', next)}
+                          className="input !w-[6.5rem] sm:!w-24 !px-2.5 !py-1.5 text-base sm:text-xs"
                         />
-                        {entry ? (
+                        {entry || dayParseError ? (
                           <button
                             type="button"
                             onClick={() => clearDayWindow(dayNum)}
@@ -438,9 +479,9 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                             {t('form.dayHoursFlexibleDay')}
                           </span>
                         )}
-                        {dayBad && (
+                        {dayParseError && (
                           <div className="basis-full">
-                            <FieldError id={dayBadErrorId} message={t('form.validation.time_incomplete')} />
+                            <FieldError id={dayParseErrorId} message={t('form.validation.time_invalid')} />
                           </div>
                         )}
                       </div>

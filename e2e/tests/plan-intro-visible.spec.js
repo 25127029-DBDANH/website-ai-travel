@@ -1,7 +1,7 @@
 import { expect, test } from './fixtures.js';
 
-// T-243: Trang /plan phải thấy ngay hai nút bắt đầu (scrollY = 0) ở mọi cỡ màn hình,
-// không tràn ngang ở 360px với cả 5 ngôn ngữ, và ô ngày/giờ cho phép gõ tay + báo lỗi badInput.
+// T-243 / T-248: Trang /plan phải thấy ngay hai nút bắt đầu (scrollY = 0) ở mọi cỡ màn hình,
+// không tràn ngang ở 360px với cả 5 ngôn ngữ, và ô ngày/giờ dạng ô chữ bấm vào đâu cũng gõ được.
 const VIEWPORTS = [
   { width: 360, height: 640 },
   { width: 390, height: 664 },
@@ -20,22 +20,21 @@ const INTRO_BUTTONS_BY_LANG = [
   { lang: 'ja', quick: 'クイック作成', manual: '順番に選ぶ' }
 ];
 
-function pickSymmetricFutureDate(now = new Date()) {
-  const minTime = now.getTime() + 2 * 24 * 60 * 60 * 1000;
-  for (const year of [now.getUTCFullYear(), now.getUTCFullYear() + 1]) {
-    for (let month = 1; month <= 12; month += 1) {
-      const candidate = Date.UTC(year, month - 1, month);
-      if (candidate >= minTime) {
-        const mm = String(month).padStart(2, '0');
-        return {
-          iso: `${year}-${mm}-${mm}`,
-          typed: `${mm}${mm}${year}`,
-          viPart: `${mm}/${mm}/${year}`
-        };
-      }
-    }
-  }
-  return { iso: '2027-01-01', typed: '01012027', viPart: '01/01/2027' };
+function pickUpcomingDec25(now = new Date()) {
+  const todayIso = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(now);
+  const year = Number(todayIso.slice(0, 4));
+  const targetYear = `${year}-12-25` >= todayIso ? year : year + 1;
+  return {
+    year: targetYear,
+    iso: `${targetYear}-12-25`,
+    formatted: `25/12/${targetYear}`,
+    compact: `2512${targetYear}`
+  };
 }
 
 for (const viewport of VIEWPORTS) {
@@ -89,7 +88,8 @@ for (const viewport of VIEWPORTS) {
       expect(rect.right, `${label} right`).toBeLessThanOrEqual(viewport.width);
       expect(rect.bottom, `${label} bottom inside viewport`).toBeLessThanOrEqual(viewport.height);
       expect(rect.height, `${label} touch target height`).toBeGreaterThanOrEqual(44);
-      expect(rect.bottom, `${label} sits above #trip-quickfill`).toBeLessThanOrEqual(metrics.inputRect.top);
+      // GĐ 21/12: the start buttons close the form, below the one-sentence box.
+      expect(rect.top, `${label} sits below #trip-quickfill`).toBeGreaterThanOrEqual(metrics.inputRect.bottom);
     }
 
     if (viewport.width <= 640) {
@@ -156,10 +156,10 @@ for (const { lang, quick, manual } of INTRO_BUTTONS_BY_LANG) {
 test.describe('StepWhenWhere manual date/time typing (en-US browser locale)', () => {
   test.use({ locale: 'en-US', viewport: { width: 1280, height: 800 } });
 
-  test('clicking #trip-travel-date allows direct keyboard typing and incomplete #trip-day-start shows error on blur', async ({
+  test('typing dates/times works naturally, validates on blur while keeping typed text, and accepts 9pm in en-US', async ({
     page
   }) => {
-    const targetDate = pickSymmetricFutureDate();
+    const targetDate = pickUpcomingDec25();
     await page.addInitScript(() => window.localStorage.setItem('hcmc_lang', 'vi'));
     await page.goto('/plan', { waitUntil: 'load' });
 
@@ -167,45 +167,124 @@ test.describe('StepWhenWhere manual date/time typing (en-US browser locale)', ()
     await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
 
     const dateInput = plan.locator('#trip-travel-date');
-    const timeInput = plan.locator('#trip-day-start');
+    const startInput = plan.locator('#trip-day-start');
+    const endInput = plan.locator('#trip-day-end');
+    const calendarBtn = plan.getByRole('button', { name: 'Chọn ngày từ lịch', exact: true });
     await expect(dateInput).toBeVisible();
-    await expect(timeInput).toBeVisible();
+    await expect(startInput).toBeVisible();
+    await expect(endInput).toBeVisible();
+    await expect(calendarBtn).toBeVisible();
 
-    // 1. Click into #trip-travel-date (to the right of the left Calendar icon) and type digits directly.
-    // Regression guard: showPicker() on click previously stole keyboard focus from the input.
-    const dateBox = await dateInput.boundingBox();
-    expect(dateBox).not.toBeNull();
-    await dateInput.click({ position: { x: 52, y: Math.round(dateBox.height / 2) } });
-    await page.keyboard.type(targetDate.typed);
-    await expect(dateInput).toHaveValue(targetDate.iso);
+    const calBox = await calendarBtn.boundingBox();
+    expect(calBox).not.toBeNull();
+    expect(calBox.height).toBeGreaterThanOrEqual(44);
 
-    // Formatted localized date appears in hint and in desktop TripSummary (not raw YYYY-MM-DD).
-    await expect(plan.locator('#trip-travel-date-hint')).toContainText(targetDate.viPart);
-    await expect(plan.locator('aside[aria-labelledby="trip-summary-title"]')).toContainText(targetDate.viPart);
-
-    // 2. Type incomplete time (missing AM/PM in en-US 12-hour input) into #trip-day-start, then blur.
-    const timeBox = await timeInput.boundingBox();
-    expect(timeBox).not.toBeNull();
-    await timeInput.click({ position: { x: 24, y: Math.round(timeBox.height / 2) } });
-    await page.keyboard.type('0830');
-
-    // Blur by clicking the page heading outside the input.
+    // 1. Type compact date digits directly into #trip-travel-date and blur -> canonical DD/MM/YYYY.
+    await dateInput.click();
+    await page.keyboard.type(targetDate.compact);
     await page.locator('#plan-heading').click();
+    await expect(dateInput).toHaveValue(targetDate.formatted);
+    await expect(plan.locator('#trip-travel-date-hint')).toContainText(targetDate.formatted);
+    await expect(plan.locator('aside[aria-labelledby="trip-summary-title"]')).toContainText(targetDate.formatted);
 
+    // 2. Invalid date (31/02) keeps typed text and shows guidance error on blur.
+    await dateInput.fill('31/02/2026');
+    await page.locator('#plan-heading').click();
+    const dateError = plan.locator('#trip-travel-date-error');
+    await expect(dateError).toBeVisible();
+    await expect(dateError).toContainText('25/12/2026');
+    await expect(dateInput).toHaveValue('31/02/2026');
+    await expect(dateInput).toHaveAttribute('aria-invalid', 'true');
+    await expect(dateInput).toHaveAttribute('aria-describedby', /trip-travel-date-error/);
+
+    // Clearing the date removes the error cleanly.
+    await dateInput.fill('');
+    await page.locator('#plan-heading').click();
+    await expect(dateError).toBeHidden();
+    await expect(dateInput).not.toHaveAttribute('aria-invalid', 'true');
+
+    // 3. Invalid time (25:00) shows error on blur and preserves typed text.
+    await startInput.click();
+    await page.keyboard.type('25:00');
+    await page.locator('#plan-heading').click();
     const hoursError = plan.locator('#trip-day-hours-error');
     await expect(hoursError).toBeVisible();
-    await expect(hoursError).toContainText(/AM\/PM|SA\/CH/i);
-    await expect(timeInput).toHaveAttribute('aria-invalid', 'true');
-    await expect(timeInput).toHaveAttribute('aria-describedby', /trip-day-hours-error/);
+    await expect(startInput).toHaveValue('25:00');
+    await expect(startInput).toHaveAttribute('aria-invalid', 'true');
+    await expect(startInput).toHaveAttribute('aria-describedby', /trip-day-hours-error/);
 
-    // 3. Completing the time clears the error and updates the input value.
-    await timeInput.click({ position: { x: 24, y: Math.round(timeBox.height / 2) } });
-    await page.keyboard.type('0830a');
-    await expect(timeInput).toHaveValue('08:30');
+    // 4. Fixing start time with natural Vietnamese notation clears error and formats to 08:30 on blur.
+    await startInput.fill('8h30');
+    await page.locator('#plan-heading').click();
+    await expect(startInput).toHaveValue('08:30');
     await expect(hoursError).toBeHidden();
-    await expect(timeInput).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(startInput).not.toHaveAttribute('aria-invalid', 'true');
+
+    // 5. en-US locale typing '9pm' into #trip-day-end formats to 24h '21:00' on blur.
+    await endInput.click();
+    await page.keyboard.type('9pm');
+    await page.locator('#plan-heading').click();
+    await expect(endInput).toHaveValue('21:00');
+    await expect(hoursError).toBeHidden();
+  });
+
+  test('clicking at 10%, 30%, 60%, and 90% width of each date/time text box allows keyboard typing', async ({
+    page
+  }) => {
+    const targetDate = pickUpcomingDec25();
+    await page.addInitScript(() => window.localStorage.setItem('hcmc_lang', 'vi'));
+    await page.goto('/plan', { waitUntil: 'load' });
+
+    const plan = page.locator('#plan');
+    await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
+
+    const heading = page.locator('#plan-heading');
+    const fields = [
+      { id: '#trip-travel-date', typed: targetDate.formatted, expected: targetDate.formatted },
+      { id: '#trip-day-start', typed: '8h30', expected: '08:30' },
+      { id: '#trip-day-end', typed: '21:00', expected: '21:00' }
+    ];
+
+    for (const ratio of [0.1, 0.3, 0.6, 0.9]) {
+      for (const field of fields) {
+        const input = plan.locator(field.id);
+        await input.fill('');
+        await heading.click();
+        await expect(input).toHaveValue('');
+
+        const box = await input.boundingBox();
+        expect(box, `${field.id} bounding box at ${ratio * 100}%`).not.toBeNull();
+        await input.click({
+          position: { x: Math.round(box.width * ratio), y: Math.round(box.height / 2) }
+        });
+        await page.keyboard.type(field.typed);
+        await heading.click();
+        await expect(input, `${field.id} clicked at ${ratio * 100}%`).toHaveValue(field.expected);
+      }
+    }
   });
 });
+
+for (const { lang, manual } of INTRO_BUTTONS_BY_LANG) {
+  test(`StepWhenWhere date/time inputs have zero horizontal overflow at 360px (${lang})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await page.addInitScript((code) => window.localStorage.setItem('hcmc_lang', code), lang);
+    await page.goto('/plan', { waitUntil: 'load' });
+    await page.evaluate(() => document.fonts.ready);
+
+    const plan = page.locator('#plan');
+    await plan.getByRole('button', { name: manual, exact: true }).click();
+    await expect(plan.locator('#trip-travel-date')).toBeVisible();
+    await expect(plan.locator('#trip-day-start')).toBeVisible();
+    await expect(plan.locator('#trip-day-end')).toBeVisible();
+
+    const overflow = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: window.innerWidth
+    }));
+    expect(overflow.scrollWidth, `${lang} StepWhenWhere horizontal overflow at 360px`).toBeLessThanOrEqual(360);
+  });
+}
 
 // T-245: an open activity list must stay between the sticky header and the viewport bottom,
 // scroll under the pointer, and leave the page where it was.
