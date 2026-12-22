@@ -124,8 +124,8 @@ test('catalog replacement carries only place fields; the stop keeps its time and
   const out = toCatalogReplacement(alt);
   for (const key of ['distance_km', 'savings_vnd', 'match', 'is_lunch', 'meal', 'start_time']) assert.equal(key in out, false);
   assert.equal(out.place_id, 'x');
-  const req = toAlternativeRequestItem({ day_number: 1, order_index: 0, place_id: 'p', estimated_cost: 1234.6, photo_url: 'data:image/png;base64,AAA', note: 'n' });
-  assert.deepEqual(req, { day_number: 1, order_index: 0, place_id: 'p', estimated_cost: 1235 });
+  const req = toAlternativeRequestItem({ day_number: 1, order_index: 0, place_id: 'p', activity_kind: 'food', meal: null, estimated_cost: 1234.6, photo_url: 'data:image/png;base64,AAA', note: 'n' });
+  assert.deepEqual(req, { day_number: 1, order_index: 0, place_id: 'p', activity_kind: 'food', estimated_cost: 1235 });
   assert.equal(formatAltDistance(0.4561), '460 m');
   assert.equal(formatAltDistance(2.34), '2.3 km');
   assert.equal(formatAltDistance(null), null);

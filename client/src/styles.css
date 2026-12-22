@@ -136,6 +136,15 @@
     background: transparent;
   }
 
+  /* No scrollbar-width/color here: Chromium would then draw the auto-hiding macOS overlay bar. */
+  .scrollbar-visible::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  .scrollbar-visible::-webkit-scrollbar-thumb {
+    @apply rounded-full border-[3px] border-solid border-transparent bg-vn-muted bg-clip-padding;
+  }
+
   .safe-bottom {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }

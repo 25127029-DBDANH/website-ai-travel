@@ -1,7 +1,7 @@
 import { dayBounds } from './mealPlanning.js';
 
-// Hợp đồng T-206 ↔ T-207 (.orchestra/tasks/_common-day-plan.md): 9 mã hoạt động, 3 buổi.
-export const ACTIVITY_KINDS = ['any', 'sightseeing', 'cafe', 'dessert', 'cinema', 'shopping', 'park', 'fun', 'night'];
+// Hợp đồng T-206 ↔ T-207 (.orchestra/tasks/_common-day-plan.md): 10 mã hoạt động, 3 buổi.
+export const ACTIVITY_KINDS = ['any', 'food', 'sightseeing', 'cafe', 'dessert', 'cinema', 'shopping', 'park', 'fun', 'night'];
 export const SESSIONS = ['morning', 'afternoon', 'evening'];
 export const SESSION_MEAL = { morning: 'breakfast', afternoon: 'lunch', evening: 'dinner' };
 export const MAX_SLOTS_PER_SESSION = 2;
@@ -15,6 +15,7 @@ export const SUGGESTED_TEMPLATE = { morning: ['sightseeing'], afternoon: ['cafe'
 // kind → interests (InterestKey của backend) và preferences cũ, để qua validator cũ.
 export const KIND_INTERESTS = {
   any: [],
+  food: ['local_classics'],
   sightseeing: ['history', 'museums_art'],
   cafe: ['cafe_hopping'],
   dessert: ['street_food'],
@@ -27,6 +28,7 @@ export const KIND_INTERESTS = {
 
 export const KIND_PREFERENCES = {
   any: [],
+  food: ['food'],
   sightseeing: ['culture'],
   cafe: ['cafe'],
   dessert: ['food'],
@@ -37,11 +39,11 @@ export const KIND_PREFERENCES = {
   night: ['nightlife']
 };
 
-// Draft cũ / parser: interest hoặc preference → kind gợi ý cho mẫu chung (null = bỏ qua, vd món ăn chính).
+// Draft cũ / parser: interest hoặc preference → kind gợi ý cho mẫu chung.
 const INTEREST_KIND = {
   street_food: 'dessert',
-  local_classics: null,
-  seafood_nhau: null,
+  local_classics: 'food',
+  seafood_nhau: 'food',
   cafe_hopping: 'cafe',
   coffee_retro: 'cafe',
   rooftop_night: 'night',
@@ -60,7 +62,7 @@ const INTEREST_KIND = {
 };
 
 const PREFERENCE_KIND = {
-  food: 'dessert',
+  food: 'food',
   culture: 'sightseeing',
   cafe: 'cafe',
   shopping: 'shopping',
@@ -270,6 +272,7 @@ export function dropOverridesBeyond(slots, days) {
 // ---------------------------------------------------------------------------
 const PREFERRED_SESSIONS = {
   night: ['evening'],
+  food: ['afternoon', 'evening', 'morning'],
   cafe: ['afternoon', 'evening', 'morning'],
   dessert: ['afternoon', 'evening', 'morning']
 };

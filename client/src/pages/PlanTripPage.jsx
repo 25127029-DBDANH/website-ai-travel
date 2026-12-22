@@ -14,18 +14,18 @@ export default function PlanTripPage() {
         <section
           id="plan"
           aria-labelledby="plan-heading"
-          className="relative isolate py-8 sm:py-12 lg:py-14"
+          className="relative isolate py-3 sm:py-5 lg:py-6"
         >
           <div aria-hidden="true" className="landing-backdrop landing-backdrop--plan" />
           <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-10">
-            <div className="mb-6 inline-block max-w-[54ch] rounded-2xl border border-vn-paper/15 bg-vn-ink/[0.82] px-5 py-4 shadow-[0_20px_44px_-22px_rgba(0,0,0,0.7)] sm:mb-8 sm:px-7 sm:py-5">
+            <div className="mb-3 inline-block max-w-[60ch] rounded-2xl border border-vn-paper/15 bg-vn-ink/[0.82] px-4 py-2.5 shadow-[0_20px_44px_-22px_rgba(0,0,0,0.7)] sm:mb-4 sm:px-5 sm:py-3.5">
               <h1
                 id="plan-heading"
-                className="editorial-h2 text-[clamp(26px,4vw,42px)] text-vn-paper-hi"
+                className="editorial-h2 text-[clamp(20px,2.8vw,32px)] text-vn-paper-hi"
               >
                 {t('form.title')}
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-vn-paper sm:text-base">
+              <p className="mt-1 text-xs leading-snug text-vn-paper sm:mt-1.5 sm:text-sm">
                 {t('form.subtitle')}
               </p>
             </div>

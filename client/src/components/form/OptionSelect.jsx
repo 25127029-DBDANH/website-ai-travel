@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import { isImeComposing, stepOptionSelectKey } from '../../lib/tripWizardLogic.js';
 
@@ -43,16 +43,25 @@ export default function OptionSelect({
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : findFirstEnabled(options));
   }, [selectedIndex, options.length]);
 
+  // Before paint: flip upward when space below is tight, and cap the height so the menu
+  // never runs past the viewport bottom or under the sticky site header.
+  useLayoutEffect(() => {
+    const list = listboxRef.current;
+    const rect = buttonRef.current?.getBoundingClientRect();
+    if (!open || !list || !rect) return;
+    const headerBottom = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top - Math.max(0, headerBottom);
+    const cssMax = parseFloat(getComputedStyle(list).maxHeight) || Infinity;
+    const up = spaceBelow < Math.min(cssMax, list.scrollHeight) + 14 && spaceAbove > spaceBelow;
+    setOpenUp(up);
+    const height = Math.min(cssMax, Math.max(176, (up ? spaceAbove : spaceBelow) - 14));
+    // Callers size the menu with `!max-h-*`, so the cap needs the same priority.
+    list.style.setProperty('max-height', `${height}px`, 'important');
+  }, [open]);
+
   useEffect(() => {
     if (!open) return undefined;
-
-    // Flip menu upward if space below is tight so it is never clipped near viewport bottom.
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (rect && typeof window !== 'undefined') {
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      setOpenUp(spaceBelow < 240 && spaceAbove > spaceBelow);
-    }
 
     listboxRef.current?.focus({ preventScroll: true });
 
@@ -67,11 +76,16 @@ export default function OptionSelect({
     };
   }, [open]);
 
-  // Keep active option visible when navigating long lists (e.g. 1..20 travelers).
+  // Keep active option visible in long lists (e.g. 1..20 travelers) without scrolling the page.
   useEffect(() => {
     if (!open || activeIndex < 0) return;
     const activeEl = document.getElementById(`${baseId}-opt-${activeIndex}`);
-    activeEl?.scrollIntoView?.({ block: 'nearest' });
+    const list = listboxRef.current;
+    if (!activeEl || !list) return;
+    const top = activeEl.offsetTop - 6;
+    const bottom = activeEl.offsetTop + activeEl.offsetHeight + 6;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }, [open, activeIndex, baseId]);
 
   const closeAndRestoreFocus = () => {
@@ -185,11 +199,12 @@ export default function OptionSelect({
           id={listboxId}
           role="listbox"
           tabIndex={-1}
+          data-lenis-prevent
           aria-labelledby={labelId}
           aria-activedescendant={activeIndex >= 0 ? `${baseId}-opt-${activeIndex}` : undefined}
           onKeyDown={handleKeyDown}
           className={cn(
-            'scrollbar-thin absolute z-50 m-0 max-h-64 w-full list-none overflow-y-auto rounded-2xl border border-vn-rule bg-vn-paper-hi p-1.5 shadow-xl focus:outline-none',
+            'scrollbar-visible absolute z-50 m-0 max-h-64 w-full list-none overflow-y-auto overscroll-contain rounded-2xl border border-vn-rule bg-vn-paper-hi p-1.5 shadow-xl focus:outline-none',
             openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
             align === 'right' ? 'right-0' : 'left-0',
             menuClassName

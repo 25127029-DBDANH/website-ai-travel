@@ -13,6 +13,7 @@ const MOCK_CONCEPT = {
 // Không phụ thuộc backend có endpoint hay chưa: trả số đếm cố định (Q1 không có rạp phim buổi sáng).
 const AVAILABILITY = {
   kinds: {
+    food: { morning: 15, afternoon: 20, evening: 18 },
     sightseeing: { morning: 40, afternoon: 42, evening: 12 },
     cafe: { morning: 31, afternoon: 40, evening: 28 },
     dessert: { morning: 5, afternoon: 20, evening: 18 },
@@ -122,6 +123,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await expect(afternoon.getByRole('button', { name: /^Thêm hoạt động/ })).toHaveCount(0);
     await expect(afternoon.getByRole('button', { name: /^Bỏ “Xem phim”/ })).toBeVisible();
 
+    await choose(page, morning1, 'Ẩm thực');
+
     // Ngày 2: mở "Sửa riêng từng ngày", sửa buổi sáng = Công viên.
     await page.locator('summary', { hasText: 'Sửa riêng từng ngày' }).click();
     await page.getByRole('button', { name: 'Ngày 2', exact: true }).click();
@@ -153,7 +156,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Concept chuyến đi của bạn' })).toBeVisible();
     expect(conceptBody.activity_slots).toEqual([
-      { day: null, session: 'morning', kind: 'sightseeing' },
+      { day: null, session: 'morning', kind: 'food' },
       { day: null, session: 'afternoon', kind: 'cafe' },
       { day: null, session: 'afternoon', kind: 'cinema' },
       { day: null, session: 'evening', kind: 'night' },

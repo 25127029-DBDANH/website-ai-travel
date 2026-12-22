@@ -414,3 +414,45 @@ async def test_patch_visited_item_idempotent_retry_returns_200_while_mutation_re
         )
         assert mut.status_code == 409, mut.text
         assert mut.json()["detail"] == "ITEM_VISITED_LOCKED"
+
+
+@pytest.mark.integration
+async def test_food_activity_in_lunch_window_keeps_non_meal_role_while_legacy_infers_lunch(
+    authenticated_client: AsyncClient, trip_payload: dict[str, object]
+) -> None:
+    items = [
+        {
+            "day_number": 1,
+            "order_index": 1,
+            "place_id": "food-act",
+            "place_name": "Soul Ben Thanh Restaurant & Bar",
+            "category": "food",
+            "start_time": "11:00",
+            "end_time": "12:00",
+            "activity_kind": "food",
+            "meal": None,
+            "is_lunch": False,
+        },
+        {
+            "day_number": 1,
+            "order_index": 2,
+            "place_id": "legacy-lunch",
+            "place_name": "Cơm Tấm Cũ",
+            "category": "food",
+            "start_time": "12:15",
+            "end_time": "13:15",
+        },
+    ]
+    created = await create_trip(authenticated_client, {**trip_payload, "itinerary_items": items})
+    detail = (await authenticated_client.get(f"/api/v1/trips/{created['id']}")).json()
+    act, leg = detail["itinerary_items"]
+    assert act["activity_kind"] == "food" and act["meal"] is None and act["is_lunch"] is False
+    assert leg["meal"] == "lunch" and leg["is_lunch"] is True
+
+    patched = await authenticated_client.patch(
+        f"/api/v1/trips/{created['id']}/items/1/1", json={"is_accepted": True}
+    )
+    assert patched.status_code == 200
+    p_act, p_leg = patched.json()["items"]
+    assert p_act["activity_kind"] == "food" and p_act["meal"] is None and p_act["is_lunch"] is False
+    assert p_leg["meal"] == "lunch" and p_leg["is_lunch"] is True

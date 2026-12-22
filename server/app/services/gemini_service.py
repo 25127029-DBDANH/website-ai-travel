@@ -34,6 +34,7 @@ from app.schemas.ai import (
     TripGenerationRequest,
     TripGenerationResponse,
 )
+from app.services.activity_kinds import session_ok
 from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_preferences
 from app.services.llm_provider import (
     DEFAULT_DAILY_TOKEN_BUDGET,
@@ -48,6 +49,7 @@ from app.services.meal_planning import (
     SlotPlan,
     Stop,
     SwapTarget,
+    food_diet_ok,
     ground_slot_plan,
     group_budget_day,
     hhmm,
@@ -1102,6 +1104,7 @@ class GeminiService:
                 places,
                 "For every slot return one item: slot (e.g. D1#2), place_id = one candidate "
                 "id listed on that slot, and note = one short sentence on why it fits. "
+                "A morning/afternoon/evening food slot is a restaurant visit in addition to meals. "
                 "Use each place once in the trip. Prefer the first candidates unless a "
                 "later one fits the traveler better; keep stops of one day close together. "
                 f"{_budget_instructions(request)}",
@@ -1217,6 +1220,7 @@ class GeminiService:
         target = swap_target(
             canonical or current,
             meal=current.meal,
+            activity_kind=current.activity_kind,
             start=current.start_time,
             end=current.end_time,
         )
@@ -2305,6 +2309,13 @@ class GeminiService:
         if start is None or end is None or end <= start:
             return None
         meal_pref = next((p for p in request.meals if p.meal == item.meal), None)
+        food_trip = any(row.kind == "food" for row in request.activity_slots)
+        food_visit = food_trip and not item.meal and place_kind(item) == "food"
+        session = (
+            meal_sessions([(_parse_hhmm(row.start_time) or 0, row.meal) for row in day])[index]
+            if food_visit
+            else None
+        )
         original = estimate_trip_total(day, request.member_count, request.transport_mode)
         best_key = None
         best_day = day
@@ -2322,6 +2333,17 @@ class GeminiService:
                 continue
             # T-206: a slot asked for a kind (cinema, park...), so a cheaper stop keeps it.
             if request.activity_slots and not item.meal and place_kind(place) != place_kind(item):
+                continue
+            if (
+                food_trip
+                and (item.meal or food_visit)
+                and food_diet_ok(item, request.dietary)
+                and not food_diet_ok(place, request.dietary)
+            ):
+                continue
+            if food_visit and (
+                place.district not in request.districts or not session_ok(place, session)
+            ):
                 continue
             if meal_pref and (
                 (meal_pref.area == "district" and place.district != meal_pref.district)

@@ -2,7 +2,7 @@
 
 The form asks for one kind per activity slot. The backend turns each kind into catalog
 `type_code` values (or display categories for rows without a type) and checks the
-session against `best_times`. The client uses the same nine codes.
+session against `best_times`. The client uses the same codes.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import json
 from typing import Any, Literal, get_args
 
 ActivityKind = Literal[
-    "any", "sightseeing", "cafe", "dessert", "cinema", "shopping", "park", "fun", "night"
+    "any", "food", "sightseeing", "cafe", "dessert", "cinema", "shopping", "park", "fun", "night"
 ]
 Session = Literal["morning", "afternoon", "evening"]
 
@@ -20,6 +20,7 @@ SESSIONS: tuple[Session, ...] = get_args(Session)
 CONCRETE_KINDS: tuple[str, ...] = tuple(k for k in get_args(ActivityKind) if k != "any")
 
 KIND_TYPE_CODES: dict[str, frozenset[str]] = {
+    "food": frozenset({"eatery", "restaurant"}),
     "sightseeing": frozenset({"museum", "heritage", "religious", "attraction"}),
     "cafe": frozenset({"cafe"}),
     "dessert": frozenset({"dessert", "street_food"}),
@@ -58,7 +59,7 @@ def _codes(value: Any) -> list[str]:
 
 
 def kind_of(place: Any) -> str | None:
-    """The activity kind of a place, or None for main-meal food and unknown types."""
+    """The activity kind of a place, or None for unknown types."""
     type_code = getattr(place, "type_code", None)
     if type_code:
         return _TYPE_TO_KIND.get(type_code)
@@ -81,4 +82,4 @@ def session_ok(place: Any, session: str) -> bool:
 def matches_kind(place: Any, kind: str) -> bool:
     """`any` takes every non-meal kind; the others take their own kind only."""
     found = kind_of(place)
-    return found is not None if kind == "any" else found == kind
+    return found not in (None, "food") if kind == "any" else found == kind

@@ -17,7 +17,7 @@ import { parseTripSentence } from '../lib/sentenceParser.js';
 import {
   applyParsedToForm, buildAiRequest, createGenerationSession, defaultTripForm,
   describeFilledFields, selectedDistricts, executeApproveConcept, executeConceptRequest,
-  makeFallbackConcept, missingParsedLabels, validateTripForm
+  makeFallbackConcept, missingParsedLabels, quickSampleTravelDate, validateTripForm
 } from '../lib/tripFormLogic.js';
 import { hasParsedTripContent, interestImage } from '../lib/tripOptions.js';
 import {
@@ -34,7 +34,7 @@ import StepFinetune from './tripForm/StepFinetune.jsx';
 import StepVibe from './tripForm/StepVibe.jsx';
 import StepWhenWhere from './tripForm/StepWhenWhere.jsx';
 import StepWho from './tripForm/StepWho.jsx';
-import TripIntro from './tripForm/TripIntro.jsx';
+import TripIntro, { TripIntroFooter } from './tripForm/TripIntro.jsx';
 import { TripSummaryAside, TripSummarySheet } from './tripForm/TripSummary.jsx';
 import WizardProgress from './tripForm/WizardProgress.jsx';
 
@@ -318,7 +318,10 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
   const handleQuickSample = () => {
     setQuickFillError('');
     setFormError('');
-    const sampleParsed = buildQuickSampleParsed(maxDays);
+    const sampleParsed = {
+      ...buildQuickSampleParsed(maxDays),
+      travel_date: quickSampleTravelDate(form.travel_date)
+    };
     const applied = applyParsedToForm(form, sampleParsed, lastParse, districtRows);
     const withDefaultHours = {
       ...applied.form,
@@ -523,7 +526,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
           <WizardProgress steps={WIZARD_STEPS} currentStep={step} maxStepIndex={maxStepIndex}
             statuses={statuses} onSelectStep={handleSelectStep} onReset={handleReset} t={t} />
 
-          <fieldset disabled={submitting} className="min-w-0 p-4 sm:p-6">
+          <fieldset disabled={submitting} className={cn('min-w-0 px-4 pt-4 sm:px-6 sm:pt-6', !isIntro && 'pb-4 sm:pb-6')}>
             {!isIntro && (
               <WizardBanners parseSummary={parseSummary} notices={notices}
                 onDismissParse={() => setParseSummary(null)} onDismissNotices={() => setNotices([])} t={t} />
@@ -533,7 +536,6 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
               transition={reducedMotion ? { duration: 0 } : { duration: 0.16, ease: [0.23, 1, 0.32, 1] }}>
               {isIntro && (
                 <TripIntro t={t} headingRef={stepHeadingRef}
-                  onManual={() => goToStep('when_where')} onQuickSample={handleQuickSample}
                   sentence={sentence} quickFillError={quickFillError}
                   onSentenceChange={(val) => {
                     setSentence(val);
@@ -573,7 +575,13 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
               </p>
             )}
 
-            {!isIntro && (
+            {isIntro ? (
+              <TripIntroFooter
+                t={t}
+                onQuickSample={handleQuickSample}
+                onManual={() => goToStep('when_where')}
+              />
+            ) : (
               <WizardFooter submitting={submitting} submissionStage={submissionStage}
                 canSubmit={SUBMIT_STEP_IDS.includes(step)} submitButtonRef={submitButtonRef}
                 onBack={handleBack} onNext={handleNext} t={t}

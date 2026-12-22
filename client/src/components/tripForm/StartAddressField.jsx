@@ -398,7 +398,8 @@ export default function StartAddressField({
                 id={listboxId}
                 role="listbox"
                 aria-label={t('form.address.suggestionsLabel')}
-                className="m-0 max-h-64 list-none divide-y divide-vn-rule/60 overflow-y-auto p-1"
+                data-lenis-prevent
+                className="scrollbar-visible m-0 max-h-64 list-none divide-y divide-vn-rule/60 overflow-y-auto overscroll-contain p-1"
               >
                 {suggestions.map((item, idx) => {
                   const isActive = idx === activeIndex;
@@ -410,7 +411,11 @@ export default function StartAddressField({
                       role="option"
                       aria-selected={isActive}
                       onMouseDown={(event) => event.preventDefault()}
-                      onPointerEnter={() => setActiveIndex(idx)}
+                      // Not pointerenter: the list can open under a resting mouse, and Enter would
+                      // then pick that row instead of the first suggestion.
+                      onPointerMove={(event) => {
+                        if (event.movementX || event.movementY) setActiveIndex(idx);
+                      }}
                       onClick={() => handleSelectSuggestion(item)}
                       className={cn(
                         'flex min-h-11 cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 text-left transition-colors',

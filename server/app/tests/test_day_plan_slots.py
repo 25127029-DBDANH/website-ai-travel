@@ -12,15 +12,21 @@ from app.schemas.ai import (
     TripConceptRequest,
     TripGenerationRequest,
 )
-from app.services.activity_kinds import CONCRETE_KINDS, session_ok
+from app.services.activity_kinds import CONCRETE_KINDS, matches_kind, session_ok
+from app.services.adaptive_alternatives import find_alternatives
 from app.services.gemini_service import GeminiService, _shortlist_places
 from app.services.meal_planning import (
     Stop,
+    food_diet_ok,
+    ground_slot_plan,
     meal_sessions,
     opening_intervals,
     place_kind,
     plan_slots,
     rhythm_conflicts,
+    schedule_slots,
+    swap_candidates,
+    swap_target,
     type_key,
 )
 from app.tests.test_ai import _concept_payload, _generation_payload, _load_real_hcmc_catalog
@@ -232,7 +238,11 @@ async def test_day_override_replaces_the_template(catalog):
     slots = [*TEMPLATE, dict(day=2, session="morning", kind="park")]
     result = await GeminiService().generate_itinerary(_slot_request(slots), catalog)
     by_id = {p.place_id: p for p in catalog}
-    day2 = [place_kind(by_id[i.place_id]) for i in result.itinerary_items if i.day_number == 2]
+    day2 = [
+        place_kind(by_id[i.place_id])
+        for i in result.itinerary_items
+        if i.day_number == 2 and not i.meal
+    ]
     assert [k for k in day2 if k] == ["park"]
     assert len([i for i in result.itinerary_items if i.day_number == 1]) == 6
 
@@ -336,9 +346,12 @@ async def test_activity_availability_counts_kind_by_session(client, test_databas
         ("cafe", "cafe", '["morning", "afternoon", "evening", "night"]', "Quận 1", 4.5),
         ("bar", "entertainment", '["evening", "night"]', "Quận 1", 4.5),
         ("cinema", "entertainment", '["afternoon", "evening"]', "Quận 3", 4.5),
+        ("eat", "food", '["afternoon", "night"]', "Quận 1", 4.5),
+        ("restaurant", "food", '["morning"]', "Quận 1", 4.5),
         ("low", "cafe", '["morning"]', "Quận 1", 3.0),
     ]
     types = {"cafe": "cafe", "bar": "bar_pub", "cinema": "cinema", "low": "cafe"}
+    types.update(eat="eatery", restaurant="restaurant")
     async with sessions() as session:
         for name, category, best, district, rating in rows:
             session.add(
@@ -361,9 +374,527 @@ async def test_activity_availability_counts_kind_by_session(client, test_databas
     )
     assert response.status_code == 200, response.text
     kinds = response.json()["kinds"]
-    assert set(kinds) == set(CONCRETE_KINDS) and len(kinds) == 8
+    assert set(kinds) == set(CONCRETE_KINDS) and len(kinds) == 9
+    assert kinds["food"] == {"morning": 1, "afternoon": 1, "evening": 1}
     assert kinds["cafe"] == {"morning": 1, "afternoon": 1, "evening": 1}
     assert kinds["night"] == {"morning": 0, "afternoon": 0, "evening": 1}
     assert kinds["cinema"] == {"morning": 0, "afternoon": 0, "evening": 0}
     city = (await client.get("/api/v1/places/activity-availability")).json()["kinds"]
     assert city["cinema"] == {"morning": 0, "afternoon": 1, "evening": 1}
+
+
+@pytest.mark.parametrize("use_ai", [False, True], ids=["fallback", "mock-ai"])
+async def test_three_food_visits_are_additional_to_all_nine_meals(catalog, monkeypatch, use_ai):
+    slots = [
+        dict(day=d, session=s, kind="food")
+        for d, s in enumerate(("morning", "afternoon", "evening"), 1)
+    ]
+    slots.append(dict(day=3, session="evening", kind="any"))
+    request = _slot_request(
+        slots,
+        days=3,
+        day_start="06:30",
+        day_end="23:00",
+        districts=["Quận 1", "Quận 3"],
+        avoid_districts=["Quận 3"],
+        budget=6_000_000,
+        member_count=1,
+    )
+    service = GeminiService()
+    pool = service._apply_constraints(catalog, request)
+    plan = plan_slots(request, pool)
+    places, _ = service._slot_prompt(request, plan)
+    codes = {p.place_id: f"P{i}" for i, p in enumerate(places, 1)}
+    reply = SlotPlanResponse(
+        items=[
+            dict(slot=slot_id, place_id=codes[c.candidates[-1].place_id], note="Gợi ý từ catalog.")
+            for slot_id, c in zip(plan.slot_ids(), plan.choices, strict=True)
+        ]
+    )
+    generate = AsyncMock(return_value=reply if use_ai else None)
+    monkeypatch.setattr(service, "_generate", generate)
+    result = await service.generate_itinerary(request, catalog)
+    assert result.source == ("gemini" if use_ai else "fallback")
+    assert result.total_estimated <= request.budget
+    by_id = {p.place_id: p for p in catalog}
+    items = result.itinerary_items
+    assert len(items) == len({i.place_id for i in items}) == 13
+    for day, session in enumerate(("morning", "afternoon", "evening"), 1):
+        rows = [i for i in items if i.day_number == day]
+        assert [i.meal for i in rows if i.meal] == ["breakfast", "lunch", "dinner"]
+        (food,) = [i for i in rows if not i.meal and place_kind(by_id[i.place_id]) == "food"]
+        place = by_id[food.place_id]
+        assert food.district == "Quận 1" and not food.is_lunch
+        assert place.type_code in ("eatery", "restaurant") and session_ok(place, session)
+        assert not matches_kind(place, "any")
+        hours = opening_intervals(place.opening_hours)
+        assert not hours or any(
+            a <= _minutes(food.start_time) < _minutes(food.end_time) <= b for a, b in hours
+        )
+        assert (
+            meal_sessions([(_minutes(i.start_time), i.meal) for i in rows])[rows.index(food)]
+            == session
+        )
+        if day == 3:
+            assert rows[-1] == food and not rows[-2].meal
+    generate.assert_awaited_once()
+
+
+async def test_food_visits_respect_diet_even_with_budget_replacements(catalog, monkeypatch):
+    request = _slot_request(
+        [dict(session="afternoon", kind="food")],
+        days=1,
+        member_count=1,
+        districts=["Quận 1"],
+        dietary=["vegetarian"],
+        budget=300_000,
+    )
+    service = GeminiService()
+    monkeypatch.setattr(service, "_generate", AsyncMock(return_value=None))
+    result = await service.generate_itinerary(request, catalog)
+    assert result.total_estimated <= request.budget
+    assert len(result.itinerary_items) == 3
+    for item in result.itinerary_items:
+        place = next(p for p in catalog if p.place_id == item.place_id)
+        assert food_diet_ok(place, ["vegetarian"])
+    (visit,) = [i for i in result.itinerary_items if not i.meal]
+    assert visit.type_code in ("eatery", "restaurant")
+
+
+async def test_food_slot_falls_back_before_consuming_only_dinner(catalog, monkeypatch):
+    request = _slot_request(
+        [dict(session="afternoon", kind="food")],
+        days=1,
+        districts=["Quận 1"],
+        meals=[dict(meal="dinner", want=True)],
+    )
+    pool = [p for p in catalog if p.district == "Quận 1" and matches_kind(p, "park")]
+    only_food = next(p for p in catalog if p.district == "Quận 1" and matches_kind(p, "food"))
+    pool.append(only_food.model_copy(update={"opening_hours": [], "best_times": []}))
+    service = GeminiService()
+    monkeypatch.setattr(service, "_generate", AsyncMock(return_value=None))
+    result = await service.generate_itinerary(request, pool)
+    assert "[SLOT_FALLBACK]" in result.district_warning
+    visit, meal = result.itinerary_items
+    assert visit.meal is None and visit.type_code == "park"
+    assert meal.meal == "dinner" and meal.place_id == only_food.place_id
+
+
+def test_food_filters_best_times_diet_and_avoids_nearest_meal_cuisine(catalog):
+    base = next(p for p in catalog if p.type_code == "eatery" and p.district == "Quận 1")
+
+    def venue(pid, cuisine, times, tags):
+        return base.model_copy(
+            update=dict(
+                place_id=pid,
+                place_name=pid,
+                cuisine_code=cuisine,
+                best_times=times,
+                tags=tags,
+                opening_hours=[],
+                brand=None,
+            )
+        )
+
+    dinner = venue("dinner", "vn", ["evening"], ["Halal"])
+    different = venue("z-other", "western", ["afternoon"], ["Halal"])
+    pool = [
+        dinner,
+        different,
+        venue("same", "vn", ["afternoon"], ["Halal"]),
+        venue("wrong-diet", "western", ["afternoon"], []),
+        venue("wrong-time", "western", ["morning"], ["Halal"]),
+    ]
+    request = _slot_request(
+        [dict(session="afternoon", kind="food")],
+        days=1,
+        districts=["Quận 1"],
+        dietary=["halal"],
+        must_visit_ids=["dinner"],
+        meals=[dict(meal="dinner", want=True)],
+    )
+    plan = plan_slots(request, pool)
+    visit, meal = plan.choices
+    assert meal.candidates[0].place_id == "dinner"
+    assert [p.place_id for p in visit.candidates] == ["z-other", "same"]
+
+    result = ground_slot_plan(plan, {0: ("same", "duplicate cuisine")}, request)
+    assert result.itinerary_items[0].place_id == "z-other"
+
+
+@pytest.mark.parametrize(
+    "diet", ["vegetarian", "vegan", "halal", "no_seafood", "no_spicy", "nut_allergy"]
+)
+def test_food_activity_never_costs_a_main_meal_for_any_diet(catalog, diet):
+    request = _slot_request([dict(session="afternoon", kind="food")], dietary=[diet])
+    items = schedule_slots(request, catalog).itinerary_items
+
+    assert [i.meal for i in items if i.meal] == ["lunch", "dinner"] * 2
+    visits = [i for i in items if i.activity_kind == "food"]
+    if diet in ("no_seafood", "no_spicy"):
+        assert len(visits) == 2
+    if diet == "no_seafood":
+        assert all(i.cuisine_code != "seafood" for i in items)
+
+
+def test_generated_food_visit_has_restaurant_swaps_and_indoor_rain_options(catalog):
+    request = _slot_request([dict(session="afternoon", kind="food")], days=1, districts=["Quận 1"])
+
+    items = schedule_slots(request, catalog).itinerary_items
+    visit = next(i for i in items if not i.meal)
+    place = next(p for p in catalog if p.place_id == visit.place_id)
+    target = swap_target(
+        place,
+        meal=visit.meal,
+        start=visit.start_time,
+        end=visit.end_time,
+        food_activity=visit.activity_kind == "food",
+    )
+    assert target.meal is None
+    used = {i.place_id for i in items}
+    swaps = swap_candidates(target, catalog, used=used)
+    assert swaps and all(matches_kind(p, "food") and p.place_id not in used for p in swaps)
+    rain = find_alternatives("rain", [i.model_dump() for i in items], 1, visit.order_index, catalog)
+    assert rain and all(
+        a.match in ("type", "kind")
+        and matches_kind(a.place, "food")
+        and a.place.is_indoor
+        and a.place.place_id not in used
+        for a in rain
+    )
+
+
+def test_food_is_an_activity_even_if_only_open_during_a_declined_meal(catalog):
+    request = _slot_request(
+        [dict(session="morning", kind="food")],
+        days=1,
+        districts=["Quận 1"],
+        day_start="11:00",
+        day_end="15:00",
+        meals=[dict(meal="lunch", want=False)],
+    )
+    result = schedule_slots(request, catalog)
+    (visit,) = result.itinerary_items
+    assert visit.activity_kind == "food" and visit.meal is None and not visit.is_lunch
+    assert "11:00" <= visit.start_time < visit.end_time <= "12:00"
+    assert visit.type_code in ("eatery", "restaurant")
+    assert not result.district_warning
+
+
+async def test_food_activity_11_to_12_preserves_role_across_all_paths_while_legacy_infers_lunch(
+    authenticated_client, test_database, catalog, monkeypatch
+):
+    import importlib
+    import json
+
+    from sqlalchemy import select
+
+    from app.api.v1.endpoints import ai as ai_endpoint
+    from app.db.models import Place, Trip
+    from app.schemas.ai import SwapPicksResponse
+
+    request = _slot_request(
+        [dict(session="morning", kind="food")],
+        days=1,
+        districts=["Quận 1"],
+        day_start="11:00",
+        day_end="15:00",
+        meals=[dict(meal="lunch", want=False)],
+    )
+    (visit,) = schedule_slots(request, catalog).itinerary_items
+    assert visit.activity_kind == "food" and visit.meal is None and not visit.is_lunch
+    assert "11:00" <= visit.start_time < visit.end_time <= "12:00"
+
+    base_place = next(p for p in catalog if p.place_id == visit.place_id)
+    non_lunch_food = base_place.model_copy(
+        update=dict(
+            place_id="q1-morning-eatery",
+            place_name="Quán Sáng Muộn Q1",
+            type_code="eatery",
+            category="food",
+            is_indoor=True,
+            opening_hours=["08:00 - 22:00"],
+            best_times=["morning", "evening"],
+            meal_roles=["breakfast", "dinner"],
+            estimated_cost=max(10_000, visit.estimated_cost - 20_000),
+            brand=None,
+        )
+    )
+    lunch_restaurant = base_place.model_copy(
+        update=dict(
+            place_id="q1-lunch-rest",
+            place_name="Nhà Hàng Trưa Q1",
+            type_code="restaurant",
+            category="food",
+            is_indoor=True,
+            opening_hours=["10:00 - 22:00"],
+            best_times=["morning", "afternoon", "evening"],
+            meal_roles=["lunch", "dinner"],
+            estimated_cost=visit.estimated_cost + 30_000,
+            brand=None,
+        )
+    )
+    lunch_eatery = base_place.model_copy(
+        update=dict(
+            place_id="q1-lunch-eatery",
+            place_name="Quán Trưa Q1",
+            type_code="eatery",
+            category="food",
+            is_indoor=True,
+            opening_hours=["10:00 - 22:00"],
+            best_times=["morning", "afternoon"],
+            meal_roles=["lunch"],
+            estimated_cost=visit.estimated_cost + 10_000,
+            brand=None,
+        )
+    )
+    indoor_museum = base_place.model_copy(
+        update=dict(
+            place_id="q1-museum",
+            place_name="Bảo Tàng Q1",
+            type_code="museum",
+            category="culture",
+            is_indoor=True,
+            opening_hours=["08:00 - 17:00"],
+            best_times=["morning", "afternoon"],
+            meal_roles=[],
+            brand=None,
+        )
+    )
+    test_pool = [
+        base_place.model_copy(update=dict(opening_hours=["08:00 - 22:00"], is_indoor=False)),
+        non_lunch_food,
+        lunch_restaurant,
+        lunch_eatery,
+        indoor_museum,
+    ]
+
+    _, sessions = test_database
+    async with sessions() as session:
+        for p in test_pool:
+            session.add(
+                Place(
+                    id=p.place_id,
+                    name=p.place_name,
+                    address=p.address or "1 Lê Lợi",
+                    district=p.district,
+                    latitude=p.latitude,
+                    longitude=p.longitude,
+                    category=p.category,
+                    type_code=p.type_code,
+                    is_indoor=p.is_indoor,
+                    open_time="08:00",
+                    close_time="22:00",
+                    best_times=json.dumps(p.best_times or []),
+                    meal_roles=json.dumps(p.meal_roles) if p.meal_roles else None,
+                    entry_fee_vnd=p.estimated_cost,
+                    average_rating=4.6,
+                    is_active=True,
+                )
+            )
+        await session.commit()
+
+    application = importlib.import_module("main").app
+    prev_service = getattr(application.state, "gemini_service", None)
+    application.state.gemini_service = GeminiService(api_key=None)
+    monkeypatch.setattr(ai_endpoint, "_load_catalog", AsyncMock(return_value=test_pool))
+    prompts: list[str] = []
+
+    async def fake_swap_ai(prompt: str, model, **_):
+        prompts.append(prompt)
+        line = next(ln for ln in prompt.splitlines() if ln.strip().startswith("S1 "))
+        codes = line.split(": ", 1)[1].split()
+        return SwapPicksResponse.model_validate(
+            {
+                "stops": [
+                    {"stop": "S1", "options": [{"id": c, "why": f"Chọn {c}"} for c in codes[:3]]}
+                ]
+            }
+        )
+
+    monkeypatch.setattr(GeminiService, "_generate", AsyncMock(side_effect=fake_swap_ai))
+
+    try:
+
+        def assert_food_activity(stop: dict) -> None:
+            assert stop.get("activity_kind") == "food"
+            assert stop.get("meal") is None
+            assert stop.get("is_lunch") is False
+
+        stored_visit = {**visit.model_dump(mode="json"), "is_indoor": False}
+        # 1. Lưu + Đọc lại
+        created = await authenticated_client.post(
+            "/api/v1/trips/",
+            json={
+                "title": "Ẩm thực 11h",
+                "days": 1,
+                "budget": 2_000_000,
+                "itinerary_items": [stored_visit],
+            },
+        )
+        assert created.status_code == 201, created.text
+        trip_id = created.json()["id"]
+
+        loaded = await authenticated_client.get(f"/api/v1/trips/{trip_id}")
+        assert loaded.status_code == 200
+        loaded_stop = loaded.json()["itinerary_items"][0]
+        assert_food_activity(loaded_stop)
+
+        # 2. Link chia sẻ
+        share_res = await authenticated_client.post(f"/api/v1/trips/{trip_id}/share")
+        assert share_res.status_code == 200
+        token = share_res.json()["token"]
+        shared = await authenticated_client.get(f"/api/v1/trips/shared/{token}")
+        assert shared.status_code == 200
+        assert_food_activity(shared.json()["itinerary_items"][0])
+
+        # 3. Clone trực tiếp & Clone từ link chia sẻ
+        for clone_url in (f"/api/v1/trips/{trip_id}/clone", f"/api/v1/trips/shared/{token}/clone"):
+            cloned = await authenticated_client.post(clone_url)
+            assert cloned.status_code == 200, cloned.text
+            cloned_detail = await authenticated_client.get(f"/api/v1/trips/{cloned.json()['id']}")
+            assert cloned_detail.status_code == 200
+            assert_food_activity(cloned_detail.json()["itinerary_items"][0])
+
+        # 4. Tải sẵn lựa chọn thay thế (swap-prefetch)
+        prefetched = await authenticated_client.post(
+            "/api/v1/ai/swap-prefetch", json={"trip_id": trip_id}
+        )
+        assert prefetched.status_code == 200, prefetched.text
+        s1_line = next(ln for ln in prompts[-1].splitlines() if ln.strip().startswith("S1 "))
+        assert " · lunch · " not in s1_line
+        pf_alts = prefetched.json()["items"][0]["alternatives"]
+        assert {a["place_id"] for a in pf_alts} <= {
+            "q1-morning-eatery",
+            "q1-lunch-rest",
+            "q1-lunch-eatery",
+        }
+        assert "q1-morning-eatery" in {a["place_id"] for a in pf_alts}
+        async with sessions() as session:
+            trip_row = await session.scalar(select(Trip).where(Trip.id == trip_id))
+            cache_stop = json.loads(trip_row.swap_options_json)["stops"][visit.place_id]
+        assert cache_stop["meal"] is None
+
+        # 5. Đổi quán trực tiếp (/ai/swap + PUT /trips/{id})
+        direct_swap = await authenticated_client.post(
+            "/api/v1/ai/swap", json={"trip_id": trip_id, "current_item": loaded_stop}
+        )
+        assert direct_swap.status_code == 200, direct_swap.text
+        s1_swap_line = next(ln for ln in prompts[-1].splitlines() if ln.strip().startswith("S1 "))
+        assert " · lunch · " not in s1_swap_line
+        chosen_swap = direct_swap.json()["alternatives"][0]
+        assert chosen_swap["category"] == "food"
+        swapped_item = {
+            **loaded_stop,
+            "place_id": chosen_swap["place_id"],
+            "place_name": chosen_swap["place_name"],
+        }
+        updated = await authenticated_client.put(
+            f"/api/v1/trips/{trip_id}", json={"itinerary_items": [swapped_item]}
+        )
+        assert updated.status_code == 200, updated.text
+        reloaded = await authenticated_client.get(f"/api/v1/trips/{trip_id}")
+        assert_food_activity(reloaded.json()["itinerary_items"][0])
+
+        # 6. Trời mưa (/transit/alternatives payload như client + /transit/adapt)
+        client_alt_item = {
+            k: loaded_stop[k]
+            for k in (
+                "day_number",
+                "order_index",
+                "place_id",
+                "place_name",
+                "category",
+                "district",
+                "latitude",
+                "longitude",
+                "start_time",
+                "end_time",
+                "time_slot",
+                "estimated_cost",
+                "is_indoor",
+                "visited",
+                "is_lunch",
+                "activity_kind",
+            )
+            if k in loaded_stop and loaded_stop[k] is not None
+        }
+        rain_alts = await authenticated_client.post(
+            "/api/v1/transit/alternatives",
+            json={
+                "mode": "rain",
+                "day_number": 1,
+                "target_order_index": 1,
+                "items": [client_alt_item],
+            },
+        )
+        assert rain_alts.status_code == 200, rain_alts.text
+        rain_options = rain_alts.json()["targets"][0]["alternatives"]
+        assert rain_options
+        assert all(
+            a["is_indoor"] and a["match"] in ("type", "kind") and a["category"] == "food"
+            for a in rain_options
+        )
+        assert "q1-morning-eatery" in {a["place_id"] for a in rain_options}
+
+        adapted = await authenticated_client.post(
+            "/api/v1/transit/adapt",
+            json={
+                "items": [loaded_stop],
+                "day_number": 1,
+                "is_raining": True,
+                "replace_outdoor": False,
+            },
+        )
+        assert adapted.status_code == 200, adapted.text
+        assert_food_activity(adapted.json()["items"][0])
+
+        # 7. Chuyến cũ không có activity_kind lẫn meal vẫn suy bữa trưa từ khung giờ 11:00–12:00
+        legacy_stop = {
+            k: v for k, v in stored_visit.items() if k not in ("activity_kind", "meal", "is_lunch")
+        }
+        legacy_created = await authenticated_client.post(
+            "/api/v1/trips/",
+            json={
+                "title": "Chuyến cũ 11h",
+                "days": 1,
+                "budget": 2_000_000,
+                "itinerary_items": [legacy_stop],
+            },
+        )
+        assert legacy_created.status_code == 201
+        legacy_id = legacy_created.json()["id"]
+        legacy_loaded = (await authenticated_client.get(f"/api/v1/trips/{legacy_id}")).json()[
+            "itinerary_items"
+        ][0]
+        assert legacy_loaded["meal"] == "lunch" and legacy_loaded["is_lunch"] is True
+
+        legacy_share = (await authenticated_client.post(f"/api/v1/trips/{legacy_id}/share")).json()[
+            "token"
+        ]
+        legacy_public = (
+            await authenticated_client.get(f"/api/v1/trips/shared/{legacy_share}")
+        ).json()["itinerary_items"][0]
+        assert legacy_public["meal"] == "lunch" and legacy_public["is_lunch"] is True
+
+        legacy_pf = await authenticated_client.post(
+            "/api/v1/ai/swap-prefetch", json={"trip_id": legacy_id}
+        )
+        assert legacy_pf.status_code == 200
+        legacy_pf_ids = {a["place_id"] for a in legacy_pf.json()["items"][0]["alternatives"]}
+        assert "q1-morning-eatery" not in legacy_pf_ids
+        async with sessions() as session:
+            legacy_row = await session.scalar(select(Trip).where(Trip.id == legacy_id))
+            legacy_cache = json.loads(legacy_row.swap_options_json)["stops"][visit.place_id]
+        assert legacy_cache["meal"] == "lunch"
+
+        legacy_rain = await authenticated_client.post(
+            "/api/v1/transit/alternatives",
+            json={"mode": "rain", "day_number": 1, "target_order_index": 1, "items": [legacy_stop]},
+        )
+        assert legacy_rain.status_code == 200
+        legacy_rain_opts = legacy_rain.json()["targets"][0]["alternatives"]
+        assert legacy_rain_opts and all(a["match"] == "meal" for a in legacy_rain_opts)
+        assert "q1-morning-eatery" not in {a["place_id"] for a in legacy_rain_opts}
+    finally:
+        application.state.gemini_service = prev_service

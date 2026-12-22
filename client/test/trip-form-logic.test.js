@@ -229,8 +229,8 @@ test('applyParsedToForm fills fields and reverts untouched fields on re-parse', 
   assert.equal(first.form.group_size, 4);
   assert.equal(first.form.budget, 3_000_000);
   assert.deepEqual(first.form.dietary, ['vegetarian']);
-  // T-207: preferences của parser thành gợi ý kind cho mẫu chung (food → dessert, cafe → cafe).
-  assert.deepEqual(plan(first.form), [['sightseeing'], ['dessert'], ['cafe']]);
+  // T-207: preferences của parser thành gợi ý kind cho mẫu chung (food → food, cafe → cafe).
+  assert.deepEqual(plan(first.form), [['sightseeing'], ['food'], ['cafe']]);
   assert.equal(first.form.activity_slots_custom, true);
 
   // Second parse without budget reverts previous untouched parse cleanly
@@ -409,7 +409,7 @@ test('T-168: 8 regression sentences cover Q10/Q11, unsupported districts, multi-
   assert.equal(p4.companions, 'family');
   assert.deepEqual(p4.preferences, ['food']);
   const f4 = applyParsedToForm(defaultTripForm(), p4);
-  assert.deepEqual(plan(f4.form), [['sightseeing'], ['dessert'], ['night']]);
+  assert.deepEqual(plan(f4.form), [['sightseeing'], ['food'], ['night']]);
 
   const p4b = parseTripSentence('Không muốn đi chùa, ko thích mua sắm, không cần cà phê, tránh quán bar', NOW);
   assert.deepEqual(p4b.preferences, []);
@@ -494,7 +494,7 @@ test('T-168: 8 regression sentences cover Q10/Q11, unsupported districts, multi-
   assert.equal(f8.form.companions, 'friends');
   assert.equal(f8.form.group_size, 4);
   assert.equal(f8.form.budget, 3_000_000);
-  assert.deepEqual(plan(f8.form), [['sightseeing'], ['dessert'], ['night']]);
+  assert.deepEqual(plan(f8.form), [['sightseeing'], ['food'], ['night']]);
 });
 
 test('T-200: 7 active districts accept Bình Thạnh & Thủ Đức and strip unsupported Q7 across parser, request, and StepFinetune', () => {

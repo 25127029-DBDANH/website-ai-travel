@@ -31,6 +31,8 @@ import {
   INTERESTS,
   LEGACY_PREFERENCE_INTERESTS,
   MAX_INTERESTS,
+  parseTimeToMinutes,
+  validateDayHours,
   normalizeCompanion,
   normalizeTransportMode,
   paceFromEnergy,
@@ -40,6 +42,7 @@ import {
 import { isValidSouthVnCoord } from './geoApi.js';
 import { knownStartCoords } from './startLocation.js';
 
+export { MIN_DAY_HOURS_MINUTES, parseTimeToMinutes, validateDayHours } from './tripOptions.js';
 export { AI_TRANSPORT_MODE, CATALOG_DISTRICTS, clampGroupSize, PLACES_PER_DAY_BY_PACE };
 
 function allowedDistricts(districtRows) {
@@ -56,7 +59,6 @@ export const DEFAULT_BUDGET_VND = 3_000_000;
 export const FORM_DIETARY = ['vegetarian', 'vegan', 'no_seafood', 'no_spicy', 'nut_allergy'];
 export const MAX_AVOID_DISTRICTS = 3;
 export const MAX_MUST_VISIT = 5;
-export const MIN_DAY_HOURS_MINUTES = 240;
 export const GROUP_COMPANIONS = ['family', 'friends'];
 export const LONG_TRIP_DAYS = 5;
 
@@ -186,6 +188,10 @@ export function migrateLegacyForm(form) {
   return next;
 }
 
+export function quickSampleTravelDate(selectedDate, now = new Date()) {
+  return selectedDate || addDateDays(hcmcDate(now), 1);
+}
+
 export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta = null) {
   return keys
     .map((key) => {
@@ -224,8 +230,10 @@ export function describeFilledFields(keys, form, t, formatVndFn, lang, parseMeta
           return t('form.field.dietary', {
             value: form.dietary.map((item) => t(`form.option.dietary.${item}`)).join(', ')
           });
+        case 'day_start':
+          return t('form.field.day_hours', { start: form.day_start, end: form.day_end });
         case 'travel_date':
-          return form.travel_date ? t('form.field.travel_date', { value: form.travel_date }) : null;
+          return form.travel_date ? t('form.field.travel_date', { value: lang === 'vi' ? form.travel_date.split('-').reverse().join('/') : form.travel_date }) : null;
         case 'has_children':
           return form.has_children ? t('form.field.has_children') : null;
         case 'has_elderly':
@@ -451,6 +459,10 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
     patch.start_lng = coords?.lng ?? null;
   }
   if (parsed.days) patch.days = parsed.days;
+  if (parsed.day_start && parsed.day_end) {
+    patch.day_start = parsed.day_start;
+    patch.day_end = parsed.day_end;
+  }
   if (parsed.travel_date) patch.travel_date = parsed.travel_date;
   if (parsed.has_children) patch.has_children = true;
   if (parsed.has_elderly) patch.has_elderly = true;
@@ -506,6 +518,7 @@ export const PARSE_REVERT_GROUPS = [
   ['companions', 'group_size'],
   ['start_location', 'start_lat', 'start_lng'],
   ['transport_mode', 'transport_manual'],
+  ['day_start', 'day_end'],
   ['activity_slots', 'activity_slots_custom']
 ];
 
@@ -532,9 +545,14 @@ export function applyParsedToForm(form, parsed, lastParse = null, districtRows) 
   }
 
   const patch = parsedPatch(parsed, districtRows, base);
+  if (lastParse?.after?.day_start &&
+      (form.day_start !== lastParse.after.day_start || form.day_end !== lastParse.after.day_end)) {
+    delete patch.day_start;
+    delete patch.day_end;
+  }
   const displayKeys = Object.keys(patch).filter(
     (key) =>
-      key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng' && key !== 'activity_slots_custom'
+      key !== 'day_end' && key !== 'transport_manual' && key !== 'start_lat' && key !== 'start_lng' && key !== 'activity_slots_custom'
   );
   const next = { ...base, ...patch };
   const revertKeys = Object.keys(patch);
@@ -549,15 +567,6 @@ export function applyParsedToForm(form, parsed, lastParse = null, districtRows) 
       budget_per_person: parsed.budget_is_per_person ? parsed.budget_per_person : null
     }
   };
-}
-
-export function parseTimeToMinutes(value) {
-  const match = String(value || '').trim().match(/^(\d{2}):(\d{2})$/);
-  if (!match) return null;
-  const hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
-  return hours * 60 + minutes;
 }
 
 export function isValidTravelDate(dateStr, now = new Date()) {
@@ -580,25 +589,6 @@ export function isValidTravelDate(dateStr, now = new Date()) {
   const minDate = addDateDays(today, -1);
   const maxDate = addDateDays(today, 365);
   return value >= minDate && value <= maxDate;
-}
-
-export function validateDayHours(dayStart, dayEnd) {
-  const start = String(dayStart || '').trim();
-  const end = String(dayEnd || '').trim();
-  if (!start && !end) return {};
-  if (start && !end) return { day_end: 'day_hours_incomplete' };
-  if (!start && end) return { day_start: 'day_hours_incomplete' };
-
-  const startMins = parseTimeToMinutes(start);
-  const endMins = parseTimeToMinutes(end);
-  const errors = {};
-  if (startMins === null) errors.day_start = 'day_hours';
-  if (endMins === null) errors.day_end = 'day_hours';
-  if (Object.keys(errors).length > 0) return errors;
-  if (endMins - startMins < MIN_DAY_HOURS_MINUTES) {
-    return { day_end: 'day_hours_min' };
-  }
-  return {};
 }
 
 export function normalizeDaySchedules(daySchedules, days = 14) {

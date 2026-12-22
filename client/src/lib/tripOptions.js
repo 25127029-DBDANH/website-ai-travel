@@ -142,13 +142,15 @@ export function clampGroupSize(companions, size) {
   return Math.min(20, Math.max(2, value));
 }
 
+const hcmcCalendar = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
 export function hcmcDate(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit'
-  }).formatToParts(now);
+  const parts = hcmcCalendar.formatToParts(now);
   const part = (type) => parts.find((value) => value.type === type).value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
@@ -214,10 +216,41 @@ export function hasParsedTripContent(parsed) {
         parsed.district ||
         parsed.districts?.length ||
         parsed.pace ||
+        (parsed.day_start && parsed.day_end) ||
         parsed.travel_date ||
         parsed.has_children ||
         parsed.has_elderly ||
         parsed.dietary?.length ||
         parsed.avoid_districts?.length)
   );
+}
+
+export const MIN_DAY_HOURS_MINUTES = 240;
+
+export function parseTimeToMinutes(value) {
+  const match = String(value || '').trim().match(/^(\d{2}):(\d{2})$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
+  return hours * 60 + minutes;
+}
+
+export function validateDayHours(dayStart, dayEnd) {
+  const start = String(dayStart || '').trim();
+  const end = String(dayEnd || '').trim();
+  if (!start && !end) return {};
+  if (start && !end) return { day_end: 'day_hours_incomplete' };
+  if (!start && end) return { day_start: 'day_hours_incomplete' };
+
+  const startMins = parseTimeToMinutes(start);
+  const endMins = parseTimeToMinutes(end);
+  const errors = {};
+  if (startMins === null) errors.day_start = 'day_hours';
+  if (endMins === null) errors.day_end = 'day_hours';
+  if (Object.keys(errors).length > 0) return errors;
+  if (endMins - startMins < MIN_DAY_HOURS_MINUTES) {
+    return { day_end: 'day_hours_min' };
+  }
+  return {};
 }

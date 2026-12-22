@@ -249,7 +249,8 @@ export function rankBudgetOptions(targets, dayItems, options = {}) {
 
 const REQUEST_FIELDS = [
   'day_number', 'order_index', 'place_id', 'place_name', 'category', 'district', 'latitude', 'longitude',
-  'start_time', 'end_time', 'time_slot', 'estimated_cost', 'is_indoor', 'visited', 'meal', 'is_lunch'
+  'start_time', 'end_time', 'time_slot', 'estimated_cost', 'is_indoor', 'visited', 'meal', 'is_lunch',
+  'activity_kind'
 ];
 
 /** The fields /transit/alternatives needs; never check-in photos or notes. */

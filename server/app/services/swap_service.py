@@ -115,7 +115,11 @@ def _cached(
     brands: set[str],
 ) -> list[tuple[PlaceResponse, str]] | None:
     """Cached options that still fit, or None when the stop must be computed again."""
-    if not isinstance(entry, dict) or entry.get("meal") != target.meal:
+    if (
+        not isinstance(entry, dict)
+        or entry.get("meal") != target.meal
+        or bool(entry.get("food_activity")) != target.food_activity
+    ):
         return None
     saved = entry.get("options")
     if not isinstance(saved, list) or not saved:
@@ -181,6 +185,7 @@ async def _prefetch(
                 start=item.get("start_time"),
                 end=item.get("end_time"),
                 near=_neighbours(day_items, index),
+                activity_kind=item.get("activity_kind"),
             )
             brands = {
                 brand
@@ -228,6 +233,7 @@ async def _prefetch(
     stored = {
         place_id: {
             "meal": target.meal,
+            **({"food_activity": True} if target.food_activity else {}),
             "source": results[place_id][1],
             "options": [[place.place_id, why] for place, why in results[place_id][0]],
         }

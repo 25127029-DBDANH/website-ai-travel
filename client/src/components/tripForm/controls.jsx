@@ -278,6 +278,24 @@ export function SubmitLabel({ submitting, submissionStage, t }) {
   );
 }
 
+// Khung thanh hành động cuối form wizard. Khi alwaysSticky=true thì dính đáy ở mọi độ rộng (kể cả lg).
+export function WizardFooterBar({ alwaysSticky = false, className, children }) {
+  return (
+    <div
+      data-wizard-footer="true"
+      className={cn(
+        'sticky bottom-0 z-10 -mx-4 rounded-b-3xl border-t border-vn-rule bg-vn-paper-hi px-4 pt-3 sm:-mx-6 sm:px-6',
+        alwaysSticky
+          ? 'mt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_20px_-16px_rgba(24,20,17,0.18)] sm:pt-3.5 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]'
+          : 'mt-5 safe-bottom lg:static lg:mx-0 lg:rounded-none lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-4',
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 // Thanh hành động của wizard. Trên mobile dính đáy và chứa luôn thẻ tóm tắt (summarySlot).
 export function WizardFooter({
   submitting,
@@ -290,7 +308,7 @@ export function WizardFooter({
   t
 }) {
   return (
-    <div className="sticky bottom-0 z-10 -mx-4 mt-5 rounded-b-3xl border-t border-vn-rule bg-vn-paper-hi px-4 pt-3 safe-bottom sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:rounded-none lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-4">
+    <WizardFooterBar>
       {summarySlot}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" onClick={onBack} className="btn-secondary min-h-11 px-4 text-sm">
@@ -322,6 +340,6 @@ export function WizardFooter({
           )}
         </div>
       </div>
-    </div>
+    </WizardFooterBar>
   );
 }

@@ -1,5 +1,6 @@
 import { ChevronUp, MapPinned, Pencil } from 'lucide-react';
 import { cn } from '../../lib/cn.js';
+import { formatTravelDate } from '../../lib/dateTimeInput.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 import { formActivitySlots, overrideDays, sessionKinds, SESSIONS } from '../../lib/activityKinds.js';
@@ -33,7 +34,7 @@ function buildRows(form, t, lang, budgetDraft = null) {
   );
   const timeParts = [
     t('common.days', { count: form.days }),
-    form.travel_date || t('form.review.flexibleDate'),
+    formatTravelDate(form.travel_date, lang) || form.travel_date || t('form.review.flexibleDate'),
     dayHoursSummaryText(form, t)
   ].filter(Boolean);
   const groupTags = [

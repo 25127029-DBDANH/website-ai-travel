@@ -5,7 +5,8 @@ import {
   clampGroupSize,
   COMPANION_ALIAS,
   DISTRICTS,
-  hcmcDate
+  hcmcDate,
+  validateDayHours
 } from './tripOptions.js';
 
 function normalize(value) {
@@ -239,13 +240,14 @@ const WORD_NUMBERS = { một: 1, mot: 1, one: 1, hai: 2, two: 2, ba: 3, three: 3
 const WORD_DAYS_PATTERN =
   /(?:^|[^\p{L}\d])(thứ\s+|thu\s+|mười\s+|muoi\s+)?(một|mot|one|hai|two|ba|three|bốn|bon|four|năm|five|sáu|bảy|tám|chín|mười)[\s-]+(?:ngày|ngay|days?)(?!\p{L}|\s*\d{1,2}\s*[/-]\s*\d)/giu;
 
-function parseDays(text, raw) {
+function parseDays(text, raw, range = null) {
   const dayMatch =
     text.match(/(?:^|[^/\w])(\d{1,2})\s*(?:(?!(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|one|two|three|four|five|moi|per|each|a)\s)[a-z]+\s+){0,2}?(?:day|days|ngay)\b/i) ||
-    text.match(/\b(?:day|days|ngay)\s*(\d{1,2})(?!\s*[/:-]\s*\d|\s*(?:gio|thang)\b)\b/i);
+    text.match(/\b(?:day|days|ngay)\s*(\d{1,2})(?!\s*[/.:-]\s*\d|\s*(?:gio|thang)\b)\b/i);
   if (dayMatch) {
     const value = Number(dayMatch[1]);
     if (value >= 1 && value <= 14) return value;
+    if (range && !/^(?:day|days|ngay)\b/.test(dayMatch[0])) return null;
   }
 
   const nightMatch =
@@ -260,6 +262,7 @@ function parseDays(text, raw) {
     if (!prefix) return WORD_NUMBERS[word.toLowerCase()];
   }
 
+  if (range) return range.days;
   if (/\b(weekend|cuoi tuan)\b/i.test(text)) return 2;
   return null;
 }
@@ -592,37 +595,105 @@ const THIS_WEEKDAY_PATTERNS = [
   [/\b(thu\s*6\s*nay|thu\s*sau\s*nay|this friday)\b/, 5]
 ];
 
-function parseTravelDate(text, now) {
-  const todayStr = hcmcDate(now);
+const MONTH_NAMES = 'january february march april may june july august september october november december'.split(' ');
+const monthWord = MONTH_NAMES.map(name => name.length === 3 ? name : name.slice(0, 3) + '(?:' + name.slice(3) + ')?').join('|');
+const englishDate = new RegExp('\\b(?:(' + monthWord + ')\\s+(\\d{1,2})|(\\d{1,2})\\s+(' + monthWord + '))(?:,?\\s+(\\d{4}))?\\b(?!\\s*(?:days?|nights?|people|persons?|adults?|kids|hours?)\\b)');
 
+function calendarDate(today, day, month, year) {
+  if (year) return formatCalendarDate(Number(year), Number(month), Number(day));
+  const currentYear = Number(today.slice(0, 4));
+  const candidate = formatCalendarDate(currentYear, Number(month), Number(day));
+  return candidate && candidate >= today ? candidate : formatCalendarDate(currentYear + 1, Number(month), Number(day));
+}
+
+function dateRange(text, today) {
+  const range = text.match(/\b(\d{1,2})(?:\/(\d{1,2}))?\s*(?:-|den|ve|toi)\s*(\d{1,2})\/(\d{1,2})\b(?!\/)/);
+  if (!range) return null;
+  const startMonth = Number(range[2] || range[4]);
+  const endMonth = Number(range[4]);
+  const start = calendarDate(today, range[1], startMonth);
+  const endYear = Number(start?.slice(0, 4)) + Number(endMonth < startMonth);
+  const end = formatCalendarDate(endYear, endMonth, Number(range[3]));
+  const length = start && end ? (Date.parse(end) - Date.parse(start)) / 86400000 + 1 : 0;
+  return { start, days: length >= 1 && length <= 14 ? length : null, match: range[0] };
+}
+
+// Require a clock marker so dates, prices and bare counts cannot become hours.
+const clockToken = /\b(\d{1,2})(?::(\d{2})|\s*(?:gio|h)(?:\s*(?:(\d{1,2})|(ruoi)))?|(?=\s*(?:am|pm)\b))(?:\s*(sang|trua|chieu|toi(?!\s+\d)|dem|am|pm)\b)?\b/g;
+
+function clockMinutes(hit) {
+  let hour = Number(hit[1]);
+  const minute = Number(hit[2] || hit[3] || (hit[4] ? 30 : 0));
+  const period = hit[5];
+  if (hour > 23 || minute > 59 || (period && (hour < 1 || hour > 12))) return NaN;
+  if (period) {
+    hour %= 12;
+    if (['pm','chieu','toi','trua','dem'].includes(period) && !(period === 'dem' && Number(hit[1]) === 12)) hour += 12;
+  }
+  return hour * 60 + minute;
+}
+
+function parseHours(text) {
+  const hits = [...text.matchAll(clockToken)];
+  for (const [i, hit] of hits.entries()) {
+    const prefix = text.slice(0, hit.index);
+    if (/\b(?:trong|choi|mo cua|for)\s*$/.test(prefix)) continue;
+    const next = hits[i + 1];
+    const gap = next && text.slice(hit.index + hit[0].length, next.index).trim();
+    let start = 8 * 60 + 30;
+    let end = 21 * 60;
+    if (next && /^(?:-|–|den|toi|to|until|ket thuc)$/.test(gap)) {
+      start = clockMinutes(hit);
+      end = clockMinutes(next);
+      if (!next[5] && end <= start && end + 720 < 1440) end += 720;
+    } else if (/\b(?:den|toi|ket thuc|until)\s*$/.test(prefix)) {
+      end = clockMinutes(hit);
+    } else if (hit[4] || /\b(?:tu|luc|bat dau|from|at)\s*$/.test(prefix)) {
+      start = clockMinutes(hit);
+    } else continue;
+    const format = mins => [Math.floor(mins / 60), mins % 60].map(n => String(n).padStart(2, '0')).join(':');
+    const day_start = format(start);
+    const day_end = format(end);
+    return Object.keys(validateDayHours(day_start, day_end)).length ? {} : { day_start, day_end };
+  }
+  return {};
+}
+
+function parseTravelDate(sentence, todayStr) {
+  const text = sentence.replace(/\b(mo|mo cua|open|phuc vu)\s+24\/7\b/g, '$1');
   const iso = text.match(/\b(\d{4})-(\d{2})-(\d{2})\b/);
   if (iso) {
     return formatCalendarDate(Number(iso[1]), Number(iso[2]), Number(iso[3]));
   }
 
-  const localFull = text.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/);
+  const localFull = text.match(/\b(\d{1,2})([/.-])(\d{1,2})\2(\d{4})\b/);
   if (localFull) {
-    return formatCalendarDate(Number(localFull[3]), Number(localFull[2]), Number(localFull[1]));
+    return formatCalendarDate(Number(localFull[4]), Number(localFull[3]), Number(localFull[1]));
+  }
+
+  const vietnamese = text.match(/\b(\d{1,2})\s+thang\s+(\d{1,2})(?:\s+nam\s+(\d{4}))?\b/);
+  if (vietnamese) return calendarDate(todayStr, vietnamese[1], vietnamese[2], vietnamese[3]);
+  const english = text.match(englishDate);
+  if (english) {
+    const month = MONTH_NAMES.findIndex(name => name.startsWith(english[1] || english[4])) + 1;
+    return calendarDate(todayStr, english[2] || english[3], month, english[5]);
   }
 
   const localShort = text.match(/(?:^|[^0-9/])(?:ngay\s*)?(\d{1,2})\/(\d{1,2})(?!\s*\/\s*\d)\b(\s*,?\s*(?:nam\s+(?:sau|toi)|next\s+year)\b)?/);
   if (localShort) {
-    const day = Number(localShort[1]);
-    const month = Number(localShort[2]);
-    const todayYear = Number(todayStr.slice(0, 4));
-    if (localShort[3]) return formatCalendarDate(todayYear + 1, month, day);
-    const thisYearDate = formatCalendarDate(todayYear, month, day);
-    if (thisYearDate) {
-      return thisYearDate >= todayStr ? thisYearDate : formatCalendarDate(todayYear + 1, month, day);
-    }
-    const nextYearDate = formatCalendarDate(todayYear + 1, month, day);
-    if (nextYearDate) return nextYearDate;
+    const year = localShort[3] ? Number(todayStr.slice(0, 4)) + 1 : undefined;
+    return calendarDate(todayStr, localShort[1], localShort[2], year);
   }
 
   for (const [pattern, dow] of THIS_WEEKDAY_PATTERNS) {
     if (pattern.test(text)) return nextWeekdayDate(todayStr, dow);
   }
 
+  if (/\bthu\s*(?:7|bay)\s+tuan sau\b/.test(text)) {
+    const dow = new Date(todayStr).getUTCDay() || 7;
+    return addDateDays(todayStr, 13 - dow);
+  }
+  if (/\b(ngay mot|ngay kia|day after tomorrow)\b/.test(text)) return addDateDays(todayStr, 2);
   if (/\b(tomorrow|ngay mai)\b/.test(text)) return addDateDays(todayStr, 1);
   if (/\b(today|hom nay)\b/.test(text)) return todayStr;
   return null;
@@ -674,8 +745,11 @@ export function parseTripSentence(sentence, now = new Date()) {
     }
   }
 
+  const today = hcmcDate(now);
+  const range = dateRange(normalized, today);
   return {
-    days: parseDays(normalized, raw),
+    ...parseHours(normalized),
+    days: parseDays(range ? normalized.replace(range.match, ' ') : normalized, raw, range),
     budget,
     budget_is_per_person,
     budget_per_person,
@@ -683,7 +757,7 @@ export function parseTripSentence(sentence, now = new Date()) {
     companions,
     transportation,
     pace: firstMatching(normalized, PACE_PATTERNS),
-    travel_date: parseTravelDate(normalized, now),
+    travel_date: range ? range.start : parseTravelDate(normalized, today),
     has_children,
     has_elderly,
     group_size,

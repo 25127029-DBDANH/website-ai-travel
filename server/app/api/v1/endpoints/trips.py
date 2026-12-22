@@ -19,6 +19,7 @@ from sqlalchemy.orm import defer
 from app.core.dependencies import TripOwner, get_current_user, get_owner
 from app.db.models import Trip, User
 from app.db.session import get_db
+from app.schemas.ai import MEAL_WINDOWS
 from app.schemas.trip import (
     COMPANION_MAX_JSON_CHARS,
     BudgetSummary,
@@ -58,9 +59,15 @@ def _parse_items(trip: Trip) -> list[dict]:
 
 
 def _with_meal(item: dict) -> dict:
-    if not any(field in item for field in ("start_time", "meal", "is_lunch")):
+    if not any(field in item for field in ("start_time", "meal", "is_lunch", "activity_kind")):
         return item
-    meal = meal_at(item.get("category"), item.get("start_time"))
+    raw_meal = item.get("meal")
+    if raw_meal in MEAL_WINDOWS:
+        meal = raw_meal
+    elif item.get("activity_kind"):
+        meal = None
+    else:
+        meal = meal_at(item.get("category"), item.get("start_time"))
     return {**item, "meal": meal, "is_lunch": meal == "lunch"}
 
 
@@ -688,7 +695,7 @@ async def update_trip_item(
             and ("note" not in updates or updates["note"] == item.get("checkin_note"))
         )
         if is_idempotent_retry:
-            return {"items": items}
+            return {"items": [_with_meal(value) for value in items]}
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="ITEM_VISITED_LOCKED",
@@ -717,7 +724,7 @@ async def update_trip_item(
     trip.updated_at = utc_now()
     await db.flush()
     await db.commit()
-    return {"items": items}
+    return {"items": [_with_meal(value) for value in items]}
 
 
 # ---------------------------------------------------------------------------

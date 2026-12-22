@@ -12,6 +12,8 @@ import {
   emptyActivityDays,
   interestsFromSlots,
   isKindAvailable,
+  kindsFromInterests,
+  kindsFromPreferences,
   normalizeAvailability,
   preferencesFromSlots,
   sanitizeActivitySlots,
@@ -24,7 +26,9 @@ import {
   templateFromKinds,
   validateActivitySlots
 } from '../src/lib/activityKinds.js';
-import { isMealCustomized, mealPreference } from '../src/lib/mealPlanning.js';
+import { isMealCustomized, itineraryMeal, mealPreference } from '../src/lib/mealPlanning.js';
+import { toAlternativeRequestItem, toCatalogReplacement } from '../src/lib/itineraryAdaptive.js';
+import { swapItemsSignature } from '../src/lib/swapOptions.js';
 import { buildAiRequest, daysPatch, defaultTripForm, describeFilledFields } from '../src/lib/tripFormLogic.js';
 import { validateStep } from '../src/lib/tripWizardLogic.js';
 
@@ -40,11 +44,22 @@ const { api, setUseBackend, resetActivityAvailabilitySupport } = await import('.
 const SESSIONS = ['morning', 'afternoon', 'evening'];
 const planFor = (slots, scope) => SESSIONS.map((s) => sessionKinds(slots, scope, s));
 
-test('9 activity kinds match the contract; night is evening-only', () => {
-  assert.deepEqual(ACTIVITY_KINDS, ['any', 'sightseeing', 'cafe', 'dessert', 'cinema', 'shopping', 'park', 'fun', 'night']);
+test('10 activity kinds match the contract; night is evening-only', () => {
+  assert.deepEqual(ACTIVITY_KINDS, ['any', 'food', 'sightseeing', 'cafe', 'dessert', 'cinema', 'shopping', 'park', 'fun', 'night']);
   assert.equal(isKindAvailable(null, 'night', 'morning'), false);
   assert.equal(isKindAvailable(null, 'night', 'evening'), true);
   assert.equal(isKindAvailable(null, 'cinema', 'afternoon'), true);
+});
+
+test('food slots in every session use the culinary label and accepted legacy keys', () => {
+  const rows = SESSIONS.map((session) => ({ day: null, session, kind: 'food' }));
+  assert.deepEqual(sanitizeActivitySlots(rows), rows);
+  assert.deepEqual(interestsFromSlots(rows), ['local_classics']);
+  assert.deepEqual(preferencesFromSlots(rows), ['food']);
+  assert.deepEqual(kindsFromInterests(['local_classics', 'seafood_nhau', 'street_food']), ['food', 'food', 'dessert']);
+  assert.deepEqual(kindsFromPreferences(['food']), ['food']);
+  assert.equal(translations.vi['form.activity.food'], 'Ẩm thực');
+  assert.equal(translations.en['form.activity.food'], 'Food');
 });
 
 test('default form is pre-filled with the suggestion (morning sightseeing, afternoon cafe, evening night)', () => {
@@ -310,6 +325,7 @@ test('T-209 day plan copy exists in all 5 languages and removed keys are gone', 
   const removed = ['form.dayPlan.unavailable', 'form.dayPlan.countSr'];
   for (const lang of ['ko', 'ja', 'zh']) {
     const file = readFileSync(new URL(`../src/i18n/locales/${lang}.js`, import.meta.url), 'utf8');
+    assert.ok(file.includes("'form.activity.food':"), `${lang} missing food activity label`);
     for (const key of added) assert.ok(file.includes(`'${key}':`), `${lang} missing ${key}`);
     for (const key of removed) assert.ok(!file.includes(`'${key}':`), `${lang} still has ${key}`);
     assert.ok(/'form\.dayPlan\.removeActivity': '[^']*\{kind\}/.test(file), `${lang} removeActivity names the kind`);
@@ -319,4 +335,116 @@ test('T-209 day plan copy exists in all 5 languages and removed keys are gone', 
     for (const key of removed) assert.ok(!(key in dict), `${lang} still has ${key}`);
     assert.ok(dict['form.dayPlan.removeActivity'].includes('{kind}'));
   }
+});
+
+test('11:00-12:00 food activity without lunch stays an activity across client save, read, share, clone, swap, prefetch, rain and display; legacy infers lunch', async () => {
+  setUseBackend(false);
+  const foodVisit = {
+    day_number: 1,
+    order_index: 1,
+    place_id: 'soul-ben-thanh',
+    place_name: 'Soul Ben Thanh Restaurant & Bar',
+    category: 'food',
+    district: 'Quận 1',
+    latitude: 10.7731,
+    longitude: 106.6983,
+    start_time: '11:00',
+    end_time: '12:00',
+    time_slot: '11:00 - 12:00',
+    estimated_cost: 220000,
+    is_indoor: false,
+    visited: false,
+    activity_kind: 'food',
+    meal: null,
+    is_lunch: false,
+    transit_info: { mode: 'grab_bike', distance_km: 1.5, duration_min: 10, estimated_fare_vnd: 15000 }
+  };
+
+  // Display rule: stop with activity_kind and no meal never shows a meal badge (even with legacy is_lunch=true)
+  assert.equal(itineraryMeal(foodVisit), null);
+  assert.equal(itineraryMeal({ ...foodVisit, is_lunch: true }), null);
+
+  // Legacy stop without activity_kind or meal still infers lunch
+  const legacyLunch = {
+    day_number: 1,
+    order_index: 1,
+    place_id: 'legacy-q1-lunch',
+    place_name: 'Cơm Tấm Cũ',
+    category: 'food',
+    district: 'Quận 1',
+    start_time: '11:00',
+    end_time: '12:00',
+    is_lunch: true
+  };
+  assert.equal(itineraryMeal(legacyLunch), 'lunch');
+  assert.equal('activity_kind' in toAlternativeRequestItem(legacyLunch), false);
+
+  // Adaptive rain request keeps activity_kind so backend /transit/alternatives does not infer lunch
+  const altReq = toAlternativeRequestItem({ ...foodVisit, checkin_note: 'private' });
+  assert.equal(altReq.activity_kind, 'food');
+  assert.equal('meal' in altReq, false);
+  assert.equal('checkin_note' in altReq, false);
+
+  // Prefetch signature tracks activity_kind
+  assert.notEqual(
+    swapItemsSignature([foodVisit]),
+    swapItemsSignature([{ ...foodVisit, activity_kind: null }])
+  );
+
+  // Save, read, share, clone, swap, rain swap
+  const assertActivity = (stop) => {
+    assert.equal(stop.activity_kind, 'food');
+    assert.equal(stop.meal, null);
+    assert.equal(stop.is_lunch, false);
+    assert.equal(itineraryMeal(stop), null);
+  };
+
+  const created = await api.createTrip({
+    title: 'Ẩm thực 11h không ăn trưa',
+    days: 1,
+    budget: 2000000,
+    itinerary_items: [foodVisit]
+  });
+  const loaded = await api.getTrip(created.id);
+  assertActivity(loaded.itinerary_items[0]);
+
+  const sharedLink = await api.createShareLink(created.id);
+  const shared = await api.getSharedTrip(sharedLink.share_token);
+  assertActivity(shared.itinerary_items[0]);
+
+  const cloned = await api.duplicateTrip(created.id);
+  const clonedLoaded = await api.getTrip(cloned.id);
+  assertActivity(clonedLoaded.itinerary_items[0]);
+
+  const swapped = await api.swapPlace(created.id, 1, 1, {
+    place_id: 'bep-me-in-swap',
+    place_name: 'Bếp Mẹ Ỉn',
+    category: 'food',
+    district: 'Quận 1',
+    latitude: 10.7735,
+    longitude: 106.6989,
+    estimated_cost: 180000,
+    is_indoor: false
+  });
+  assertActivity(swapped.items[0]);
+
+  const rainReplacement = toCatalogReplacement({
+    place_id: 'nha-hang-ngon-indoor',
+    place_name: 'Nhà Hàng Ngon',
+    category: 'food',
+    district: 'Quận 1',
+    latitude: 10.7765,
+    longitude: 106.6998,
+    estimated_cost: 160000,
+    is_indoor: true,
+    match: 'kind',
+    meal: 'lunch',
+    is_lunch: true
+  });
+  const rained = await api.applyRainMode(created.id, 1, true, {
+    target: swapped.items[0],
+    replacement: rainReplacement
+  });
+  assertActivity(rained.items[0]);
+  assert.equal(rained.items[0].place_id, 'nha-hang-ngon-indoor');
 });
