@@ -9,9 +9,12 @@ import {
   computePolylinePixelLength,
   getLegVisualStyle,
   getStopPinTone,
+  legBadgeLabel,
   resolveDayLegStatuses,
-  ROUTE_STATE_COLORS
+  ROUTE_STATE_COLORS,
+  STOP_PIN_TONES
 } from '../../lib/tripMapRouteStyle.js';
+import { layoutPins, PIN_BOXES, pinsExtent } from '../../lib/tripMapPinLayout.js';
 import { buildFollowTrack, tripMapMode } from '../../lib/tripMapFollow.js';
 import { readVehiclePreference, resolveTripVehicle } from '../landing/dayRouteMapLogic.js';
 import { FOLLOW_ZOOM, useTripFollowCamera } from './useTripFollowCamera.js';
@@ -29,6 +32,84 @@ import {
 } from '../../lib/mapTiles.js';
 
 const HCMC_CENTER = [10.7769, 106.7009];
+const LEADER_PANE = 'tripLeaders';
+const FIT_MARGIN = 10;
+const FIT_MAX_ZOOM = 15;
+
+// World pixels at the given zoom: panning never changes the result, only zooming does.
+function computePinLayout(map, entries, zoom) {
+  const pins = entries.map(({ latlng, box }) => {
+    const { x, y } = map.project(latlng, zoom);
+    return { x, y, box };
+  });
+  return { pins, offsets: layoutPins(pins) };
+}
+
+function shiftPin({ marker }, { dx, dy }) {
+  const el = marker.getElement();
+  if (!el) return;
+  // `translate` adds to the `transform` Leaflet owns. Browsers without it (Chrome < 104) use margins.
+  if ('translate' in el.style) {
+    el.style.translate = dx || dy ? `${dx}px ${dy}px` : '';
+  } else {
+    const [ax, ay] = marker.options.icon.options.iconAnchor;
+    el.style.marginLeft = `${dx - ax}px`;
+    el.style.marginTop = `${dy - ay}px`;
+  }
+}
+
+// Thin line from the real coordinate to a pin that had to move. Its own pane sits under every pin.
+function addLeader(map, latlng, color) {
+  const leader = L.marker(latlng, {
+    pane: LEADER_PANE,
+    interactive: false,
+    keyboard: false,
+    icon: L.divIcon({
+      className: 'trip-map-leader',
+      html: `<span class="trip-map-leader-line" style="background-color:${color}"></span><span class="trip-map-leader-dot" style="background-color:${color}"></span>`,
+      iconSize: [0, 0]
+    })
+  }).addTo(map);
+  leader.getElement()?.setAttribute('aria-hidden', 'true');
+  return leader;
+}
+
+function updateLeader(leader, { dx, dy }) {
+  const el = leader.getElement();
+  if (!el) return;
+  const moved = Boolean(dx || dy);
+  el.classList.toggle('trip-map-leader--on', moved);
+  if (moved) {
+    el.firstElementChild.style.transform = `rotate(${Math.atan2(dy, dx)}rad) scaleX(${Math.hypot(dx, dy)})`;
+  }
+}
+
+function fitRoute(map, bounds, entries, animate) {
+  const topZoom = Math.min(FIT_MAX_ZOOM, map.getBoundsZoom(bounds, false, L.point(72, 72)));
+  const size = map.getSize();
+  let first = null;
+  // Moved pins can reach past the usual padding: re-centre on them, zooming out two steps at most.
+  for (let zoom = topZoom; zoom >= topZoom - 2 && zoom >= 0; zoom -= 1) {
+    const { pins, offsets } = computePinLayout(map, entries, zoom);
+    if (!first && offsets.every(({ dx, dy }) => !dx && !dy)) break;
+    const extent = pinsExtent(pins, offsets);
+    const nw = map.project(bounds.getNorthWest(), zoom);
+    const se = map.project(bounds.getSouthEast(), zoom);
+    const box = L.bounds(
+      [Math.min(extent.l, nw.x), Math.min(extent.t, nw.y)],
+      [Math.max(extent.r, se.x), Math.max(extent.b, se.y)]
+    );
+    const view = { center: map.unproject(box.getCenter(), zoom), zoom };
+    first ??= view;
+    const need = box.getSize();
+    if (need.x + FIT_MARGIN * 2 <= size.x && need.y + FIT_MARGIN * 2 <= size.y) {
+      map.setView(view.center, view.zoom, { animate });
+      return;
+    }
+  }
+  if (first) map.setView(first.center, first.zoom, { animate });
+  else map.fitBounds(bounds, { padding: [36, 36], maxZoom: FIT_MAX_ZOOM, animate });
+}
 
 function useMediaMatch(query) {
   const [matches, setMatches] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches);
@@ -102,6 +183,7 @@ export default function TripMap({
   const hoveredLegRef = useRef(null);
   const highlightedLegRef = useRef(highlightedLeg);
   const syncBadgesRef = useRef(null);
+  const placePinsRef = useRef(null);
   const reducedRef = useRef(reduced);
   const boundsRef = useRef(null);
   const focusHandledRef = useRef(null);
@@ -193,8 +275,10 @@ export default function TripMap({
 
     const map = L.map(containerRef.current, {
       scrollWheelZoom: true,
-      zoomControl: true
+      zoomControl: true,
+      zoomAnimation: !reducedRef.current
     }).setView(HCMC_CENTER, 13);
+    map.createPane(LEADER_PANE).style.zIndex = 450; // above the route (400), below the pins (600)
     map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
 
     const preferredId =
@@ -338,7 +422,10 @@ export default function TripMap({
 
     // A late route response replaces the pins. Restore a requested popup only if it was still open.
     if (focusHandledRef.current?.marker.isPopupOpen()) focusHandledRef.current = null;
-    for (const entry of markersRef.current) entry.marker.remove();
+    for (const entry of markersRef.current) {
+      entry.marker.remove();
+      entry.leader.remove();
+    }
     markersRef.current = [];
     if (polylineRef.current) {
       polylineRef.current.remove();
@@ -441,7 +528,9 @@ export default function TripMap({
       markersRef.current.push({
         key: `${stop.day_number ?? activeDay}-${order}`,
         marker,
-        latlng
+        latlng,
+        box: PIN_BOXES[stopStatus],
+        leader: addLeader(map, latlng, stopColor)
       });
     }
 
@@ -468,7 +557,10 @@ export default function TripMap({
           iconAnchor: [14, 14]
         })
       }).bindTooltip(escapeHtml(startTooltip)).addTo(map);
-      markersRef.current.push({ marker });
+      // First in the list: pins that share this spot move, the start marker does not.
+      markersRef.current.unshift({
+        marker, latlng, box: PIN_BOXES.anchor, leader: addLeader(map, latlng, STOP_PIN_TONES.upcoming)
+      });
     }
     if (end && points.length > 0) {
       const latlng = [end.lat, end.lng];
@@ -488,20 +580,44 @@ export default function TripMap({
             iconAnchor: [14, 14]
           })
         }).bindTooltip(escapeHtml(endTooltip)).addTo(map);
-        markersRef.current.push({ key: `${activeDay}-end`, marker, latlng });
+        markersRef.current.unshift({
+          key: `${activeDay}-end`,
+          marker,
+          latlng,
+          box: PIN_BOXES.anchor,
+          leader: addLeader(map, latlng, STOP_PIN_TONES.visited)
+        });
       }
     }
+    const placePins = (zoom) => {
+      if (!map._mapPane) return;
+      const { offsets } = computePinLayout(map, markersRef.current, zoom);
+      markersRef.current.forEach((entry, i) => {
+        const offset = offsets[i];
+        entry.offset = offset;
+        shiftPin(entry, offset);
+        updateLeader(entry.leader, offset);
+        // Popup and tooltip point at the pin where it is drawn.
+        const { options } = entry.marker.options.icon;
+        options.popupAnchor = [offset.dx, offset.dy];
+        options.tooltipAnchor = [offset.dx, offset.dy];
+        if (entry.marker.isPopupOpen()) entry.marker.getPopup()._updatePosition();
+      });
+    };
+    placePinsRef.current = placePins;
+    placePins(map.getZoom());
+
     const syncBadges = () => {
       if (!map._mapPane) return;
       const activeIdx = highlightedLegRef.current ?? hoveredLegRef.current;
       const hasActive = activeIdx !== null;
       // Screen box of a marker from its own icon size/anchor; a badge that touches any pin hides.
-      const boxOf = (m) => {
-        const p = map.latLngToContainerPoint(m.getLatLng());
+      const boxOf = (m, { dx, dy } = { dx: 0, dy: 0 }) => {
+        const p = map.latLngToContainerPoint(m.getLatLng()).add([dx, dy]);
         const { iconSize: [w, h] = [0, 0], iconAnchor: [ax, ay] = [0, 0] } = m.options.icon?.options || {};
         return { l: p.x - ax - 2, t: p.y - ay - 2, r: p.x - ax + w + 2, b: p.y - ay + h + 2 };
       };
-      const pinBoxes = markersRef.current.map(({ marker }) => boxOf(marker));
+      const pinBoxes = markersRef.current.map(({ marker, offset }) => boxOf(marker, offset));
       legBadgesRef.current.forEach(({ badge, geometry, status }, idx) => {
         const screenPts = geometry.map((pt) => map.latLngToContainerPoint(pt));
         const pixelLen = computePolylinePixelLength(screenPts);
@@ -562,7 +678,7 @@ export default function TripMap({
           n: i + 1, from: names[i], to: names[i + 1]
         })));
         const bearing = computeMidpointBearingDeg(geometry);
-        const badgeGlyph = status === 'completed' ? `✓${i + 1}` : `${i + 1}`;
+        const badgeGlyph = legBadgeLabel(status, i + 1);
         const dirHtml = status === 'completed'
           ? ''
           : `<span class="trip-leg-dir" style="transform:rotate(${bearing}deg)"><span class="trip-leg-dir-arrow" style="color:${style.color}">▸</span></span>`;
@@ -631,9 +747,19 @@ export default function TripMap({
 
     // Hide a leg badge when its total rendered polyline is too short (< 64px) on screen.
     syncBadges();
-    map.on('zoomend', syncBadges);
+    // zoomanim fires as the zoom starts, so pins glide to their new spots together with the map.
+    // zoomend covers zooms without animation (first fit, flyTo, reduced motion).
+    const onZoomAnim = ({ zoom }) => placePins(zoom);
+    const onZoomEnd = () => {
+      placePins(map.getZoom());
+      syncBadges();
+    };
+    map.on('zoomanim', onZoomAnim);
+    map.on('zoomend', onZoomEnd);
     return () => {
-      map.off('zoomend', syncBadges);
+      map.off('zoomanim', onZoomAnim);
+      map.off('zoomend', onZoomEnd);
+      placePinsRef.current = null;
       syncBadgesRef.current = null;
       for (const fn of cleanups) fn();
     };
@@ -663,7 +789,7 @@ export default function TripMap({
     const map = mapRef.current;
     if (!map || !boundsRef.current || following) return;
     map.invalidateSize({ pan: false });
-    map.fitBounds(boundsRef.current, { padding: [36, 36], maxZoom: 15, animate: mobile || reduced ? false : undefined });
+    fitRoute(map, boundsRef.current, markersRef.current, mobile || reduced ? false : undefined);
     syncBadgesRef.current?.();
   }, [mobile, reduced, following, points, start, end, route, activeDay, collapsed, lang, trafficMode, preferredTileProvider]);
 
@@ -686,10 +812,12 @@ export default function TripMap({
 
     focusHandledRef.current = { token: focusRequest.token, marker: entry.marker };
     sectionRef.current?.scrollIntoView({ behavior: reduced ? 'instant' : 'smooth', block: 'center' });
+    const focusZoom = Math.max(map.getZoom(), 15);
     if (reduced) {
-      map.setView(entry.latlng, Math.max(map.getZoom(), 15), { animate: false });
+      map.setView(entry.latlng, focusZoom, { animate: false });
     } else {
-      map.flyTo(entry.latlng, Math.max(map.getZoom(), 15), { duration: 0.6 });
+      placePinsRef.current?.(focusZoom); // flyTo sends no zoomanim: move the pins now, not after landing
+      map.flyTo(entry.latlng, focusZoom, { duration: 0.6 });
     }
 
     const pin = entry.marker.getElement()?.querySelector('.trip-map-pin');
@@ -707,7 +835,7 @@ export default function TripMap({
 
   const handleResetZoom = () => {
     if (mapRef.current && boundsRef.current) {
-      mapRef.current.fitBounds(boundsRef.current, { padding: [36, 36], maxZoom: 15, animate: reduced ? false : undefined });
+      fitRoute(mapRef.current, boundsRef.current, markersRef.current, reduced ? false : undefined);
     }
   };
 

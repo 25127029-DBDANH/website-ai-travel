@@ -213,3 +213,113 @@ test('mobile 390x844 overview legend does not overlap Leaflet attribution and ru
   expect(attrBox).not.toBeNull();
   expect(rectsOverlap(legendBox, attrBox)).toBe(false);
 });
+
+// T-251: stops 1 and 2 share one coordinate, 3 is about 25 m away, 4 is about 500 m away.
+const crowdedStops = [
+  [10.7725, 106.698],
+  [10.7725, 106.698],
+  [10.7727, 106.6981],
+  [10.7766, 106.7]
+].map(([latitude, longitude], i) => ({
+  ...baseStops[2],
+  order_index: i + 1,
+  place_id: `c${i + 1}`,
+  place_name: `Crowded ${i + 1}`,
+  latitude,
+  longitude,
+  visited: i === 0
+}));
+
+const readPins = (page) => page.evaluate(() => {
+  const centre = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+  const leaders = [...document.querySelectorAll('.trip-map-leader')];
+  return [...document.querySelectorAll('.trip-map-marker')].filter((el) => el.querySelector('.trip-map-pin--stop')).map((el, i) => {
+    const label = el.querySelector('.trip-map-pin-label');
+    const { x, y } = centre(label);
+    const hit = document.elementFromPoint(x, y);
+    const r = el.getBoundingClientRect();
+    return {
+      name: label.textContent,
+      box: { x: r.x, y: r.y, width: r.width, height: r.height },
+      tip: { x: r.x + 15, y: r.y + 34 },
+      hit: el.contains(hit),
+      dot: centre(leaders[i].querySelector('.trip-map-leader-dot')),
+      leader: getComputedStyle(leaders[i].querySelector('.trip-map-leader-line')).opacity
+    };
+  });
+});
+
+async function settledPins(page) {
+  let previous = '';
+  await expect.poll(async () => {
+    const now = JSON.stringify(await readPins(page));
+    const same = now === previous;
+    previous = now;
+    return same;
+  }, { intervals: [120] }).toBe(true);
+  return JSON.parse(previous);
+}
+
+function expectReadable(pins, zoomLabel) {
+  for (const [i, pin] of pins.entries()) {
+    expect(pin.hit, `${zoomLabel}: pin ${pin.name} is covered`).toBe(true);
+    for (const other of pins.slice(i + 1)) {
+      expect(rectsOverlap(pin.box, other.box), `${zoomLabel}: pins ${pin.name} and ${other.name} overlap`).toBe(false);
+    }
+    // A pin off its coordinate has a visible line back to it; one on its coordinate has none.
+    const moved = Math.hypot(pin.tip.x - pin.dot.x, pin.tip.y - pin.dot.y) > 1.5;
+    expect(pin.leader, `${zoomLabel}: pin ${pin.name} leader`).toBe(moved ? '1' : '0');
+  }
+  // Stops 1 and 2 share a coordinate, so their dots must too.
+  expect(Math.hypot(pins[0].dot.x - pins[1].dot.x, pins[0].dot.y - pins[1].dot.y)).toBeLessThan(1);
+}
+
+async function expectEveryPinOpens(page, press) {
+  for (let i = 0; i < crowdedStops.length; i += 1) {
+    const { x, y, width, height } = (await settledPins(page))[i].box;
+    await press(x + width / 2, y + height / 2);
+    await expect(page.locator('.leaflet-popup-content')).toContainText(`Crowded ${i + 1}`);
+    // Leaflet reads two taps within 200 ms as a double tap and zooms, so pause like a person would.
+    await page.waitForTimeout(300);
+    const close = await page.locator('.leaflet-popup-close-button').boundingBox();
+    await press(close.x + close.width / 2, close.y + close.height / 2);
+    await expect(page.locator('.leaflet-popup')).toHaveCount(0);
+  }
+}
+
+for (const reducedMotion of ['no-preference', 'reduce']) {
+  test(`crowded pins stay readable and clickable at every zoom (motion: ${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockTripPage(page, { stops: crowdedStops });
+
+    const first = await settledPins(page);
+    expect(first).toHaveLength(4);
+    expectReadable(first, 'first view');
+    await expectEveryPinOpens(page, (x, y) => page.mouse.click(x, y));
+
+    // One more step in and the pins leave the map frame.
+    for (const [button, steps] of [['Zoom out', 4], ['Zoom in', 5]]) {
+      for (let step = 1; step <= steps; step += 1) {
+        await page.getByRole('button', { name: button }).click();
+        await page.waitForTimeout(300);
+        expectReadable(await settledPins(page), `${button} ${step}`);
+      }
+    }
+  });
+}
+
+test.describe('touch', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('crowded pins can each be tapped in the mobile overview', async ({ page }) => {
+    await mockTripPage(page, { stops: crowdedStops });
+    await page.getByRole('button', { name: 'Show full route', exact: true }).tap();
+    await expect(page.locator('[data-map-mode="overview"]')).toBeVisible();
+    expectReadable(await settledPins(page), 'mobile overview');
+    await expectEveryPinOpens(page, (x, y) => page.touchscreen.tap(x, y));
+  });
+});

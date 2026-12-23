@@ -17,6 +17,11 @@ export function getStopPinTone(status = 'upcoming') {
   return STOP_PIN_TONES.upcoming;
 }
 
+// One label for a leg everywhere (map badge and itinerary list): "2", or "✓2" once done.
+export function legBadgeLabel(status, position) {
+  return status === 'completed' ? `✓${position}` : String(position);
+}
+
 export function computePolylinePixelLength(points = []) {
   if (!Array.isArray(points) || points.length < 2) return 0;
   let total = 0;
