@@ -1453,6 +1453,51 @@ details[open] .faq-pm::after {
   }
 }
 
+/* Pin moved off a crowded spot: a dot marks the real coordinate, a thin line links it to the pin. */
+.trip-map-leader-line,
+.trip-map-leader-dot {
+  position: absolute;
+  opacity: 0;
+}
+
+.trip-map-leader-line {
+  top: -2px;
+  left: 0;
+  width: 1px;
+  height: 4px;
+  border-block: 1px solid #ffffff;
+  transform-origin: 0 50%;
+}
+
+.trip-map-leader-dot {
+  top: -5px;
+  left: -5px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #ffffff;
+  border-radius: 9999px;
+  box-shadow: 0 1px 3px rgba(29, 25, 21, 0.4);
+}
+
+.trip-map-leader--on > * {
+  opacity: 1;
+}
+
+/* Same duration and curve as Leaflet's zoom, so a moved pin and the map travel as one. */
+@media (prefers-reduced-motion: no-preference) {
+  .trip-map-leaflet .trip-map-marker {
+    transition: translate 250ms cubic-bezier(0, 0, 0.25, 1);
+  }
+
+  .trip-map-leaflet .leaflet-zoom-anim .trip-map-marker {
+    transition: transform 250ms cubic-bezier(0, 0, 0.25, 1), translate 250ms cubic-bezier(0, 0, 0.25, 1);
+  }
+
+  .trip-map-leader > * {
+    transition: opacity 180ms ease-out;
+  }
+}
+
 .trip-leg-badge-wrap {
   position: relative;
   display: inline-flex;

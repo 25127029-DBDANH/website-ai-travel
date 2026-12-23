@@ -51,7 +51,7 @@ import EmptyItinerary from './EmptyItinerary.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
 import PlanLoading from './PlanLoading.jsx';
 import TimelineItem from './TimelineItem.jsx';
-import { getStopPinTone, resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
+import { getStopPinTone, legBadgeLabel, resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
@@ -1022,7 +1022,7 @@ export default function ItineraryPanel({
                                   <button type="button" className="trip-leg-badge relative z-10 min-h-6 min-w-6 focus-visible:outline"
                                     style={{ backgroundColor: badgeColor }}
                                     onClick={() => setHighlight({ day: activeDay, index: position - 1 })}>
-                                    <span aria-hidden="true">{legStatus === 'completed' ? `✓${position}` : `→${position}`}</span>
+                                    <span aria-hidden="true">{legBadgeLabel(legStatus, position)}</span>
                                     <span className="sr-only">{t('trip.route.leg', { n: position })}</span>
                                   </button>
                                 );
@@ -1152,7 +1152,7 @@ export default function ItineraryPanel({
                                       style={{ backgroundColor: returnBadgeColor }}
                                       onClick={() => setHighlight({ day: activeDay, index: returnLegIdx })}
                                     >
-                                      <span aria-hidden="true">{returnLegStatus === 'completed' ? `✓${returnPosition}` : `→${returnPosition}`}</span>
+                                      <span aria-hidden="true">{legBadgeLabel(returnLegStatus, returnPosition)}</span>
                                       <span className="sr-only">{t('trip.route.leg', { n: returnPosition })}</span>
                                     </button>
                                   );
