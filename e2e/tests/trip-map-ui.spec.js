@@ -277,12 +277,15 @@ function expectReadable(pins, zoomLabel) {
   expect(Math.hypot(pins[0].dot.x - pins[1].dot.x, pins[0].dot.y - pins[1].dot.y)).toBeLessThan(1);
 }
 
-async function expectEveryPinOpens(page, act) {
+async function expectEveryPinOpens(page, press) {
   for (let i = 0; i < crowdedStops.length; i += 1) {
     const { x, y, width, height } = (await settledPins(page))[i].box;
-    await act({ x: x + width / 2, y: y + height / 2 });
+    await press(x + width / 2, y + height / 2);
     await expect(page.locator('.leaflet-popup-content')).toContainText(`Crowded ${i + 1}`);
-    await page.keyboard.press('Escape');
+    // Leaflet reads two taps within 200 ms as a double tap and zooms, so pause like a person would.
+    await page.waitForTimeout(300);
+    const close = await page.locator('.leaflet-popup-close-button').boundingBox();
+    await press(close.x + close.width / 2, close.y + close.height / 2);
     await expect(page.locator('.leaflet-popup')).toHaveCount(0);
   }
 }
@@ -296,9 +299,10 @@ for (const reducedMotion of ['no-preference', 'reduce']) {
     const first = await settledPins(page);
     expect(first).toHaveLength(4);
     expectReadable(first, 'first view');
-    await expectEveryPinOpens(page, ({ x, y }) => page.mouse.click(x, y));
+    await expectEveryPinOpens(page, (x, y) => page.mouse.click(x, y));
 
-    for (const [button, steps] of [['Zoom out', 4], ['Zoom in', 6]]) {
+    // One more step in and the pins leave the map frame.
+    for (const [button, steps] of [['Zoom out', 4], ['Zoom in', 5]]) {
       for (let step = 1; step <= steps; step += 1) {
         await page.getByRole('button', { name: button }).click();
         await page.waitForTimeout(300);
@@ -316,13 +320,6 @@ test.describe('touch', () => {
     await page.getByRole('button', { name: 'Show full route', exact: true }).tap();
     await expect(page.locator('[data-map-mode="overview"]')).toBeVisible();
     expectReadable(await settledPins(page), 'mobile overview');
-    // Escape closes the overview on mobile, so close each popup with its own button.
-    for (let i = 0; i < crowdedStops.length; i += 1) {
-      const { x, y, width, height } = (await settledPins(page))[i].box;
-      await page.touchscreen.tap(x + width / 2, y + height / 2);
-      await expect(page.locator('.leaflet-popup-content')).toContainText(`Crowded ${i + 1}`);
-      await page.locator('.leaflet-popup-close-button').tap();
-      await expect(page.locator('.leaflet-popup')).toHaveCount(0);
-    }
+    await expectEveryPinOpens(page, (x, y) => page.touchscreen.tap(x, y));
   });
 });
