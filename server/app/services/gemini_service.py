@@ -277,6 +277,11 @@ def _rhythm_issues(
     return total
 
 
+# _fit_budget search levels: 0 same district and category, 1 nearby district, 2 any visit,
+# 3 a stop at the same price with shorter rides.
+_LAST_BUDGET_LEVEL = 3
+
+
 def _normalize_district(district: str) -> str:
     normalized = district.strip()
     if normalized.casefold().startswith("tp. "):
@@ -2130,9 +2135,12 @@ class GeminiService:
         exposure: Mapping[str, float] | None = None,
     ) -> int:
         # An isolated swap can add a fare that a later neighbouring swap removes.
-        # Each trial strictly reduces activity prices, so the search always terminates.
+        # Each trial reduces activity prices, or keeps them and reduces the total (level 3),
+        # so the search always terminates.
+        # The level widens only when the narrower search is stuck. Without level 2, paid
+        # snacks the AI put between meals (cheapest: 50k each) could never get cheaper.
         best_items, best_total = items.copy(), total
-        allow_transfer = False
+        level = 0
         while total > request.budget:
             used = {item.place_id for item in items}
             for index in sorted(range(len(items)), key=lambda i: -items[i].estimated_cost):
@@ -2150,7 +2158,7 @@ class GeminiService:
                     places,
                     used,
                     start_coords,
-                    allow_transfer,
+                    level,
                     exposure=exposure,
                 )
                 if replacement is None:
@@ -2168,11 +2176,26 @@ class GeminiService:
                     best_items, best_total = items.copy(), total
                 break
             else:
-                if allow_transfer:
+                level += 1
+                if level > _LAST_BUDGET_LEVEL or (
+                    level == 3 and cls._least_total(items, request, total) > request.budget
+                ):
                     break
-                allow_transfer = True
         items[:] = best_items
         return best_total
+
+    @staticmethod
+    def _least_total(
+        items: Sequence[ItineraryItemResponse], request: TripGenerationRequest, total: int
+    ) -> int:
+        """The total if every ride cost only the base fare: the least level 3 can reach."""
+        mode, members = request.transport_mode, request.member_count
+        legs = [item.transit_info for item in items if item.transit_info is not None]
+        if mode == "self_drive" or not legs:
+            return total
+        base = grab_fare(0, mode, cars=cars_needed_for_group(members) if mode == "grab_car" else 1)
+        saving = sum(leg.estimated_fare_vnd - base for leg in legs)
+        return total - saving * (members if mode == "grab_bike" else 1)
 
     @classmethod
     def _drop_districts_for_budget(
@@ -2184,7 +2207,11 @@ class GeminiService:
     ) -> tuple[TripGenerationResponse, int, TripGenerationRequest, list[str]] | None:
         """Leave out the fewest chosen districts that bring the trip within budget.
 
-        Each round tries every remaining district and keeps the cheapest result,
+        First reschedule around the same plan with every district (T-250): one swap at a
+        time cannot move a whole day to a cheaper corner of a wide district. Slot trips skip
+        this, since schedule() would replace the AI picks there.
+
+        Then each round tries every remaining district and keeps the cheapest result,
         i.e. drops the district that makes the total most expensive. Districts
         holding a must-visit stop are never dropped. Returns None when no plan
         fits, so the caller keeps full coverage and the budget warning.
@@ -2192,6 +2219,25 @@ class GeminiService:
         pinned = {
             _normalize_district(p.district) for p in pool if p.place_id in request.must_visit_ids
         }
+        # No reschedule can beat the cheapest venue at every stop with base-fare rides.
+        total = estimate_trip_total(items, request.member_count, request.transport_mode)
+        cheapest = min((p.estimated_cost for p in pool), default=0)
+        meal = min(
+            (p.estimated_cost for p in pool if p.category == "food" and not is_dessert(p)),
+            default=cheapest,
+        )
+        spare = sum(i.estimated_cost - (meal if i.meal else cheapest) for i in items)
+        if cls._least_total(items, request, total) - spare * request.member_count > request.budget:
+            return None
+        if not request.activity_slots:
+            whole = cls._plan_without(items, request, pool, start_coords, [])
+            if (
+                whole is not None
+                and whole[1] <= request.budget
+                and len(uncovered_districts(request, whole[0].itinerary_items))
+                <= len(uncovered_districts(request, items))
+            ):
+                return *whole, []
         kept = list(dict.fromkeys(request.districts))
         dropped: list[str] = []
         while len(kept) > 1:
@@ -2293,18 +2339,23 @@ class GeminiService:
         places: Sequence[PlaceResponse],
         used: set[str],
         start_coords: tuple[float, float] | None,
-        allow_transfer: bool,
+        level: int,
         *,
         exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[ItineraryItemResponse], int] | None:
         """Compare a stop's replacements with all affected fares, including departure.
 
         Among cheaper replacements, places this traveler saw less often come first (T-174);
-        every accepted swap still lowers the price, so the budget search still ends.
+        every accepted swap lowers the price or, at level 3, only the fares, so the budget
+        search still ends.
+        Level 1 also looks in a nearby district. Level 2 lets a snack, cafe or visit become
+        a visit of any category (T-250), unless activity slots fixed the kind; a visit never
+        breaks the meal, snack or cafe limits.
         """
         exposure = exposure or {}
         item = day[index]
         category = "food" if item.is_lunch else item.category
+        any_visit = level >= 2 and not item.meal and not request.activity_slots
         start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
         if start is None or end is None or end <= start:
             return None
@@ -2317,6 +2368,14 @@ class GeminiService:
             else None
         )
         original = estimate_trip_total(day, request.member_count, request.transport_mode)
+        beside = [(s.latitude, s.longitude) for s in (*day[:index][-1:], *day[index + 1 :][:1])]
+        if index == 0 and start_coords is not None:
+            beside.append(start_coords)
+
+        def ride_km(stop: PlaceResponse) -> float:
+            return sum(haversine_km(*point, stop.latitude, stop.longitude) for point in beside)
+
+        current_km = ride_km(item)
         best_key = None
         best_day = day
         brand_of = {place.place_id: place_brand(place) for place in places}
@@ -2325,8 +2384,12 @@ class GeminiService:
             if (
                 place.place_id in used
                 or brand_of[place.place_id] in taken
-                or place.category != category
-                or place.estimated_cost >= item.estimated_cost
+                or (
+                    place.category != category
+                    and not (any_visit and place.category not in ("food", "cafe"))
+                )
+                or place.estimated_cost > item.estimated_cost
+                or (place.estimated_cost == item.estimated_cost and level < 3)
             ):
                 continue
             if item.meal and is_dessert(place):
@@ -2357,16 +2420,22 @@ class GeminiService:
             hours = opening_intervals(place.opening_hours)
             if hours and not any(opens <= start and end <= closes for opens, closes in hours):
                 continue
+            same_price = place.estimated_cost == item.estimated_cost
+            if same_price and ride_km(place) >= current_km:
+                continue
             other_district = _normalize_district(place.district) != _normalize_district(
                 item.district
             )
             distance = haversine_km(item.latitude, item.longitude, place.latitude, place.longitude)
-            if other_district and (not allow_transfer or distance > _NEARBY_DISTRICT_KM):
+            if other_district and (level < 1 or distance > _NEARBY_DISTRICT_KM):
                 continue
             trial = day.copy()
             trial[index] = item.model_copy(
                 update={field: getattr(place, field) for field in PlaceResponse.model_fields}
             )
+            other_kind = place.category != category
+            if (other_kind or same_price) and _rhythm_issues(trial, {}) > _rhythm_issues(day, {}):
+                continue
             if other_district:
                 trial = group_budget_day(trial, index, request)
                 if trial is None:
@@ -2375,7 +2444,9 @@ class GeminiService:
                 trial, request.transport_mode, start_coords, member_count=request.member_count
             )
             cost = estimate_trip_total(trial, request.member_count, request.transport_mode)
-            key = (exposure.get(place.place_id, 0), cost, other_district, distance)
+            if same_price and cost >= original:
+                continue
+            key = (exposure.get(place.place_id, 0), cost, other_kind, other_district, distance)
             if best_key is None or key < best_key:
                 best_day, best_key = trial, key
         return (best_day, original - best_key[1]) if best_key is not None else None
