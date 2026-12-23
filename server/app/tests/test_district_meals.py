@@ -1,5 +1,5 @@
 from collections import Counter
-from itertools import product
+from itertools import combinations, product
 
 import pytest
 
@@ -819,7 +819,6 @@ def _budget_request(districts, budget, **overrides):
     """T-126d table: 2 days, 5 stops, a couple on GrabBike with all three meals."""
     return TripGenerationRequest(
         **_generation_payload(
-            days=2,
             places_per_day=5,
             member_count=2,
             companion="couple",
@@ -827,7 +826,8 @@ def _budget_request(districts, budget, **overrides):
             budget=budget,
             day_start="08:00",
             day_end="20:00",
-            **{"meals": [dict(meal=m, want=True) for m in ("breakfast", "lunch", "dinner")]}
+            **{"days": 2}
+            | {"meals": [dict(meal=m, want=True) for m in ("breakfast", "lunch", "dinner")]}
             | overrides,
         )
     )
@@ -884,14 +884,45 @@ async def test_budget_single_district_reaches_its_cheapest_meals(catalog):
     assert_budget_plan(result, ["Quận 1"])
 
 
+def _priciest_plan(request, catalog, pinned=()):
+    """An AI plan made of the priciest shortlisted stops, whatever their kind."""
+    from app.schemas.ai import ItineraryPlanResponse
+    from app.services.gemini_service import _shortlist_places
+
+    pool = sorted(
+        _shortlist_places(request, catalog, limit=40),
+        key=lambda p: (p.place_id not in pinned, -p.estimated_cost),
+    )
+    clock = [("08:00", "09:00"), ("12:00", "13:00"), ("13:40", "14:40")]
+    clock += [("15:35", "16:35"), ("18:30", "19:30")]
+    # Pinned stops take the free afternoon slots, the others follow in price order.
+    slots = range(request.days * 5)
+    order = sorted(slots, key=lambda n: (n % 5 not in (2, 3), n)) if pinned else slots
+    return ItineraryPlanResponse(
+        itinerary_items=[
+            dict(
+                place_id=place.place_id,
+                day_number=n // 5 + 1,
+                order_index=n % 5 + 1,
+                start_time=clock[n % 5][0],
+                end_time=clock[n % 5][1],
+            )
+            for n, place in zip(order, pool)
+        ]
+    )
+
+
+async def _generate_with(plan, request, catalog):
+    from unittest.mock import AsyncMock
+
+    service = GeminiService()
+    service._generate = AsyncMock(return_value=plan)
+    return await service.generate_itinerary(request, catalog)
+
+
 # T-199: the 1212-place catalog made Q1 cheap; Thủ Đức (far, pricier rides) is now the
-# costly district. The local repair of a priciest AI plan still ends at ~1.11-1.15M for these
-# budgets while the fallback reaches 887k, so those two cases are known gaps (strict xfail).
-_REPAIR_GAP = pytest.mark.xfail(
-    strict=True, reason="T-199: sửa cục bộ lịch AI đắt chưa bỏ được Thủ Đức để vừa ngân sách"
-)
-
-
+# costly district. T-250: the repaired AI plan fits 950k with every district (937k and 946k),
+# so nothing is dropped there; the fallback for three districts still leaves Thủ Đức out.
 @pytest.mark.parametrize(
     "source,districts,budget,dropped",
     [
@@ -899,49 +930,18 @@ _REPAIR_GAP = pytest.mark.xfail(
         # T-206: the rhythm-friendly first plan now fits 950k with both districts.
         ("fallback", ["Quận 5", "Thủ Đức"], 950_000, []),
         ("fallback", ["Quận 1", "Quận 5", "Quận 10"], 3_000_000, []),
-        pytest.param(
-            "gemini", ["Quận 5", "Quận 10", "Thủ Đức"], 950_000, ["Thủ Đức"], marks=_REPAIR_GAP
-        ),
-        pytest.param("gemini", ["Quận 5", "Thủ Đức"], 950_000, ["Thủ Đức"], marks=_REPAIR_GAP),
+        ("gemini", ["Quận 5", "Quận 10", "Thủ Đức"], 950_000, []),
+        ("gemini", ["Quận 5", "Thủ Đức"], 950_000, []),
+        # Below what three districts can cost: the AI plan leaves the far one out too.
+        ("gemini", ["Quận 5", "Quận 10", "Thủ Đức"], 900_000, ["Thủ Đức"]),
         ("gemini", ["Quận 1", "Quận 5", "Quận 10"], 3_000_000, []),
     ],
 )
 @pytest.mark.usefixtures("fake_ai_uses_place_ids")
-async def test_budget_outranks_district_coverage(
-    catalog, monkeypatch, source, districts, budget, dropped
-):
-    from unittest.mock import AsyncMock
-
-    from app.schemas.ai import ItineraryPlanResponse
-    from app.services.gemini_service import _shortlist_places
-
+async def test_budget_outranks_district_coverage(catalog, source, districts, budget, dropped):
     request = _budget_request(districts, budget)
-    service = GeminiService()
-    plan = None
-    if source == "gemini":
-        # The priciest shortlisted stops in the selected order, repaired locally.
-        pool = sorted(
-            _shortlist_places(request, catalog, limit=40), key=lambda p: -p.estimated_cost
-        )
-        plan = ItineraryPlanResponse(
-            itinerary_items=[
-                dict(
-                    place_id=pool[n].place_id,
-                    day_number=n // 5 + 1,
-                    order_index=n % 5 + 1,
-                    start_time=start,
-                    end_time=end,
-                )
-                for n, (start, end) in enumerate(
-                    [("08:00", "09:00"), ("12:00", "13:00"), ("13:40", "14:40")]
-                    + [("15:35", "16:35"), ("18:30", "19:30")]
-                    + [("08:00", "09:00"), ("12:00", "13:00"), ("13:40", "14:40")]
-                    + [("15:35", "16:35"), ("18:30", "19:30")]
-                )
-            ]
-        )
-    monkeypatch.setattr(service, "_generate", AsyncMock(return_value=plan))
-    result = await service.generate_itinerary(request, catalog)
+    plan = _priciest_plan(request, catalog) if source == "gemini" else None
+    result = await _generate_with(plan, request, catalog)
     assert result.source == source
     assert result.total_estimated <= budget and result.budget_warning is None
     if dropped:
@@ -952,6 +952,66 @@ async def test_budget_outranks_district_coverage(
     else:
         assert {p.district for p in result.itinerary_items} == set(districts)
     assert_budget_plan(result, districts, dropped)
+
+
+def assert_valid_days(result, request):
+    """Repair keeps what the traveler asked for: meals, hours, distinct places and chains."""
+    from app.services.meal_planning import opening_intervals, place_brand
+
+    items = result.itinerary_items
+    assert len(items) == request.days * request.places_per_day
+    assert len({p.place_id for p in items}) == len(items)
+    brands = [brand for p in items if (brand := place_brand(p))]
+    assert len(brands) == len(set(brands))
+    assert_no_dessert_meals(items)
+    for day in range(1, request.days + 1):
+        stops = [p for p in items if p.day_number == day]
+        assert [p.meal for p in stops if p.meal] == ["breakfast", "lunch", "dinner"]
+        assert sum(p.category == "food" and not p.meal for p in stops) <= 1
+        assert any(p.category not in ("food", "cafe") for p in stops)
+    for p in items:
+        start, end = (int(t[:2]) * 60 + int(t[3:]) for t in (p.start_time, p.end_time))
+        hours = opening_intervals(p.opening_hours)
+        assert not hours or any(lo <= start and end <= hi for lo, hi in hours), p.place_name
+
+
+@pytest.mark.parametrize("days,budget", [(1, 450_000), (1, 500_000), (2, 900_000), (2, 950_000)])
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
+async def test_repaired_ai_plan_fits_whenever_the_fallback_does(catalog, days, budget):
+    # T-250: paid snacks between meals could not become free visits, so 69 of 378 sets of
+    # districts and budgets stayed over budget although the fallback fitted. Thủ Đức alone
+    # also needs the reschedule around the AI plan: its cheap places lie far apart.
+    areas = sorted({p.district for p in catalog})
+    groups = [[a] for a in areas] + [list(pair) for pair in combinations(areas, 2)]
+    groups += [[*pair, "Thủ Đức"] for pair in combinations(areas, 2) if "Thủ Đức" not in pair]
+    fitted, gaps = 0, []
+    for districts in groups:
+        request = _budget_request(districts, budget, days=days)
+        fallback = await _generate_with(None, request, catalog)
+        repaired = await _generate_with(_priciest_plan(request, catalog), request, catalog)
+        assert repaired.source == "gemini"
+        assert_valid_days(repaired, request)
+        if fallback.total_estimated <= budget:
+            fitted += 1
+            if repaired.total_estimated > budget:
+                gaps.append((districts, fallback.total_estimated, repaired.total_estimated))
+    assert fitted > len(groups) // 2  # the comparison must not pass on an empty set
+    assert gaps == []
+
+
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
+async def test_budget_repair_keeps_a_pinned_paid_snack(catalog):
+    from app.services.meal_planning import is_dessert
+
+    # The pinned snack is exactly what the repair turns into a free visit when unpinned.
+    pin = next(p for p in catalog if p.place_name == "Chè Thanh Tâm")
+    assert pin.district == "Quận 5" and is_dessert(pin) and pin.estimated_cost > 0
+    request = _budget_request(["Quận 5", "Thủ Đức"], 950_000, must_visit_ids=[pin.place_id])
+    plan = _priciest_plan(request, catalog, pinned=[pin.place_id])
+    result = await _generate_with(plan, request, catalog)
+    assert result.source == "gemini"
+    assert pin.place_id in {p.place_id for p in result.itinerary_items}
+    assert_valid_days(result, request)
 
 
 async def test_infeasible_budget_keeps_every_district(catalog):
