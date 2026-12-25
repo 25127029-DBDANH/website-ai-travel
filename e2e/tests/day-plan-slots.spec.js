@@ -121,7 +121,14 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await expect(afternoon2).toContainText('Để AI chọn');
     await choose(page, afternoon2, 'Xem phim');
     await expect(afternoon.getByRole('button', { name: /^Thêm hoạt động/ })).toHaveCount(0);
-    await expect(afternoon.getByRole('button', { name: /^Bỏ “Xem phim”/ })).toBeVisible();
+    // Bỏ hoạt động ngay trong danh sách, không có nút "Bỏ …" riêng.
+    await expect(page.getByRole('button', { name: /^Bỏ “/ })).toHaveCount(0);
+    await afternoon2.click();
+    await page.getByRole('option', { name: 'Không có hoạt động', exact: true }).click();
+    await expect(activity(afternoon, 2, 'Buổi chiều')).toHaveCount(0);
+    await expect(activity(afternoon, 1, 'Buổi chiều')).toBeFocused();
+    await afternoon.getByRole('button', { name: /^Thêm hoạt động/ }).click();
+    await choose(page, afternoon2, 'Xem phim');
 
     await choose(page, morning1, 'Ẩm thực');
 
@@ -185,3 +192,58 @@ test('day plan works when the availability endpoint is missing (404): every kind
   await expect(list.getByText(/Quận đã chọn không có/)).toHaveCount(0);
   await expect(list.getByText(/địa điểm/)).toHaveCount(0);
 });
+
+// Chọn quận theo buổi: sáng Quận 3, chiều Quận 5, tối Quận 10 → lịch thật (backend thật) đi đúng quận từng buổi.
+for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
+  test(`a district per session drives the counts and the real itinerary at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.addInitScript(() => localStorage.setItem('hcmc_lang', 'vi'));
+    await page.goto('/plan');
+    await page.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
+    await page.getByRole('button', { name: 'Trong ngày', exact: true }).click();
+    const next = page.getByRole('button', { name: 'Tiếp', exact: true });
+    const morning = page.getByRole('region', { name: 'Buổi sáng' });
+    const afternoon = page.getByRole('region', { name: 'Buổi chiều' });
+    const evening = page.getByRole('region', { name: 'Buổi tối' });
+    const district = (region) => region.getByRole('button', { name: /^Đi ở quận, Buổi/ });
+
+    // Chuyến chỉ có 1 quận thì không có gì để chọn.
+    await next.click();
+    await expect(activity(morning, 1, 'Buổi sáng')).toBeVisible();
+    await expect(district(morning)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Quay lại', exact: true }).click();
+    const districts = page.getByRole('group', { name: 'Khu vực muốn đi', exact: true });
+    for (const name of [/^Quận 3 /, /^Quận 5 /, /^Quận 10 /]) await districts.getByRole('checkbox', { name }).check();
+    await next.click();
+
+    await expect(district(morning)).toContainText('Để hệ thống chọn');
+    await choose(page, district(morning), 'Quận 3');
+    await choose(page, district(afternoon), 'Quận 5');
+    await choose(page, district(evening), 'Quận 10');
+
+    // Số địa điểm của buổi tính theo đúng quận của buổi đó.
+    const counts = await (await page.request.get('/api/v1/places/activity-availability?districts=Qu%E1%BA%ADn%205')).json();
+    await activity(afternoon, 1, 'Buổi chiều').click();
+    await expect(page.getByRole('listbox').getByRole('option', { name: /^Cà phê/ })).toContainText(`${counts.kinds.cafe.afternoon} địa điểm ở Quận 5`);
+    await page.keyboard.press('Escape');
+
+    for (const heading of ['Thông tin đoàn', 'Ngân sách', 'Tuỳ chọn']) {
+      await next.click();
+      await expect(page.getByRole('heading', { level: 3, name: heading, exact: true })).toBeVisible();
+    }
+    await page.getByRole('button', { name: 'Tạo lịch trình ngay', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Concept chuyến đi của bạn' });
+    await expect(dialog).toBeVisible();
+    const generation = page.waitForResponse((r) => r.url().endsWith('/ai/generate') && r.request().method() === 'POST');
+    await dialog.getByRole('button', { name: 'Đồng ý, tạo lịch trình' }).click();
+    const response = await generation;
+    expect(response.ok()).toBeTruthy();
+    const { itinerary_items: stops } = await response.json();
+    expect(stops.length).toBeGreaterThanOrEqual(4);
+    for (const stop of stops) {
+      const wanted = stop.start_time < '11:00' ? 'Quận 3' : stop.start_time < '17:30' ? 'Quận 5' : 'Quận 10';
+      expect(`${stop.start_time} ${stop.district}`).toBe(`${stop.start_time} ${wanted}`);
+    }
+    await expect(page).toHaveURL(/\/trip\/[^/]+$/);
+  });
+}

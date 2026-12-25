@@ -3,8 +3,8 @@ import { cn } from '../../lib/cn.js';
 import { formatTravelDate } from '../../lib/dateTimeInput.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
-import { formActivitySlots, overrideDays, sessionKinds, SESSIONS } from '../../lib/activityKinds.js';
-import { compactVnd, dayHoursSummaryText, dayLoad, requestedMeals, selectedDistricts } from '../../lib/tripFormLogic.js';
+import { customizedDays, formActivitySlots, sessionDistrict, sessionKinds, SESSION_MEAL, SESSIONS } from '../../lib/activityKinds.js';
+import { compactVnd, dayHoursSummaryText, dayLoad, requestedMeals, selectedDistricts, sessionDistrictOptions } from '../../lib/tripFormLogic.js';
 import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 
 export function stayLabel(form, t) {
@@ -12,18 +12,28 @@ export function stayLabel(form, t) {
   return value || t('form.summary.none');
 }
 
-// "Sáng: Tham quan · Chiều: Cà phê + Xem phim · Tối: Đi chơi đêm" theo mẫu chung.
-export function dayPlanSummary(form, t) {
+// "Sáng (Quận 3): Tham quan · Chiều: Cà phê + Xem phim · Tối: Đi chơi đêm" theo mẫu chung.
+export function dayPlanSummary(form, t, lang) {
   const slots = formActivitySlots(form);
+  const districts = sessionDistrictOptions(form);
   return SESSIONS.map((session) => {
     const kinds = sessionKinds(slots, null, session);
-    if (!kinds.length) return null;
-    return `${t(`form.dayPlan.sessionShort.${session}`)}: ${kinds.map((kind) => t(`form.activity.${kind}`)).join(' + ')}`;
+    const district = sessionDistrict(form, null, session, districts);
+    if (!kinds.length && !district) return null;
+    const name = t(`form.dayPlan.sessionShort.${session}`);
+    const label = district ? `${name} (${formatDistrictLabel(district, lang)})` : name;
+    return kinds.length ? `${label}: ${kinds.map((kind) => t(`form.activity.${kind}`)).join(' + ')}` : label;
   }).filter(Boolean).join(' · ');
 }
 
 function buildRows(form, t, lang, budgetDraft = null) {
-  const customDays = overrideDays(formActivitySlots(form));
+  // Bữa "gần lộ trình" trong buổi đã chọn quận thì ăn ở quận của buổi đó.
+  const mealArea = (pref) => {
+    const session = SESSIONS.find((item) => SESSION_MEAL[item] === pref.meal);
+    const district = pref.area === 'district' ? pref.district : sessionDistrict(form, null, session, sessionDistrictOptions(form));
+    return district ? formatDistrictLabel(district, lang) : t('form.meals.nearRoute');
+  };
+  const customDays = customizedDays(form, sessionDistrictOptions(form));
   const { effectiveVnd: effectiveBudget } = resolveBudgetDraftState({
     formBudget: form.budget,
     budgetDraft,
@@ -66,13 +76,13 @@ function buildRows(form, t, lang, budgetDraft = null) {
     { id: 'meals', step: 'day_plan', label: t('form.meals.title'),
       value: requestedMeals(form).filter(pref => pref.want).map(pref =>
         [t(`itinerary.meal.${pref.meal}`), t(`form.meals.cuisine.${pref.cuisine}`),
-          pref.area === 'district' ? formatDistrictLabel(pref.district, lang) : t('form.meals.nearRoute')].join(' · ')
+          mealArea(pref)].join(' · ')
       ).join(' / ') || t('form.summary.none') },
     {
       id: 'activities',
       step: 'day_plan',
       label: t('form.summary.activities'),
-      value: dayPlanSummary(form, t) || t('form.summary.none'),
+      value: dayPlanSummary(form, t, lang) || t('form.summary.none'),
       sub: [
         t('form.dayPlan.load', { count: dayLoad(form).total }),
         customDays.length ? t('form.summary.customDays', { days: customDays.join(', ') }) : null

@@ -12,6 +12,7 @@ from functools import lru_cache
 from app.db.hcmc_data import PLACES
 from app.db.taxonomy import expand_cuisine, load_taxonomy
 from app.schemas.ai import (
+    MEAL_SESSIONS,
     MEAL_WINDOWS,
     ItineraryItemResponse,
     Meal,
@@ -176,6 +177,8 @@ def uncovered_districts(
     request: TripConceptRequest, items: Sequence[ItineraryItemResponse]
 ) -> list[str]:
     """Selected districts left out when the trip reaches fewer than min(K, 2·D) of them."""
+    if request.has_session_districts():
+        return []  # the traveler decided where each session goes
     targets = coverage_targets(request)
     visited = {item.district.strip().casefold() for item in items}
     missing = [d for d in targets if d.strip().casefold() not in visited]
@@ -1071,6 +1074,13 @@ def _day_districts(bases: list[str], days: int) -> list[list[str]]:
     return plan
 
 
+def moved_note(day: int, session: str, wanted: str, actual: str) -> str:
+    return (
+        f"Ngày {day}, buổi {SESSION_LABELS[session]}: {wanted} không còn điểm phù hợp "
+        f"nên chuyển sang {actual}."
+    )
+
+
 def _repeats_meal_cuisine(
     place: PlaceResponse, start: int, meals: Sequence[tuple[int, str | None]]
 ) -> bool:
@@ -1212,15 +1222,28 @@ def plan_slots(
     fallbacks: list[str] = []
     meal_notes: list[str] = []
     food_slots = []
-    for day, homes in enumerate(_day_districts(bases, request.days), start=1):
+
+    def chosen_district(day: int, session: str | None) -> str | None:
+        name = request.session_district(day, session or "")
+        return canonical.get(name.strip().casefold()) if name else None
+
+    chosen = {chosen_district(d, s) for d in range(1, request.days + 1) for s in SESSIONS}
+    # Sessions left to the planner go to the districts no session asked for yet.
+    open_bases = [d for d in bases if d not in chosen] or bases
+    for day, homes in enumerate(_day_districts(open_bases, request.days), start=1):
         slots, missing = activity_day_slots(request, day)
         skipped += missing
         previous = centers[homes[0]]
         day_stops: list[Stop] = []
         half = (len(slots) + 1) // 2
         for n, slot in enumerate(slots):
-            district = homes[0] if n < half else homes[-1]
+            session = MEAL_SESSIONS[slot.meal.meal] if slot.meal else slot.session
+            fixed = chosen_district(day, session)
+            in_fixed = [p for p in inside if p.district == fixed] if fixed else []
+            district = fixed or (homes[0] if n < half else homes[-1])
             kind = None if slot.meal else slot.kind
+            if fixed and not day_stops:
+                previous = centers[fixed]
             common = dict(
                 used=used,
                 taken_brands=brands,
@@ -1235,7 +1258,7 @@ def plan_slots(
             )
             if kind == "food":
                 # Main meals (including later days) get first claim on scarce restaurants.
-                food_slots.append((slot, {**common, "day_stops": tuple(day_stops)}))
+                food_slots.append((slot, in_fixed, {**common, "day_stops": tuple(day_stops)}))
                 continue
             if slot.meal:
                 # A diet the catalog cannot confirm must never cost the traveler a main meal.
@@ -1257,6 +1280,15 @@ def plan_slots(
                     )
                     if found:
                         break
+                if not found and fixed and slot.meal.district == fixed:
+                    # A long trip can run out of restaurants in one district; keep the meal.
+                    slot = replace(
+                        slot,
+                        meal=slot.meal.model_copy(update={"area": "near_route", "district": None}),
+                    )
+                    found, times = slot_candidates(
+                        slot, inside, request, kind=None, cuisine_strict=False, **common
+                    )
                 if found and not matches_cuisine(found[0], slot.meal.cuisine):
                     name = {"breakfast": "sáng", "lunch": "trưa", "dinner": "tối"}[slot.meal.meal]
                     meal_notes.append(
@@ -1264,7 +1296,8 @@ def plan_slots(
                         "dùng quán khác loại món đã chọn."
                     )
             else:
-                attempts = [(inside, kind), (inside, "any"), (places, kind), (places, "any")]
+                pools = [in_fixed, inside, places] if fixed else [inside, places]
+                attempts = [(pool, use) for pool in pools for use in (kind, "any")]
                 for pool, use in attempts:
                     found, times = slot_candidates(slot, pool, request, kind=use, **common)
                     if found:
@@ -1282,30 +1315,36 @@ def plan_slots(
                 )
                 continue
             top = found[0]
+            if fixed and top.district != fixed and not (slot.meal and slot.meal.district):
+                fallbacks.append(moved_note(slot.day, session, fixed, top.district))
             used.add(top.place_id)
             if (brand := place_brand(top)) and top.place_id not in pinned:
                 brands.add(brand)
             previous = (top.latitude, top.longitude)
             day_stops.append(Stop(top, slot.meal is not None, slot.session or "", kind))
             choices.append(SlotChoice(slot, found, times, kind))
-    for slot, common in food_slots:
+    for slot, in_fixed, common in food_slots:
         meals = [
             (c.times[c.candidates[0].place_id][0], c.candidates[0].cuisine_code)
             for c in choices
             if c.slot.day == slot.day and c.slot.meal
         ]
-        found, times = slot_candidates(
-            slot, inside, request, kind="food", meal_cuisines=meals, **common
-        )
-        kind = "food"
-        if not found:
-            kind = "any"
+        # A district chosen for the session outranks the kind, as for other activities.
+        for pool, kind in [(pool, use) for pool in (in_fixed, inside) for use in ("food", "any")]:
+            cuisines = {"meal_cuisines": meals} if kind == "food" else {}
+            found, times = slot_candidates(slot, pool, request, kind=kind, **cuisines, **common)
+            if found:
+                break
+        if kind == "any":
             fallbacks.append(
                 f"Ngày {slot.day}, buổi {SESSION_LABELS[slot.session]}: không có điểm "
                 "ẩm thực phù hợp nên chọn hoạt động khác."
             )
-            found, times = slot_candidates(slot, inside, request, kind=kind, **common)
         if found:
+            if in_fixed and found[0].district != common["district"]:
+                fallbacks.append(
+                    moved_note(slot.day, slot.session, common["district"], found[0].district)
+                )
             used.add(found[0].place_id)
             if (brand := place_brand(found[0])) and found[0].place_id not in pinned:
                 brands.add(brand)
@@ -1356,7 +1395,11 @@ def _place_pins(
         place = by_id[pid]
         options = sorted(
             (c for c in choices if not c.slot.meal and c.candidates[0].place_id not in all_pins),
-            key=lambda c: c.kind != "any",
+            key=lambda c: (
+                request.session_district(c.slot.day, c.slot.session or "")
+                not in (None, place.district),
+                c.kind != "any",
+            ),
         )
         for choice in options:
             # A pin cannot turn an activity into a restaurant or bypass food constraints.

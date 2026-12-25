@@ -1,4 +1,4 @@
-import { dayBounds } from './mealPlanning.js';
+import { applicableMealDays, dayBounds } from './mealPlanning.js';
 
 // Hợp đồng T-206 ↔ T-207 (.orchestra/tasks/_common-day-plan.md): 10 mã hoạt động, 3 buổi.
 export const ACTIVITY_KINDS = ['any', 'food', 'sightseeing', 'cafe', 'dessert', 'cinema', 'shopping', 'park', 'fun', 'night'];
@@ -265,6 +265,57 @@ export function clearDayOverride(slots, day) {
 
 export function dropOverridesBeyond(slots, days) {
   return (slots || []).filter((row) => row.day === null || row.day <= days);
+}
+
+// ---------------------------------------------------------------------------
+// session_districts: quận của từng buổi, dòng {day: null|N, session, district: string|null}.
+// day: null = mọi ngày; dòng của ngày N thay dòng chung của đúng buổi đó; district: null = để hệ thống chọn.
+// `allowed` = các quận đang chọn cho chuyến đi: dòng trỏ tới quận đã bỏ chọn coi như không có.
+// ---------------------------------------------------------------------------
+export function sanitizeSessionDistricts(list, days = 14) {
+  const rows = new Map();
+  for (const entry of Array.isArray(list) ? list : []) {
+    if (!entry || typeof entry !== 'object' || !SESSIONS.includes(entry.session)) continue;
+    const day = entry.day === null || entry.day === undefined ? null : Number(entry.day);
+    if (day !== null && (!Number.isInteger(day) || day < 1 || day > days)) continue;
+    const district = typeof entry.district === 'string' && entry.district.trim() && entry.district.length <= 40 ? entry.district : null;
+    if (day === null && district === null) continue;
+    rows.set(`${day ?? 'all'}:${entry.session}`, { day, session: entry.session, district });
+  }
+  return [...rows.values()].sort(slotOrder);
+}
+
+function sessionDistrictRows(form, allowed) {
+  return sanitizeSessionDistricts(form?.session_districts, tripDays(form))
+    .filter((row) => row.district === null || allowed.includes(row.district));
+}
+
+export function sessionDistrict(form, scope, session, allowed) {
+  const rows = sessionDistrictRows(form, allowed).filter((row) => row.session === session);
+  const row = (scope !== null && rows.find((item) => item.day === scope)) || rows.find((item) => item.day === null);
+  return row?.district ?? null;
+}
+
+export function setSessionDistrict(form, scope, session, district, allowed) {
+  const rows = sessionDistrictRows(form, allowed).filter((row) => !(row.day === scope && row.session === session));
+  const shared = scope === null ? null : sessionDistrict(form, null, session, allowed);
+  // Trùng với mẫu chung thì không cần dòng riêng.
+  return district === shared ? rows : [...rows, { day: scope, session, district }].sort(slotOrder);
+}
+
+export function sessionDistrictsPayload(form, allowed) {
+  const coverage = sessionCoverage(form);
+  const mealDays = applicableMealDays(form);
+  return sessionDistrictRows(form, allowed).filter(({ day, session }) => {
+    const open = [...coverage[session].days, ...mealDays[SESSION_MEAL[session]]];
+    return day === null ? open.length > 0 : open.includes(day);
+  });
+}
+
+// Ngày sửa riêng = có hoạt động riêng hoặc có quận riêng.
+export function customizedDays(form, allowed) {
+  const rows = [...formActivitySlots(form), ...sessionDistrictRows(form, allowed)];
+  return overrideDays(rows);
 }
 
 // ---------------------------------------------------------------------------
