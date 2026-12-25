@@ -32,7 +32,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     const dinner = evening.getByRole('group', { name: 'Bữa tối', exact: true });
     await dinner.getByRole('combobox', { name: 'Ăn gì' }).selectOption({ label: 'Món Hoa' });
     await dinner.getByRole('radio', { name: 'Ở quận…' }).check();
-    await dinner.getByRole('combobox', { name: 'Quận cho bữa ăn' }).selectOption('Quận 5');
+    const mealDistrict = dinner.getByRole('combobox', { name: 'Quận cho bữa ăn' });
+    await mealDistrict.selectOption('Quận 5');
+    await expect(mealDistrict).toHaveAccessibleDescription(/^Chỉ áp dụng cho bữa này/);
     await next.click();
     await expect(page.getByRole('heading', { name: 'Thông tin đoàn', exact: true })).toBeVisible();
     await next.click();
