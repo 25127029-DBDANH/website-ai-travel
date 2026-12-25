@@ -77,12 +77,14 @@ test('offline itinerary respects every catalog district and labels only requeste
   assert.deepEqual(buildTripCreatePayload({}, warnings), { source: 'form', group_type: undefined, ...warnings });
 });
 
-test('only active districts outside the avoid list can host a requested meal', () => {
+test('only active districts can host a requested meal', () => {
   const form = { ...defaultTripForm(), districts: ['Quận 5'], meals: [
     { meal: 'dinner', area: 'district', district: 'Quận 5' }
   ] };
   assert.deepEqual(validateStep('day_plan', form, { districtRows: [] }), { meals: 'inactive' });
-  assert.equal(validateTripForm({ ...form, avoid_districts: ['Quận 5'] }).errors.meals, 'avoided');
+  // Quận đang tick luôn thắng danh sách tránh còn sót trong bản nháp cũ.
+  assert.equal(validateTripForm({ ...form, avoid_districts: ['Quận 5'] }).errors.meals, undefined);
+  assert.deepEqual(buildAiRequest({ ...form, avoid_districts: ['Quận 5', 'Quận 3'] }).avoid_districts, ['Quận 3']);
   form.meals[0].want = false;
   assert.deepEqual(validateStep('day_plan', form, { districtRows: [] }), {});
   assert.equal(buildAiRequest(form).meals[1].area, 'near_route');

@@ -48,7 +48,6 @@ export const ERROR_ELEMENT_IDS = [
   ['group_size', 'trip-group-size'],
   ['budget', 'trip-budget'],
   ['must_visit', 'trip-must-visit'],
-  ['avoid_districts', 'trip-avoid-districts'],
   ['special_notes', 'trip-special-notes']
 ];
 
@@ -63,7 +62,6 @@ export const WIZARD_STEPS = [
     optional: true,
     fields: [
       'must_visit',
-      'avoid_districts',
       'dietary',
       'prefer_indoor',
       'custom_notes',
@@ -198,9 +196,6 @@ export function validateStep(stepId, form, { budgetDraft = null, now = new Date(
     case 'options': {
       if (Array.isArray(form.must_visit) && form.must_visit.length > MAX_MUST_VISIT) {
         errors.must_visit = 'must_visit';
-      }
-      if (Array.isArray(form.avoid_districts) && form.avoid_districts.length > MAX_AVOID_DISTRICTS) {
-        errors.avoid_districts = 'avoid_districts';
       }
       if (rawSpecialNotes(form.custom_notes).length > 500) {
         errors.special_notes = 'special_notes';

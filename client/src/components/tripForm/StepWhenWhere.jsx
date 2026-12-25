@@ -240,23 +240,11 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
           </p>
         )}
         {activeHoursSummary && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
             <span className="flex min-w-0 items-center gap-1.5 font-medium">
               <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
               <span>{t('form.dayHoursActiveNotice', { summary: activeHoursSummary })}</span>
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                setParseErrors((prev) => (prev.travel_date ? { travel_date: prev.travel_date } : {}));
-                setClearVersions((prev) => ({ ...prev, hours: prev.hours + 1 }));
-                onPatch({ day_start: '', day_end: '', day_schedules: [] });
-              }}
-              className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-bold text-amber-900 transition-colors hover:bg-amber-100"
-            >
-              <X className="h-3 w-3" aria-hidden="true" />
-              <span>{t('form.dayHoursClear')}</span>
-            </button>
           </div>
         )}
       </div>

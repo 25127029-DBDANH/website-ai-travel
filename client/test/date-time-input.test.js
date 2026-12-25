@@ -19,7 +19,9 @@ import {
   joinDescribedBy,
   parseIsoDateUtc,
   parseTypedDate,
-  parseTypedTime
+  parseTypedTime,
+  smartTypedEdit,
+  typedRemainder
 } from '../src/lib/dateTimeInput.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -304,6 +306,11 @@ test('parseTypedDate accepts all documented formats, handles year rollover, and 
     assert.equal(res.error, 'out_of_range', `Expected out_of_range error for ${outOfRange}`);
   }
 
+  // Half-typed by the smart field, or pasted from elsewhere
+  assert.equal(parseTypedDate('25/12/', opts).value, '2026-12-25');
+  assert.equal(parseTypedDate('15/01/', opts).value, '2027-01-15');
+  assert.equal(parseTypedDate('2026-12-25', opts).value, '2026-12-25');
+
   // Invalid format or non-existent calendar dates
   for (const invalid of [
     '31/02/2026',
@@ -315,8 +322,7 @@ test('parseTypedDate accepts all documented formats, handles year rollover, and 
     '25/',
     '25/12/202',
     '251226',
-    'abc',
-    '2026-12-25'
+    'abc'
   ]) {
     const res = parseTypedDate(invalid, opts);
     assert.equal(res.ok, false, `Expected invalid for ${invalid}`);
@@ -372,7 +378,6 @@ test('parseTypedTime accepts all documented 24h/12h/Vietnamese formats and rejec
     '25:00',
     '8:75',
     '8:3',
-    '8:',
     '8.',
     '13pm',
     '0am',
@@ -398,6 +403,105 @@ test('joinDescribedBy deduplicates tokens and omits empty values', () => {
   assert.equal(joinDescribedBy('trip-travel-date-error', 'trip-travel-date-error'), 'trip-travel-date-error');
 });
 
+// Presses keys one by one like a person does; '<' is Backspace, '|n' moves the caret to n.
+function press(mode, keys, start = '') {
+  let text = start;
+  let caret = start.length;
+  for (const key of keys) {
+    if (typeof key === 'number') {
+      caret = key;
+      continue;
+    }
+    const isBackspace = key === '<';
+    if (isBackspace && caret === 0) continue;
+    const raw = isBackspace
+      ? text.slice(0, caret - 1) + text.slice(caret)
+      : text.slice(0, caret) + key + text.slice(caret);
+    ({ text, caret } = smartTypedEdit(mode, text, raw, {
+      caret: isBackspace ? caret - 1 : caret + 1,
+      inputType: isBackspace ? 'deleteContentBackward' : 'insertText'
+    }));
+  }
+  return { text, caret };
+}
+
+test('smart typing: digits flow through day, month, year and hour, minute', () => {
+  const cases = [
+    ['date', '1', '1'],
+    ['date', '15', '15/'],
+    ['date', '1501', '15/01/'],
+    ['date', '15012027', '15/01/2027'],
+    ['date', '150120279', '15/01/2027'],
+    ['date', '15/01/2027', '15/01/2027'],
+    ['date', '15-1-2027', '15/01/2027'],
+    ['date', '5/1/2027', '05/01/2027'],
+    ['date', '5.12.2026', '05/12/2026'],
+    ['date', '1/2/27', '01/02/27'],
+    ['date', '31/02/2026', '31/02/2026'],
+    ['date', '15<', '1'],
+    ['date', '1501<', '15/0'],
+    ['date', '15<<', ''],
+    ['date', '15<601', '16/01/'],
+    ['time', '8', '08:'],
+    ['time', '08', '08:'],
+    ['time', '0830', '08:30'],
+    ['time', '830', '08:30'],
+    ['time', '08305', '08:30'],
+    ['time', '8h30', '08:30'],
+    ['time', '8:30', '08:30'],
+    ['time', '21:00', '21:00'],
+    ['time', '25:00', '25:00'],
+    ['time', '9pm', '09 pm'],
+    ['time', '9 pm', '09 pm'],
+    ['time', '10am', '10 am'],
+    ['time', '9:30pm', '09:30pm'],
+    ['time', '8<', '0'],
+    ['time', '8<930', '09:30']
+  ];
+  for (const [mode, keys, expected] of cases) {
+    const { text, caret } = press(mode, keys);
+    assert.equal(text, expected, `${mode} ${keys}`);
+    assert.equal(caret, expected.length, `caret after ${mode} ${keys}`);
+  }
+  // Free forms still parse after the field reshaped them.
+  assert.equal(parseTypedTime('09 pm').value, '21:00');
+  assert.equal(parseTypedTime('09:30pm').value, '21:30');
+  assert.equal(parseTypedTime('08:').value, '08:00');
+});
+
+test('smart typing: editing inside a complete value overwrites and keeps the caret', () => {
+  assert.deepEqual(press('date', [0, '2', '0'], '15/01/2027'), { text: '20/01/2027', caret: 3 });
+  assert.deepEqual(press('date', [2, '1', '2'], '15/01/2027'), { text: '15/12/2027', caret: 6 });
+  assert.deepEqual(press('time', [3, '4', '5'], '08:30'), { text: '08:45', caret: 5 });
+  // Deleting in the middle never reformats or moves the caret, and the gap can be refilled.
+  assert.deepEqual(press('date', [2, '<'], '15/01/2027'), { text: '1/01/2027', caret: 1 });
+  assert.deepEqual(press('date', [2, '<', '6'], '15/01/2027'), { text: '16/01/2027', caret: 2 });
+  // Pasted dates, undo and other text pass through.
+  const paste = (text) => smartTypedEdit('date', '', text, { inputType: 'insertFromPaste' }).text;
+  assert.equal(paste('25122026'), '25/12/2026');
+  assert.equal(paste('2026-12-25'), '2026-12-25');
+  assert.equal(paste('１５/０１'), '15/01/');
+  assert.equal(smartTypedEdit('date', '15/01/', '15/0', { inputType: 'historyUndo' }).text, '15/0');
+});
+
+test('smart typing: the faint remainder shows what is still missing', () => {
+  const date = (text, value) => typedRemainder('date', text, 'dd/mm/yyyy', value);
+  assert.equal(date(''), '');
+  assert.equal(date('1'), 'd/mm/yyyy');
+  assert.equal(date('15/'), 'mm/yyyy');
+  assert.equal(date('15/0'), 'm/yyyy');
+  assert.equal(date('15/01/', '2027-01-15'), '2027');
+  assert.equal(date('31/02/'), 'yyyy');
+  assert.equal(date('15/01/20'), 'yy');
+  assert.equal(date('15/01/2027', '2027-01-15'), '');
+  assert.equal(date('abc'), '');
+  assert.equal(typedRemainder('date', '15/0', '日/月/年'), '/年');
+  assert.equal(typedRemainder('date', '15/', '日/月/年'), '月/年');
+  assert.equal(typedRemainder('time', '08:', 'HH:MM', '08:00'), '00');
+  assert.equal(typedRemainder('time', '08:3', 'HH:MM'), 'M');
+  assert.equal(typedRemainder('time', '09 pm', 'HH:MM', '21:00'), '');
+});
+
 test('TypedDateTimeInput renders accessible text inputs, updates on external value changes, and formats on blur/Enter', async () => {
   const { SsrComponent, InteractiveComponent, hooks, cleanup } = await loadTypedDateTimeInputForTests();
   try {
@@ -417,7 +521,7 @@ test('TypedDateTimeInput renders accessible text inputs, updates on external val
     assert.match(dateHtml, /id="trip-travel-date"/);
     assert.match(dateHtml, /type="text"/);
     assert.match(dateHtml, /autocomplete="off"/i);
-    assert.doesNotMatch(dateHtml, /inputmode=/i);
+    assert.match(dateHtml, /inputmode="numeric"/i);
     assert.match(dateHtml, /value="25\/12\/2026"/);
     assert.match(dateHtml, /aria-label="Chọn ngày từ lịch"/);
     assert.match(dateHtml, /type="date"[^>]*tabindex="-1"[^>]*aria-hidden="true"/);
@@ -440,14 +544,14 @@ test('TypedDateTimeInput renders accessible text inputs, updates on external val
     assert.match(timeHtml, /aria-invalid="true"/);
     assert.match(timeHtml, /aria-describedby="trip-day-hours-error"/);
 
-    // 2. Interactive time input: typing does not reformat, blur formats to HH:MM, external value updates draft
+    // 2. Interactive time input: typing adds the separator, blur formats to HH:MM, external value updates draft
     hooks.__resetHooks();
     const emittedTime = [];
     const timeErrors = [];
     let currentTimeVal = '';
     const renderTime = (overrides = {}) => {
       hooks.__beginRender();
-      const tree = InteractiveComponent({
+      const root = InteractiveComponent({
         id: 'trip-day-start',
         mode: 'time',
         value: currentTimeVal,
@@ -460,23 +564,23 @@ test('TypedDateTimeInput renders accessible text inputs, updates on external val
         ...overrides
       });
       hooks.__flushEffects();
-      return tree;
+      return findElements(root, (el) => el.type === 'input')[0];
     };
 
     let node = renderTime();
     assert.equal(node.props.value, '');
 
-    // Typing '8' immediately emits '08:00' but preserves '8' in the box (no cursor jump/reformat)
+    // Typing '8' can only be 8 o'clock: it emits '08:00' and moves on to the minutes
     node.props.onChange({ target: { value: '8' } });
     node = renderTime();
     assert.equal(currentTimeVal, '08:00');
-    assert.equal(node.props.value, '8');
+    assert.equal(node.props.value, '08:');
 
-    // Typing '8h30' updates form to '08:30' while still showing '8h30'
+    // Typing '8h30' updates form and box to '08:30'
     node.props.onChange({ target: { value: '8h30' } });
     node = renderTime();
     assert.equal(currentTimeVal, '08:30');
-    assert.equal(node.props.value, '8h30');
+    assert.equal(node.props.value, '08:30');
 
     // Blur formats to canonical '08:30'
     node.props.onBlur({});
@@ -549,7 +653,7 @@ test('TypedDateTimeInput renders accessible text inputs, updates on external val
     tree = renderDate();
     ({ textInput } = getControls(tree));
     assert.equal(currentDateVal, '2027-01-05');
-    assert.equal(textInput.props.value, '5/1/2027');
+    assert.equal(textInput.props.value, '05/01/2027');
 
     // Enter during IME composition must be ignored
     let imePrevented = false;
@@ -563,7 +667,7 @@ test('TypedDateTimeInput renders accessible text inputs, updates on external val
     tree = renderDate();
     ({ textInput } = getControls(tree));
     assert.equal(imePrevented, false);
-    assert.equal(textInput.props.value, '5/1/2027');
+    assert.equal(textInput.props.value, '05/01/2027');
 
     // Plain Enter prevents submit and formats to canonical DD/MM/YYYY
     let prevented = false;

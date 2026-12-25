@@ -75,7 +75,7 @@ test('trip page has no "Tổng kết" tab; finishing the trip opens the recap ca
   await expect(page.getByRole('tab', { name: 'Tổng kết' })).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'Đi thực tế', exact: true }).click();
-  await page.getByRole('button', { name: 'Hoàn thành chuyến đi' }).first().click();
+  await page.getByRole('button', { name: 'Hoàn thành chuyến đi' }).click();
   await expect(page.getByRole('heading', { name: 'Thẻ ảnh tổng kết chuyến đi' })).toBeVisible();
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Đi thực tế');
 });

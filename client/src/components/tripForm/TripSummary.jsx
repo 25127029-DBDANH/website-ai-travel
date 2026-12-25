@@ -4,7 +4,7 @@ import { formatTravelDate } from '../../lib/dateTimeInput.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatDistrictLabel } from '../../lib/landingData.js';
 import { customizedDays, formActivitySlots, sessionDistrict, sessionKinds, SESSION_MEAL, SESSIONS } from '../../lib/activityKinds.js';
-import { compactVnd, dayHoursSummaryText, dayLoad, requestedMeals, selectedDistricts, sessionDistrictOptions } from '../../lib/tripFormLogic.js';
+import { compactVnd, dayHoursSummaryText, dayLoad, requestedMeals, selectedDistricts } from '../../lib/tripFormLogic.js';
 import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 
 export function stayLabel(form, t) {
@@ -15,7 +15,7 @@ export function stayLabel(form, t) {
 // "Sáng (Quận 3): Tham quan · Chiều: Cà phê + Xem phim · Tối: Đi chơi đêm" theo mẫu chung.
 export function dayPlanSummary(form, t, lang) {
   const slots = formActivitySlots(form);
-  const districts = sessionDistrictOptions(form);
+  const districts = selectedDistricts(form);
   return SESSIONS.map((session) => {
     const kinds = sessionKinds(slots, null, session);
     const district = sessionDistrict(form, null, session, districts);
@@ -30,10 +30,10 @@ function buildRows(form, t, lang, budgetDraft = null) {
   // Bữa "gần lộ trình" trong buổi đã chọn quận thì ăn ở quận của buổi đó.
   const mealArea = (pref) => {
     const session = SESSIONS.find((item) => SESSION_MEAL[item] === pref.meal);
-    const district = pref.area === 'district' ? pref.district : sessionDistrict(form, null, session, sessionDistrictOptions(form));
+    const district = pref.area === 'district' ? pref.district : sessionDistrict(form, null, session, selectedDistricts(form));
     return district ? formatDistrictLabel(district, lang) : t('form.meals.nearRoute');
   };
-  const customDays = customizedDays(form, sessionDistrictOptions(form));
+  const customDays = customizedDays(form, selectedDistricts(form));
   const { effectiveVnd: effectiveBudget } = resolveBudgetDraftState({
     formBudget: form.budget,
     budgetDraft,
@@ -54,11 +54,6 @@ function buildRows(form, t, lang, budgetDraft = null) {
   ].filter(Boolean);
   const extras = [
     form.must_visit?.length ? t('form.summary.mustVisitCount', { count: form.must_visit.length }) : null,
-    form.avoid_districts?.length
-      ? t('form.field.avoid_districts', {
-          value: form.avoid_districts.map((d) => formatDistrictLabel(d, lang)).join(', ')
-        })
-      : null,
     form.dietary?.length ? form.dietary.map((item) => t(`form.option.dietary.${item}`)).join(', ') : null,
     form.prefer_indoor ? t('form.finetune.indoorOn') : null
   ].filter(Boolean);

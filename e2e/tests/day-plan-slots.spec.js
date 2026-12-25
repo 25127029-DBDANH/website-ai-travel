@@ -66,10 +66,12 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     const afternoon = page.getByRole('region', { name: 'Buổi chiều' });
     const evening = page.getByRole('region', { name: 'Buổi tối' });
 
-    // Mặc định tối giản: công tắc bữa ăn + 1 nút hoạt động; món/khu vực, thêm ô, sửa từng ngày đều ẩn.
+    // Mặc định tối giản: công tắc bữa ăn + 1 nút hoạt động; món/khu vực, sửa từng ngày đều ẩn; "Thêm hoạt động" hiện thẳng.
     await expect(afternoon.getByRole('switch', { name: 'Bữa trưa', exact: true })).toBeChecked();
     await expect(afternoon.getByRole('combobox', { name: 'Ăn gì' })).toBeHidden();
-    await expect(afternoon.getByRole('button', { name: /^Thêm hoạt động/ })).toBeHidden();
+    await expect(afternoon.getByRole('button', { name: /^Thêm hoạt động/ })).toBeVisible();
+    // Buổi sáng không có bữa ăn thì không có "Tuỳ chỉnh thêm" rỗng.
+    await expect(morning.locator('summary')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Ngày 2', exact: true })).toBeHidden();
     await expect(page.getByRole('radio', { name: /^Tham quan/ })).toHaveCount(0);
 
@@ -112,7 +114,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     await page.locator('#trip-day-plan').click({ position: { x: 2, y: 2 } });
     await expect(list).toBeHidden();
 
-    // "Tuỳ chỉnh thêm" của buổi chiều: thấy chọn món + thêm hoạt động 2 = Xem phim (không chặn trùng loại).
+    // "Tuỳ chỉnh thêm" của buổi chiều: chọn món; thêm hoạt động 2 = Xem phim (không chặn trùng loại).
     await afternoon.locator('summary', { hasText: 'Tuỳ chỉnh thêm' }).click();
     await expect(afternoon.getByRole('combobox', { name: 'Ăn gì' })).toBeVisible();
     await afternoon.getByRole('button', { name: /^Thêm hoạt động/ }).click();

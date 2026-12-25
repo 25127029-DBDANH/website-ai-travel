@@ -24,7 +24,6 @@ export const translations = {
     'form.meals.district': 'District for this meal',
     'form.meals.districtHint': 'Applies to this meal only, not to cafes, sightseeing or other activities.',
     'form.meals.capacity': 'Skip a meal or choose a faster pace under Budget & interests to leave room for at least one activity each day.',
-    'form.meals.avoided': 'This meal is in a district you want to avoid. Choose another district or eat near the route.',
     'form.meals.cuisine.any': 'Anything',
     'form.meals.cuisine.vietnamese': 'Vietnamese',
     'form.meals.cuisine.chinese': 'Chinese',
@@ -378,10 +377,6 @@ export const translations = {
     'form.options.pace': 'Trip pace',
     'form.options.transport_mode': 'Primary transport',
     'form.options.dietary': 'Dietary needs',
-    'form.options.avoid_districts': 'Districts to avoid',
-    'form.options.avoidHint': 'Choose up to {max} districts.',
-    'form.options.avoidDistrict1':
-      'District 1 has many iconic stops — avoiding it shifts your route to nearby districts.',
     'form.options.special_notes': 'Special notes',
     'form.options.specialNotesPlaceholder':
       'e.g. Traveling with kids, prefer morning museums...',
@@ -512,7 +507,6 @@ export const translations = {
     'form.validation.day_hours_min': 'End time must be at least 4 hours after start time.',
     'form.validation.time_invalid': 'Invalid time. Type a time like 08:30, 8h30, or 9pm.',
     'form.validation.must_visit': 'Choose at most 5 must-visit places.',
-    'form.validation.avoid_districts': 'Choose at most 3 districts to avoid.',
     'form.validation.auth': 'Sign in before creating an itinerary so we can save your trip.',
     'form.validation.authExpired': 'Your session expired. Sign in again to continue.',
     'form.error': 'Could not create the trip. Please try again.',
@@ -527,7 +521,7 @@ export const translations = {
     'form.step.budget.title': 'Budget',
     'form.step.budget.hint': 'Set a total trip budget in your preferred currency to help balance dining, tickets, and rides.',
     'form.step.options.title': 'Options',
-    'form.step.options.hint': 'Add must-visit stops, districts to avoid, dietary preferences, or special notes before creating.',
+    'form.step.options.hint': 'Add must-visit stops, dietary preferences, or special notes before creating.',
     'form.step.optional': 'optional',
     'form.intro.sentenceLabel': 'Describe your trip in one sentence (optional)',
     'form.intro.sentenceApply': 'Fill in from my description',
@@ -903,7 +897,6 @@ export const translations = {
     'savePrompt.body':
       'Create a free account to keep this itinerary and reopen it on your phone or another device.',
     'savePrompt.cta': 'Save my trip',
-    'savePrompt.later': 'Not now',
     'savePrompt.never': "Don't ask again",
 
     'settings.title': 'Account settings',
@@ -995,7 +988,6 @@ export const translations = {
     'settings.danger.google': 'Confirm with Google to delete this account.',
     'settings.danger.deleted': 'Your account has been deleted.',
 
-    'skip.notNow': 'Not now',
     'skip.dontAsk': "Don't ask again",
     'skip.close': 'Dismiss',
 
@@ -1073,7 +1065,6 @@ export const translations = {
     'place.visitedBannerBody': 'You’ve visited this stop, so it can’t be swapped for now.',
     'place.acceptedBanner': 'Confirmed in your itinerary.',
     'place.swap.title': 'Choose an alternative',
-    'place.swap.hide': 'Hide',
     'place.swap.empty': 'No similar places to swap in right now.',
     'place.swap.confirm': 'Swap to this place',
     'place.loadError': 'Couldn’t load all the details.',
@@ -1633,7 +1624,6 @@ export const translations = {
     'form.meals.district': 'Quận cho bữa ăn',
     'form.meals.districtHint': 'Chỉ áp dụng cho bữa này, không áp dụng cho cà phê, tham quan hay hoạt động khác.',
     'form.meals.capacity': 'Hãy bớt một bữa hoặc tăng nhịp đi ở bước Ngân sách & sở thích để mỗi ngày còn ít nhất một điểm chơi.',
-    'form.meals.avoided': 'Quận cho bữa ăn đang nằm trong danh sách cần tránh. Hãy chọn quận khác hoặc ăn gần lộ trình.',
     'form.meals.cuisine.any': 'Món gì cũng được',
     'form.meals.cuisine.vietnamese': 'Món Việt',
     'form.meals.cuisine.chinese': 'Món Hoa',
@@ -1987,10 +1977,6 @@ export const translations = {
     'form.options.pace': 'Nhịp độ chuyến đi',
     'form.options.transport_mode': 'Phương tiện di chuyển',
     'form.options.dietary': 'Ăn kiêng & khẩu vị',
-    'form.options.avoid_districts': 'Quận muốn tránh',
-    'form.options.avoidHint': 'Chọn tối đa {max} quận.',
-    'form.options.avoidDistrict1':
-      'Quận 1 có nhiều điểm nổi bật — tránh khu này sẽ dời lịch trình sang các quận lân cận.',
     'form.options.special_notes': 'Ghi chú đặc biệt',
     'form.options.specialNotesPlaceholder':
       'VD: Có người lớn tuổi, muốn ghé cà phê chiều...',
@@ -2119,7 +2105,6 @@ export const translations = {
     'form.validation.day_hours_min': 'Khung giờ mỗi ngày cần dài ít nhất 4 tiếng.',
     'form.validation.time_invalid': 'Giờ không hợp lệ. Gõ giờ theo dạng 08:30, 8h30 hoặc 9pm.',
     'form.validation.must_visit': 'Chỉ chọn tối đa 5 điểm bắt buộc ghé.',
-    'form.validation.avoid_districts': 'Chỉ chọn tối đa 3 quận muốn tránh.',
     'form.validation.auth': 'Vui lòng đăng nhập trước khi tạo lịch trình để lưu chuyến đi.',
     'form.validation.authExpired': 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.',
     'form.error': 'Không thể tạo chuyến đi. Vui lòng thử lại.',
@@ -2134,7 +2119,7 @@ export const translations = {
     'form.step.budget.title': 'Ngân sách',
     'form.step.budget.hint': 'Nhập tổng ngân sách chuyến đi theo tiền tệ quen dùng để cân đối ăn uống, vé và di chuyển.',
     'form.step.options.title': 'Tuỳ chọn',
-    'form.step.options.hint': 'Chọn điểm nhất định muốn ghé, quận muốn tránh, ăn kiêng hoặc ghi chú riêng trước khi tạo lịch.',
+    'form.step.options.hint': 'Chọn điểm nhất định muốn ghé, ăn kiêng hoặc ghi chú riêng trước khi tạo lịch.',
     'form.step.optional': 'tuỳ chọn',
     'form.intro.sentenceLabel': 'Mô tả chuyến đi bằng 1 câu (không bắt buộc)',
     'form.intro.sentenceApply': 'Tự điền từ mô tả',
@@ -2514,7 +2499,6 @@ export const translations = {
     'savePrompt.body':
       'Tạo tài khoản miễn phí để giữ lịch trình này và mở lại trên điện thoại hoặc máy tính khác.',
     'savePrompt.cta': 'Lưu chuyến của tôi',
-    'savePrompt.later': 'Để sau',
     'savePrompt.never': 'Không hỏi lại',
 
     'settings.title': 'Cài đặt tài khoản',
@@ -2608,7 +2592,6 @@ export const translations = {
     'settings.danger.google': 'Xác nhận bằng Google để xóa tài khoản này.',
     'settings.danger.deleted': 'Tài khoản của bạn đã được xóa.',
 
-    'skip.notNow': 'Để sau',
     'skip.dontAsk': 'Không hỏi lại',
     'skip.close': 'Bỏ qua',
 
@@ -2686,7 +2669,6 @@ export const translations = {
     'place.visitedBannerBody': 'Chặng này đã hoàn tất nên tạm khóa thao tác đổi điểm.',
     'place.acceptedBanner': 'Đã chốt điểm này vào lịch trình.',
     'place.swap.title': 'Chọn địa điểm thay thế',
-    'place.swap.hide': 'Thu gọn',
     'place.swap.empty': 'Hiện chưa có điểm thay thế cùng tiêu chí.',
     'place.swap.confirm': 'Đổi sang điểm này',
     'place.loadError': 'Không tải được thông tin đầy đủ.',

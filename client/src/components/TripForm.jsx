@@ -579,8 +579,6 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
               {step === 'options' && (
                 <StepFinetune
                   {...sharedStepProps}
-                  lang={lang}
-                  districtRows={districtRows}
                   onSearchPlaces={searchPlaces}
                 />
               )}

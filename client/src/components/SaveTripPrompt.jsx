@@ -37,16 +37,6 @@ export default function SaveTripPrompt({ hasItinerary }) {
         <button
           type="button"
           onClick={() => {
-            skipForNow(SKIP_KEY, 7);
-            setVisible(false);
-          }}
-          className="rounded-full border border-vn-rule bg-vn-paper px-3 py-1.5 text-[11px] font-bold text-vn-ink-2 transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-paper-2 active:scale-[0.97]"
-        >
-          {t('savePrompt.later')}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
             skipForever(SKIP_KEY);
             setVisible(false);
           }}
@@ -56,7 +46,10 @@ export default function SaveTripPrompt({ hasItinerary }) {
         </button>
         <button
           type="button"
-          onClick={() => setVisible(false)}
+          onClick={() => {
+            skipForNow(SKIP_KEY, 7);
+            setVisible(false);
+          }}
           aria-label={t('skip.close')}
           className="rounded-full p-1.5 text-vn-muted transition-[transform,background-color,color] duration-200 ease-out-strong hover:bg-vn-paper-2 hover:text-vn-ink active:scale-90"
         >
