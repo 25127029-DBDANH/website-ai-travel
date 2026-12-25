@@ -4165,6 +4165,33 @@ components:
       - duration_days
       title: PlanPrice
       description: Single billing cycle price definition for a plan.
+    SessionDistrict:
+      properties:
+        day:
+          anyOf:
+          - type: integer
+            maximum: 14.0
+            minimum: 1.0
+          - type: 'null'
+          title: Day
+        session:
+          type: string
+          enum:
+          - morning
+          - afternoon
+          - evening
+          title: Session
+        district:
+          anyOf:
+          - type: string
+            maxLength: 40
+            minLength: 1
+          - type: 'null'
+          title: District
+      type: object
+      required:
+      - session
+      title: SessionDistrict
     SessionResponse:
       properties:
         user:
@@ -4630,6 +4657,12 @@ components:
           type: array
           maxItems: 60
           title: Activity Slots
+        session_districts:
+          items:
+            $ref: '#/components/schemas/SessionDistrict'
+          type: array
+          maxItems: 45
+          title: Session Districts
       type: object
       required:
       - start_location
@@ -4861,6 +4894,12 @@ components:
           type: array
           maxItems: 60
           title: Activity Slots
+        session_districts:
+          items:
+            $ref: '#/components/schemas/SessionDistrict'
+          type: array
+          maxItems: 45
+          title: Session Districts
       type: object
       required:
       - start_location

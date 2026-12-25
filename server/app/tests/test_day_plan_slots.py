@@ -898,3 +898,139 @@ async def test_food_activity_11_to_12_preserves_role_across_all_paths_while_lega
         assert "q1-morning-eatery" not in {a["place_id"] for a in legacy_rain_opts}
     finally:
         application.state.gemini_service = prev_service
+
+
+# --- A district per session -------------------------------------------------------------
+
+
+def _at(session, district, day=None):
+    return dict(day=day, session=session, district=district)
+
+
+FOUR_DISTRICTS = ["Quận 1", "Quận 3", "Quận 5", "Quận 10"]
+THREE_SESSIONS = [
+    _at("morning", "Quận 3"),
+    _at("afternoon", "Quận 5"),
+    _at("evening", "Quận 10"),
+]
+SESSION_OF_MEAL = {"breakfast": "morning", "lunch": "afternoon", "dinner": "evening"}
+
+
+def _districts_by_session(plan):
+    """(day, session) -> districts of every candidate the AI may pick there."""
+    result = {}
+    for choice in plan.choices:
+        slot = choice.slot
+        session = SESSION_OF_MEAL[slot.meal.meal] if slot.meal else slot.session
+        result.setdefault((slot.day, session), set()).update(p.district for p in choice.candidates)
+    return result
+
+
+@pytest.mark.parametrize("days", [1, 3])
+def test_every_session_stays_in_its_chosen_district(catalog, days):
+    request = _slot_request(days=days, districts=FOUR_DISTRICTS, session_districts=THREE_SESSIONS)
+    found = _districts_by_session(plan_slots(request, catalog))
+    for day in range(1, days + 1):
+        assert found[(day, "morning")] == {"Quận 3"}
+        assert found[(day, "afternoon")] == {"Quận 5"}
+        assert found[(day, "evening")] == {"Quận 10"}
+
+
+def test_food_activity_follows_the_session_district(catalog):
+    slots = [dict(day=None, session="afternoon", kind="food")]
+    request = _slot_request(
+        slots=slots, days=1, districts=FOUR_DISTRICTS, session_districts=THREE_SESSIONS
+    )
+    plan = plan_slots(request, catalog)
+    food = next(c for c in plan.choices if c.kind == "food")
+    assert {p.district for p in food.candidates} == {"Quận 5"}
+
+
+def test_day_row_replaces_the_every_day_row_and_null_frees_the_session():
+    request = _slot_request(
+        days=3,
+        districts=FOUR_DISTRICTS,
+        session_districts=[
+            _at("morning", "Quận 3"),
+            _at("morning", "Quận 5", day=2),
+            _at("morning", None, day=3),
+        ],
+    )
+    assert [request.session_district(d, "morning") for d in (1, 2, 3)] == ["Quận 3", "Quận 5", None]
+    assert request.session_district(1, "evening") is None
+
+
+def test_sessions_left_open_use_the_other_districts(catalog):
+    request = _slot_request(
+        days=1, districts=FOUR_DISTRICTS, session_districts=[_at("morning", "Quận 3")]
+    )
+    plan = plan_slots(request, catalog)
+    assert _districts_by_session(plan)[(1, "morning")] == {"Quận 3"}
+    later = [c for c in plan.choices if c.slot.start >= 11 * 60]
+    assert later and "Quận 3" not in {c.candidates[0].district for c in later}
+
+
+def test_the_meal_own_district_wins_over_the_session(catalog):
+    lunch = dict(meal="lunch", want=True, cuisine="any", area="district", district="Quận 1")
+    request = _slot_request(
+        days=1, districts=FOUR_DISTRICTS, meals=[lunch], session_districts=THREE_SESSIONS
+    )
+    plan = plan_slots(request, catalog)
+    meal = next(c for c in plan.choices if c.slot.meal)
+    cafe = next(c for c in plan.choices if c.kind == "cafe")
+    assert {p.district for p in meal.candidates} == {"Quận 1"}
+    assert {p.district for p in cafe.candidates} == {"Quận 5"}
+
+
+def test_a_district_that_runs_out_moves_the_stop_and_says_so(catalog):
+    few = [p for p in catalog if p.district != "Quận 5"]
+    few += [p for p in catalog if p.district == "Quận 5" and p.category == "food"][:1]
+    request = _slot_request(days=2, districts=FOUR_DISTRICTS, session_districts=THREE_SESSIONS)
+    plan = plan_slots(request, few)
+    assert any("Quận 5 không còn điểm phù hợp" in text for text in plan.warnings)
+    lunches = [c for c in plan.choices if c.slot.meal and c.slot.meal.meal == "lunch"]
+    assert len(lunches) == 2
+
+
+def test_session_districts_are_validated():
+    for rows in (
+        [_at("morning", "Quận 11")],
+        [_at("morning", "Quận 3"), _at("morning", "Quận 5")],
+        [_at("morning", "Quận 3", day=3)],
+    ):
+        with pytest.raises(ValidationError):
+            _slot_request(days=2, districts=FOUR_DISTRICTS, session_districts=rows)
+    with pytest.raises(ValidationError):
+        _slot_request(
+            districts=FOUR_DISTRICTS,
+            avoid_districts=["Quận 3"],
+            session_districts=[_at("morning", "Quận 3")],
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("budget", [6_000_000, 700_000])
+async def test_budget_repair_keeps_the_session_districts(catalog, budget):
+    service = GeminiService(api_key="")
+    request = _slot_request(
+        days=2, districts=FOUR_DISTRICTS, session_districts=THREE_SESSIONS, budget=budget
+    )
+    result = await service.generate_itinerary(request, catalog)
+    warning = result.district_warning or ""
+    assert "[DISTRICT_COVERAGE]" not in warning
+    if "[DISTRICT_BUDGET]" in warning:
+        return  # the traveler is told which district was left out
+    for day in (1, 2):
+        rows = [i for i in result.itinerary_items if i.day_number == day]
+        sessions = meal_sessions([(_minutes(i.start_time), i.meal) for i in rows])
+        wanted = {"morning": "Quận 3", "afternoon": "Quận 5", "evening": "Quận 10"}
+        assert [i.district for i in rows] == [wanted[s] for s in sessions]
+
+
+@pytest.mark.asyncio
+async def test_concept_prompt_names_the_session_districts(catalog):
+    service = GeminiService(api_key="")
+    service._generate = AsyncMock(return_value=None)
+    request = _slot_request(days=1, districts=FOUR_DISTRICTS, session_districts=THREE_SESSIONS)
+    await service.suggest_concept(request, catalog)
+    assert "all days morning: Quận 3" in service._generate.await_args.args[0]

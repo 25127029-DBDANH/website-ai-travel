@@ -108,6 +108,25 @@ class ActivitySlot(BaseModel):
         return self
 
 
+MEAL_SESSIONS: dict[Meal, Session] = {
+    "breakfast": "morning",
+    "lunch": "afternoon",
+    "dinner": "evening",
+}
+
+
+class SessionDistrict(BaseModel):
+    """The district the traveler wants for one session. `day: null` applies to every day.
+
+    A row of day N replaces the every-day row of that session; `district: null` there
+    hands the session back to the planner.
+    """
+
+    day: int | None = Field(default=None, ge=1, le=14)
+    session: Session
+    district: str | None = Field(default=None, max_length=40)
+
+
 MAX_SLOTS_PER_SESSION = 2
 
 
@@ -152,6 +171,8 @@ class TripConceptRequest(BaseModel):
     # T-206: when present, these slots decide each day's activities; places_per_day,
     # pace and interests stay only for old clients and the concept wording.
     activity_slots: list[ActivitySlot] = Field(default_factory=list, max_length=60)
+    # Only used together with activity_slots: 3 sessions x (every day + 14 days).
+    session_districts: list[SessionDistrict] = Field(default_factory=list, max_length=45)
 
     @field_validator("travel_date")
     @classmethod
@@ -221,6 +242,17 @@ class TripConceptRequest(BaseModel):
                 raise ValueError(
                     f"Mỗi buổi tối đa {MAX_SLOTS_PER_SESSION} hoạt động trong activity_slots."
                 )
+        seen_sessions: set[tuple[int | None, str]] = set()
+        for row in self.session_districts:
+            if row.day is not None and row.day > self.days:
+                raise ValueError("session_districts day cannot exceed trip days.")
+            if (row.day, row.session) in seen_sessions:
+                raise ValueError("Mỗi buổi chỉ được chọn một quận.")
+            seen_sessions.add((row.day, row.session))
+            if row.district is not None and (
+                row.district not in self.districts or row.district in self.avoid_districts
+            ):
+                raise ValueError("Quận của buổi phải thuộc các quận đi và không bị tránh.")
         for day in range(1, self.days + 1):
             if self.activity_slots:
                 break  # the slots set the stop count; places_per_day no longer applies
@@ -245,12 +277,33 @@ class TripConceptRequest(BaseModel):
         own = [s for s in self.activity_slots if s.day == day]
         return own or [s for s in self.activity_slots if s.day is None]
 
+    def session_district(self, day: int, session: str) -> str | None:
+        """The district chosen for this session of day N, or None when the planner decides."""
+        if not self.activity_slots:
+            return None
+        rows = {row.day: row.district for row in self.session_districts if row.session == session}
+        return rows.get(day, rows.get(None))
+
+    def has_session_districts(self) -> bool:
+        return any(
+            self.session_district(day, session)
+            for day in range(1, self.days + 1)
+            for session in MEAL_SESSIONS.values()
+        )
+
+    def _meal_in_session(self, pref: MealPreference, day: int) -> MealPreference:
+        """A meal "near the route" stays in the session's district; its own district wins."""
+        district = self.session_district(day, MEAL_SESSIONS[pref.meal])
+        if district is None or pref.area == "district":
+            return pref
+        return pref.model_copy(update={"area": "district", "district": district})
+
     def wanted_meals(self, day: int) -> list[MealPreference]:
         start, end = self.day_bounds(day)
         preferences = self.meals or [MealPreference(meal=m, want=True) for m in MEAL_WINDOWS]
         return sorted(
             (
-                p
+                self._meal_in_session(p, day)
                 for p in preferences
                 if p.want
                 and min(end, MEAL_WINDOWS[p.meal][1]) - max(start, MEAL_WINDOWS[p.meal][0]) >= 45

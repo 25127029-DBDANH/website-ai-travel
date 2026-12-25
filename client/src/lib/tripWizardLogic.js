@@ -1,7 +1,7 @@
 import { isDayLocked } from './billing.js';
 import { isValidSouthVnCoord } from './geoApi.js';
 import { knownStartCoords } from './startLocation.js';
-import { sanitizeActivitySlots, suggestedActivitySlots, validateActivitySlots } from './activityKinds.js';
+import { sanitizeActivitySlots, sanitizeSessionDistricts, suggestedActivitySlots, validateActivitySlots } from './activityKinds.js';
 import {
   defaultTripForm,
   FORM_DIETARY,
@@ -330,6 +330,7 @@ export function parseDraft(raw, fallbackStartLocation) {
         : base.budget,
     activity_slots: activitySlots ?? suggestedActivitySlots(),
     activity_slots_custom: Boolean(activitySlots && f.activity_slots_custom),
+    session_districts: sanitizeSessionDistricts(f.session_districts, days),
     day_start: typeof f.day_start === 'string' ? f.day_start : '',
     day_end: typeof f.day_end === 'string' ? f.day_end : '',
     day_schedules: normalizeDaySchedules(f.day_schedules, Number.isInteger(f.days) ? f.days : base.days),

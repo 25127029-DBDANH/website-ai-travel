@@ -133,8 +133,9 @@ async def _load_catalog(
 
 async def _validate_meal_districts(payload: TripConceptRequest, db: AsyncSession) -> None:
     requested = {p.district for p in payload.meals if p.area == "district"}
+    requested |= {row.district for row in payload.session_districts if row.district}
     if requested and requested.difference(row["district"] for row in await active_districts(db)):
-        raise HTTPException(422, "Quận của bữa ăn phải có địa điểm đang hoạt động.")
+        raise HTTPException(422, "Quận của bữa ăn hoặc buổi phải có địa điểm đang hoạt động.")
 
 
 async def _load_exposure(

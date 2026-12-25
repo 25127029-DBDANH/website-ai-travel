@@ -1848,6 +1848,11 @@ class GeminiService:
             request_data.pop("pace")
             if slots_block is None:
                 request_data["activity_slots"] = slots_summary(request)
+                request_data["session_districts"] = [
+                    f"{f'D{row.day}' if row.day else 'all days'} {row.session}: "
+                    + (_sanitize_user_text(row.district) if row.district else "planner decides")
+                    for row in request.session_districts
+                ]
             else:
                 for key in ("meals", "day_start", "day_end", "day_schedules"):
                     request_data.pop(key)
@@ -2285,6 +2290,13 @@ class GeminiService:
                     d for d in request.districts if _normalize_district(d) not in removed
                 ],
                 "meals": meals,
+                # A dropped district hands its sessions back to the planner.
+                "session_districts": [
+                    row.model_copy(update={"district": None})
+                    if _normalize_district(row.district or "") in removed
+                    else row
+                    for row in request.session_districts
+                ],
             }
         )
         # Cheaper venues come first, so schedule() picks them among equal ranks.
@@ -2359,7 +2371,9 @@ class GeminiService:
         start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
         if start is None or end is None or end <= start:
             return None
-        meal_pref = next((p for p in request.meals if p.meal == item.meal), None)
+        meal_pref = next(
+            (p for p in request.wanted_meals(item.day_number) if p.meal == item.meal), None
+        )
         food_trip = any(row.kind == "food" for row in request.activity_slots)
         food_visit = food_trip and not item.meal and place_kind(item) == "food"
         session = (
@@ -2427,7 +2441,10 @@ class GeminiService:
                 item.district
             )
             distance = haversine_km(item.latitude, item.longitude, place.latitude, place.longitude)
-            if other_district and (level < 1 or distance > _NEARBY_DISTRICT_KM):
+            # Moving to another district would break the district chosen for a session.
+            if other_district and (
+                level < 1 or distance > _NEARBY_DISTRICT_KM or request.has_session_districts()
+            ):
                 continue
             trial = day.copy()
             trial[index] = item.model_copy(

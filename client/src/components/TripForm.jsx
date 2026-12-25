@@ -203,6 +203,23 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
     return () => { active = false; clearTimeout(timer); };
   }, [isIntro, districtsKey]);
 
+  // Buổi có quận riêng thì đếm theo đúng quận đó. Chưa tải xong → không có số, không hiện số cũ.
+  const [districtAvailability, setDistrictAvailability] = useState({});
+  const requestedAvailabilityRef = useRef(new Set());
+  const sessionDistrictsKey = [...new Set((form.session_districts || []).map((row) => row?.district).filter(Boolean))].join(',');
+  useEffect(() => {
+    if (isIntro || !sessionDistrictsKey) return;
+    for (const district of sessionDistrictsKey.split(',')) {
+      if (requestedAvailabilityRef.current.has(district)) continue;
+      requestedAvailabilityRef.current.add(district);
+      api.activityAvailability({ districts: [district] }).then((result) => {
+        // Lỗi mạng: quên lượt này để lần chọn sau hỏi lại.
+        if (!result) requestedAvailabilityRef.current.delete(district);
+        else setDistrictAvailability((prev) => ({ ...prev, [district]: result }));
+      });
+    }
+  }, [isIntro, sessionDistrictsKey]);
+
   // Gợi ý điền sẵn chưa bị người dùng sửa: loại nào 0 điểm ở quận đã chọn thì đổi sang "Để AI chọn".
   useEffect(() => {
     if (!availability) return;
@@ -545,7 +562,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
               )}
               {step === 'when_where' && <StepWhenWhere {...sharedStepProps} districtRows={districtRows} lang={lang} />}
               {step === 'day_plan' && (
-                <StepDayPlan {...sharedStepProps} districtRows={districtRows} lang={lang} availability={availability} />
+                <StepDayPlan {...sharedStepProps} districtRows={districtRows} lang={lang} availability={availability} districtAvailability={districtAvailability} />
               )}
               {step === 'who' && <StepWho {...sharedStepProps} />}
               {step === 'budget' && (

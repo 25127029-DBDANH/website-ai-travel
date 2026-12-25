@@ -3,11 +3,13 @@ import { formatDistrictLabel } from './landingData.js';
 import {
   activitySlotsPayload,
   derivedDayLoad,
+  dropOverridesBeyond,
   formActivitySlots,
   interestsFromSlots,
   kindsFromInterests,
   kindsFromPreferences,
   preferencesFromSlots,
+  sessionDistrictsPayload,
   slotKinds,
   slotsFromTemplate,
   suggestedActivitySlots,
@@ -296,7 +298,8 @@ export function defaultTripForm(startLocation = DEFAULT_STAY_LOCATION) {
     budget: DEFAULT_BUDGET_VND,
     // T-207: khung hoạt động theo buổi (mẫu chung + ghi đè ngày). Chưa đụng → gợi ý điền sẵn.
     activity_slots: suggestedActivitySlots(),
-    activity_slots_custom: false
+    activity_slots_custom: false,
+    session_districts: []
   };
 }
 
@@ -345,6 +348,9 @@ export function daysPatch(current, nextDays) {
   if (Array.isArray(current.activity_slots) && current.activity_slots.some((row) => row?.day > days)) {
     patch.activity_slots = current.activity_slots.filter((row) => row?.day === null || row?.day <= days);
   }
+  if (Array.isArray(current.session_districts) && current.session_districts.some((row) => row?.day > days)) {
+    patch.session_districts = dropOverridesBeyond(current.session_districts, days);
+  }
   return patch;
 }
 
@@ -392,6 +398,11 @@ export function districtFromStartLocation(startLocation) {
 
 export function selectedDistricts(form) {
   return Array.isArray(form.districts) ? form.districts : [districtFromStartLocation(form.start_location)];
+}
+
+// Quận chọn được cho từng buổi: các quận của chuyến đi, trừ quận muốn tránh.
+export function sessionDistrictOptions(form) {
+  return selectedDistricts(form).filter((district) => !form.avoid_districts?.includes(district));
 }
 
 export function validateDistricts(form) {
@@ -752,6 +763,11 @@ export function buildAiRequest(rawForm, districtRows) {
     avoid_districts,
     activity_slots: activitySlotsPayload(form)
   };
+  const sessionDistricts = sessionDistrictsPayload(
+    form,
+    req.districts.filter((district) => allowed.includes(district) && !avoid_districts.includes(district))
+  );
+  if (sessionDistricts.length > 0) req.session_districts = sessionDistricts;
 
   if (
     form.start_lat !== null &&

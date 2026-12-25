@@ -8,6 +8,7 @@ import {
   activityKindOptions,
   activitySlotsPayload,
   clearDayOverride,
+  customizedDays,
   effectiveSlotsForDay,
   emptyActivityDays,
   interestsFromSlots,
@@ -17,9 +18,12 @@ import {
   normalizeAvailability,
   preferencesFromSlots,
   sanitizeActivitySlots,
+  sanitizeSessionDistricts,
   sessionCoverage,
+  sessionDistrict,
   sessionKinds,
   sessionsForDay,
+  setSessionDistrict,
   setSessionKinds,
   slotsFromTemplate,
   suggestedActivitySlots,
@@ -30,8 +34,8 @@ import { countedDistrictsLabel } from '../src/lib/landingData.js';
 import { isMealCustomized, itineraryMeal, mealPreference } from '../src/lib/mealPlanning.js';
 import { toAlternativeRequestItem, toCatalogReplacement } from '../src/lib/itineraryAdaptive.js';
 import { swapItemsSignature } from '../src/lib/swapOptions.js';
-import { buildAiRequest, daysPatch, defaultTripForm, describeFilledFields } from '../src/lib/tripFormLogic.js';
-import { validateStep } from '../src/lib/tripWizardLogic.js';
+import { buildAiRequest, daysPatch, defaultTripForm, describeFilledFields, sessionDistrictOptions } from '../src/lib/tripFormLogic.js';
+import { DRAFT_VERSION, parseDraft, validateStep } from '../src/lib/tripWizardLogic.js';
 
 const store = new Map();
 globalThis.localStorage = {
@@ -322,20 +326,18 @@ test('T-209 day plan copy exists in all 5 languages and removed keys are gone', 
     en: translations.en,
     vi: translations.vi
   };
-  const added = ['noPlaces', 'perDay', 'perDayEdited', 'more', 'moreSr', 'customized', 'count', 'countDistricts'].map((k) => `form.dayPlan.${k}`).concat('form.meals.districtHint');
-  const removed = ['form.dayPlan.unavailable', 'form.dayPlan.countSr'];
+  const added = ['noPlaces', 'perDay', 'perDayEdited', 'more', 'moreSr', 'customized', 'count', 'countDistricts', 'noActivity', 'district', 'districtAuto'].map((k) => `form.dayPlan.${k}`).concat('form.meals.districtHint');
+  const removed = ['unavailable', 'countSr', 'removeActivity', 'removeActivitySr'].map((k) => `form.dayPlan.${k}`);
   for (const lang of ['ko', 'ja', 'zh']) {
     const file = readFileSync(new URL(`../src/i18n/locales/${lang}.js`, import.meta.url), 'utf8');
     assert.ok(file.includes("'form.activity.food':"), `${lang} missing food activity label`);
     for (const key of added) assert.ok(file.includes(`'${key}':`), `${lang} missing ${key}`);
     for (const key of removed) assert.ok(!file.includes(`'${key}':`), `${lang} still has ${key}`);
     assert.ok(/'form\.dayPlan\.count': '(?=[^']*\{count\})[^']*\{where\}/.test(file), `${lang} count names the districts`);
-    assert.ok(/'form\.dayPlan\.removeActivity': '[^']*\{kind\}/.test(file), `${lang} removeActivity names the kind`);
   }
   for (const [lang, dict] of Object.entries(locales)) {
     for (const key of added) assert.ok(key in dict, `${lang} missing ${key}`);
     for (const key of removed) assert.ok(!(key in dict), `${lang} still has ${key}`);
-    assert.ok(dict['form.dayPlan.removeActivity'].includes('{kind}'));
     assert.ok(dict['form.dayPlan.count'].includes('{where}'), `${lang} count names the districts`);
   }
 });
@@ -458,4 +460,70 @@ test('11:00-12:00 food activity without lunch stays an activity across client sa
   });
   assertActivity(rained.items[0]);
   assert.equal(rained.items[0].place_id, 'nha-hang-ngon-indoor');
+});
+
+// Quận cho từng buổi: chuyến Quận 1/3/5/10, sáng Quận 3, chiều Quận 5, tối Quận 10.
+const FOUR = ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'];
+const ROWS = FOUR.map((district) => ({ district, count: 10 }));
+const byDay = (form, scope) => ['morning', 'afternoon', 'evening'].map((s) => sessionDistrict(form, scope, s, sessionDistrictOptions(form)));
+const pick = (form, scope, session, district) => ({
+  ...form,
+  session_districts: setSessionDistrict(form, scope, session, district, sessionDistrictOptions(form))
+});
+const sessionTrip = () => {
+  let form = { ...defaultTripForm(), days: 3, districts: FOUR };
+  form = pick(form, null, 'morning', 'Quận 3');
+  form = pick(form, null, 'afternoon', 'Quận 5');
+  return pick(form, null, 'evening', 'Quận 10');
+};
+
+test('a district per session is sent to the planner, and nothing is sent when unused', () => {
+  assert.equal('session_districts' in buildAiRequest(defaultTripForm()), false);
+  assert.deepEqual(buildAiRequest(sessionTrip(), ROWS).session_districts, [
+    { day: null, session: 'morning', district: 'Quận 3' },
+    { day: null, session: 'afternoon', district: 'Quận 5' },
+    { day: null, session: 'evening', district: 'Quận 10' }
+  ]);
+});
+
+test('one day can use another district or go back to automatic without touching other days', () => {
+  let form = pick(sessionTrip(), 2, 'morning', 'Quận 1');
+  form = pick(form, 2, 'evening', null);
+  assert.deepEqual(byDay(form, 2), ['Quận 1', 'Quận 5', null]);
+  assert.deepEqual(byDay(form, 1), ['Quận 3', 'Quận 5', 'Quận 10']);
+  assert.deepEqual(customizedDays(form, FOUR), [2]);
+  // Chọn lại đúng như mẫu chung thì ngày đó hết "sửa riêng".
+  form = pick(pick(form, 2, 'morning', 'Quận 3'), 2, 'evening', 'Quận 10');
+  assert.deepEqual(customizedDays(form, FOUR), []);
+  assert.deepEqual(byDay(pick(form, null, 'morning', null), null), [null, 'Quận 5', 'Quận 10']);
+});
+
+test('a session district is ignored once its district leaves the trip or is avoided', () => {
+  const removed = { ...sessionTrip(), districts: ['Quận 1', 'Quận 3'] };
+  assert.deepEqual(byDay(removed, null), ['Quận 3', null, null]);
+  assert.deepEqual(buildAiRequest(removed, ROWS).session_districts, [{ day: null, session: 'morning', district: 'Quận 3' }]);
+  assert.deepEqual(byDay({ ...sessionTrip(), avoid_districts: ['Quận 3'] }, null), [null, 'Quận 5', 'Quận 10']);
+  assert.equal('session_districts' in buildAiRequest({ ...sessionTrip(), districts: ['Quận 1'] }, ROWS), false);
+});
+
+test('session districts outside the trip hours or days are not sent', () => {
+  const short = { ...sessionTrip(), day_start: '08:00', day_end: '16:00' };
+  assert.deepEqual(buildAiRequest(short, ROWS).session_districts.map((r) => r.session), ['morning', 'afternoon']);
+  const day3 = pick(sessionTrip(), 3, 'morning', 'Quận 1');
+  assert.equal(daysPatch(day3, 2).session_districts.some((r) => r.day === 3), false);
+});
+
+test('session districts survive the draft and junk rows are dropped', () => {
+  const form = sessionTrip();
+  const restored = parseDraft(JSON.stringify({ version: DRAFT_VERSION, savedAt: Date.now(), step: 'day_plan', form }));
+  assert.deepEqual(restored.form.session_districts, form.session_districts);
+  assert.deepEqual(sanitizeSessionDistricts([null, 3, { day: 9, session: 'morning', district: 'Quận 1' }, { day: null, session: 'noon', district: 'Quận 1' }, { day: null, session: 'morning', district: 7 }], 3), []);
+  assert.deepEqual(sanitizeSessionDistricts('x'), []);
+});
+
+test('StepDayPlan removes an activity from the list itself, not with extra "Bỏ …" buttons', () => {
+  const source = readFileSync(new URL('../src/components/tripForm/StepDayPlan.jsx', import.meta.url), 'utf8');
+  assert.ok(!source.includes('removeActivity'));
+  assert.ok(source.includes("t('form.dayPlan.noActivity')"));
+  assert.ok(source.includes('dataSelect="session-district"'));
 });
