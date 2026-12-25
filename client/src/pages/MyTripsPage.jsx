@@ -509,13 +509,6 @@ export default function MyTripsPage() {
               <button
                 type="button"
                 onClick={dismissBanner}
-                className="rounded-full border border-vn-rule bg-vn-paper px-3 py-1.5 text-[11px] font-bold text-vn-ink-2 transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-paper-2 active:scale-[0.97]"
-              >
-                {t('skip.notNow')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBannerVisible(false)}
                 aria-label={t('skip.close')}
                 className="rounded-full p-1.5 text-vn-muted transition-[transform,background-color,color] duration-200 ease-out-strong hover:bg-vn-paper-2 hover:text-vn-ink active:scale-90"
               >

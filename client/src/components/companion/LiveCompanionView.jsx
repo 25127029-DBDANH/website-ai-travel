@@ -163,7 +163,6 @@ export default function LiveCompanionView({
           </div>
         </div>
 
-        {/* Nút Hoàn thành chuyến đi nhanh ở góc trên */}
         <div className="flex flex-wrap items-center gap-2">
           {/* Bộ chọn ngày */}
           <div className="flex flex-wrap items-center gap-1.5">
@@ -184,17 +183,6 @@ export default function LiveCompanionView({
               </button>
             ))}
           </div>
-
-          {onFinishTrip && (
-            <button
-              type="button"
-              onClick={onFinishTrip}
-              className="inline-flex min-h-11 sm:min-h-8 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.97]"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('companion.live.finishTrip')}</span>
-            </button>
-          )}
         </div>
       </div>
 

@@ -400,11 +400,6 @@ export function selectedDistricts(form) {
   return Array.isArray(form.districts) ? form.districts : [districtFromStartLocation(form.start_location)];
 }
 
-// Quận chọn được cho từng buổi: các quận của chuyến đi, trừ quận muốn tránh.
-export function sessionDistrictOptions(form) {
-  return selectedDistricts(form).filter((district) => !form.avoid_districts?.includes(district));
-}
-
 export function validateDistricts(form) {
   const count = selectedDistricts(form).length;
   return count >= 1 && count <= 5 ? {} : { districts: 'range' };
@@ -425,9 +420,6 @@ export function validateMeals(form, districtRows) {
   const wanted = requestedMeals(form, applicable).filter(pref => pref.want);
   if (districtRows && wanted.some(pref => pref.area === 'district' && !districtRows.some(row => row.district === pref.district))) {
     return { meals: 'inactive' };
-  }
-  if (wanted.some(pref => pref.area === 'district' && form.avoid_districts?.includes(pref.district))) {
-    return { meals: 'avoided' };
   }
   // T-207: bỏ kiểm "capacity" theo nhịp độ; số điểm/ngày giờ = số bữa + số khung hoạt động.
   return {};
@@ -497,7 +489,15 @@ function parsedPatch(parsed, districtRows, baseForm = null) {
   const avoid = (parsed.avoid_districts || [])
     .filter((district) => allowed.includes(district))
     .slice(0, MAX_AVOID_DISTRICTS);
-  if (avoid.length) patch.avoid_districts = avoid;
+  if (avoid.length) {
+    patch.avoid_districts = avoid;
+    // "Tránh Quận 1" = bỏ tick Quận 1 ở "Khu vực muốn đi"; đó là nơi duy nhất để đổi lại.
+    const current = patch.districts ?? selectedDistricts({ ...baseForm, ...patch });
+    const kept = current.filter((district) => !avoid.includes(district));
+    if (kept.length < current.length) {
+      patch.districts = kept.length ? kept : allowed.filter((district) => !avoid.includes(district)).slice(0, 3);
+    }
+  }
 
   let companions = parsed.companions ? normalizeCompanion(parsed.companions) : null;
   const size = parsed.group_size || null;
@@ -708,10 +708,6 @@ export function validateTripForm(form, budgetDraft = null, now = new Date(), dis
     errors.must_visit = 'must_visit';
   }
 
-  if (Array.isArray(form.avoid_districts) && form.avoid_districts.length > MAX_AVOID_DISTRICTS) {
-    errors.avoid_districts = 'avoid_districts';
-  }
-
   if (rawSpecialNotes(form.custom_notes).length > 500) {
     errors.special_notes = 'special_notes';
   }
@@ -739,8 +735,9 @@ export function buildAiRequest(rawForm, districtRows) {
   const preferences = preferencesFromSlots(slots).filter((pref) => preferenceOptions.includes(pref));
   const dietary = (form.dietary || []).filter((item) => TRIP_OPTION_VALUES.dietary.includes(item));
   const allowed = allowedDistricts(districtRows);
+  // Quận đang được tick luôn thắng quận từng ghi "tránh" trong câu mô tả hoặc bản nháp cũ.
   const avoid_districts = (form.avoid_districts || [])
-    .filter((district) => allowed.includes(district))
+    .filter((district) => allowed.includes(district) && !selectedDistricts(form).includes(district))
     .slice(0, MAX_AVOID_DISTRICTS);
 
   const req = {
@@ -765,7 +762,7 @@ export function buildAiRequest(rawForm, districtRows) {
   };
   const sessionDistricts = sessionDistrictsPayload(
     form,
-    req.districts.filter((district) => allowed.includes(district) && !avoid_districts.includes(district))
+    req.districts.filter((district) => allowed.includes(district))
   );
   if (sessionDistricts.length > 0) req.session_districts = sessionDistricts;
 

@@ -497,7 +497,7 @@ test('T-168: 8 regression sentences cover Q10/Q11, unsupported districts, multi-
   assert.deepEqual(plan(f8.form), [['sightseeing'], ['food'], ['night']]);
 });
 
-test('T-200: 7 active districts accept Bình Thạnh & Thủ Đức and strip unsupported Q7 across parser, request, and StepFinetune', () => {
+test('T-200: 7 active districts accept Bình Thạnh & Thủ Đức and strip unsupported Q7 across parser and request', () => {
   const expectedSeven = ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10', 'Quận 11', 'Bình Thạnh', 'Thủ Đức'];
   assert.deepEqual(DISTRICTS, expectedSeven);
   assert.deepEqual(
@@ -518,11 +518,7 @@ test('T-200: 7 active districts accept Bình Thạnh & Thủ Đức and strip un
   });
   assert.deepEqual(req.avoid_districts, ['Quận 10', 'Bình Thạnh', 'Thủ Đức']);
 
-  // StepFinetune receives districtRows directly from TripForm and does not reference CATALOG_DISTRICTS
-  const stepFinetuneSrc = readFileSync(new URL('../src/components/tripForm/StepFinetune.jsx', import.meta.url), 'utf8');
   const tripFormSrc = readFileSync(new URL('../src/components/TripForm.jsx', import.meta.url), 'utf8');
-  assert.equal(stepFinetuneSrc.includes('CATALOG_DISTRICTS'), false);
-  assert.ok(stepFinetuneSrc.includes('districtRows'));
   assert.ok(tripFormSrc.includes('districtRows={districtRows}'));
 });
 
@@ -708,4 +704,17 @@ test('T-235: quick-fill reads attached đ amounts, worded day counts and "tham q
   assert.equal(sights.start_location, null);
   assert.ok(sights.preferences.includes('culture'));
   assert.deepEqual(parseTripSentence('tham quan Quận 10', NOW).districts, ['Quận 10']);
+});
+
+// "Quận muốn tránh" đã bỏ khỏi form: câu mô tả bỏ tick thẳng ở "Khu vực muốn đi".
+test('"tránh Quận X" in the sentence unticks that district instead of keeping a hidden avoid list', () => {
+  const apply = (text, form = defaultTripForm()) => applyParsedToForm(form, parseTripSentence(text, NOW)).form;
+  const kept = apply('2 ngày, tránh Quận 3', { ...defaultTripForm(), districts: ['Quận 1', 'Quận 3'] });
+  assert.deepEqual(kept.districts, ['Quận 1']);
+  // Tránh đúng quận mặc định: vẫn còn quận để đi, không rơi về danh sách rỗng.
+  const other = apply('2 ngày, tránh Quận 1');
+  assert.ok(other.districts.length >= 1 && !other.districts.includes('Quận 1'));
+  // Tick lại thì quận đó được đi, không còn bị tránh ngầm.
+  const again = buildAiRequest({ ...kept, districts: ['Quận 1', 'Quận 3'] });
+  assert.deepEqual([again.districts, again.avoid_districts], [['Quận 1', 'Quận 3'], []]);
 });

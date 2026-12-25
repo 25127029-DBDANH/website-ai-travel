@@ -8,6 +8,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  ChevronDown,
   ExternalLink,
   MapPin,
   RefreshCw,
@@ -814,6 +815,10 @@ export default function PlaceDrawer({
                               >
                                 <RefreshCw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 <span>{t('itinerary.card.swap')}</span>
+                                <ChevronDown
+                                  className={cn('h-3.5 w-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none', showSwapList && 'rotate-180')}
+                                  aria-hidden="true"
+                                />
                               </button>
                             </div>
                           ) : null}
@@ -828,13 +833,6 @@ export default function PlaceDrawer({
                                 <h4 className="font-display text-xs font-bold text-vn-ink">
                                   {t('place.swap.title')}
                                 </h4>
-                                <button
-                                  type="button"
-                                  onClick={() => setShowSwapList(false)}
-                                  className="inline-flex min-h-8 items-center rounded-lg px-2 text-xs font-semibold text-vn-ink-2 transition-colors hover:bg-vn-paper-2 hover:text-vn-ink"
-                                >
-                                  {t('place.swap.hide')}
-                                </button>
                               </div>
 
                               {alternatives.length === 0 ? (
@@ -892,13 +890,6 @@ export default function PlaceDrawer({
                                   </div>
 
                                   <div className="flex items-center justify-end gap-2 pt-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => setShowSwapList(false)}
-                                      className="inline-flex min-h-9 items-center rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 hover:bg-vn-paper"
-                                    >
-                                      {t('common.cancel')}
-                                    </button>
                                     <button
                                       type="button"
                                       disabled={!selectedReplacement || swapping}

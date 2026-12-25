@@ -34,7 +34,7 @@ import { countedDistrictsLabel } from '../src/lib/landingData.js';
 import { isMealCustomized, itineraryMeal, mealPreference } from '../src/lib/mealPlanning.js';
 import { toAlternativeRequestItem, toCatalogReplacement } from '../src/lib/itineraryAdaptive.js';
 import { swapItemsSignature } from '../src/lib/swapOptions.js';
-import { buildAiRequest, daysPatch, defaultTripForm, describeFilledFields, sessionDistrictOptions } from '../src/lib/tripFormLogic.js';
+import { buildAiRequest, daysPatch, defaultTripForm, describeFilledFields, selectedDistricts } from '../src/lib/tripFormLogic.js';
 import { DRAFT_VERSION, parseDraft, validateStep } from '../src/lib/tripWizardLogic.js';
 
 const store = new Map();
@@ -465,10 +465,10 @@ test('11:00-12:00 food activity without lunch stays an activity across client sa
 // Quận cho từng buổi: chuyến Quận 1/3/5/10, sáng Quận 3, chiều Quận 5, tối Quận 10.
 const FOUR = ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'];
 const ROWS = FOUR.map((district) => ({ district, count: 10 }));
-const byDay = (form, scope) => ['morning', 'afternoon', 'evening'].map((s) => sessionDistrict(form, scope, s, sessionDistrictOptions(form)));
+const byDay = (form, scope) => ['morning', 'afternoon', 'evening'].map((s) => sessionDistrict(form, scope, s, selectedDistricts(form)));
 const pick = (form, scope, session, district) => ({
   ...form,
-  session_districts: setSessionDistrict(form, scope, session, district, sessionDistrictOptions(form))
+  session_districts: setSessionDistrict(form, scope, session, district, selectedDistricts(form))
 });
 const sessionTrip = () => {
   let form = { ...defaultTripForm(), days: 3, districts: FOUR };
@@ -498,11 +498,10 @@ test('one day can use another district or go back to automatic without touching 
   assert.deepEqual(byDay(pick(form, null, 'morning', null), null), [null, 'Quận 5', 'Quận 10']);
 });
 
-test('a session district is ignored once its district leaves the trip or is avoided', () => {
+test('a session district is ignored once its district leaves the trip', () => {
   const removed = { ...sessionTrip(), districts: ['Quận 1', 'Quận 3'] };
   assert.deepEqual(byDay(removed, null), ['Quận 3', null, null]);
   assert.deepEqual(buildAiRequest(removed, ROWS).session_districts, [{ day: null, session: 'morning', district: 'Quận 3' }]);
-  assert.deepEqual(byDay({ ...sessionTrip(), avoid_districts: ['Quận 3'] }, null), [null, 'Quận 5', 'Quận 10']);
   assert.equal('session_districts' in buildAiRequest({ ...sessionTrip(), districts: ['Quận 1'] }, ROWS), false);
 });
 
@@ -526,4 +525,16 @@ test('StepDayPlan removes an activity from the list itself, not with extra "Bỏ
   assert.ok(!source.includes('removeActivity'));
   assert.ok(source.includes("t('form.dayPlan.noActivity')"));
   assert.ok(source.includes('dataSelect="session-district"'));
+});
+
+test('buttons that repeated another control stay removed', () => {
+  const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
+  const count = (path, text) => read(path).split(text).length - 1;
+  assert.equal(count('components/tripForm/StepWhenWhere.jsx', "t('form.dayHoursClear')"), 1);
+  assert.equal(count('components/tripForm/StepFinetune.jsx', 'avoid'), 0);
+  assert.equal(count('components/place/PlaceDrawer.jsx', 'setShowSwapList(false)}'), 0);
+  assert.equal(count('components/companion/LiveCompanionView.jsx', "t('companion.live.finishTrip')"), 1);
+  // Dấu X của 2 banner = "để sau" 7 ngày, không hiện lại ngay lần tải sau.
+  assert.match(read('components/SaveTripPrompt.jsx'), /skipForNow\(SKIP_KEY, 7\)[\s\S]*skip\.close/);
+  assert.match(read('pages/MyTripsPage.jsx'), /onClick=\{dismissBanner\}\s*aria-label=\{t\('skip\.close'\)\}/);
 });

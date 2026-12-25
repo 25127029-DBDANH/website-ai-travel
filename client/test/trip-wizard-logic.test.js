@@ -79,10 +79,6 @@ test('validateStep validates every step including travel_date bounds and >= 4h d
   const sixPlaces = Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `Place ${i}`, district: 'Quận 1' }));
   assert.equal(validateStep('options', { ...base, must_visit: sixPlaces }).must_visit, 'must_visit');
   assert.equal(validateStep('options', { ...base, custom_notes: 'a'.repeat(501) }).special_notes, 'special_notes');
-  assert.equal(
-    validateStep('options', { ...base, avoid_districts: ['Quận 1', 'Quận 3', 'Quận 5', 'Quận 10'] }).avoid_districts,
-    'avoid_districts'
-  );
 });
 
 // T-213: trước đây điền nhanh nhảy thẳng tới bước còn thiếu hoặc bước cuối (firstIncompleteStep).

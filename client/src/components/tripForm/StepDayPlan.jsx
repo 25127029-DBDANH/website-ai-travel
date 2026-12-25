@@ -40,7 +40,7 @@ import {
 import { cn } from '../../lib/cn.js';
 import { countedDistrictsLabel, formatDistrictLabel } from '../../lib/landingData.js';
 import { applicableMealDays, isMealCustomized, mealPreference } from '../../lib/mealPlanning.js';
-import { dayLoad, selectedDistricts, sessionDistrictOptions } from '../../lib/tripFormLogic.js';
+import { dayLoad, selectedDistricts } from '../../lib/tripFormLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
 import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
 import { MealDetails, MealSwitch, mealSummaryText } from './StepMeals.jsx';
@@ -144,12 +144,10 @@ function SessionRow({
   });
 
   const triggerId = (index) => `${baseId}-activity-${index}`;
-  const addMainId = `${baseId}-add-main`;
   const addId = `${baseId}-add`;
   const canAdd = showActivities && kinds.length < MAX_SLOTS_PER_SESSION;
   const canRemove = !(kinds.length === 1 && !canRemoveLast);
   const showMealDetails = scope === null && Boolean(pref?.want);
-  const hasMore = showMealDetails || (canAdd && kinds.length > 0);
   const countedDistricts = district ? [district] : districts;
 
   const addKind = (focusId) => {
@@ -157,15 +155,15 @@ function SessionRow({
     onChangeKinds([...kinds, 'any']);
   };
   const removeKind = (index) => {
-    pendingFocus.current = kinds.length - 1 === 0 ? addMainId : triggerId(0);
+    pendingFocus.current = kinds.length - 1 === 0 ? addId : triggerId(0);
     onChangeKinds(kinds.filter((_, i) => i !== index));
   };
-  const addButton = (id) => (
+  const addButton = canAdd && (
     <button
-      id={id}
+      id={addId}
       type="button"
       onClick={() => addKind(triggerId(kinds.length))}
-      className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-dashed border-vn-lacquer-soft px-3 text-xs font-bold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/10"
+      className="inline-flex min-h-11 w-fit shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-vn-lacquer-soft px-3 text-xs font-bold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/10"
     >
       <Plus className="h-4 w-4" aria-hidden="true" />
       {t('form.dayPlan.addActivity')}{' '}
@@ -188,10 +186,7 @@ function SessionRow({
         {showActivities ? (
           <div className="flex w-full min-w-0 flex-col gap-2 sm:col-start-3 sm:flex-row sm:items-center">
             {kinds.length === 0 && (
-              <>
-                <p className="text-xs text-vn-ink-2">{t('form.dayPlan.noActivities')}</p>
-                {addButton(addMainId)}
-              </>
+              <p className="text-xs text-vn-ink-2">{t('form.dayPlan.noActivities')}</p>
             )}
             {kinds.map((kind, index) => {
               const labelId = `${triggerId(index)}-label`;
@@ -223,6 +218,7 @@ function SessionRow({
                 </div>
               );
             })}
+            {addButton}
           </div>
         ) : (
           <p className="w-full text-xs text-vn-ink-2 sm:col-start-3">{t('form.dayPlan.noActivityTime', { session: title })}</p>
@@ -265,7 +261,7 @@ function SessionRow({
         </p>
       )}
 
-      {hasMore && (
+      {showMealDetails && (
         <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group mt-1">
           <summary className={SUMMARY_CLASS}>
             <span className="inline-flex min-h-11 items-center gap-1.5 px-1 text-xs font-bold text-vn-lacquer-deep">
@@ -280,19 +276,16 @@ function SessionRow({
             )}
           </summary>
           <div className="space-y-3 border-t border-vn-rule pt-3">
-            {showMealDetails && (
-              <MealDetails
-                meal={meal}
-                form={form}
-                onPatch={onPatch}
-                districts={districts}
-                mealDistricts={mealDistricts}
-                mealDays={mealDays}
-                t={t}
-                lang={lang}
-              />
-            )}
-            {canAdd && kinds.length > 0 && addButton(addId)}
+            <MealDetails
+              meal={meal}
+              form={form}
+              onPatch={onPatch}
+              districts={districts}
+              mealDistricts={mealDistricts}
+              mealDays={mealDays}
+              t={t}
+              lang={lang}
+            />
           </div>
         </details>
       )}
@@ -304,7 +297,7 @@ export default function StepDayPlan({ form, onPatch, errors, districtRows, t, la
   const days = tripDays(form);
   const slots = formActivitySlots(form);
   const districts = selectedDistricts(form);
-  const sessionDistricts = sessionDistrictOptions(form);
+  const sessionDistricts = selectedDistricts(form);
   const overridden = customizedDays(form, sessionDistricts);
   // "Sửa riêng từng ngày" đóng mặc định; đã có ngày sửa riêng thì tự mở khi quay lại bước.
   const [daysOpen, setDaysOpen] = useState(() => overridden.length > 0);
