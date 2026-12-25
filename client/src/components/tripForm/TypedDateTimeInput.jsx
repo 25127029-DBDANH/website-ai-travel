@@ -3,10 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import {
   formatTypedDate,
+  isCompleteTyped,
   joinDescribedBy,
   parseIsoDateUtc,
   parseTypedDate,
-  parseTypedTime
+  parseTypedTime,
+  smartTypedEdit,
+  typedRemainder
 } from '../../lib/dateTimeInput.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 
@@ -35,6 +38,7 @@ export default function TypedDateTimeInput({
   className,
   onBlur,
   onKeyDown,
+  onFocus,
   ...rest
 }) {
   const [draft, setDraft] = useState(() => formatCanonical(mode, value));
@@ -45,6 +49,7 @@ export default function TypedDateTimeInput({
   const onErrorChangeRef = useRef(onErrorChange);
   const inputRef = useRef(null);
   const pickerRef = useRef(null);
+  const justFocusedRef = useRef(false);
 
   useEffect(() => {
     onErrorChangeRef.current = onErrorChange;
@@ -81,8 +86,17 @@ export default function TypedDateTimeInput({
   const parseInput = (raw) =>
     mode === 'date' ? parseTypedDate(raw, { today, min, max }) : parseTypedTime(raw);
 
-  const handleChange = (event) => {
-    const nextDraft = event.target.value;
+  const applyEdit = (target, inputType) => {
+    const edit = smartTypedEdit(mode, draft, target.value, {
+      caret: target.selectionStart ?? target.value.length,
+      inputType
+    });
+    if (edit.text !== target.value) {
+      // Write to the box first so React keeps this caret instead of jumping to the end.
+      target.value = edit.text;
+      target.setSelectionRange?.(edit.caret, edit.caret);
+    }
+    const nextDraft = edit.text;
     setDraft(nextDraft);
 
     const parsed = parseInput(nextDraft);
@@ -90,6 +104,33 @@ export default function TypedDateTimeInput({
       updateLocalError(null);
       emitValue(parsed.value);
     }
+  };
+
+  const handleChange = (event) => {
+    // Reformatting mid-composition would break the keyboard's own editing; wait for its end.
+    if (event.nativeEvent?.isComposing) {
+      setDraft(event.target.value);
+      return;
+    }
+    applyEdit(event.target, event.nativeEvent?.inputType);
+  };
+
+  const handleCompositionEnd = (event) => applyEdit(event.target, 'insertCompositionText');
+
+  const handleFocus = (event) => {
+    justFocusedRef.current = true;
+    onFocus?.(event);
+  };
+
+  // The click that enters the box: a full value is selected so typing starts over from its first
+  // part, an unfinished one continues at its end. Later clicks place the caret as usual.
+  const handleMouseUp = (event) => {
+    if (!justFocusedRef.current) return;
+    justFocusedRef.current = false;
+    const target = event.currentTarget;
+    if (target.selectionStart !== target.selectionEnd) return;
+    if (isCompleteTyped(mode, target.value)) target.select();
+    else target.setSelectionRange(target.value.length, target.value.length);
   };
 
   const commitDraft = () => {
@@ -110,6 +151,7 @@ export default function TypedDateTimeInput({
   };
 
   const handleKeyDown = (event) => {
+    justFocusedRef.current = false;
     if (event.key === 'Enter') {
       if (isImeComposing(event)) {
         onKeyDown?.(event);
@@ -150,6 +192,7 @@ export default function TypedDateTimeInput({
     ref: inputRef,
     id,
     type: 'text',
+    inputMode: 'numeric',
     autoComplete: 'off',
     autoCorrect: 'off',
     autoCapitalize: 'none',
@@ -160,18 +203,38 @@ export default function TypedDateTimeInput({
     'aria-invalid': isInvalid || undefined,
     'aria-describedby': ariaDescribedBy,
     onChange: handleChange,
+    onCompositionEnd: handleCompositionEnd,
+    onFocus: handleFocus,
+    onMouseUp: handleMouseUp,
     onBlur: handleBlur,
     onKeyDown: handleKeyDown
   };
+
+  const live = parseInput(draft);
+  const remainder = typedRemainder(mode, draft, placeholder, live.ok ? live.value : '');
+  const field = (
+    <div className={cn('relative', mode === 'date' && 'min-w-0 flex-1')}>
+      <input {...inputProps} className={cn(className, isInvalid && INVALID_CLASS)} />
+      {remainder && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            className,
+            'pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre !border-transparent !bg-transparent !shadow-none'
+          )}
+        >
+          <span className="invisible">{draft}</span>
+          <span className="text-vn-muted">{remainder}</span>
+        </span>
+      )}
+    </div>
+  );
 
   if (mode === 'date') {
     const pickerValue = parseIsoDateUtc(value) ? value : '';
     return (
       <div className="relative flex items-stretch gap-2">
-        <input
-          {...inputProps}
-          className={cn(className, 'min-w-0 flex-1', isInvalid && INVALID_CLASS)}
-        />
+        {field}
         <button
           type="button"
           onClick={openCalendarPicker}
@@ -195,5 +258,5 @@ export default function TypedDateTimeInput({
     );
   }
 
-  return <input {...inputProps} className={cn(className, isInvalid && INVALID_CLASS)} />;
+  return field;
 }

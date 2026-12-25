@@ -228,6 +228,71 @@ test.describe('StepWhenWhere manual date/time typing (en-US browser locale)', ()
     await expect(hoursError).toBeHidden();
   });
 
+  test('digits flow through day, month, year and hour, minute like a segmented field', async ({ page }) => {
+    const targetDate = pickUpcomingDec25();
+    const year = targetDate.formatted.slice(6);
+    await page.addInitScript(() => window.localStorage.setItem('hcmc_lang', 'vi'));
+    await page.goto('/plan', { waitUntil: 'load' });
+    const plan = page.locator('#plan');
+    await plan.getByRole('button', { name: 'Tự chọn từng bước', exact: true }).click();
+    const dateInput = plan.locator('#trip-travel-date');
+    const startInput = plan.locator('#trip-day-start');
+    const heading = page.locator('#plan-heading');
+    const clickAt = async (input, ratio) => {
+      const box = await input.boundingBox();
+      await input.click({ position: { x: box.width * ratio, y: box.height / 2 } });
+    };
+    const caret = (input) => input.evaluate((el) => [el.selectionStart, el.selectionEnd]);
+
+    await dateInput.click();
+    await page.keyboard.type('25');
+    await expect(dateInput).toHaveValue('25/');
+    await page.keyboard.type('12');
+    await expect(dateInput).toHaveValue('25/12/');
+    // Day and month are enough: the coming date is understood and spelled out at once.
+    await expect(plan.locator('#trip-travel-date-hint')).toContainText(targetDate.formatted);
+    // One Backspace steps back over the slash into the month; retyping continues to the year.
+    await page.keyboard.press('Backspace');
+    await expect(dateInput).toHaveValue('25/1');
+    await page.keyboard.type(`2${year}`);
+    await expect(dateInput).toHaveValue(targetDate.formatted);
+
+    // Coming back to a full date selects it, wherever the click lands, so typing starts at the day.
+    await heading.click();
+    await clickAt(dateInput, 0.2);
+    await page.keyboard.type('5');
+    await expect(dateInput).toHaveValue('05/');
+    await page.keyboard.type('12');
+    await expect(dateInput).toHaveValue('05/12/');
+    await page.keyboard.type(year);
+
+    // Correcting only the month: digits overwrite in place and the caret stays there.
+    await dateInput.evaluate((el) => el.setSelectionRange(3, 3));
+    await page.keyboard.type('11');
+    await expect(dateInput).toHaveValue(`05/11/${year}`);
+    expect(await caret(dateInput)).toEqual([6, 6]);
+
+    // An unfinished date continues at its end after leaving the field.
+    await dateInput.fill('');
+    await dateInput.click();
+    await page.keyboard.type('25');
+    await heading.click();
+    await clickAt(dateInput, 0.05);
+    await page.keyboard.type('12');
+    await heading.click();
+    await expect(dateInput).toHaveValue(targetDate.formatted);
+
+    await startInput.click();
+    await page.keyboard.type('8');
+    await expect(startInput).toHaveValue('08:');
+    await page.keyboard.type('30');
+    await expect(startInput).toHaveValue('08:30');
+    await heading.click();
+    await clickAt(startInput, 0.1);
+    await page.keyboard.type('1015');
+    await expect(startInput).toHaveValue('10:15');
+  });
+
   test('clicking at 10%, 30%, 60%, and 90% width of each date/time text box allows keyboard typing', async ({
     page
   }) => {

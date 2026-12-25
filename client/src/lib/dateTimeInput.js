@@ -4,26 +4,30 @@ import { hcmcDate, parseTimeToMinutes } from './tripOptions.js';
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const FULL_DATE_SEP_RE = /^(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{2}|\d{4})$/;
 const COMPACT_DATE_RE = /^(\d{2})(\d{2})(\d{4})$/;
-const DAY_MONTH_RE = /^(\d{1,2})\s*[/.\-]\s*(\d{1,2})$/;
+const ISO_LIKE_RE = /^(\d{4})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]\s*(\d{1,2})$/;
+const DAY_MONTH_RE = /^(\d{1,2})\s*[/.\-]\s*(\d{1,2})\s*[/.\-]?$/;
 const MERIDIEM_RE = /^(.+?)\s*(a\.?m\.?|p\.?m\.?)$/i;
 const TIME_COLON_DOT_RE = /^(\d{1,2})[:.](\d{2})$/;
 const TIME_HG_WITH_MIN_RE = /^(\d{1,2})\s*[hg]\s*(\d{2})$/i;
-const TIME_HG_ONLY_RE = /^(\d{1,2})\s*[hg]$/i;
+const TIME_HG_ONLY_RE = /^(\d{1,2})\s*[hg:]$/i;
 const TIME_DIGITS_RE = /^(\d{1,4})$/;
 
 function pad2(num) {
   return String(num).padStart(2, '0');
 }
 
-function normalizeTypedText(raw) {
+function toHalfWidth(raw) {
   return String(raw ?? '')
     .replace(/[\uFF10-\uFF19]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
     .replace(/\uFF0F/g, '/')
     .replace(/[\uFF0D\u2013\u2014]/g, '-')
     .replace(/[\uFF0E\u3002]/g, '.')
     .replace(/\uFF1A/g, ':')
-    .replace(/\u3000/g, ' ')
-    .trim();
+    .replace(/\u3000/g, ' ');
+}
+
+function normalizeTypedText(raw) {
+  return toHalfWidth(raw).trim();
 }
 
 function buildIsoDate(year, month, day) {
@@ -85,7 +89,10 @@ export function parseTypedDate(text, { today, min, max } = {}) {
 
   let iso = null;
   const fullSep = FULL_DATE_SEP_RE.exec(normalized);
-  if (fullSep) {
+  const isoLike = ISO_LIKE_RE.exec(normalized);
+  if (isoLike) {
+    iso = buildIsoDate(Number(isoLike[1]), Number(isoLike[2]), Number(isoLike[3]));
+  } else if (fullSep) {
     const day = Number(fullSep[1]);
     const month = Number(fullSep[2]);
     const rawYear = fullSep[3];
@@ -213,6 +220,92 @@ export function parseTypedTime(text) {
     formatted,
     error: null
   };
+}
+
+// Smart typing: digits flow from one part to the next (day, month, year / hour, minute), like a
+// native segmented field, while the box stays plain text so any click position accepts keys.
+const TYPING = {
+  // `padFrom`: a first digit this high can only be a one-digit value, so "5" becomes "05".
+  date: { separator: '/', charsRe: /^[\d/.\-\s]*$/, completeRe: /^\d{2}\/\d{2}\/\d{4}$/, parts: [{ size: 2, padFrom: 4 }, { size: 2, padFrom: 2 }, { size: 4 }] },
+  time: { separator: ':', charsRe: /^[\d:.\shg]*$/i, completeRe: /^\d{2}:\d{2}$/, parts: [{ size: 2, padFrom: 3 }, { size: 2, padFrom: 6 }] }
+};
+
+export function isCompleteTyped(mode, text) {
+  return TYPING[mode].completeRe.test(text);
+}
+
+function flowDigits(mode, text) {
+  const { separator, parts } = TYPING[mode];
+  const filled = [''];
+  for (const char of text) {
+    const index = filled.length - 1;
+    const { size, padFrom } = parts[index];
+    const isLast = index === parts.length - 1;
+    if (/\d/.test(char)) {
+      if (filled[index].length === size) continue;
+      filled[index] += char;
+      if (filled[index].length === 1 && padFrom && Number(char) >= padFrom) filled[index] = `0${char}`;
+      if (filled[index].length === size && !isLast) filled.push('');
+    } else if (!isLast && filled[index]) {
+      // A separator typed by hand closes a one-digit part; right after an automatic one it is a no-op.
+      filled[index] = filled[index].padStart(size, '0');
+      filled.push('');
+    }
+  }
+  return filled.join(separator);
+}
+
+/** Text and caret to show after one edit of a date/time box. Free forms ("9pm") pass through. */
+export function smartTypedEdit(mode, prev, raw, { caret = raw.length, inputType = '' } = {}) {
+  const { separator, charsRe } = TYPING[mode];
+  const next = toHalfWidth(raw);
+  const keep = { text: next, caret };
+  if (inputType.startsWith('history')) return keep;
+  if (inputType.startsWith('delete')) {
+    // One Backspace removes an automatic separator together with the digit before it.
+    const removedSeparator =
+      inputType === 'deleteContentBackward' && prev === next + separator && caret === next.length;
+    return removedSeparator ? { text: next.slice(0, -1), caret: caret - 1 } : keep;
+  }
+
+  if (caret === next.length) {
+    if (mode === 'date' && ISO_LIKE_RE.test(next.trim())) return keep;
+    if (charsRe.test(next)) {
+      const text = flowDigits(mode, next);
+      return { text, caret: text.length };
+    }
+    // "9" became "09:"; a letter now means am/pm, so give the hour back without its colon.
+    const text = mode === 'time' ? next.replace(/^(\d{2}):(?=[ap])/i, '$1 ') : next;
+    return { text, caret: text.length };
+  }
+
+  // A digit typed inside a complete value replaces the digit there and moves on.
+  const digit = next.slice(caret - 1, caret);
+  const insertedOne = next.length === prev.length + 1 && prev === next.slice(0, caret - 1) + next.slice(caret);
+  if (insertedOne && /\d/.test(digit) && isCompleteTyped(mode, prev)) {
+    const at = prev[caret - 1] === separator ? caret : caret - 1;
+    const text = prev.slice(0, at) + digit + prev.slice(at + 1);
+    return { text, caret: text[at + 1] === separator ? at + 2 : at + 1 };
+  }
+  return keep;
+}
+
+/** The part still to type, shown faintly after the text: "15/" -> "mm/yyyy", "15/01/" -> "2027". */
+export function typedRemainder(mode, text, placeholder = '', parsedValue = '') {
+  const { separator, parts } = TYPING[mode];
+  const template = placeholder.split(separator);
+  const typed = text.split(separator);
+  const last = typed.length - 1;
+  if (!text || template.length !== parts.length || last >= parts.length) return '';
+  const wellFormed = typed.every((part, i) =>
+    i < last ? /^\d{2}$/.test(part) : /^\d*$/.test(part) && part.length <= parts[i].size
+  );
+  if (!wellFormed) return '';
+  if (typed[last] === '' && last === parts.length - 1 && parsedValue) {
+    return mode === 'date' ? parsedValue.slice(0, 4) : parsedValue.slice(3);
+  }
+  const current = template[last].length === parts[last].size ? template[last].slice(typed[last].length) : typed[last] ? '' : template[last];
+  return [current, ...template.slice(last + 1)].join(separator);
 }
 
 export function joinDescribedBy(...ids) {
