@@ -26,6 +26,7 @@ import {
   templateFromKinds,
   validateActivitySlots
 } from '../src/lib/activityKinds.js';
+import { countedDistrictsLabel } from '../src/lib/landingData.js';
 import { isMealCustomized, itineraryMeal, mealPreference } from '../src/lib/mealPlanning.js';
 import { toAlternativeRequestItem, toCatalogReplacement } from '../src/lib/itineraryAdaptive.js';
 import { swapItemsSignature } from '../src/lib/swapOptions.js';
@@ -321,20 +322,30 @@ test('T-209 day plan copy exists in all 5 languages and removed keys are gone', 
     en: translations.en,
     vi: translations.vi
   };
-  const added = ['noPlaces', 'perDay', 'perDayEdited', 'more', 'moreSr', 'customized', 'count'].map((k) => `form.dayPlan.${k}`);
+  const added = ['noPlaces', 'perDay', 'perDayEdited', 'more', 'moreSr', 'customized', 'count', 'countDistricts'].map((k) => `form.dayPlan.${k}`).concat('form.meals.districtHint');
   const removed = ['form.dayPlan.unavailable', 'form.dayPlan.countSr'];
   for (const lang of ['ko', 'ja', 'zh']) {
     const file = readFileSync(new URL(`../src/i18n/locales/${lang}.js`, import.meta.url), 'utf8');
     assert.ok(file.includes("'form.activity.food':"), `${lang} missing food activity label`);
     for (const key of added) assert.ok(file.includes(`'${key}':`), `${lang} missing ${key}`);
     for (const key of removed) assert.ok(!file.includes(`'${key}':`), `${lang} still has ${key}`);
+    assert.ok(/'form\.dayPlan\.count': '(?=[^']*\{count\})[^']*\{where\}/.test(file), `${lang} count names the districts`);
     assert.ok(/'form\.dayPlan\.removeActivity': '[^']*\{kind\}/.test(file), `${lang} removeActivity names the kind`);
   }
   for (const [lang, dict] of Object.entries(locales)) {
     for (const key of added) assert.ok(key in dict, `${lang} missing ${key}`);
     for (const key of removed) assert.ok(!(key in dict), `${lang} still has ${key}`);
     assert.ok(dict['form.dayPlan.removeActivity'].includes('{kind}'));
+    assert.ok(dict['form.dayPlan.count'].includes('{where}'), `${lang} count names the districts`);
   }
+});
+
+test('activity counts say which districts they cover: names for 1-2, a number for more', () => {
+  const t = (key, params) => `${key}:${params.count}`;
+  assert.equal(countedDistrictsLabel(['Quận 3'], t), 'Quận 3');
+  assert.equal(countedDistrictsLabel(['Quận 1', 'Quận 3'], t), 'Quận 1, Quận 3');
+  assert.equal(countedDistrictsLabel(['Quận 1', 'Quận 3'], t, 'en'), 'District 1, District 3');
+  assert.equal(countedDistrictsLabel(['Quận 1', 'Quận 3', 'Quận 5'], t), 'form.dayPlan.countDistricts:3');
 });
 
 test('11:00-12:00 food activity without lunch stays an activity across client save, read, share, clone, swap, prefetch, rain and display; legacy infers lunch', async () => {

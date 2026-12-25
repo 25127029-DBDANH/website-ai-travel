@@ -441,6 +441,12 @@ const NAMED_DISTRICT_KEYS = [
   [/^(?:tp\.?\s*)?thủ\s*đức$/i, 'landing.district.thuDuc', 'Thu Duc']
 ];
 
+// Tên các quận đang được đếm (bước "Lịch từng buổi"): 1-2 quận ghi tên, nhiều hơn ghi số quận cho gọn.
+export function countedDistrictsLabel(districts, t, lang = 'vi') {
+  if (districts.length > 2) return t('form.dayPlan.countDistricts', { count: districts.length });
+  return districts.map((district) => formatDistrictLabel(district, lang)).join(', ');
+}
+
 export function formatDistrictLabel(district, lang = 'vi') {
   const clean = String(district || '').trim();
   if (!clean) return '';

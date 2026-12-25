@@ -36,6 +36,7 @@ import {
   tripDays
 } from '../../lib/activityKinds.js';
 import { cn } from '../../lib/cn.js';
+import { countedDistrictsLabel } from '../../lib/landingData.js';
 import { applicableMealDays, isMealCustomized, mealPreference } from '../../lib/mealPlanning.js';
 import { dayLoad, selectedDistricts } from '../../lib/tripFormLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
@@ -62,13 +63,13 @@ const SUMMARY_CLASS =
 const CHEVRON_CLASS =
   'h-4 w-4 shrink-0 transition-transform duration-150 group-open:rotate-180 motion-reduce:transition-none';
 
-function kindOptions(session, current, availability, t) {
+function kindOptions(session, current, availability, where, t) {
   return activityKindOptions(session, current, availability).map(({ kind, available, count, disabled }) => ({
     value: kind,
     label: t(`form.activity.${kind}`),
     icon: KIND_ICONS[kind],
     disabled,
-    description: !available ? t('form.dayPlan.noPlaces') : count !== null ? t('form.dayPlan.count', { count }) : undefined
+    description: !available ? t('form.dayPlan.noPlaces') : count !== null ? t('form.dayPlan.count', { count, where }) : undefined
   }));
 }
 
@@ -196,7 +197,7 @@ function SessionRow({
                     id={triggerId(index)}
                     labelId={labelId}
                     describedBy={fallback ? `${triggerId(index)}-note` : undefined}
-                    options={kindOptions(session, kind, availability, t)}
+                    options={kindOptions(session, kind, availability, countedDistrictsLabel(districts, t, lang), t)}
                     value={kind}
                     onChange={(value) => onChangeKinds(kinds.map((item, i) => (i === index ? value : item)))}
                     menuClassName="min-w-[16rem] !max-h-[min(26rem,60vh)]"

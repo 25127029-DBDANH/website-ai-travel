@@ -86,7 +86,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 800 
     const list = page.getByRole('listbox');
     await expect(list).toBeVisible();
     await expect(list.getByRole('option', { name: /^Tham quan/ })).toHaveAttribute('aria-selected', 'true');
-    await expect(list.getByRole('option', { name: /^Tham quan/ })).toContainText('40 địa điểm');
+    await expect(list.getByRole('option', { name: /^Tham quan/ })).toContainText('40 địa điểm ở Quận 1');
     await expect(list.getByRole('option', { name: /^Đi chơi đêm/ })).toHaveCount(0);
     const cinema = list.getByRole('option', { name: /^Xem phim/ });
     await expect(cinema).toHaveAttribute('aria-disabled', 'true');

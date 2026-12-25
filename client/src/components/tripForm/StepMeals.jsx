@@ -42,13 +42,14 @@ export function MealDetails({ meal, form, onPatch, districts, mealDistricts, mea
             </label>
           ))}
         </div>
-        {pref.area === 'district' && <label className="block text-sm">{t('form.meals.district')}
-          <select className="input mt-1 w-full" value={pref.district}
+        {pref.area === 'district' && <><label className="block text-sm">{t('form.meals.district')}
+          <select className="input mt-1 w-full" value={pref.district} aria-describedby={`meal-district-hint-${meal}`}
             onChange={(event) => update({ district: event.target.value })}>
             {!mealDistricts.includes(pref.district) && <option value={pref.district} disabled>{formatDistrictLabel(pref.district, lang)}</option>}
             {mealDistricts.map((d) => <option key={d} value={d}>{formatDistrictLabel(d, lang)}</option>)}
           </select>
-        </label>}
+        </label>
+        <p id={`meal-district-hint-${meal}`} className="mt-1 text-xs text-vn-ink-2">{t('form.meals.districtHint')}</p></>}
       </fieldset>
     </fieldset>
   );
