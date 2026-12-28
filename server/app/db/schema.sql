@@ -316,6 +316,33 @@ CREATE INDEX ix_trips_travel_date ON trips (travel_date);
 
 CREATE INDEX ix_trips_user_id ON trips (user_id);
 
+CREATE TABLE feedback (
+	id VARCHAR(32) NOT NULL, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	kind VARCHAR(10) NOT NULL, 
+	rating INTEGER, 
+	issues TEXT NOT NULL, 
+	would_reuse VARCHAR(5), 
+	comment VARCHAR(1000) NOT NULL, 
+	trip_id VARCHAR(32), 
+	page VARCHAR(200), 
+	lang VARCHAR(16), 
+	app_commit VARCHAR(64), 
+	user_id VARCHAR(32), 
+	status VARCHAR(10) NOT NULL, 
+	admin_note TEXT, 
+	PRIMARY KEY (id), 
+	CHECK (kind IN ('general','trip')), 
+	CHECK (kind <> 'trip' OR rating IS NOT NULL), 
+	CHECK (rating BETWEEN 1 AND 5), 
+	CHECK (would_reuse IN ('yes','maybe','no')), 
+	CHECK (status IN ('new','reviewed','resolved')), 
+	CHECK (length(comment) <= 1000), 
+	UNIQUE (trip_id), 
+	FOREIGN KEY(trip_id) REFERENCES trips (id) ON DELETE SET NULL, 
+	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL
+);
+
 CREATE TABLE place_dishes (
 	place_id VARCHAR(36) NOT NULL, 
 	dish_code VARCHAR(40) NOT NULL, 

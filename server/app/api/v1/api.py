@@ -14,6 +14,7 @@ from app.api.v1.endpoints import (
     auth,
     billing,
     calendar,
+    feedback,
     fx,
     geo,
     notifications,
@@ -37,3 +38,4 @@ api_router.include_router(system.router)
 api_router.include_router(geo.router)
 api_router.include_router(fx.router)
 api_router.include_router(transit.router)
+api_router.include_router(feedback.router)

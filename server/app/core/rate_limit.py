@@ -18,10 +18,14 @@ AI_SWAP_MAX_REQUESTS = 15
 # cooldown lives in swap_service, this only stops a client from hammering the endpoint.
 AI_SWAP_PREFETCH_MAX_REQUESTS = 20
 AI_RATE_WINDOW_SECONDS = 60
+FEEDBACK_MAX_REQUESTS = 10
+# Higher than the per-person limit: a class or a cafe can share one address.
+FEEDBACK_IP_MAX_REQUESTS = 60
 
 Key = tuple[str, ...]
 _attempts: OrderedDict[Key, deque[float]] = OrderedDict()
 _transit_attempts: OrderedDict[Key, deque[float]] = OrderedDict()
+_feedback_attempts: OrderedDict[Key, deque[float]] = OrderedDict()
 _ai_attempts: OrderedDict[Key, deque[float]] = OrderedDict()
 
 
@@ -163,3 +167,21 @@ def reset() -> None:
     _attempts.clear()
     _transit_attempts.clear()
     _ai_attempts.clear()
+    _feedback_attempts.clear()
+
+
+def check_feedback_rate_limit(identity: str, client_ip: str) -> None:
+    """Limit per account/session and per IP: a guest can invent a new session ID each time."""
+    now = time.monotonic()
+    limits: dict[Key, int] = {
+        ("feedback", "ip", client_ip): FEEDBACK_IP_MAX_REQUESTS,
+        ("feedback", "owner", identity): FEEDBACK_MAX_REQUESTS,
+    }
+    for key, limit in limits.items():
+        if _count(_feedback_attempts, key, now, 60) >= limit:
+            retry_after = _retry_after_seconds(_feedback_attempts, key, now, 60)
+            raise HTTPException(
+                429, "FEEDBACK_RATE_LIMITED", headers={"Retry-After": str(retry_after)}
+            )
+    for key in limits:
+        _record(_feedback_attempts, key, now)
