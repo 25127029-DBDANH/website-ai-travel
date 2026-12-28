@@ -177,7 +177,10 @@ test('sample drawer receives complete catalog and offline seeds, with fares outs
     assert.equal(seed.open_time, stop.openTime);
     assert.equal(seed.close_time, stop.closeTime);
     assert.equal(seed.entry_fee_vnd, stop.foodCost);
-    assert.ok(seed.address && seed.photoUrl);
+    assert.ok(seed.address);
+    if (seed.photoUrl !== null && seed.photoUrl !== undefined) {
+      assert.doesNotMatch(String(seed.photoUrl), /googleusercontent\.com/, 'sample seed must not hardcode expiring Google URLs');
+    }
   }
   const story = fs.readFileSync(path.join(ROOT, 'components/landing/DayRouteStory.jsx'), 'utf8');
   assert.match(story, /openPlace\(stop.detail\)/);

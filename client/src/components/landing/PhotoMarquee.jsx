@@ -8,6 +8,7 @@ import { cn } from '../../lib/cn.js';
 import { buildMarqueeTrack } from '../../lib/marqueePhotos.js';
 import { useOpenPlace } from '../../context/PlaceDrawerContext.jsx';
 import { usePreferences } from '../../context/PreferencesContext.jsx';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 
 const FALLBACK_SURFACES = [
   'bg-vn-paper-2',
@@ -16,43 +17,53 @@ const FALLBACK_SURFACES = [
   'bg-accent-100'
 ];
 
-function MarqueeCard({ card, onOpen, isCopy }) {
+function MarqueeCard({ card, failed, onFail, onOpen, isCopy }) {
+  const showPhoto = Boolean(card.src && !failed);
   return (
     <figure className="relative h-40 w-56 shrink-0 overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-2 transition-transform duration-200 ease-out-strong hover:-translate-y-0.5 sm:h-44 sm:w-64">
-      {card.src ? (
+      {showPhoto ? (
         <>
           <img
             src={card.src}
             alt={card.name || ''}
+            width="256"
+            height="176"
             loading="lazy"
             decoding="async"
+            onError={() => onFail?.(card.src)}
             className="absolute inset-0 h-full w-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-vn-ink/75 via-vn-ink/15 to-transparent" />
+          <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold text-white">
+                {card.name || <MapPin className="inline h-3.5 w-3.5 -translate-y-px text-white/80" />}
+              </p>
+              {card.district && (
+                <p className="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-white/80">
+                  <MapPin className="h-2.5 w-2.5" />
+                  {card.district}
+                </p>
+              )}
+            </div>
+            {card.category && (
+              <span className="shrink-0 rounded-full bg-vn-ink/80 px-2 py-0.5 text-[10px] font-semibold text-white">
+                {card.category}
+              </span>
+            )}
+          </figcaption>
         </>
+      ) : card.seed || card.name ? (
+        <PlacePhotoFallback
+          place={card.seed || card}
+          variant="card"
+          title={card.name}
+          subtitle={card.district}
+          className="absolute inset-0"
+        />
       ) : (
         <div className={cn('absolute inset-0', card.surface || 'bg-vn-paper-2')} />
       )}
-      {card.src ? (
-        <figcaption className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-bold text-white">
-              {card.name || <MapPin className="inline h-3.5 w-3.5 -translate-y-px text-white/80" />}
-            </p>
-            {card.district && (
-              <p className="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-white/80">
-                <MapPin className="h-2.5 w-2.5" />
-                {card.district}
-              </p>
-            )}
-          </div>
-          {card.category && (
-            <span className="shrink-0 rounded-full bg-vn-ink/80 px-2 py-0.5 text-[10px] font-semibold text-white">
-              {card.category}
-            </span>
-          )}
-        </figcaption>
-      ) : null}
       {card.seed && (
         <button type="button" onClick={onOpen} tabIndex={isCopy ? -1 : 0} aria-hidden={isCopy || undefined} aria-label={card.name} className="absolute inset-0 rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-vn-lacquer" />
       )}
@@ -65,6 +76,16 @@ export default function PhotoMarquee() {
   const prefCtx = usePreferences();
   const prefs = prefCtx?.prefs;
   const [photos, setPhotos] = useState(null);
+  const [failedSrcs, setFailedSrcs] = useState(() => new Set());
+  const markSrcFailed = (src) => {
+    if (!src) return;
+    setFailedSrcs((prev) => {
+      if (prev.has(src)) return prev;
+      const next = new Set(prev);
+      next.add(src);
+      return next;
+    });
+  };
   const systemReduced = useReducedMotion();
   const reducedMotion = Boolean(systemReduced);
   const marqueeDisabled = reducedMotion || prefs?.landingMarquee === false;
@@ -125,7 +146,12 @@ export default function PhotoMarquee() {
     }));
   }, [photos, lang]);
 
-  const track = useMemo(() => buildMarqueeTrack(cards, { reduced: marqueeDisabled }), [cards, marqueeDisabled]);
+  const activeCards = useMemo(() => {
+    const live = cards.filter((card) => !card.src || !failedSrcs.has(card.src));
+    return live.length >= 4 ? live : cards;
+  }, [cards, failedSrcs]);
+
+  const track = useMemo(() => buildMarqueeTrack(activeCards, { reduced: marqueeDisabled }), [activeCards, marqueeDisabled]);
 
   if (DEMO) {
     return (
@@ -219,7 +245,9 @@ export default function PhotoMarquee() {
               <MarqueeCard
                 key={`${card.key}-${index}`}
                 card={card}
-                isCopy={index >= cards.length}
+                failed={Boolean(card.src && failedSrcs.has(card.src))}
+                onFail={markSrcFailed}
+                isCopy={index >= activeCards.length}
                 onOpen={() => openPlace({ id: card.seed.place_id, seed: card.seed })}
               />
             ))}

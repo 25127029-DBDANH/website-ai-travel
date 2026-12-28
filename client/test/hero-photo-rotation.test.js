@@ -22,7 +22,7 @@ test('review numbers, hero URLs and drawer seeds correspond to 50 distinct catal
   for (const [i, photo] of pool.entries()) {
     const original = catalog.find(place => place.name_vi === photo.name_vi && place.district === photo.district);
     assert.equal(photo.no, i + 1);
-    assert.match(photo.photo_url, /^https:\/\//);
+    assert.match(photo.photo_url, /^(?:https:\/\/|\/images\/places\/)/);
     assert.ok(original.photo_urls.includes(photo.photo_url));
     const place = normalizePlace({ ...photo, name: photo.name_en });
     assert.equal(resolvePlacePhotos(place)[0].url, photo.photo_url);

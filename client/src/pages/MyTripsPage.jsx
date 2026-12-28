@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import Modal from '../components/Modal.jsx';
+import PlacePhotoFallback from '../components/place/PlacePhotoFallback.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
@@ -35,10 +36,15 @@ const BANNER_KEY = 'trips-guest-banner';
 function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate, onShare, onDelete, busy }) {
   const created = formatRelativeTime(lang, trip.created_at);
   const cover = trip.cover_photo ? assetUrl(trip.cover_photo) : null;
+  const [coverFailed, setCoverFailed] = useState(false);
   const menuButtonRef = useRef(null);
   const menuRef = useRef(null);
   const menuTabCloseRef = useRef(false);
   const [menuPosition, setMenuPosition] = useState(null);
+
+  useEffect(() => {
+    setCoverFailed(false);
+  }, [cover]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -107,13 +113,22 @@ function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate
   return (
     <article className="group relative flex h-full flex-col rounded-2xl border border-vn-rule bg-vn-paper-hi transition-[border-color,box-shadow] duration-200 ease-out-strong hover:border-vn-ink-2/60 hover:shadow-lift">
       <div className="relative h-32 shrink-0 overflow-hidden rounded-t-2xl bg-vn-paper-2 sm:h-36">
-        {cover ? (
+        {cover && !coverFailed ? (
           <img
             src={cover}
             alt={trip.cover_place_name || ''}
+            width="360"
+            height="144"
             loading="lazy"
             decoding="async"
+            onError={() => setCoverFailed(true)}
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out-strong group-hover:scale-[1.03]"
+          />
+        ) : trip.cover_place_name ? (
+          <PlacePhotoFallback
+            place={{ place_name: trip.cover_place_name }}
+            variant="card"
+            className="h-full w-full"
           />
         ) : (
           <div className="grid h-full w-full place-items-center bg-vn-lacquer/10 text-vn-lacquer">

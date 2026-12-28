@@ -209,8 +209,20 @@ function HeroPhotos({ autoRotateOff, hidden, drifts }) {
     return () => { mounted.current = false; };
   }, []);
   const [frame, setFrame] = useState({ current: [], previous: [] });
+  const [failedNos, setFailedNos] = useState(() => new Set());
   const rotation = useRef({ seen: new Set(), failed: new Set() });
   const pending = useRef(null);
+
+  const handleRuntimeError = (no) => {
+    if (!no) return;
+    rotation.current.failed.add(no);
+    setFailedNos((prev) => {
+      if (prev.has(no)) return prev;
+      const next = new Set(prev);
+      next.add(no);
+      return next;
+    });
+  };
 
   useEffect(() => {
     const current = frame.current;
@@ -241,8 +253,10 @@ function HeroPhotos({ autoRotateOff, hidden, drifts }) {
       className="grid grid-cols-2 gap-2.5 pt-0.5 sm:relative sm:block sm:h-[460px] sm:max-w-[560px] lg:h-[500px] lg:max-w-none"
     >
       {PHOTO_FRAMES.map((slot, index) => {
-        const photo = frame.current[index];
-        const previous = frame.previous[index];
+        const rawPhoto = frame.current[index];
+        const photo = rawPhoto && !failedNos.has(rawPhoto.no) ? rawPhoto : null;
+        const rawPrevious = frame.previous[index];
+        const previous = rawPrevious && !failedNos.has(rawPrevious.no) ? rawPrevious : null;
         const name = lang === 'vi' ? photo?.name_vi : photo?.name_en;
         return (
           <motion.figure key={slot.key} style={{ y: drifts[index] }}
@@ -257,10 +271,12 @@ function HeroPhotos({ autoRotateOff, hidden, drifts }) {
                 <span className="quick-hero-photo absolute inset-0">
                   <img {...heroImage(previous?.photo_url || slot.fallback)} sizes={HERO_SIZES} alt="" width={slot.width} height={slot.height}
                     fetchpriority={!photo && index === 0 ? 'high' : undefined}
+                    onError={previous ? () => handleRuntimeError(previous.no) : undefined}
                     className="absolute inset-0 h-full w-full object-cover" />
                   {photo && (
                     <img key={photo.no} {...heroImage(photo.photo_url)} sizes={HERO_SIZES} alt="" width={slot.width} height={slot.height}
                       fetchpriority={index === 0 ? 'high' : undefined}
+                      onError={() => handleRuntimeError(photo.no)}
                       className="hero-photo-current absolute inset-0 h-full w-full object-cover" />
                   )}
                 </span>

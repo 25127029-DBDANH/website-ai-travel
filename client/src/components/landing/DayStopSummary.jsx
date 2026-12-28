@@ -1,12 +1,21 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { assetUrl } from '../../lib/api.js';
 import { sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
 import { formatLandingKm, formatLandingVnd } from '../../lib/landingData.js';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 
 export default function DayStopSummary({ anchor, stop, onDismiss }) {
   const { lang, t } = useI18n();
   const panel = useRef(null);
+  const rawPhoto = stop?.detail?.seed?.photoUrl || stop?.photoUrl || null;
+  const photoSrc = rawPhoto ? assetUrl(sizedPhotoUrl(rawPhoto, 120, 96)) : null;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [photoSrc]);
   useLayoutEffect(() => {
     const position = () => {
       const rect = anchor.getBoundingClientRect();
@@ -36,7 +45,24 @@ export default function DayStopSummary({ anchor, stop, onDismiss }) {
       }}
       className="fixed z-50 w-64 max-w-full rounded-xl border border-vn-rule bg-white p-3 text-sm text-vn-ink shadow-lift">
       <div className="flex items-center gap-3">
-        <img src={sizedPhotoUrl(stop.detail.seed.photoUrl, 120, 96) || undefined} alt="" width="60" height="48" loading="lazy" decoding="async" className="h-12 w-[60px] rounded object-cover" />
+        {photoSrc && !imgFailed ? (
+          <img
+            src={photoSrc}
+            alt=""
+            width="60"
+            height="48"
+            loading="lazy"
+            decoding="async"
+            onError={() => setImgFailed(true)}
+            className="h-12 w-[60px] shrink-0 rounded object-cover"
+          />
+        ) : (
+          <PlacePhotoFallback
+            place={stop?.detail?.seed || stop}
+            variant="compact"
+            className="h-12 w-[60px] shrink-0 rounded"
+          />
+        )}
         <div>{lang === 'vi' ? stop.hoursVi : stop.hoursEn}<br />{formatLandingVnd(stop.foodCost, lang)}</div>
       </div>
       <p className="mt-2 font-semibold">{stop.index ? t('landing.day.legLabel', { km: formatLandingKm(stop.legKm, lang) }) : t('landing.day.startPoint')}</p>
