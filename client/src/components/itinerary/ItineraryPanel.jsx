@@ -108,6 +108,7 @@ export default function ItineraryPanel({
   loading,
   actions,
   className,
+  timelineEnd = null,
   demo = DEMO
 }) {
   const { lang, t } = useI18n();
@@ -1304,6 +1305,7 @@ export default function ItineraryPanel({
                     </>
                   )}
                 </div>
+                {timelineEnd}
               </div>
             </div>
           </div>

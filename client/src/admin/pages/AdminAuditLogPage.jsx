@@ -165,7 +165,8 @@ export default function AdminAuditLogPage() {
             { value: '', label: ta('admin.all') },
             { value: 'view_user', label: ta('admin.audit.action.view_user') },
             { value: 'broadcast', label: ta('admin.audit.action.broadcast') },
-            { value: 'export', label: ta('admin.audit.action.export') }
+            { value: 'export', label: ta('admin.audit.action.export') },
+            { value: 'feedback.update', label: ta('admin.audit.action.feedback.update') }
           ]}
         />
       </FilterBar>

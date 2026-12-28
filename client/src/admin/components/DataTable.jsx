@@ -92,7 +92,7 @@ export default function DataTable({
             tabIndex={0}
             role="region"
             aria-labelledby={captionId}
-            className="scrollbar-thin overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vn-lacquer"
+            className="relative scrollbar-thin overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vn-lacquer"
           >
             <table className={cn('w-full border-collapse text-left text-sm', minWidthClass)}>
               <caption id={captionId} className="sr-only">

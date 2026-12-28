@@ -9,7 +9,7 @@ import {
   Share2,
   Wallet
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ExpenseTrackerView from '../components/companion/ExpenseTrackerView.jsx';
 import LiveCompanionView from '../components/companion/LiveCompanionView.jsx';
@@ -25,7 +25,7 @@ import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useAiModelName } from '../context/NotificationContext.jsx';
 import { SwapOptionsProvider } from '../context/SwapOptionsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
-import { api, ApiError } from '../lib/api.js';
+import { api, ApiError, isBackendEnabled } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
@@ -45,6 +45,12 @@ import {
   planLegacyAnchorMigration,
   togglePacked
 } from '../lib/tripCompanion.js';
+import { getSummaryProgressState } from '../lib/tripSummary.js';
+
+// An optional card: if its chunk fails to load, the trip page simply goes without it.
+const TripFeedbackPrompt = lazy(() =>
+  import('../components/feedback/TripFeedbackPrompt.jsx').catch(() => ({ default: () => null }))
+);
 
 const EMPTY_COMPANION = normalizeCompanion(null);
 
@@ -598,6 +604,14 @@ export default function TripPage() {
     );
   }
 
+  // T-257: ask about the plan only on a real saved trip that is not being travelled right now.
+  const canAskFeedback =
+    isBackendEnabled() &&
+    trip.source !== 'demo' &&
+    trip.id !== 'demo' &&
+    items.length > 0 &&
+    getSummaryProgressState(items.filter((item) => item.visited).length, items.length) !== 'in_progress';
+
   const memberLabel =
     Number(trip.member_count) > 1
       ? t('trip.membersMany', { count: trip.member_count })
@@ -721,6 +735,13 @@ export default function TripPage() {
                 duplicating={duplicating}
                 swappingKey={swappingKey}
                 loading={false}
+                timelineEnd={
+                  canAskFeedback ? (
+                    <Suspense fallback={null}>
+                      <TripFeedbackPrompt key={trip.id} tripId={trip.id} />
+                    </Suspense>
+                  ) : null
+                }
               />
             </div>
           )}

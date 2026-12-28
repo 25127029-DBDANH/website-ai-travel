@@ -20,6 +20,11 @@ export function formatAdminNumber(value, lang = 'vi') {
   return new Intl.NumberFormat(localeTag(lang)).format(num);
 }
 
+export function formatAdminPercent(ratio, lang = 'vi') {
+  if (ratio === null || ratio === undefined || !Number.isFinite(Number(ratio))) return '—';
+  return new Intl.NumberFormat(localeTag(lang), { style: 'percent', maximumFractionDigits: 0 }).format(Number(ratio));
+}
+
 export function formatCompactNumber(value, lang = 'vi') {
   const num = Number(value);
   if (!Number.isFinite(num)) return '0';

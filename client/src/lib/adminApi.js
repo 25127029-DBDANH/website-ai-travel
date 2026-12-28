@@ -1,7 +1,7 @@
 import { API_BASE, API_CREDENTIALS, ApiError, parseErrorDetail, request } from './api.js';
 
 const ADMIN_BASE = '/api/v1/admin';
-const ALLOWED_EXPORT_KINDS = ['users', 'trips', 'payments'];
+const ALLOWED_EXPORT_KINDS = ['users', 'trips', 'payments', 'feedback'];
 
 export function buildAdminQuery(params = {}, { excludeKeys = [] } = {}) {
   const qs = new URLSearchParams();
@@ -127,6 +127,19 @@ export const adminApi = {
     const query = buildAdminQuery(params);
     return request('GET', `${ADMIN_BASE}/payments${query}`, null, signal ? { signal } : null);
   },
+
+  listFeedback: (params = {}, { signal } = {}) => {
+    const query = buildAdminQuery(params);
+    return request('GET', `${ADMIN_BASE}/feedback${query}`, null, signal ? { signal } : null);
+  },
+
+  getFeedbackSummary: (params = {}, { signal } = {}) => {
+    const query = buildAdminQuery(params, { excludeKeys: ['page', 'page_size'] });
+    return request('GET', `${ADMIN_BASE}/feedback/summary${query}`, null, signal ? { signal } : null);
+  },
+
+  updateFeedback: (id, { status, admin_note }) =>
+    request('PATCH', `${ADMIN_BASE}/feedback/${encodeURIComponent(String(id))}`, { status, admin_note }),
 
   listSubscriptions: (params = {}, { signal } = {}) => {
     const query = buildAdminQuery(params);

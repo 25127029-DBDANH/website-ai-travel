@@ -15,7 +15,7 @@ const routes = [
       ['Hỏi đáp', '#hoi-dap'],
       ['© OpenStreetMap contributors', 'https://www.openstreetmap.org/copyright']
     ],
-    buttons: ['Facebook', 'Instagram', 'TikTok', 'Zalo']
+    buttons: ['Góp ý', 'Facebook', 'Instagram', 'TikTok', 'Zalo']
   },
   {
     path: '/pricing',
@@ -26,7 +26,7 @@ const routes = [
       ['group7@gmail.com', 'mailto:phamgiah602@gmail.com'],
       ['(+84) 034xxxxxxx', 'tel:+840348940290']
     ],
-    buttons: []
+    buttons: ['Góp ý']
   }
 ];
 

@@ -5,6 +5,7 @@ import {
   LogIn,
   LogOut,
   Menu,
+  MessageSquareText,
   Settings,
   ShieldCheck,
   UserRound,
@@ -17,6 +18,7 @@ import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { getPlanBadgeLabel, normalizePlanCode } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
+import { openFeedback } from '../lib/feedbackEntry.js';
 import LanguageSelect from './LanguageSelect.jsx';
 import NotificationBell from './NotificationBell.jsx';
 import QuickSettingsMenu from './QuickSettingsMenu.jsx';
@@ -113,6 +115,11 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const handleMobileQuickSettings = () => {
     closeMobileMenu({ restoreFocus: false });
     quickSettingsRef.current?.open(menuBtnRef.current);
+  };
+
+  const handleMobileFeedback = () => {
+    closeMobileMenu({ restoreFocus: false });
+    openFeedback(menuBtnRef.current);
   };
 
   const handleMobileLogin = () => {
@@ -405,6 +412,15 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
               >
                 <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{t('quick.title')}</span>
+              </button>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={handleMobileFeedback}
+                className={cn(drawerItemClass, 'w-full justify-start')}
+              >
+                <MessageSquareText className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('feedback.open')}</span>
               </button>
             </div>
 
