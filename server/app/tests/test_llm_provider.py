@@ -986,3 +986,117 @@ async def test_4xx_logs_truncated_error_code_and_param_without_leaking_body(capl
     assert "secret-echo" not in caplog.text
     assert SECRET not in caplog.text
     assert "PROMPT" not in caplog.text
+
+
+@pytest.mark.parametrize("users", [12, 25, 40])
+@pytest.mark.parametrize("legacy", [True, False], ids=["old_limits", "defaults"])
+@pytest.mark.usefixtures("fake_ai_uses_place_ids")
+async def test_concurrent_itineraries_with_virtual_provider_latency(monkeypatch, users, legacy):
+    # Advance timers only after ready coroutines (HTTP, validation and semaphore
+    # handoffs) have run. The real service deadline remains 39.5 seconds.
+    now = time.monotonic()
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+
+    active = peak = 0
+
+    async def slow_response(request):
+        nonlocal active, peak
+        active += 1
+        peak = max(active, peak)
+        try:
+            await asyncio.sleep(6.5)
+            return _ok(json.dumps(_plan()), USAGE)
+        finally:
+            active -= 1
+
+    limits = {"max_concurrent_requests": 2, "requests_per_minute": 15} if legacy else {}
+    provider = _provider(Recorder(slow_response))
+    service = GeminiService(ai_provider=provider, **limits)
+    try:
+        batch = asyncio.gather(
+            *(service.generate_itinerary(_generation_request(), PLACES) for _ in range(users))
+        )
+        for _ in range(81):
+            for _ in range(24):
+                await asyncio.sleep(0)
+            if batch.done():
+                break
+            now += 0.5
+        assert batch.done()
+        replies = await batch
+        assert peak == (2 if legacy else 10)
+        assert sum(reply.source == "gemini" for reply in replies) == (
+            min(users, 12) if legacy else users
+        )
+    finally:
+        await provider.aclose()
+
+
+async def test_short_429_at_deadline_keeps_model_available(caplog):
+    limited = httpx.Response(
+        429,
+        headers={
+            "retry-after": "2",
+            "x-ratelimit-limit-requests": "5000",
+            "x-ratelimit-remaining-requests": "0",
+            "x-ratelimit-limit-tokens": "2000000",
+            "x-ratelimit-remaining-tokens": "invalid-private-value",
+            "unexpected": "private-header",
+        },
+    )
+    caplog.set_level(logging.INFO)
+    handler = Recorder(limited, _ok(json.dumps(_place("p", "food", 10.77))))
+    provider = _provider(handler)
+    service = GeminiService(ai_provider=provider, max_total_seconds=1)
+    try:
+        assert await service._generate("private-prompt", PlaceResponse) is None
+        assert service.get_status()["state"] == "ok"
+        assert await service._generate("next-user", PlaceResponse) is not None
+        assert len(handler.requests) == 2
+        for name in ("limit-requests", "remaining-requests", "limit-tokens"):
+            assert "x-ratelimit-" + name in caplog.text
+        assert not any(
+            value in caplog.text
+            for value in (
+                "private-header",
+                "private-prompt",
+                "invalid-private-value",
+                SECRET,
+            )
+        )
+    finally:
+        await provider.aclose()
+
+
+@pytest.mark.parametrize("name", ["AI_MAX_CONCURRENT_REQUESTS", "AI_REQUESTS_PER_MINUTE"])
+def test_capacity_settings_require_positive_integers(monkeypatch, name):
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    monkeypatch.setenv(name, "17")
+    assert getattr(Settings(_env_file=None), name) == 17
+    for invalid in ["0", "-1", "abc", "1.5"]:
+        monkeypatch.setenv(name, invalid)
+        with pytest.raises(ValidationError):
+            Settings(_env_file=None)
+
+
+async def test_cost_lock_applies_to_request_already_in_backoff(monkeypatch):
+    handler = Recorder(
+        httpx.Response(429, headers={"retry-after": "1"}), _ok('{"ok": 1}', {"cost": 1})
+    )
+    provider = _provider(handler, model="primary")
+
+    async def other_request_during_backoff(seconds):
+        assert seconds == 1
+        assert await provider.generate_json("other", None, {}, "A") == {"ok": 1}
+
+    monkeypatch.setattr(asyncio, "sleep", other_request_during_backoff)
+    try:
+        with pytest.raises(ModelBlockedError) as rejected:
+            await provider.generate_json("first", None, {}, "A")
+        assert rejected.value.kind == "paid_model_blocked"
+        assert len(handler.requests) == 2
+    finally:
+        await provider.aclose()

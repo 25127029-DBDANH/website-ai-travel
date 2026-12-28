@@ -7,14 +7,15 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.endpoints.trips import _get_owned_trip
+from app.api.v1.endpoints.trips import _get_owned_trip, _owner_filter
 from app.core.config import settings
 from app.core.dependencies import TripOwner, get_optional_user, get_owner
 from app.core.rate_limit import check_ai_rate_limit
 from app.core.request_ip import _client_ip
-from app.db.models import User
+from app.db.models import Trip, User
 from app.db.session import get_db
 from app.schemas.ai import (
     ConceptResponse,
@@ -41,7 +42,7 @@ from app.services.billing_service import (
 from app.services.exposure_service import exposure_owner_key, safe_load_exposure
 from app.services.gemini_service import GeminiService, GeminiServiceError, NoSwapAlternatives
 from app.services.places_service import active_districts, search_places
-from app.services.swap_service import prefetch_trip_swaps
+from app.services.swap_service import _prefetch, _trip_lock
 
 router = APIRouter(prefix="/ai", tags=["AI"], responses={402: {"model": PlanLimitErrorOut}})
 DBSession = Annotated[AsyncSession, Depends(get_db)]
@@ -192,6 +193,10 @@ async def _run_with_quota(
             upgrade_to=exc.upgrade_to,
         )
         return JSONResponse(status_code=402, content=body.model_dump())
+    # Reservation commits its own transaction. Read-only checks and unlimited
+    # plans still hold the catalog connection until we end their transaction.
+    if db.in_transaction():
+        await db.commit()
     try:
         result = await call()
     except BaseException as error:
@@ -316,6 +321,27 @@ async def prefetch_place_swaps(
         "swap_prefetch", build_owner_key(owner.user, owner.session_id), _client_ip(request)
     )
     service = _get_service(request)
-    trip = await _get_owned_trip(payload.trip_id, owner, db)
-    places = await _load_catalog(db)
-    return await prefetch_trip_swaps(db, trip, service, places, language=payload.language)
+    # Authentication can start a transaction even before waiting for the trip lock.
+    if db.in_transaction():
+        await db.commit()
+    async with _trip_lock(payload.trip_id):
+        trip = await _get_owned_trip(payload.trip_id, owner, db)
+        places = await _load_catalog(db)
+        # Compute on a detached snapshot. A guest trip can be claimed during
+        # the provider call, so persist its cache only under the same owner.
+        previous_cache = trip.swap_options_json
+        db.expunge(trip)
+        await db.commit()
+        result = await _prefetch(db, trip, service, places, language=payload.language)
+        if previous_cache == trip.swap_options_json:
+            await _get_owned_trip(payload.trip_id, owner, db)
+        else:
+            saved = await db.execute(
+                update(Trip)
+                .where(Trip.id == payload.trip_id, _owner_filter(owner))
+                .values(swap_options_json=trip.swap_options_json)
+            )
+            if saved.rowcount == 0:
+                raise HTTPException(status.HTTP_404_NOT_FOUND, "NOT_FOUND")
+            await db.commit()
+        return result
