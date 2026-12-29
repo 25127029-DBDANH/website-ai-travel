@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { cleanAnchorLabel, useAddressedPoint } from '../../lib/anchorLabels.js';
 import { cn } from '../../lib/cn.js';
 import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl, resolveCoords } from '../../lib/externalApps.js';
 import { formatDayLabel, formatDistance, formatVnd } from '../../lib/format.js';
@@ -63,11 +64,11 @@ export default function LiveCompanionView({
   const memberCount = Number(trip?.member_count) || (trip?.companion === 'solo' ? 1 : 4);
   const tripStart = useMemo(() => {
     const coords = resolveCoords(trip?.start_lat, trip?.start_lng);
-    return coords ? { source: 'trip_start', label: String(trip?.start_location || '').trim(), ...coords } : null;
+    return coords ? { source: 'trip_start', label: cleanAnchorLabel(trip?.start_location), ...coords } : null;
   }, [trip?.start_lat, trip?.start_lng, trip?.start_location]);
   const activeDayAnchor = resolvedAnchors?.days?.[Number(activeDay)] || null;
-  const activeStart = activeDayAnchor?.start || tripStart;
-  const activeEnd = activeDayAnchor?.end || null;
+  const activeStart = useAddressedPoint(activeDayAnchor?.start || tripStart);
+  const activeEnd = useAddressedPoint(activeDayAnchor?.end || null);
   const activeReturnLeg = useMemo(
     () => (Array.isArray(returnLegs) ? returnLegs.find((l) => Number(l.day_number) === Number(activeDay)) || null : null),
     [returnLegs, activeDay]
@@ -87,6 +88,7 @@ export default function LiveCompanionView({
     if (idx === 0 && activeStart) {
       return {
         place_name: activeStart.label || t('trip.route.start'),
+        address: activeStart.label || '',
         latitude: activeStart.lat,
         longitude: activeStart.lng
       };
@@ -105,16 +107,21 @@ export default function LiveCompanionView({
     if (!stop) return null;
     const previous = dayItems[dayItems.indexOf(stop) - 1];
     const origin = previous
-      ? { lat: previous.latitude, lng: previous.longitude }
+      ? {
+          lat: previous.latitude,
+          lng: previous.longitude,
+          name: previous.place_name,
+          address: previous.address
+        }
       : activeStart
-        ? { lat: activeStart.lat, lng: activeStart.lng }
+        ? { lat: activeStart.lat, lng: activeStart.lng, label: activeStart.label }
         : undefined;
     return googleMapsDirectionsUrl({
       origin,
       lat: stop.latitude ?? stop.lat,
       lng: stop.longitude ?? stop.lng,
       name: stop.place_name,
-      address: stop.address || 'TP. Hồ Chí Minh',
+      address: stop.address,
       transportMode: resolveEffectiveGoogleMapsMode({
         tripMode: trip?.transport_mode,
         legMode: stop.transit_info?.mode,
@@ -128,11 +135,17 @@ export default function LiveCompanionView({
     if (!activeEnd || dayItems.length === 0) return null;
     const lastStop = dayItems[dayItems.length - 1];
     return googleMapsDirectionsUrl({
-      origin: lastStop ? { lat: lastStop.latitude, lng: lastStop.longitude } : undefined,
+      origin: lastStop
+        ? {
+            lat: lastStop.latitude,
+            lng: lastStop.longitude,
+            name: lastStop.place_name,
+            address: lastStop.address
+          }
+        : undefined,
       lat: activeEnd.lat,
       lng: activeEnd.lng,
-      name: activeEnd.label || t('trip.route.end'),
-      address: activeEnd.label || 'TP. Hồ Chí Minh',
+      label: activeEnd.label,
       transportMode: resolveEffectiveGoogleMapsMode({
         tripMode: trip?.transport_mode,
         legMode: activeReturnLeg?.transit_info?.mode,
@@ -386,9 +399,12 @@ export default function LiveCompanionView({
 
         {activeStart ? (
           <div className="mt-3 flex items-center gap-2 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-2 text-xs text-vn-ink-2">
-            <span className="font-bold text-vn-lacquer-deep">◆ {t('companion.live.departFrom')}:</span>
-            <span className="min-w-0 flex-1 truncate font-medium text-vn-ink">
-              {activeStart.label || `${activeStart.lat.toFixed(4)}, ${activeStart.lng.toFixed(4)}`}
+            <span className="shrink-0 font-bold text-vn-lacquer-deep">◆ {t('companion.live.departFrom')}:</span>
+            <span
+              title={activeStart.label || t('trip.anchor.pinnedOnMap')}
+              className="min-w-0 flex-1 truncate font-medium text-vn-ink"
+            >
+              {activeStart.label || t('trip.anchor.pinnedOnMap')}
             </span>
           </div>
         ) : null}
@@ -609,7 +625,7 @@ export default function LiveCompanionView({
                         __isReturnLeg: true,
                         place_id: `day-${activeDay}-end`,
                         place_name: activeEnd.label || t('trip.route.end'),
-                        address: activeEnd.label || 'TP. Hồ Chí Minh',
+                        address: activeEnd.label || '',
                         latitude: activeEnd.lat,
                         longitude: activeEnd.lng,
                         transit_info: activeReturnLeg.transit_info,

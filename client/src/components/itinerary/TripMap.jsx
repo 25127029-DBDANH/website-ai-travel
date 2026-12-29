@@ -20,6 +20,7 @@ import { readVehiclePreference, resolveTripVehicle } from '../landing/dayRouteMa
 import { FOLLOW_ZOOM, useTripFollowCamera } from './useTripFollowCamera.js';
 import { cn } from '../../lib/cn.js';
 import { isSameAnchorCoords } from '../../lib/dayAnchors.js';
+import { cleanAnchorLabel } from '../../lib/anchorLabels.js';
 import { resolveCoords } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
 import {
@@ -544,9 +545,10 @@ export default function TripMap({
     const sameStartEnd = Boolean(start && end && isSameAnchorCoords(start, end));
     if (start) {
       const latlng = [start.lat, start.lng];
+      const startLabel = cleanAnchorLabel(start.label);
       const startBaseTitle = translateKey(lang, sameStartEnd ? 'trip.route.startAndEnd' : 'trip.route.start');
-      const startTooltip = start.label ? `${startBaseTitle}: ${start.label}` : startBaseTitle;
-      names.unshift(start.label || startBaseTitle);
+      const startTooltip = startLabel ? `${startBaseTitle}: ${startLabel}` : startBaseTitle;
+      names.unshift(startLabel || startBaseTitle);
       coordinates.unshift(latlng);
       bounds.extend(latlng);
       const marker = L.marker(latlng, { title: startTooltip, alt: startTooltip,
@@ -564,9 +566,10 @@ export default function TripMap({
     }
     if (end && points.length > 0) {
       const latlng = [end.lat, end.lng];
+      const endLabel = cleanAnchorLabel(end.label);
       const endBaseTitle = translateKey(lang, 'trip.route.end');
-      const endTooltip = end.label ? `${endBaseTitle}: ${end.label}` : endBaseTitle;
-      names.push(end.label || endBaseTitle);
+      const endTooltip = endLabel ? `${endBaseTitle}: ${endLabel}` : endBaseTitle;
+      names.push(endLabel || endBaseTitle);
       coordinates.push(latlng);
       if (!sameStartEnd) {
         bounds.extend(latlng);

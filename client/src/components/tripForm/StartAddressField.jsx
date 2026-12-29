@@ -176,6 +176,14 @@ export default function StartAddressField({
     });
   };
 
+  // The pin moved but has no address. Keeping the previous address would name the wrong
+  // place, here and in the Google Maps link.
+  const keepUnnamedPin = (nextLat, nextLng) => {
+    shouldSearchRef.current = false;
+    setGeoNotice(t('form.address.reverseError'));
+    onChange({ start_location: t('trip.anchor.pinnedOnMap'), start_lat: nextLat, start_lng: nextLng });
+  };
+
   const runReverseLookup = async (nextLat, nextLng) => {
     reverseAbortRef.current?.abort();
     const controller = new AbortController();
@@ -192,14 +200,13 @@ export default function StartAddressField({
           start_lat: nextLat,
           start_lng: nextLng
         });
+      } else {
+        keepUnnamedPin(nextLat, nextLng);
       }
     } catch (err) {
       if (err?.name === 'AbortError' || controller.signal.aborted) return;
-      setGeoNotice(
-        err?.code === 'GEO_OUT_OF_RANGE'
-          ? t('form.address.geoOutOfRange')
-          : t('form.address.reverseError')
-      );
+      if (err?.code === 'GEO_OUT_OF_RANGE') setGeoNotice(t('form.address.geoOutOfRange'));
+      else keepUnnamedPin(nextLat, nextLng);
     } finally {
       if (!controller.signal.aborted) {
         setReversing(false);

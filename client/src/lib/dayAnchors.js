@@ -1,4 +1,4 @@
-import { resolveCoords } from './externalApps.js';
+import { cleanAnchorLabel, resolveCoords } from './externalApps.js';
 import { isValidSouthVnCoord } from './geoApi.js';
 import { carsNeededForGroup, computeLegTransit } from './transitPricing.js';
 
@@ -46,7 +46,7 @@ function sanitizeCustomAnchorPoint(raw) {
   if (!coords || !isValidSouthVnCoord(coords.lat, coords.lng)) return null;
   return {
     mode: 'custom',
-    label: String(raw.label || '').trim(),
+    label: cleanAnchorLabel(raw.label),
     lat: coords.lat,
     lng: coords.lng
   };
@@ -173,7 +173,7 @@ export function resolveAllDayAnchors(trip, storedAnchors = {}, dayCountOverride 
     rawTripCoords && isValidSouthVnCoord(rawTripCoords.lat, rawTripCoords.lng)
       ? {
           source: 'trip_start',
-          label: String(trip?.start_location || '').trim(),
+          label: cleanAnchorLabel(trip?.start_location),
           lat: rawTripCoords.lat,
           lng: rawTripCoords.lng
         }

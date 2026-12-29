@@ -1,18 +1,26 @@
 // T-069b: pure notification helpers shared by NotificationContext and tests.
 // Server items come from GET /api/v1/notifications (T-069a). Local items come from
-// on-device hooks (T-069c) via pushLocal and live only in sessionStorage.
+// on-device hooks (T-069c / T-262) via pushLocal / notifyTripWarnings.
 import { localeTag } from '../i18n/localeTag.js';
 import { parseTimestamp } from './format.js';
+import {
+  extractTripWarnings,
+  formatTripWarnings,
+  stripInternalWarningCodes
+} from './tripWarnings.js';
 
 export const POLL_INTERVAL_MS = 60_000;
 export const PAGE_SIZE = 30;
 export const LOCAL_LIMIT = 30;
 export const LOCAL_STORAGE_KEY = 'hcmc_local_notifications_v1';
+export const SEEN_TRIP_WARNINGS_KEY = 'hcmc_seen_trip_warnings_v1';
+export const SEEN_TRIP_WARNINGS_LIMIT = 500;
 
 // Local items are personal (places you arrived at, your schedule): one key per owner.
 export function localStorageKey(ownerKey = 'guest') {
   return `${LOCAL_STORAGE_KEY}:${ownerKey}`;
 }
+
 export const NOTIFICATION_GROUPS = ['trip', 'reminder', 'account', 'system'];
 export const AI_STATES = ['ok', 'degraded', 'quota'];
 
@@ -42,8 +50,8 @@ export function normalizeServerNotification(raw) {
   return {
     id: String(raw.id),
     type: String(raw.type || 'system_broadcast'),
-    title: String(raw.title || ''),
-    body: String(raw.body || ''),
+    title: stripInternalWarningCodes(String(raw.title || '')),
+    body: stripInternalWarningCodes(String(raw.body || '')),
     link: safeInternalLink(raw.link),
     createdAt: Number.isFinite(createdAt) ? new Date(createdAt).toISOString() : null,
     read: Boolean(raw.is_read || raw.read_at),
@@ -53,19 +61,121 @@ export function normalizeServerNotification(raw) {
 
 export function normalizeLocalNotification(raw, nowMs = Date.now()) {
   if (!raw || typeof raw !== 'object' || raw.id == null) return null;
-  const title = String(raw.title || '').trim();
+  const warnings = extractTripWarnings(raw.warnings);
+  const tripTitle = typeof raw.tripTitle === 'string' ? stripInternalWarningCodes(raw.tripTitle) : '';
+  const fallbackFormatted =
+    warnings && !String(raw.title || '').trim()
+      ? formatTripWarnings({ title: tripTitle, ...warnings }, 'vi')
+      : null;
+  const title = stripInternalWarningCodes(String(raw.title || fallbackFormatted?.title || ''));
   if (!title) return null;
+  const body = stripInternalWarningCodes(String(raw.body || fallbackFormatted?.body || ''));
   const createdAt = parseTimestamp(raw.createdAt);
-  return {
+  const item = {
     id: String(raw.id),
     type: String(raw.type || 'system_local'),
     title,
-    body: String(raw.body || ''),
+    body,
     link: safeInternalLink(raw.link),
     createdAt: new Date(Number.isFinite(createdAt) ? createdAt : nowMs).toISOString(),
     read: Boolean(raw.read),
     local: true
   };
+  if (warnings) item.warnings = warnings;
+  if (tripTitle) item.tripTitle = tripTitle;
+  return item;
+}
+
+export function localizeNotificationItem(item, lang = 'vi') {
+  if (!item || typeof item !== 'object') return { title: '', body: '' };
+  if (item.warnings) {
+    const formatted = formatTripWarnings({ title: item.tripTitle, ...item.warnings }, lang);
+    if (formatted) {
+      return { title: formatted.title, body: formatted.body };
+    }
+  }
+  if (item.type === 'trip_warning' && item.body) {
+    const formatted = formatTripWarnings(
+      { title: item.tripTitle, district_warning: item.body },
+      lang
+    );
+    if (formatted) {
+      return { title: formatted.title, body: formatted.body };
+    }
+  }
+  return {
+    title: stripInternalWarningCodes(String(item.title || '')),
+    body: stripInternalWarningCodes(String(item.body || ''))
+  };
+}
+
+export function buildTripWarningNotification(trip, lang = 'vi', nowMs = Date.now()) {
+  const tripId = trip?.id != null ? String(trip.id).trim() : '';
+  if (!tripId || tripId === 'demo' || trip?.source === 'demo') return null;
+  const warnings = extractTripWarnings(trip);
+  if (!warnings) return null;
+  const formatted = formatTripWarnings(trip, lang);
+  if (!formatted) return null;
+  return normalizeLocalNotification(
+    {
+      id: `trip-warning:${tripId}`,
+      type: 'trip_warning',
+      title: formatted.title,
+      body: formatted.body,
+      tripTitle: typeof trip.title === 'string' ? trip.title.trim() : '',
+      warnings,
+      link: `/trip/${encodeURIComponent(tripId)}`,
+      createdAt: new Date(nowMs).toISOString(),
+      read: false,
+      local: true
+    },
+    nowMs
+  );
+}
+
+// Trips this device was already told about. One list for the device, not one per account:
+// signing in or out must not announce the same trip again. It holds trip ids only, and the
+// trip cache in localStorage (lib/api.js) already has those.
+export function readSeenTripWarnings(storage) {
+  try {
+    const raw = storage?.getItem?.(SEEN_TRIP_WARNINGS_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.map((id) => String(id || '').trim()).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+}
+
+export function markTripWarningSeen(storage, tripId) {
+  const cleanId = String(tripId || '').trim();
+  if (!cleanId) return;
+  try {
+    const current = Array.from(readSeenTripWarnings(storage));
+    if (current.includes(cleanId)) return;
+    const next = [...current, cleanId].slice(-SEEN_TRIP_WARNINGS_LIMIT);
+    storage?.setItem?.(SEEN_TRIP_WARNINGS_KEY, JSON.stringify(next));
+  } catch {
+    // Storage may be unavailable or full in private browsing.
+  }
+}
+
+// Only trip notes outlive the tab. Arrival and schedule reminders say where the person is,
+// so they stay in sessionStorage as before.
+export function persistentLocalNotifications(list = []) {
+  return list.filter((item) => item?.type === 'trip_warning');
+}
+
+// Another tab read (or received) trip notes: take its version, keep everything else.
+export function adoptPersistedNotifications(list = [], persisted = []) {
+  const stored = new Map(persisted.map((item) => [item.id, item]));
+  const known = new Set(list.map((item) => item.id));
+  const added = persisted.filter((item) => !known.has(item.id));
+  const changed = added.length > 0 || list.some((item) => stored.get(item.id)?.read && !item.read);
+  if (!changed) return list;
+  const merged = list.map((item) => (stored.get(item.id)?.read ? { ...item, read: true } : item));
+  return sortByNewest([...merged, ...added]).slice(0, LOCAL_LIMIT);
 }
 
 export function normalizeNotificationList(payload) {

@@ -975,7 +975,14 @@ def cmd_apply(args: argparse.Namespace) -> int:
         for sample in snap.get("sampleDayPlaces") or []:
             cat_row = by_name_vi.get(sample["name_vi"])
             if cat_row is not None:
-                sample["photo_url"] = (cat_row.get("photo_urls") or [None])[0]
+                sample["photo_url"] = next(
+                    (
+                        u
+                        for u in cat_row.get("photo_urls") or []
+                        if "googleusercontent.com" not in u
+                    ),
+                    None,
+                )
         args.snapshot.write_text(
             json.dumps(snap, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )

@@ -22,10 +22,12 @@ import {
   Zap
 } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useOptionalNotifications } from '../../context/NotificationContext.jsx';
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
 import { DEMO } from '../../demo.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { cleanAnchorLabel, useAddressedPoint } from '../../lib/anchorLabels.js';
 import { api, downloadIcsFile, resolveTripStartDate } from '../../lib/api.js';
 import { isSameAnchorCoords, legCostForGroup } from '../../lib/dayAnchors.js';
 import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../../lib/externalApps.js';
@@ -112,8 +114,21 @@ export default function ItineraryPanel({
   demo = DEMO
 }) {
   const { lang, t } = useI18n();
+  const notifications = useOptionalNotifications();
+  const notifyTripWarnings = notifications?.notifyTripWarnings;
+  const dayRouteLimitId = useId();
   const openPlace = useOpenPlace();
   const { syncStopItems } = usePlaceDrawer();
+
+  useEffect(() => {
+    if (demo || loading || !trip?.id || !notifyTripWarnings) return;
+    notifyTripWarnings(trip);
+  }, [
+    demo,
+    loading,
+    trip,
+    notifyTripWarnings
+  ]);
   const adaptiveStorageKey = trip?.id ? `saigon-guide-adaptive-${trip.id}` : null;
   const readAdaptiveDayState = useCallback(
     (day, dayStops) => {
@@ -230,29 +245,48 @@ export default function ItineraryPanel({
   const canEditAnchors = !demo && Boolean(onSetDayStart && onSetDayEnd);
   const tripStartPoint = useMemo(() => {
     const coords = resolveCoords(trip?.start_lat, trip?.start_lng);
-    return coords ? { source: 'trip_start', label: String(trip?.start_location || '').trim(), ...coords } : null;
+    return coords ? { source: 'trip_start', label: cleanAnchorLabel(trip?.start_location), ...coords } : null;
   }, [trip?.start_lat, trip?.start_lng, trip?.start_location]);
 
   const activeDayAnchor = resolvedAnchors?.days?.[Number(activeDay)] || null;
-  const start = useMemo(() => {
-    if (activeDayAnchor?.start) return activeDayAnchor.start;
-    return tripStartPoint;
-  }, [activeDayAnchor, tripStartPoint]);
-
-  const end = useMemo(() => activeDayAnchor?.end || null, [activeDayAnchor]);
+  const start = useAddressedPoint(activeDayAnchor?.start || tripStartPoint);
+  const end = useAddressedPoint(activeDayAnchor?.end || null);
   const activeReturnLeg = useMemo(
     () => (Array.isArray(returnLegs) ? returnLegs.find((l) => Number(l.day_number) === Number(activeDay)) || null : null),
     [returnLegs, activeDay]
   );
 
-  const entries = dayItems.map((item, index) => ({
-    index,
-    kind: 'stop',
-    point: resolveCoords(item.latitude, item.longitude)
-  })).filter(entry => entry.point);
-  if (start) entries.unshift({ index: -1, kind: 'start', point: { lat: start.lat, lng: start.lng } });
-  if (end && dayItems.length > 0) entries.push({ index: dayItems.length, kind: 'end', point: { lat: end.lat, lng: end.lng } });
-  const points = entries.map(entry => entry.point);
+  const entries = dayItems
+    .map((item, index) => {
+      const coords = resolveCoords(item.latitude, item.longitude);
+      if (!coords) return null;
+      return {
+        index,
+        kind: 'stop',
+        point: {
+          ...coords,
+          name: item.place_name,
+          address: item.address
+        }
+      };
+    })
+    .filter(Boolean);
+  if (start) {
+    entries.unshift({
+      index: -1,
+      kind: 'start',
+      point: { lat: start.lat, lng: start.lng, label: start.label }
+    });
+  }
+  if (end && dayItems.length > 0) {
+    entries.push({
+      index: dayItems.length,
+      kind: 'end',
+      point: { lat: end.lat, lng: end.lng, label: end.label }
+    });
+  }
+  const routeTargets = entries.map((entry) => entry.point);
+  const points = entries.map((entry) => ({ lat: entry.point.lat, lng: entry.point.lng }));
   const dayLegStatuses = useMemo(
     () =>
       resolveDayLegStatuses({
@@ -285,11 +319,12 @@ export default function ItineraryPanel({
       waypoints,
       transportMode
     });
-  const mapsLink = (href, label, extraClass = '') => (
+  const mapsLink = (href, label, extraClass = '', describedBy = undefined) => (
     <a
       href={href}
       target="_blank"
       rel="noopener noreferrer"
+      aria-describedby={describedBy}
       className={cn(
         'inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-vn-lacquer-deep underline underline-offset-2 transition-colors hover:bg-vn-lacquer/5',
         extraClass
@@ -325,13 +360,18 @@ export default function ItineraryPanel({
       const stopIdx = dayList.findIndex(
         (it) => it.day_number === stop?.day_number && it.order_index === stop?.order_index
       );
-      const stopDayStart = resolvedAnchors?.days?.[stopDayNum]?.start || tripStartPoint;
+      const stopDayStart =
+        stopDayNum === Number(activeDay)
+          ? start
+          : resolvedAnchors?.days?.[stopDayNum]?.start || tripStartPoint;
+      const startClean = cleanAnchorLabel(stopDayStart?.label);
       const originStop =
         stopIdx > 0
           ? dayList[stopIdx - 1]
           : stopDayStart
             ? {
-                place_name: stopDayStart.label || t('trip.route.start'),
+                place_name: startClean || t('trip.route.start'),
+                address: startClean,
                 latitude: stopDayStart.lat,
                 longitude: stopDayStart.lng
               }
@@ -710,9 +750,6 @@ export default function ItineraryPanel({
         )}
         aria-label={t('itinerary.title')}
       >
-        {['budget_warning', 'district_warning', 'meal_warning'].map(key => trip?.[key] && (
-          <p key={key} role="status" className="shrink-0 bg-amber-50 px-4 py-2 text-sm text-amber-900">{trip[key]}</p>
-        ))}
         {/* THANH CÔNG CỤ GỌN: Chọn ngày + Chia sẻ + Xuất lịch + Menu tiện ích */}
         <header className="relative z-20 shrink-0 border-b border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 sm:px-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -892,13 +929,23 @@ export default function ItineraryPanel({
 
               {/* Danh sách điểm dừng cuộn */}
               <div ref={timelineRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
-                {points.length > 1 && (
-                  <div className="mb-3 space-y-0.5">
-                    {mapsLink(directions(points[points.length - 1], points[0], points.slice(1, -1)), 'trip.route.day', '-ml-2')}
-                    {points.length - 2 > MAX_MAPS_WAYPOINTS && (
-                      <p className="text-xs text-vn-muted">{t('trip.route.limit')}</p>
+                {routeTargets.length > 1 && (
+                  <div className="mb-2.5 flex items-center gap-x-1">
+                    {mapsLink(
+                      directions(
+                        routeTargets[routeTargets.length - 1],
+                        routeTargets[0],
+                        routeTargets.slice(1, -1)
+                      ),
+                      'trip.route.day',
+                      '-ml-2 shrink-0 max-w-[75%]',
+                      routeTargets.length - 2 > MAX_MAPS_WAYPOINTS ? dayRouteLimitId : undefined
                     )}
-                    <p className="text-xs text-vn-muted">{t('trip.route.hint')}</p>
+                    {routeTargets.length - 2 > MAX_MAPS_WAYPOINTS && (
+                      <span id={dayRouteLimitId} className="min-w-0 text-xs leading-tight text-vn-ink-2">
+                        {t('trip.route.limit')}
+                      </span>
+                    )}
                   </div>
                 )}
                 <div className="relative">
@@ -928,35 +975,30 @@ export default function ItineraryPanel({
                           >
                             ◆
                           </span>
-                          <div className="rounded-2xl border border-vn-rule bg-vn-paper px-3.5 py-2.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span className="inline-flex items-center gap-1 text-xs font-bold text-vn-ink">
-                                    <MapPin className="h-3.5 w-3.5 shrink-0 text-vn-lacquer" aria-hidden="true" />
-                                    <span>{t('trip.anchor.startTitle', { day: activeDay })}</span>
+                          <div className="rounded-2xl border border-vn-rule bg-vn-paper px-3 py-2.5 sm:px-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold text-vn-ink">
+                                  <MapPin className="h-3.5 w-3.5 shrink-0 text-vn-lacquer" aria-hidden="true" />
+                                  <span>{t('trip.anchor.startTitle', { day: activeDay })}</span>
+                                </span>
+                                {start?.source === 'prev_day_end' ? (
+                                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                    {t('trip.anchor.sourcePrevDayEnd', { day: activeDay - 1 })}
                                   </span>
-                                  {start?.source === 'prev_day_end' ? (
-                                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                                      {t('trip.anchor.sourcePrevDayEnd', { day: activeDay - 1 })}
-                                    </span>
-                                  ) : start?.source === 'custom' ? (
-                                    <span className="rounded-md bg-vn-lacquer/10 px-1.5 py-0.5 text-[10px] font-semibold text-vn-lacquer-deep">
-                                      {t('trip.anchor.sourceCustom')}
-                                    </span>
-                                  ) : start?.source === 'trip_start' && Number(activeDay) > 1 ? (
-                                    <span className="rounded-md bg-vn-paper-2 px-1.5 py-0.5 text-[10px] font-semibold text-vn-ink-2">
-                                      {t('trip.anchor.sourceTripStart')}
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <p className="mt-0.5 truncate text-xs text-vn-ink-2">
-                                  {start?.label || (start ? `${start.lat.toFixed(4)}, ${start.lng.toFixed(4)}` : t('trip.anchor.missingStartHint'))}
-                                </p>
+                                ) : start?.source === 'custom' ? (
+                                  <span className="rounded-md bg-vn-lacquer/10 px-1.5 py-0.5 text-[10px] font-semibold text-vn-lacquer-deep">
+                                    {t('trip.anchor.sourceCustom')}
+                                  </span>
+                                ) : start?.source === 'trip_start' && Number(activeDay) > 1 ? (
+                                  <span className="rounded-md bg-vn-paper-2 px-1.5 py-0.5 text-[10px] font-semibold text-vn-ink-2">
+                                    {t('trip.anchor.sourceTripStart')}
+                                  </span>
+                                ) : null}
                               </div>
 
                               {canEditAnchors ? (
-                                <div className="flex flex-wrap items-center gap-1.5">
+                                <div className="flex shrink-0 flex-wrap items-center gap-1 sm:gap-1.5">
                                   <button
                                     type="button"
                                     onClick={handleQuickGpsStart}
@@ -981,6 +1023,14 @@ export default function ItineraryPanel({
                                 </div>
                               ) : null}
                             </div>
+                            <p
+                              title={start ? start.label || t('trip.anchor.pinnedOnMap') : undefined}
+                              className="mt-1 truncate text-xs text-vn-ink-2"
+                            >
+                              {start
+                                ? start.label || t('trip.anchor.pinnedOnMap')
+                                : t('trip.anchor.missingStartHint')}
+                            </p>
                             {anchorGpsNotice ? (
                               <p role="status" className="mt-1.5 text-[11px] font-medium text-amber-800">
                                 {anchorGpsNotice}
@@ -1230,8 +1280,11 @@ export default function ItineraryPanel({
                                           : t('trip.anchor.endTitle', { day: activeDay })}
                                       </span>
                                     </p>
-                                    <p className="mt-0.5 truncate text-xs font-semibold text-vn-ink">
-                                      {end.label || `${end.lat.toFixed(4)}, ${end.lng.toFixed(4)}`}
+                                    <p
+                                      title={end.label || t('trip.anchor.pinnedOnMap')}
+                                      className="mt-0.5 truncate text-xs font-semibold text-vn-ink"
+                                    >
+                                      {end.label || t('trip.anchor.pinnedOnMap')}
                                     </p>
                                     {Number(activeDay) < dayCount ? (
                                       <p className="mt-1 text-[11px] text-vn-ink-2">
@@ -1745,7 +1798,7 @@ export default function ItineraryPanel({
           stop={{
             place_id: `day-${activeDay}-end`,
             place_name: end.label || t('trip.route.end'),
-            address: end.label || 'TP. Hồ Chí Minh',
+            address: end.label || '',
             latitude: end.lat,
             longitude: end.lng,
             transit_info: activeReturnLeg.transit_info,
