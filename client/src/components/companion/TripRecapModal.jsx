@@ -6,18 +6,35 @@ import {
   RefreshCw,
   X
 } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { localeTag, useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
+import { displayPhotoSrc, loadCatalogPlace, sizedPhotoUrl, stopPhotoCandidates } from '../../lib/itineraryPhoto.js';
+import { isGenericPhoto, namesMatch } from '../../lib/placeDetail.js';
+import { resolvePlaceVisualSpec } from '../../lib/placePhotoFallback.js';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 
 export default function TripRecapModal({ trip, items = [], onClose }) {
   const { lang, t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [photoOffset, setPhotoOffset] = useState(0);
+  const [failedUrls, setFailedUrls] = useState(() => new Set());
+  // Ảnh lấy lại từ danh mục cho điểm có link đã chết: id thẻ -> các URL thử lần lượt.
+  const [recoveredUrls, setRecoveredUrls] = useState(() => new Map());
   const cardRef = useRef(null);
+
+  const markUrlFailed = (url) => {
+    if (!url) return;
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
 
   const dayCount = Number(trip?.days) || 1;
   const placeCount = items.length;
@@ -53,12 +70,14 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
 
     // 2. Ảnh địa điểm đã check-in ghé thăm
     items.forEach((it) => {
-      if (it.visited && it.photo_url && !it.checkin_photo) {
+      if (it.visited && !it.checkin_photo) {
+        const cleanUrl = it.photo_url && !isGenericPhoto(it.photo_url) ? assetUrl(it.photo_url) : null;
         list.push({
-          id: `visited-${it.place_id}`,
+          ...it,
+          id: `visited-${it.place_id || it.order_index}`,
           place_name: it.place_name,
           district: it.district || 'TP.HCM',
-          url: assetUrl(it.photo_url),
+          url: cleanUrl,
           isUserPhoto: false,
           visited: true,
           time: it.time_slot
@@ -66,14 +85,16 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
       }
     });
 
-    // 3. Ảnh từ các địa điểm trong lịch trình
+    // 3. Các địa điểm còn lại trong lịch trình
     items.forEach((it) => {
-      if (!it.visited && it.photo_url) {
+      if (!it.visited && !it.checkin_photo) {
+        const cleanUrl = it.photo_url && !isGenericPhoto(it.photo_url) ? assetUrl(it.photo_url) : null;
         list.push({
-          id: `stop-${it.place_id}`,
+          ...it,
+          id: `stop-${it.place_id || it.order_index}`,
           place_name: it.place_name,
           district: it.district || 'TP.HCM',
-          url: assetUrl(it.photo_url),
+          url: cleanUrl,
           isUserPhoto: false,
           visited: false,
           time: it.time_slot
@@ -81,19 +102,21 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
       }
     });
 
-    // Fallback ảnh đẹp Sài Gòn nếu chưa đủ 4 ảnh
+    // Nếu lịch ít hơn 4 điểm thì bù thẻ địa điểm danh thắng có ảnh tự lưu (không dùng ảnh món ăn chung giả làm ảnh quán).
     const fallbacks = [
-      { id: 'fb-1', place_name: 'Dinh Độc Lập', district: 'Quận 1', url: '/images/independence-palace.jpg', visited: true },
-      { id: 'fb-2', place_name: 'Phở Hoa Pasteur', district: 'Quận 3', url: '/images/pho.jpg', visited: true },
-      { id: 'fb-3', place_name: 'Cà phê Sài Gòn xưa', district: 'Quận 1', url: '/images/cafe.jpg', visited: true },
-      { id: 'fb-4', place_name: 'Chợ Bến Thành', district: 'Quận 1', url: '/images/ben_thanh.jpeg', visited: true }
+      { id: 'fb-1', place_name: 'Dinh Độc Lập', category: 'culture', district: 'Quận 1', url: '/images/independence-palace.jpg', visited: true },
+      { id: 'fb-2', place_name: 'Nhà thờ Đức Bà Sài Gòn', category: 'culture', district: 'Quận 1', url: '/images/notre-dame.jpg', visited: true },
+      { id: 'fb-3', place_name: 'Bảo tàng Chứng tích Chiến tranh', category: 'culture', district: 'Quận 3', url: '/images/trip-war-remnants.jpg', visited: true },
+      { id: 'fb-4', place_name: 'Chợ Bến Thành', category: 'shopping', district: 'Quận 1', url: '/images/ben_thanh.jpeg', visited: true }
     ];
 
-    return list.length >= 4 ? list : [...list, ...fallbacks.slice(0, 4 - list.length)];
+    // Không bù lại điểm đã có trong lịch (hai thẻ Dinh Độc Lập cạnh nhau).
+    const extras = fallbacks.filter((extra) => !list.some((photo) => namesMatch(photo.place_name, extra.place_name)));
+    return list.length >= 4 ? list : [...list, ...extras.slice(0, 4 - list.length)];
   }, [items]);
 
   // Chọn 4 ảnh hiển thị theo offset (người dùng có thể shuffle đổi 4 ảnh khác)
-  const currentPhotos = useMemo(() => {
+  const pickedPhotos = useMemo(() => {
     const total = allPhotoCandidates.length;
     if (total <= 4) return allPhotoCandidates.slice(0, 4);
     const start = photoOffset % total;
@@ -103,6 +126,41 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
     }
     return selected;
   }, [allPhotoCandidates, photoOffset]);
+
+  const currentPhotos = useMemo(
+    () =>
+      pickedPhotos.map((photo) => {
+        if (photo.url && !failedUrls.has(photo.url)) return photo;
+        const url = (recoveredUrls.get(photo.id) || []).find((candidate) => !failedUrls.has(candidate)) || null;
+        return { ...photo, url };
+      }),
+    [pickedPhotos, failedUrls, recoveredUrls]
+  );
+
+  // Lịch cũ có thể lưu link ảnh đã chết: hỏi danh mục một lần cho mỗi điểm để dùng ảnh tự lưu.
+  useEffect(() => {
+    const missing = pickedPhotos.filter(
+      (photo) =>
+        !photo.isUserPhoto && (!photo.url || failedUrls.has(photo.url)) && !recoveredUrls.has(photo.id)
+    );
+    if (missing.length === 0) return undefined;
+    let active = true;
+    Promise.all(
+      missing.map((photo) =>
+        loadCatalogPlace(photo).then((place) => [
+          photo.id,
+          stopPhotoCandidates({}, place)
+            .filter((url) => !isGenericPhoto(url))
+            .map((url) => displayPhotoSrc(sizedPhotoUrl(url, 800, 600)))
+        ])
+      )
+    ).then((entries) => {
+      if (active) setRecoveredUrls((prev) => new Map([...prev, ...entries]));
+    });
+    return () => {
+      active = false;
+    };
+  }, [pickedPhotos, failedUrls, recoveredUrls]);
 
   const handleShufflePhotos = () => {
     setPhotoOffset((prev) => prev + 1);
@@ -159,6 +217,10 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
 
       const loadImg = (url) =>
         new Promise((resolve) => {
+          if (!url) {
+            resolve(null);
+            return;
+          }
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () => resolve(img);
@@ -182,8 +244,16 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
           if (img) {
             ctx.drawImage(img, 14, 14, pos.w - 28, pos.h - 88);
           } else {
-            ctx.fillStyle = '#e2e8f0';
+            const spec = resolvePlaceVisualSpec(photo, 'vi');
+            ctx.fillStyle = '#F4EEE2';
             ctx.fillRect(14, 14, pos.w - 28, pos.h - 88);
+            ctx.strokeStyle = '#D6CBB8';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(24, 24, pos.w - 48, pos.h - 108);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#8E2A20';
+            ctx.font = 'bold 22px "Be Vietnam Pro", sans-serif';
+            ctx.fillText(spec.label, pos.w / 2, (pos.h - 88) / 2 + 20);
           }
 
           ctx.textAlign = 'left';
@@ -295,11 +365,20 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
                   className="group overflow-hidden rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5"
                 >
                   <div className="relative aspect-[4/3] w-full overflow-hidden rounded-lg bg-vn-paper-2">
-                    <img
-                      src={photo.url}
-                      alt={photo.place_name}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    />
+                    {photo.url && !failedUrls.has(photo.url) ? (
+                      <img
+                        src={photo.url}
+                        alt={photo.place_name}
+                        width="320"
+                        height="240"
+                        loading="lazy"
+                        decoding="async"
+                        onError={() => markUrlFailed(photo.url)}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    ) : (
+                      <PlacePhotoFallback place={photo} variant="card" className="h-full w-full" />
+                    )}
 
                     {photo.isUserPhoto && (
                       <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">

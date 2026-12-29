@@ -40,6 +40,7 @@ import RidePickerModal from '../common/RidePickerModal.jsx';
 import NearbyPlaces from './NearbyPlaces.jsx';
 import PlaceFacts from './PlaceFacts.jsx';
 import PlaceGallery from './PlaceGallery.jsx';
+import PlacePhotoFallback from './PlacePhotoFallback.jsx';
 
 const DRAWER_EASE = [0.23, 1, 0.32, 1];
 
@@ -179,10 +180,13 @@ export default function PlaceDrawer({
 
   const displayPhoto = !imageFailed ? candidatePhoto : null;
   const showCheckinBadge = Boolean(displayPhoto && stop?.checkin_photo);
-  const photoCredit = photoCreditText(place?.photo, lang);
+  const activeSinglePhoto = place?.photo || galleryPhotos[0] || null;
+  const photoCredit = photoCreditText(activeSinglePhoto, lang);
   const photoSourceUrl = sanitizeHttpUrl(place?.photo?.sourceUrl);
+  const photoLicense = String(activeSinglePhoto?.license || '').trim();
+  const photoLicenseUrl = sanitizeHttpUrl(activeSinglePhoto?.licenseUrl);
   const showPhotoCredit = Boolean(
-    displayPhoto && !stop?.checkin_photo && resolvedPhotoInfo?.credit && photoCredit
+    displayPhoto && !stop?.checkin_photo && (resolvedPhotoInfo?.credit || galleryPhotos.length > 0) && photoCredit
   );
 
   const rawSourceUrl =
@@ -364,6 +368,7 @@ export default function PlaceDrawer({
                     {showGallery ? (
                       <PlaceGallery
                         photos={galleryPhotos}
+                        place={place || stop}
                         placeName={displayName}
                         categoryKey={categoryKey}
                         fallbackSourceUrl={mapsUrl}
@@ -377,18 +382,20 @@ export default function PlaceDrawer({
                             <img
                               src={displayPhoto}
                               alt={displayName}
+                              width="640"
+                              height="360"
+                              decoding="async"
                               onError={() => setImageFailed(true)}
                               className="h-full w-full object-cover"
                             />
                           ) : loadingDetail && !place ? (
                             <div className="h-full w-full animate-pulse bg-vn-paper-2" />
                           ) : (
-                            <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-vn-paper-2 px-4 text-center">
-                              <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
-                              <span className="text-xs font-medium text-vn-ink-2">
-                                {t('place.noPhoto')}
-                              </span>
-                            </div>
+                            <PlacePhotoFallback
+                              place={place || stop || { category: categoryKey || 'sightseeing' }}
+                              variant="hero"
+                              note={t('place.noPhoto')}
+                            />
                           )}
 
                           {showCheckinBadge ? (
@@ -406,22 +413,37 @@ export default function PlaceDrawer({
                         </div>
 
                         {showPhotoCredit ? (
-                          <div className="flex justify-end border-b border-vn-rule bg-vn-paper px-4 py-1.5 sm:px-5">
+                          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 border-b border-vn-rule bg-vn-paper px-4 py-1.5 text-[11px] font-medium text-vn-ink-2 sm:px-5">
                             {photoSourceUrl ? (
                               <a
                                 href={photoSourceUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[11px] font-medium text-vn-ink-2 transition-colors hover:text-vn-lacquer-deep hover:underline"
+                                className="inline-flex items-center gap-1 transition-colors hover:text-vn-lacquer-deep hover:underline"
                               >
                                 <span>{photoCredit}</span>
                                 <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
                               </a>
                             ) : (
-                              <span className="text-[11px] font-medium text-vn-ink-2">
-                                {photoCredit}
-                              </span>
+                              <span>{photoCredit}</span>
                             )}
+                            {photoLicense ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                {photoLicenseUrl ? (
+                                  <a
+                                    href={photoLicenseUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-semibold transition-colors hover:text-vn-lacquer-deep hover:underline"
+                                  >
+                                    {photoLicense}
+                                  </a>
+                                ) : (
+                                  <span className="font-semibold">{photoLicense}</span>
+                                )}
+                              </>
+                            ) : null}
                           </div>
                         ) : null}
                       </>

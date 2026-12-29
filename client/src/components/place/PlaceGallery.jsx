@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
 import { useReducedMotion } from 'motion/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../lib/cn.js';
 import {
   buildSlideMeta,
@@ -12,6 +12,7 @@ import {
   sanitizeHttpUrl
 } from '../../lib/placeDetail.js';
 import CategoryTile from '../CategoryTile.jsx';
+import PlacePhotoFallback from './PlacePhotoFallback.jsx';
 
 export {
   buildSlideMeta,
@@ -34,7 +35,8 @@ function scrollTrackTo(el, left, behavior) {
 }
 
 export default function PlaceGallery({
-  photos = EMPTY_PHOTOS,
+  photos: allPhotos = EMPTY_PHOTOS,
+  place = null,
   placeName = '',
   categoryKey = null,
   fallbackSourceUrl = null,
@@ -51,8 +53,14 @@ export default function PlaceGallery({
   const [hasNavigated, setHasNavigated] = useState(false);
   const [failedUrls, setFailedUrls] = useState(() => new Set());
 
+  // Dead links leave the carousel ("1/4" over four identical placeholders reads as a loading bug);
+  // when none is left, one slide shows the placeholder without counter, arrows or photo credit.
+  const photos = useMemo(() => {
+    const alive = allPhotos.filter((photo) => String(photo?.url || '').trim() && !failedUrls.has(photo.url));
+    return alive.length > 0 ? alive : allPhotos.slice(0, 1);
+  }, [allPhotos, failedUrls]);
   const total = photos.length;
-  const photosKey = photos.map((item) => item.url).join('|');
+  const photosKey = allPhotos.map((item) => item.url).join('|');
 
   const clearProgrammaticLock = useCallback(() => {
     programmaticTargetRef.current = null;
@@ -66,7 +74,8 @@ export default function PlaceGallery({
     clearProgrammaticLock();
     setActiveIndex(0);
     setHasNavigated(false);
-    setFailedUrls(new Set());
+    // failedUrls stays: it is keyed by URL, and clearing it here dropped errors that fired before
+    // this effect ran, leaving a broken image on screen.
     scrollTrackTo(trackRef.current, 0, 'auto');
   }, [photosKey, clearProgrammaticLock]);
 
@@ -192,7 +201,10 @@ export default function PlaceGallery({
     currentPhoto && currentPhoto.credit !== false ? photoCreditText(currentPhoto, lang) : '';
   const creditUrl =
     sanitizeHttpUrl(currentPhoto?.sourceUrl) || sanitizeHttpUrl(fallbackSourceUrl);
-  const showCreditBar = Boolean(creditText && (!currentFailed || creditUrl));
+  const licenseText =
+    currentPhoto && currentPhoto.credit !== false ? String(currentPhoto.license || '').trim() : '';
+  const licenseUrl = sanitizeHttpUrl(currentPhoto?.licenseUrl);
+  const showCreditBar = Boolean(creditText && !currentFailed);
   const regionLabel = t('place.gallery.regionLabel', {
     name: placeName || t('place.gallery.defaultName')
   });
@@ -219,21 +231,27 @@ export default function PlaceGallery({
 
             return (
               <div
-                key={`${photo.url}-${idx}`}
+                key={photo.url}
                 role="group"
                 aria-roledescription="slide"
                 aria-label={meta.slideLabel}
                 className="relative h-full w-full shrink-0 snap-start snap-always overflow-hidden bg-vn-paper-2"
               >
                 {hasFailed || !String(photo?.url || '').trim() ? (
-                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-vn-paper-2 px-4 text-center">
-                    <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
-                    <span className="text-xs font-medium text-vn-ink-2">{t('place.noPhoto')}</span>
-                  </div>
+                  place ? (
+                    <PlacePhotoFallback place={place} variant="hero" note={t('place.noPhoto')} />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-vn-paper-2 px-4 text-center">
+                      <CategoryTile category={categoryKey || 'sightseeing'} size="lg" />
+                      <span className="text-xs font-medium text-vn-ink-2">{t('place.noPhoto')}</span>
+                    </div>
+                  )
                 ) : (
                   <img
                     src={photo.url}
                     alt={meta.alt}
+                    width="640"
+                    height="360"
                     loading="lazy"
                     decoding="async"
                     draggable={false}
@@ -247,10 +265,12 @@ export default function PlaceGallery({
         </div>
 
         {/* Bottom contrast scrim over photography for dots + counter readability */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-vn-ink/75 via-vn-ink/30 to-transparent"
-        />
+        {!currentFailed ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-vn-ink/75 via-vn-ink/30 to-transparent"
+          />
+        ) : null}
 
         {/* Prev / Next controls positioned vertically centered so they never overlap Drawer top controls */}
         {total > 1 ? (
@@ -286,7 +306,7 @@ export default function PlaceGallery({
                   const isActive = idx === safeIndex;
                   return (
                     <button
-                      key={`${photo.url}-${idx}`}
+                      key={photo.url}
                       type="button"
                       onClick={() => goToSlide(idx)}
                       aria-label={t('place.gallery.goToPhoto', { current: idx + 1, total })}
@@ -322,20 +342,37 @@ export default function PlaceGallery({
       </div>
 
       {showCreditBar ? (
-        <div className="flex justify-end border-b border-vn-rule bg-vn-paper px-4 py-1.5 sm:px-5">
+        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 border-b border-vn-rule bg-vn-paper px-4 py-1.5 text-[11px] font-medium text-vn-ink-2 sm:px-5">
           {creditUrl ? (
             <a
               href={creditUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-vn-ink-2 transition-colors hover:text-vn-lacquer-deep hover:underline"
+              className="inline-flex items-center gap-1 transition-colors hover:text-vn-lacquer-deep hover:underline"
             >
               <span>{creditText}</span>
               <ExternalLink className="h-3 w-3 opacity-75" aria-hidden="true" />
             </a>
           ) : (
-            <span className="text-[11px] font-medium text-vn-ink-2">{creditText}</span>
+            <span>{creditText}</span>
           )}
+          {licenseText ? (
+            <>
+              <span aria-hidden="true">·</span>
+              {licenseUrl ? (
+                <a
+                  href={licenseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold transition-colors hover:text-vn-lacquer-deep hover:underline"
+                >
+                  {licenseText}
+                </a>
+              ) : (
+                <span className="font-semibold">{licenseText}</span>
+              )}
+            </>
+          ) : null}
         </div>
       ) : null}
     </section>

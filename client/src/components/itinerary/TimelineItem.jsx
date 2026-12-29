@@ -10,7 +10,7 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { formatClockTime } from '../../lib/preferences.js';
-import CategoryTile from '../CategoryTile.jsx';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 import StopSwapModal from './StopSwapModal.jsx';
 import { useStopPhoto } from './useStopPhoto.js';
 import { useStopSwap } from './useStopSwap.js';
@@ -62,9 +62,9 @@ export default function TimelineItem({
         )}
       >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-          {/* Ảnh gọn 4:3 trên desktop, 16:9 trên mobile */}
-          {photo.src ? (
-            <div className="aspect-[16/9] max-h-36 w-full shrink-0 overflow-hidden rounded-xl bg-vn-paper-2 sm:aspect-[4/3] sm:max-h-none sm:w-28">
+          {/* Ảnh gọn 4:3 trên desktop, 16:9 trên mobile (cùng kích thước khi có ảnh và khi thay thế để không nhảy bố cục) */}
+          <div className="aspect-[16/9] max-h-36 w-full shrink-0 overflow-hidden rounded-xl bg-vn-paper-2 sm:aspect-[4/3] sm:max-h-none sm:w-28">
+            {photo.src ? (
               <img
                 key={photo.url}
                 src={photo.src}
@@ -79,12 +79,13 @@ export default function TimelineItem({
                 onError={photo.onError}
                 className="h-full w-full object-cover"
               />
-            </div>
-          ) : (
-            <div className="flex aspect-[16/9] max-h-32 w-full shrink-0 items-center justify-center rounded-xl bg-vn-paper sm:aspect-[4/3] sm:max-h-none sm:w-28">
-              <CategoryTile category={item.category} size="md" />
-            </div>
-          )}
+            ) : (
+              <PlacePhotoFallback
+                place={photo.catalogPlace ? { ...photo.catalogPlace, ...item } : item}
+                variant="card"
+              />
+            )}
+          </div>
 
           {/* Thông tin cốt lõi: giờ, trạng thái, chi phí, tên, 1 dòng mô tả */}
           <div className="flex min-w-0 flex-1 flex-col gap-2">

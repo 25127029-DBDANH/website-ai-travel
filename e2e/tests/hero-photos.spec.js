@@ -1,11 +1,9 @@
 import { test, expect } from './fixtures.js';
-import { heroPhotoPool } from '../../client/src/data/heroPhotoPool.js';
 
 // Frames load a resized copy (=w480-h360…, T-221): compare photos without the size suffix.
 const photoKey = url => String(url).replace(/=[wsh]\d+[^=/]*$/, '');
-const firstPhotoUrls = new Set(heroPhotoPool.map(photo => photoKey(photo.photo_url)));
 
-const viewports = [{ width: 390, height: 844 }, { width: 1280, height: 800 }];
+const viewports = [{ width: 390, height: 844 }, { width: 1440, height: 900 }];
 const photos = page => page.locator('[aria-labelledby="hero-heading"] .hero-photo-button');
 const sources = page => photos(page).locator('.hero-photo-current').evaluateAll(images => images.map(img => img.src));
 const frames = page => photos(page).evaluateAll(buttons => buttons.map(button => {
@@ -18,6 +16,7 @@ for (const viewport of viewports) {
     test.use({ viewport, reducedMotion: 'no-preference' });
     test.beforeEach(async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('hcmc_lang', 'vi'));
+      await page.route('https://lh3.googleusercontent.com/**', route => route.fulfill({ status: 403 }));
     });
 
     test('four loaded photos change in place after ten seconds and open the named place', async ({ page }) => {
@@ -52,12 +51,10 @@ for (const viewport of viewports) {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.clock.install();
       let brokenUrl;
-      await page.route('https://lh3.googleusercontent.com/**', async route => {
+      await page.route('**/images/places/*.jpg', route => {
         const key = photoKey(route.request().url());
-        if (!firstPhotoUrls.has(key)) return route.continue();
         brokenUrl ??= key;
-        if (key === brokenUrl) return route.abort();
-        return route.continue();
+        return key === brokenUrl ? route.fulfill({ status: 403 }) : route.fallback();
       });
       await page.goto('/');
       await expect(photos(page).locator('.hero-photo-current')).toHaveCount(4);

@@ -170,7 +170,10 @@ async def test_demo_trip_uses_real_catalog_places(client):
     assert not any(str(item["place_id"]).startswith("demo-") for item in items)
     assert {item["place_id"] for item in items} <= catalog_ids
     for item in items:
-        assert item["photo_url"].endswith("=w480-h360-k-no"), item["photo_url"]
+        url = item["photo_url"]
+        if url is not None:
+            assert url.startswith("/images/places/") or url.endswith("=w480-h360-k-no"), url
+    assert sum(1 for item in items if (item["photo_url"] or "").startswith("/images/places/")) >= 6
     lunches = [item for item in items if item["start_time"] == "12:00"]
     assert {item["category"] for item in lunches} == {"food"}
 

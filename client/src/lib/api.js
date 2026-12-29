@@ -3411,26 +3411,19 @@ export const api = {
 
     if (isBackendEnabled()) {
       try {
-        const offset = Math.floor(Math.random() * 241);
-        const paths = offset > 0
-          ? [`/api/v1/places/search?limit=100&offset=${offset}`, '/api/v1/places/search?limit=100&offset=0']
-          : ['/api/v1/places/search?limit=100&offset=0'];
-        const responses = await Promise.allSettled(paths.map((path) => request('GET', path)));
-        const seenIds = new Set();
-        const combined = [];
-        for (const settled of responses) {
-          if (settled.status !== 'fulfilled') continue;
-          const results = Array.isArray(settled.value?.results) ? settled.value.results : [];
-          for (const item of results) {
-            if (!item || typeof item !== 'object') continue;
-            if (item.id != null) {
-              if (seenIds.has(item.id)) continue;
-              seenIds.add(item.id);
-            }
-            combined.push(item);
-          }
-        }
-        const photos = pickRandomUniquePhotos(combined, { limit: max });
+        const offset = Math.floor(Math.random() * 61);
+        const res = await request('GET', `/api/v1/places/search?limit=100&offset=${offset}`);
+        const combined = Array.isArray(res?.results)
+          ? res.results.filter((item) => item && typeof item === 'object')
+          : [];
+        const localFirst = combined.filter((item) => String(item?.photo_url || '').startsWith('/images/'));
+        const localSeed = pickRandomUniquePhotos(localFirst, { limit: Math.min(10, max) });
+        const seenKeys = new Set(localSeed.map((p) => p.photo_url));
+        const rest = pickRandomUniquePhotos(
+          combined.filter((item) => !seenKeys.has(String(item?.photo_url || '').trim())),
+          { limit: Math.max(0, max - localSeed.length) }
+        );
+        const photos = shuffle([...localSeed, ...rest]);
         if (photos.length > 0) {
           return { photos };
         }

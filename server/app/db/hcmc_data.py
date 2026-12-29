@@ -69,17 +69,38 @@ def _load_catalog(path: Path = CATALOG_PATH) -> list[dict[str, Any]]:
                 row.get("district"), type_code, cuisine_code, row.get("price_tier")
             ),
         )
-        urls = row.pop("photo_urls")
+        urls = row.pop("photo_urls") or []
         source = row["source_url"]
-        photos = [{"url": url, "source": "Google Maps", "source_url": source} for url in urls]
+        licensed_by_url = {
+            entry["url"]: entry
+            for entry in (row.pop("photos", None) or [])
+            if isinstance(entry, dict) and isinstance(entry.get("url"), str)
+        }
+        photos: list[dict[str, Any]] = []
+        for url in urls:
+            meta = licensed_by_url.get(url)
+            if meta is not None:
+                photo_item: dict[str, Any] = {
+                    "url": url,
+                    "source": meta.get("source") or "Wikimedia Commons",
+                    "source_url": meta.get("source_url") or source,
+                }
+                for extra_key in ("author", "license", "license_url"):
+                    val = meta.get(extra_key)
+                    if isinstance(val, str) and val.strip():
+                        photo_item[extra_key] = val.strip()
+                photos.append(photo_item)
+            else:
+                photos.append({"url": url, "source": "Google Maps", "source_url": source})
+        first_photo = photos[0] if photos else None
         # Stable IDs also let offline catalog consumers refer to newly seeded rows.
         row.update(
             id=str(uuid5(NAMESPACE_URL, f"hcmc-places/{row['name']}")),
             tags=json.dumps(row["tags"], ensure_ascii=False),
             hours_text="\n".join(row.pop("opening_hours")) or None,
             photos=json.dumps(photos, ensure_ascii=False),
-            photo_url=urls[0],
-            photo_source_url=source,
+            photo_url=first_photo["url"] if first_photo else None,
+            photo_source_url=first_photo["source_url"] if first_photo else None,
             photo_is_generic=False,
             is_active=True,
         )
@@ -163,7 +184,7 @@ async def _sync_place_dishes(session: AsyncSession, wanted: dict[str, list[str]]
 
 # Bump when seed_places() starts writing something new from the same catalog files,
 # so every database re-syncs once even though places_catalog.json did not change.
-SEED_VERSION = 1
+SEED_VERSION = 2
 CATALOG_HASH_KEY = "places_catalog_sha256"
 
 

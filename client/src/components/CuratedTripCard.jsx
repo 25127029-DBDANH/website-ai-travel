@@ -6,11 +6,13 @@ import { cn } from '../lib/cn.js';
 import { formatVnd } from '../lib/format.js';
 import { assetUrl } from '../lib/api.js';
 import { useCuratedTrip } from '../lib/curatedTrips.js';
+import PlacePhotoFallback from './place/PlacePhotoFallback.jsx';
 
 export default function CuratedTripCard({ trip }) {
   const { lang, t } = useI18n();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
 
   const handleUseTrip = async () => {
     if (loading) return;
@@ -30,13 +32,27 @@ export default function CuratedTripCard({ trip }) {
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-hi transition-[transform,border-color,box-shadow] duration-200 ease-out-strong hover:-translate-y-0.5 hover:border-vn-rule hover:shadow-lift">
       <div className="relative h-48 w-full overflow-hidden bg-vn-paper-2">
-        <img
-          src={assetUrl(trip.cover_photo)}
-          alt={trip.title}
-          loading="lazy"
-          className="h-full w-full object-cover transition-transform duration-500 ease-out-strong group-hover:scale-[1.03]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-vn-ink/75 via-vn-ink/15 to-transparent" />
+        {trip.cover_photo && !imgFailed ? (
+          <>
+            <img
+              src={assetUrl(trip.cover_photo)}
+              alt={trip.title}
+              width="400"
+              height="192"
+              loading="lazy"
+              decoding="async"
+              onError={() => setImgFailed(true)}
+              className="h-full w-full object-cover transition-transform duration-500 ease-out-strong group-hover:scale-[1.03]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-vn-ink/75 via-vn-ink/15 to-transparent" />
+          </>
+        ) : (
+          <PlacePhotoFallback
+            place={{ place_name: trip.highlights?.[0] || trip.title }}
+            variant="card"
+            className="h-full w-full"
+          />
+        )}
 
         <span
           className={cn(
@@ -47,7 +63,12 @@ export default function CuratedTripCard({ trip }) {
           {trip.tag}
         </span>
 
-        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs font-semibold text-white">
+        <div
+          className={cn(
+            'absolute bottom-3 left-3 right-3 flex items-center justify-between text-xs font-semibold',
+            trip.cover_photo && !imgFailed ? 'text-white' : 'rounded-lg bg-vn-ink/85 px-2.5 py-1 text-white'
+          )}
+        >
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-white/90" />
             {t('common.days', { count: trip.days })}
