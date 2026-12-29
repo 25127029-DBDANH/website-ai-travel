@@ -68,14 +68,6 @@ function buildPlanFeatures(plan, t) {
   if (features.pdf_export || features.offline) {
     items.push(t('billing.feature.pdfOffline'));
   }
-  if (features.ai_chat_quota === null) {
-    items.push(t('billing.feature.aiChatUnlimited'));
-  } else if (Number(features.ai_chat_quota) > 0) {
-    items.push(t('billing.feature.aiChatQuota', { count: features.ai_chat_quota }));
-  }
-  if (features.no_ads && features.share_without_badge) {
-    items.push(t('billing.feature.cleanShare'));
-  }
   return items;
 }
 
@@ -133,15 +125,6 @@ function buildComparisonRows(plans, t) {
       : t('billing.pricing.compare.notIncluded')
   });
 
-  const formatChat = (plan) => {
-    const quota = plan.features?.ai_chat_quota;
-    if (quota === null) return { type: 'text', text: t('billing.unlimited') };
-    if (Number(quota) > 0) {
-      return { type: 'text', text: t('billing.pricing.compare.chatValue', { count: quota }) };
-    }
-    return formatBool(false);
-  };
-
   return [
     {
       key: 'aiTrips',
@@ -179,18 +162,6 @@ function buildComparisonRows(plans, t) {
       free: formatBool(free.features?.adaptive_rain_budget),
       plus: formatBool(plus.features?.adaptive_rain_budget)
     },
-    {
-      key: 'aiChat',
-      label: t('billing.pricing.compare.aiChat'),
-      free: formatChat(free),
-      plus: formatChat(plus)
-    },
-    {
-      key: 'cleanShare',
-      label: t('billing.pricing.compare.cleanShare'),
-      free: formatBool(free.features?.no_ads && free.features?.share_without_badge),
-      plus: formatBool(plus.features?.no_ads && plus.features?.share_without_badge)
-    }
   ];
 }
 

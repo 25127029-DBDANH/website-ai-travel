@@ -14,20 +14,17 @@ export const DEFAULT_PLANS = [
     prices: {},
     max_members: 1,
     limits: {
-      ai_trips_per_month: 10,
+      ai_trips_per_month: 30,
       max_days: 7,
       swaps_per_trip: null,
       saved_trips: null,
-      guest_ip_ai_trips_per_month: 30
+      guest_ip_ai_trips_per_month: 90
     },
     features: {
       adaptive_rain_budget: true,
       pdf_export: true,
       offline: true,
-      group_trips: false,
-      ai_chat_quota: 20,
-      no_ads: true,
-      share_without_badge: true
+      group_trips: false
     }
   },
   {
@@ -57,10 +54,7 @@ export const DEFAULT_PLANS = [
       adaptive_rain_budget: true,
       pdf_export: true,
       offline: true,
-      group_trips: true,
-      ai_chat_quota: null,
-      no_ads: true,
-      share_without_badge: true
+      group_trips: true
     }
   }
 ];

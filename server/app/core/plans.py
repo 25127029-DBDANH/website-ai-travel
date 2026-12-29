@@ -40,9 +40,6 @@ class PlanFeatures(BaseModel):
     pdf_export: bool
     offline: bool
     group_trips: bool
-    ai_chat_quota: int | None = Field(default=None, ge=0)
-    no_ads: bool
-    share_without_badge: bool
 
 
 class PlanDefinition(BaseModel):
@@ -79,7 +76,7 @@ class PlansConfig(BaseModel):
             raise ValueError(f"Missing required plan(s) in plans.json: {', '.join(missing)}")
 
         if by_code["free"].limits.guest_ip_ai_trips_per_month is None:
-            by_code["free"].limits.guest_ip_ai_trips_per_month = 30
+            by_code["free"].limits.guest_ip_ai_trips_per_month = 90
         prices = by_code["plus"].prices
         if set(prices) != {"monthly", "yearly"} or any(p.amount_vnd <= 0 for p in prices.values()):
             raise ValueError("Plus requires positive monthly and yearly prices")

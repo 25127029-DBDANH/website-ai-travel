@@ -50,7 +50,7 @@ bash tools/preflight.sh --fast
 | `TC-09` | Adaptive | Chế độ Trời mưa & Giờ cao điểm | Bật *Trời mưa* (`POST /transit/adapt`) rồi tắt lại | Điểm ngoài trời đổi sang trong nhà cùng quận, `grab_bike -> grab_car` (1.5x), tắt trả về nguyên bản. |
 | `TC-10` | Companion & Photo | Check-in ảnh ≤ 20 MB & lưu Chi tiêu/Hành lý Backend | Tải ảnh 15 MB ở Tab *Đi thực tế*; sửa thực chi ở Tab *Chi tiêu* rồi F5 | Ảnh nén về ≤ 1080p JPEG/WebP; `PATCH /trips/{id}/companion` giữ nguyên sau F5. |
 | `TC-11` | Share & Privacy | Link `/s/:token` ẩn dữ liệu riêng tư & thu hồi | Tạo share link, mở không đăng nhập, rồi `DELETE /share` | Mở công khai bỏ sạch ngân sách, thực chi, check-in, tọa độ đầu; sau thu hồi trả `404`. |
-| `TC-12` | Billing & Admin | Chặn vượt quota (`402`) & Admin RBAC (`ADMIN_EMAILS`) | User thường vượt 10 chuyến/tháng; user thường gọi `/api/v1/admin/overview` | Quota vượt mức trả `402 PLAN_LIMIT_REACHED`; `/admin/*` trả `404` với user không thuộc `ADMIN_EMAILS`. |
+| `TC-12` | Billing & Admin | Chặn vượt quota (`402`) & Admin RBAC (`ADMIN_EMAILS`) | User thường vượt 30 chuyến/tháng; user thường gọi `/api/v1/admin/overview` | Quota vượt mức trả `402 PLAN_LIMIT_REACHED`; `/admin/*` trả `404` với user không thuộc `ADMIN_EMAILS`. |
 
 ---
 

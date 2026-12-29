@@ -5107,26 +5107,12 @@ components:
         group_trips:
           type: boolean
           title: Group Trips
-        ai_chat_quota:
-          anyOf:
-          - type: integer
-            minimum: 0.0
-          - type: 'null'
-          title: Ai Chat Quota
-        no_ads:
-          type: boolean
-          title: No Ads
-        share_without_badge:
-          type: boolean
-          title: Share Without Badge
       type: object
       required:
       - adaptive_rain_budget
       - pdf_export
       - offline
       - group_trips
-      - no_ads
-      - share_without_badge
       title: PlanFeatures
       description: Boolean and quota feature flags enabled by a plan.
     PlanLimitErrorOut:

@@ -89,16 +89,15 @@ test('DEFAULT_PLANS defines exactly 2 plans (free, plus) synced with backend pla
   const [free, plus] = DEFAULT_PLANS;
   assert.equal(free.max_members, 1);
   assert.deepEqual(free.limits, {
-    ai_trips_per_month: 10,
+    ai_trips_per_month: 30,
     max_days: 7,
     swaps_per_trip: null,
     saved_trips: null,
-    guest_ip_ai_trips_per_month: 30
+    guest_ip_ai_trips_per_month: 90
   });
   assert.equal(free.features.pdf_export, true);
   assert.equal(free.features.offline, true);
   assert.equal(free.features.group_trips, false);
-  assert.equal(free.features.ai_chat_quota, 20);
 
   assert.equal(plus.max_members, 6);
   assert.deepEqual(plus.prices, {
@@ -112,7 +111,6 @@ test('DEFAULT_PLANS defines exactly 2 plans (free, plus) synced with backend pla
     saved_trips: null
   });
   assert.equal(plus.features.group_trips, true);
-  assert.equal(plus.features.ai_chat_quota, null);
 });
 
 test('calcYearlySavings derives savings dynamically from plan prices', () => {
@@ -159,11 +157,11 @@ test('normalizePlanCode and normalizeEntitlements handle legacy pro and guest IP
   const guestMe = normalizeEntitlements({
     plan: 'free',
     limits: {
-      ai_trips_per_month: 10,
+      ai_trips_per_month: 30,
       max_days: 7,
       swaps_per_trip: null,
       saved_trips: null,
-      guest_ip_ai_trips_per_month: 30
+      guest_ip_ai_trips_per_month: 90
     },
     usage: {
       ai_trips_per_month: 4,
@@ -172,7 +170,7 @@ test('normalizePlanCode and normalizeEntitlements handle legacy pro and guest IP
       period: '2026-12'
     }
   });
-  assert.equal(guestMe.limits.guest_ip_ai_trips_per_month, 30);
+  assert.equal(guestMe.limits.guest_ip_ai_trips_per_month, 90);
   assert.equal(guestMe.usage.ai_trips_per_month_ip, 12);
 });
 
@@ -369,11 +367,11 @@ test('billing API works cleanly in mock mode and rejects legacy trip_pass checko
     const me = await api.getBillingMe();
     assert.equal(me.plan, 'free');
     assert.deepEqual(me.limits, {
-      ai_trips_per_month: 10,
+      ai_trips_per_month: 30,
       max_days: 7,
       swaps_per_trip: null,
       saved_trips: null,
-      guest_ip_ai_trips_per_month: 30
+      guest_ip_ai_trips_per_month: 90
     });
     assert.equal(me.usage.ai_trips_per_month, 0);
     assert.equal(me.usage.ai_trips_per_month_ip, 0);
