@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any, Literal
 from urllib.parse import urlparse
 
@@ -31,7 +32,7 @@ HCMC_TZ = timezone(timedelta(hours=7), "Asia/Ho_Chi_Minh")
 DEFAULT_DAILY_TOKEN_BUDGET = 3_000_000
 DEFAULT_TIMEOUT_SECONDS = 25.0
 DEFAULT_MAX_OUTPUT_TOKENS = 6000
-_MAX_RETRY_AFTER_SECONDS = 10.0
+MAX_RETRY_AFTER_SECONDS = 10.0
 _APP_TITLE = "Sai Gon Guide"
 _FORMAT_ERROR_HINTS = (
     "response_format",
@@ -282,7 +283,11 @@ def _parse_retry_after(value: str | None) -> float | None:
     try:
         seconds = float(value.strip())
     except ValueError:
-        return None  # HTTP-date form is ignored; the caller uses its default cooldown.
+        try:
+            retry_at = parsedate_to_datetime(value)
+            seconds = max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return None
     return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
@@ -555,13 +560,15 @@ class OpenAICompatibleProvider:
         has locked ``model`` for today.
         """
         model = model or self.models[0]
-        blocked = self.blocked_kind(model)
-        if blocked:
-            raise ModelBlockedError(model, blocked, retry_after=self.budget.seconds_until_reset())
         loop = asyncio.get_running_loop()
         deadline = loop.time() + min(timeout or self.timeout_seconds, self.timeout_seconds)
         waited_for_rate_limit = False
         while True:
+            blocked = self.blocked_kind(model)
+            if blocked:
+                raise ModelBlockedError(
+                    model, blocked, retry_after=self.budget.seconds_until_reset()
+                )
             remaining = deadline - loop.time()
             if remaining <= 0:
                 raise httpx.ReadTimeout("AI provider call exceeded its time budget.")
@@ -594,6 +601,18 @@ class OpenAICompatibleProvider:
                     settled = True
                     raise
                 status = response.status_code
+                limits = {}
+                for name in (
+                    "x-ratelimit-limit-requests",
+                    "x-ratelimit-remaining-requests",
+                    "x-ratelimit-limit-tokens",
+                    "x-ratelimit-remaining-tokens",
+                ):
+                    value = response.headers.get(name, "")
+                    if re.fullmatch(r"[0-9]{1,20}", value):
+                        limits[name] = int(value)
+                if limits:
+                    logger.info("AI HTTP %d rate limits: %s", status, limits)
                 if status == 200:
                     try:
                         payload = response.json()
@@ -629,8 +648,7 @@ class OpenAICompatibleProvider:
                     if finish_reason == "length":
                         token_key = "max_completion_tokens" if self.is_openai else "max_tokens"
                         logger.warning(
-                            "AI %s hit %s=%d (finish_reason=length); "
-                            "trying the next model.",
+                            "AI %s hit %s=%d (finish_reason=length); trying the next model.",
                             model,
                             token_key,
                             reservation.output_tokens or self.max_output_tokens,
@@ -658,7 +676,7 @@ class OpenAICompatibleProvider:
                 status == 429
                 and not waited_for_rate_limit
                 and retry_after is not None
-                and retry_after <= _MAX_RETRY_AFTER_SECONDS
+                and retry_after <= MAX_RETRY_AFTER_SECONDS
                 and loop.time() + retry_after + 1 < deadline
             ):
                 waited_for_rate_limit = True

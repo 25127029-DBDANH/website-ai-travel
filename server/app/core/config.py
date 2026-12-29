@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import logging
 
-from pydantic import field_validator, model_validator
+from pydantic import PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     AI_ZDR: bool = True
     AI_REASONING: str = ""
     AI_DAILY_TOKEN_BUDGET: int = 3_000_000
+    AI_MAX_CONCURRENT_REQUESTS: PositiveInt = 10
+    AI_REQUESTS_PER_MINUTE: PositiveInt = 120
     AI_TIMEOUT_SECONDS: float = 25.0
     # Cost guard: a call charged more than this (USD) locks that model until midnight VN.
     AI_MAX_COST_PER_CALL: float = 0.0

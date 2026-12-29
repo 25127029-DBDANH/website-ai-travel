@@ -39,6 +39,7 @@ from app.services.interests import INTEREST_DEFINITIONS, interest_score, legacy_
 from app.services.llm_provider import (
     DEFAULT_DAILY_TOKEN_BUDGET,
     DEFAULT_MAX_OUTPUT_TOKENS,
+    MAX_RETRY_AFTER_SECONDS,
     DailyTokenBudget,
     ModelBlockedError,
     OpenAICompatibleProvider,
@@ -729,8 +730,8 @@ class GeminiService:
         max_total_seconds: float = _MAX_TOTAL_TIMEOUT_SECONDS,
         max_attempts: int = 3,
         retry_base_seconds: float = 0.75,
-        requests_per_minute: int = 15,
-        max_concurrent_requests: int = 2,
+        requests_per_minute: int = 120,
+        max_concurrent_requests: int = 10,
         ai_provider: OpenAICompatibleProvider | None = None,
         daily_token_budget: int | None = None,
         budget_clock: Callable[[], datetime] | None = None,
@@ -1576,12 +1577,30 @@ class GeminiService:
                             if state == "quota":
                                 requested, ids = self._quota_metadata(error)
                                 retry_after = getattr(error, "retry_after", None)
-                                if isinstance(retry_after, (int, float)) and retry_after > 0:
+                                if isinstance(retry_after, (int, float)) and retry_after >= 0:
                                     requested = float(retry_after)
                                 daily = "perday" in (str(error) + " ".join(ids)).casefold()
                                 delay = (
                                     requested if requested is not None else (900 if daily else 60)
                                 )
+                                if (
+                                    not daily
+                                    and self._error_status_code(error) == 429
+                                    and (
+                                        requested is not None
+                                        and requested <= MAX_RETRY_AFTER_SECONDS
+                                    )
+                                ):
+                                    # HTTP provider already retries once within its own deadline.
+                                    # A short wait belongs to this call, not the shared circuit.
+                                    if (
+                                        model not in self._provider_models
+                                        and attempt + 1 < attempts
+                                        and loop.time() + requested < deadline
+                                    ):
+                                        await asyncio.sleep(requested)
+                                        continue
+                                    break
                                 if daily:
                                     delay = min(delay, 900)
                                 retry = False

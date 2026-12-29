@@ -51,6 +51,8 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         api_key=os.getenv("GEMINI_API_KEY"),
         model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),
         ai_provider=ai_provider,
+        max_concurrent_requests=settings.AI_MAX_CONCURRENT_REQUESTS,
+        requests_per_minute=settings.AI_REQUESTS_PER_MINUTE,
         daily_token_budget=settings.AI_DAILY_TOKEN_BUDGET,
     )
     # One create_tables() is enough: it already runs create_all + ensure_schema (T-221).
