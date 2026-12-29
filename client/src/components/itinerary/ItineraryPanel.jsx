@@ -8,7 +8,6 @@ import {
   Car,
   Check,
   CloudRain,
-  Copy,
   Edit2,
   ExternalLink,
   Flag,
@@ -25,7 +24,10 @@ import { motion, useReducedMotion } from 'motion/react';
 import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useOptionalNotifications } from '../../context/NotificationContext.jsx';
 import { useOpenPlace, usePlaceDrawer } from '../../context/PlaceDrawerContext.jsx';
+import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { DEMO } from '../../demo.jsx';
+import { tripDayDate } from '../../hooks/useTripReminders.js';
+import { useRainForecast } from '../../hooks/useRainForecast.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cleanAnchorLabel, useAddressedPoint } from '../../lib/anchorLabels.js';
 import { api, downloadIcsFile, resolveTripStartDate } from '../../lib/api.js';
@@ -37,21 +39,37 @@ import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import {
   formatAltDistance,
-  rankBudgetOptions,
+  isRushHourStop,
+  listBudgetOptions,
   resolveEffectiveGoogleMapsMode,
   routeLegTransit,
-  selectRainTargetStop,
   selectRushTargetLeg,
   toAlternativeRequestItem,
   toCatalogReplacement
 } from '../../lib/itineraryAdaptive.js';
+import { formatClockTime } from '../../lib/preferences.js';
+import { firstRainyTripDate, stopRainOutlook } from '../../lib/rainForecast.js';
+import { RUSH_HOUR_BUFFER_MIN } from '../../lib/transitPricing.js';
+import { hcmcDate } from '../../lib/tripOptions.js';
+import {
+  dayBudgetStatus,
+  estimateRainRideCost,
+  explainNoSavings,
+  pickRainTarget,
+  previewRushSchedule
+} from '../../lib/tripTools.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import Modal from '../Modal.jsx';
 import BudgetOverview from './BudgetOverview.jsx';
+import BudgetToolBody from './BudgetToolBody.jsx';
 import DayAnchorModal from './DayAnchorModal.jsx';
 import EmptyItinerary from './EmptyItinerary.jsx';
+import LoadError from './LoadError.jsx';
 import OverflowMenu from './OverflowMenu.jsx';
+import PackingList from './PackingList.jsx';
 import PlanLoading from './PlanLoading.jsx';
+import RainNotice, { ForecastCredit } from './RainNotice.jsx';
+import RushLegHint from './RushLegHint.jsx';
 import TimelineItem from './TimelineItem.jsx';
 import { getStopPinTone, legBadgeLabel, resolveDayLegStatuses, ROUTE_STATE_COLORS } from '../../lib/tripMapRouteStyle.js';
 import TransitConnector from './TransitConnector.jsx';
@@ -74,7 +92,6 @@ const ROUTE_STOP = {
   })
 };
 
-const PACKING_ITEM_IDS = ['1', '2', '3', '4', '5', '6', '7'];
 const GOOGLE_CALENDAR_IMPORT_URL = 'https://calendar.google.com/calendar/r/settings/export';
 
 export default function ItineraryPanel({
@@ -95,7 +112,6 @@ export default function ItineraryPanel({
   onOpenExpenseTracker,
   onOpenRecap,
   onShare,
-  onDuplicate,
   resolvedAnchors = null,
   returnLegs = [],
   onSetDayStart = null,
@@ -105,7 +121,6 @@ export default function ItineraryPanel({
   onToggleReturnVisited = null,
   packedItems = null,
   onTogglePacked = null,
-  duplicating = false,
   swappingKey,
   loading,
   actions,
@@ -114,6 +129,7 @@ export default function ItineraryPanel({
   demo = DEMO
 }) {
   const { lang, t } = useI18n();
+  const timeFormat = usePreferences()?.prefs?.timeFormat || '24h';
   const notifications = useOptionalNotifications();
   const notifyTripWarnings = notifications?.notifyTripWarnings;
   const dayRouteLimitId = useId();
@@ -179,8 +195,14 @@ export default function ItineraryPanel({
   const [trafficMode, setTrafficMode] = useState(false);
   const [highlight, setHighlight] = useState(null);
   const [showRainModal, setShowRainModal] = useState(false);
+  // Stop whose rain line was tapped; null when rain mode is opened from the menu.
+  const [rainStopOrder, setRainStopOrder] = useState(null);
   // T-220: catalog suggestions for the open adaptive modal ({ key, loading, targets }).
   const [alternatives, setAlternatives] = useState({ key: null, loading: false, targets: [] });
+  const [alternativesTry, setAlternativesTry] = useState(0);
+  // One adaptive change at a time: a second tap would undo or repeat the first.
+  const adaptiveBusyRef = useRef(false);
+  const [adaptiveBusy, setAdaptiveBusy] = useState(false);
   const [showTrafficModal, setShowTrafficModal] = useState(false);
   const [showBudgetModal, setShowBudgetModal] = useState(false);
   const [showCalendarModal, setShowCalendarModal] = useState(false);
@@ -346,7 +368,26 @@ export default function ItineraryPanel({
     () => dayItems.some((it) => !it.visited && Boolean(it.transit_info)),
     [dayItems]
   );
-  const rainTargetStop = useMemo(() => selectRainTargetStop(dayItems), [dayItems]);
+
+  const forecast = useRainForecast({
+    travelDate: resolveTripStartDate(trip),
+    dayCount,
+    enabled: !demo && Boolean(onToggleRain)
+  });
+  const activeDate = tripDayDate(resolveTripStartDate(trip), activeDay);
+  const forecastCoversDay =
+    forecast.status !== 'off' && activeDate >= forecast.startDate && activeDate <= forecast.endDate;
+  const rainOutlookOf = useCallback(
+    (stop) => stopRainOutlook(forecast.forecast, activeDate, stop),
+    [forecast.forecast, activeDate]
+  );
+  const outlookTime = (outlook) => formatClockTime(`${outlook.from} - ${outlook.to}`, timeFormat);
+  const showsRainLine = (stop) => forecastCoversDay && stop.is_indoor === false && !stop.visited;
+  const rainTargetStop = useMemo(
+    () => pickRainTarget(dayItems, { orderIndex: rainStopOrder, isRainy: (stop) => Boolean(rainOutlookOf(stop)?.rain) }),
+    [dayItems, rainStopOrder, rainOutlookOf]
+  );
+  const rainTargetOutlook = rainTargetStop ? rainOutlookOf(rainTargetStop) : null;
 
   const hasOnlyVisitedOutdoor = useMemo(
     () => !rainTargetStop && dayItems.some((it) => !it.is_indoor),
@@ -499,7 +540,24 @@ export default function ItineraryPanel({
 
   const rushTargetLeg = useMemo(() => selectRushTargetLeg(dayItems), [dayItems]);
   const rushTargetStop = rushTargetLeg?.targetStop || null;
-
+  const rushMoves = useMemo(
+    () => previewRushSchedule(dayItems, activeDay).map((move) => ({
+      ...move,
+      from: formatClockTime(move.from, timeFormat),
+      to: formatClockTime(move.to, timeFormat)
+    })),
+    [dayItems, activeDay, timeFormat]
+  );
+  // A day that is already over keeps its plan as it was.
+  const dayIsOver = Boolean(activeDate) && activeDate < hcmcDate(Date.now());
+  const isOpenRushLeg = (item, index) =>
+    Boolean(onToggleTraffic) && !dayIsOver && !trafficMode && index > 0 && !item.visited &&
+    Boolean(item.transit_info) && !item.transit_info.is_rush_hour && isRushHourStop(item);
+  const openRushLegCount = dayItems.filter(isOpenRushLeg).length;
+  const rainRideCost = useMemo(
+    () => estimateRainRideCost({ dayItems, returnLeg: activeReturnLeg, memberCount, mode }),
+    [dayItems, activeReturnLeg, memberCount, mode]
+  );
 
   const budgetOptions = useMemo(
     () => ({
@@ -577,20 +635,22 @@ export default function ItineraryPanel({
         }
       })
       .catch(() => {
-        if (!cancelled) setAlternatives({ key: adaptiveKey, loading: false, targets: [] });
+        if (!cancelled) setAlternatives({ key: adaptiveKey, loading: false, failed: true, targets: [] });
       });
     return () => {
       cancelled = true;
     };
     // adaptiveMode and adaptiveTarget are encoded in adaptiveKey; items refresh the list after a swap.
-  }, [adaptiveKey, items, memberCount]);
+  }, [adaptiveKey, items, memberCount, alternativesTry]);
 
   const currentAlternatives = alternatives.key === adaptiveKey ? alternatives : { loading: Boolean(adaptiveKey), targets: [] };
   const alternativesLoading = currentAlternatives.loading;
+  const alternativesFailed = Boolean(currentAlternatives.failed);
+  const retryAlternatives = () => setAlternativesTry((count) => count + 1);
   const rainAlternatives = adaptiveMode === 'rain' ? currentAlternatives.targets[0]?.alternatives || [] : [];
   const rushAlternatives = adaptiveMode === 'rush' ? currentAlternatives.targets[0]?.alternatives || [] : [];
-  const budgetPlan = useMemo(
-    () => (adaptiveMode === 'budget' ? rankBudgetOptions(currentAlternatives.targets, dayItems, budgetOptions) : null),
+  const budgetPlans = useMemo(
+    () => (adaptiveMode === 'budget' ? listBudgetOptions(currentAlternatives.targets, dayItems, budgetOptions) : []),
     [adaptiveMode, currentAlternatives.targets, dayItems, budgetOptions]
   );
   const altDistanceNote = (alt, fromPrevious = false) => {
@@ -599,27 +659,43 @@ export default function ItineraryPanel({
     return t(fromPrevious ? 'itinerary.adaptive.awayFromPrev' : 'itinerary.adaptive.away', { distance });
   };
 
-  const setDayRain = async (enabled, swap = {}) => {
+  const runAdaptive = async (change) => {
+    if (adaptiveBusyRef.current) return;
+    adaptiveBusyRef.current = true;
+    setAdaptiveBusy(true);
+    try {
+      await change();
+    } finally {
+      adaptiveBusyRef.current = false;
+      setAdaptiveBusy(false);
+    }
+  };
+
+  const setDayRain = (enabled, swap = {}) => runAdaptive(async () => {
     const ok = await onToggleRain?.(activeDay, enabled, { isTraffic: trafficMode, ...swap });
     if (ok !== false) {
       setRainMode(enabled);
       saveAdaptiveState(activeDay, enabled, trafficMode);
       setShowRainModal(false);
     }
+  });
+  const openRainModal = (stopOrder = null) => {
+    setRainStopOrder(stopOrder);
+    setShowRainModal(true);
   };
-  const handleToggleRainMode = () => rainMode ? setDayRain(false) : setShowRainModal(true);
+  const handleToggleRainMode = () => rainMode ? setDayRain(false) : openRainModal();
   const handleKeepOriginalRain = () => setDayRain(true);
   const handleSelectRainAlternative = (alt) =>
     setDayRain(true, { target: rainTargetStop, replacement: toCatalogReplacement(alt) });
 
-  const setDayTraffic = async (enabled, swap = {}) => {
+  const setDayTraffic = (enabled, swap = {}) => runAdaptive(async () => {
     const ok = await onToggleTraffic?.(activeDay, enabled, { isRaining: rainMode, ...swap });
     if (ok !== false) {
       setTrafficMode(enabled);
       saveAdaptiveState(activeDay, rainMode, enabled);
       setShowTrafficModal(false);
     }
-  };
+  });
   const handleToggleTrafficMode = () => trafficMode ? setDayTraffic(false) : setShowTrafficModal(true);
   const handleKeepOriginalTraffic = () => {
     if (!rushTargetLeg) return;
@@ -632,17 +708,15 @@ export default function ItineraryPanel({
     setShowBudgetModal(true);
   };
 
-  const handleSelectBudgetChoice = async (choice) => {
-    const target = budgetPlan?.stop;
+  const handleSelectBudgetChoice = (target, choice) => runAdaptive(async () => {
     setShowBudgetModal(false);
-    if (!target || !choice?.alt) return;
     const replacement = toCatalogReplacement(choice.alt);
     if (onOptimizeBudget) {
       await onOptimizeBudget(activeDay, target.order_index, replacement);
     } else if (onSwap) {
       await onSwap(target, replacement);
     }
-  };
+  });
 
   const calendarStartDate = resolveTripStartDate(trip);
   const canExportCalendar = items.length > 0 || Boolean(trip?.id);
@@ -688,58 +762,49 @@ export default function ItineraryPanel({
     );
   };
 
-  const scenarioItems = [];
-  if (onToggleRain) {
-    scenarioItems.push({
+  const roadItems = [
+    onToggleRain && {
       id: 'rain-mode',
       label: t('itinerary.toolbar.rainMode'),
+      description: t('itinerary.tools.menu.rainDesc'),
       icon: CloudRain,
       active: rainMode,
       badge: rainMode ? t('itinerary.toolbar.active') : undefined,
       onSelect: handleToggleRainMode
-    });
-  }
-  if (onToggleTraffic) {
-    scenarioItems.push({
+    },
+    onToggleTraffic && {
       id: 'traffic-mode',
       label: t('itinerary.toolbar.trafficMode'),
+      description: t('itinerary.tools.menu.rushDesc'),
       icon: AlertTriangle,
       active: trafficMode,
       badge: trafficMode ? t('itinerary.toolbar.active') : undefined,
       onSelect: handleToggleTrafficMode
-    });
-  }
-  if (onOptimizeBudget) {
-    scenarioItems.push({
+    }
+  ].filter(Boolean);
+  const prepareItems = [
+    onOptimizeBudget && {
       id: 'optimize-budget',
       label: t('itinerary.toolbar.optimizeBudget'),
+      description: t('itinerary.tools.menu.budgetDesc'),
       icon: Zap,
       onSelect: handleOpenBudgetOptimizer
-    });
-  }
-
-  const utilityItems = [
+    },
     {
       id: 'packing-checklist',
       label: t('itinerary.toolbar.packingList'),
+      description: t('itinerary.tools.menu.packingDesc'),
       icon: Briefcase,
       onSelect: () => setShowChecklistModal(true)
     }
+  ].filter(Boolean);
+  const toolsMenuItems = [
+    ...(roadItems.length > 0
+      ? [{ type: 'heading', id: 'on-road', label: t('itinerary.tools.menu.onRoad') }, ...roadItems]
+      : []),
+    { type: 'heading', id: 'before-trip', label: t('itinerary.tools.menu.beforeTrip') },
+    ...prepareItems
   ];
-  if (onDuplicate) {
-    utilityItems.push({
-      id: 'duplicate-trip',
-      label: duplicating ? t('trip.actions.duplicating') : t('trip.actions.duplicate'),
-      icon: Copy,
-      disabled: duplicating,
-      onSelect: onDuplicate
-    });
-  }
-
-  const toolsMenuItems =
-    scenarioItems.length > 0
-      ? [...scenarioItems, { type: 'divider', id: 'tools-divider' }, ...utilityItems]
-      : utilityItems;
 
   return (
     <>
@@ -823,6 +888,7 @@ export default function ItineraryPanel({
                 triggerLabel={t('itinerary.panel.tools')}
                 triggerIcon={SlidersHorizontal}
                 indicator={rainMode || trafficMode}
+                menuClassName="w-80"
               />
             </div>
           </div>
@@ -928,7 +994,9 @@ export default function ItineraryPanel({
               ) : null}
 
               {/* Danh sách điểm dừng cuộn */}
-              <div ref={timelineRef} className="scrollbar-thin flex-1 overflow-y-auto px-4 pb-28 pt-3">
+              {/* relative: the screen-reader-only texts inside stay in this scroller. Without it they stretch
+                  the clipped panel, which then scrolls on focus and leaves the page blank. */}
+              <div ref={timelineRef} className="scrollbar-thin relative flex-1 overflow-y-auto px-4 pb-28 pt-3">
                 {routeTargets.length > 1 && (
                   <div className="mb-2.5 flex items-center gap-x-1">
                     {mapsLink(
@@ -1053,6 +1121,7 @@ export default function ItineraryPanel({
                         : index + 1;
                       const stopStatus = item.visited ? 'visited' : index === nextDayStopIdx ? 'next' : 'upcoming';
                       const stopTone = getStopPinTone(stopStatus);
+                      const rainOutlook = showsRainLine(item) ? rainOutlookOf(item) : null;
                       return (
                         <div
                           key={key}
@@ -1094,11 +1163,26 @@ export default function ItineraryPanel({
                                     </span>
                                   </>
                                 )}
+                                {item.transit_info?.is_rush_hour ? (
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                    {t('itinerary.transit.rushTag')}
+                                  </span>
+                                ) : null}
                               </div>
                             </div>
                           ) : <TransitConnector transit={transit} memberCount={memberCount} />}
                             </div>
                           )}
+                          {isOpenRushLeg(item, index) ? (
+                            <RushLegHint
+                              item={item}
+                              moves={rushMoves}
+                              legCount={openRushLegCount}
+                              busy={adaptiveBusy}
+                              onApply={() => setDayTraffic(true)}
+                            />
+                          ) : null}
                           {previous && (
                             <div className="mb-1.5 flex items-center sm:pl-10">
                               {mapsLink(
@@ -1145,6 +1229,15 @@ export default function ItineraryPanel({
                               swapping={swappingKey === key}
                               disabled={Boolean(swappingKey)}
                               priority={index === 0}
+                              notice={showsRainLine(item) ? (
+                                <RainNotice
+                                  loading={forecast.status === 'loading'}
+                                  outlook={rainOutlook}
+                                  time={rainOutlook?.rain ? outlookTime(rainOutlook) : ''}
+                                  placeName={item.place_name}
+                                  onSwap={() => openRainModal(item.order_index)}
+                                />
+                              ) : null}
                             />
                           </motion.div>
                         </div>
@@ -1358,6 +1451,9 @@ export default function ItineraryPanel({
                     </>
                   )}
                 </div>
+                {forecast.status === 'ready' && dayItems.some((stop) => showsRainLine(stop) && rainOutlookOf(stop)) ? (
+                  <ForecastCredit className="mt-4 text-[11px] text-vn-muted sm:pl-10" />
+                ) : null}
                 {timelineEnd}
               </div>
             </div>
@@ -1382,7 +1478,9 @@ export default function ItineraryPanel({
                 <strong className="font-bold">
                   {rainTargetStop.place_name}
                 </strong>
-                {rainTargetStop.district ? ` (${rainTargetStop.district})` : ''}. {t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainOutdoorHint')}
+                {rainTargetStop.district ? ` (${rainTargetStop.district})` : ''}.{' '}
+                {rainTargetOutlook?.rain ? `${t('itinerary.tools.rain.wet', { time: outlookTime(rainTargetOutlook) })}. ` : ''}
+                {t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainOutdoorHint')}
               </p>
             ) : hasOnlyVisitedOutdoor ? (
               <p>{t('itinerary.rain.allVisitedError')}</p>
@@ -1391,17 +1489,30 @@ export default function ItineraryPanel({
             ) : (
               <p>{t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainAllIndoor')}</p>
             )}
+            {!rainMode && hasUnvisitedTransitLeg ? (
+              <p className="mt-2 font-semibold tabular-nums">
+                {mode === 'self_drive'
+                  ? t('itinerary.tools.rain.ridesOwn')
+                  : t('itinerary.tools.rain.rides', {
+                      before: formatVnd(rainRideCost.before, lang).replace(/\s/g, '\xa0'),
+                      after: formatVnd(rainRideCost.after, lang).replace(/\s/g, '\xa0')
+                    })}
+              </p>
+            ) : null}
+            {rainTargetOutlook ? <ForecastCredit className="mt-2 text-[11px] text-sky-900" /> : null}
           </div>
 
           {rainTargetStop ? (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-slate-700">
+              <p className="text-xs font-bold text-vn-ink-2">
                 {t('itinerary.panel.rainSwapHeading')}
               </p>
               {alternativesLoading ? (
-                <p className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-4 text-center text-xs text-slate-500">
+                <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
                   {t('itinerary.rain.loadingAlternatives')}
                 </p>
+              ) : alternativesFailed ? (
+                <LoadError onRetry={retryAlternatives} />
               ) : rainAlternatives.length === 0 ? (
                 <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
                   {t('itinerary.rain.noAlternatives')}
@@ -1411,19 +1522,20 @@ export default function ItineraryPanel({
                   <button
                     key={alt.place_id}
                     type="button"
+                    disabled={adaptiveBusy}
                     onClick={() => handleSelectRainAlternative(alt)}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40"
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-wait disabled:opacity-50"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-900">
+                      <p className="truncate text-xs font-bold text-vn-ink">
                         {alt.place_name}{' '}
-                        <span className="font-semibold text-amber-700">★ {alt.editorial_score}</span>
+                        <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
                       </p>
                       <p className="mt-0.5 truncate text-[11px] text-vn-muted">
                         {alt.address} · {altDistanceNote(alt)} · {t('itinerary.adaptive.indoor')}
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs font-bold text-brand-700 tabular-nums">
+                    <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
                       {formatVnd(alt.estimated_cost, lang)}
                     </span>
                   </button>
@@ -1432,17 +1544,19 @@ export default function ItineraryPanel({
             </div>
           ) : null}
 
-          <div className="border-t border-vn-rule/70 pt-3">
-            <button
-              type="button"
-              disabled={allDayVisited || !hasUnvisitedTransitLeg}
-              onClick={handleKeepOriginalRain}
-              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <CloudRain className="h-4 w-4" aria-hidden="true" />
-              <span>{t(mode === 'self_drive' ? 'itinerary.panel.keepSelfDrive' : 'itinerary.panel.rainKeepBtn')}</span>
-            </button>
-          </div>
+          {rainMode ? null : (
+            <div className="border-t border-vn-rule/70 pt-3">
+              <button
+                type="button"
+                disabled={allDayVisited || !hasUnvisitedTransitLeg || adaptiveBusy}
+                onClick={handleKeepOriginalRain}
+                className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <CloudRain className="h-4 w-4" aria-hidden="true" />
+                <span>{t(mode === 'self_drive' ? 'itinerary.panel.keepSelfDrive' : 'itinerary.panel.rainKeepBtn')}</span>
+              </button>
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -1463,13 +1577,21 @@ export default function ItineraryPanel({
                     ? ` (${rushTargetLeg.targetStop.time_slot || rushTargetLeg.targetStop.start_time})`
                     : ''}
                 </p>
-                <p className="mt-1 text-amber-900">
-                  {t(
-                    rushTargetLeg.isCrossDistrict
-                      ? 'itinerary.panel.trafficDelayHint'
-                      : 'itinerary.panel.trafficDelayHintSameDistrict'
-                  )}
-                </p>
+                <p className="mt-1 text-amber-900">{t('itinerary.panel.trafficDelayHint')}</p>
+                {rushMoves.length > 0 ? (
+                  <>
+                    <p className="mt-2 font-semibold">
+                      {t('itinerary.tools.rush.previewHeading', { min: RUSH_HOUR_BUFFER_MIN })}
+                    </p>
+                    <ul className="mt-1 space-y-0.5 tabular-nums">
+                      {rushMoves.map((move) => (
+                        <li key={move.orderIndex}>{move.name}: {move.from} → {move.to}</li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="mt-1">{t('itinerary.tools.rush.noMove')}</p>
+                )}
               </>
             ) : (
               <p className="font-medium text-amber-900">
@@ -1492,6 +1614,8 @@ export default function ItineraryPanel({
                 <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
                   {t('itinerary.adaptive.searching')}
                 </p>
+              ) : alternativesFailed ? (
+                <LoadError onRetry={retryAlternatives} />
               ) : rushAlternatives.length === 0 ? (
                 <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
                   {t('itinerary.traffic.noAlternatives')}
@@ -1501,7 +1625,7 @@ export default function ItineraryPanel({
                 <button
                   key={alt.place_id}
                   type="button"
-                  disabled={allDayVisited}
+                  disabled={allDayVisited || adaptiveBusy}
                   onClick={() => handleSelectRushAlternative(alt)}
                   className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -1525,7 +1649,7 @@ export default function ItineraryPanel({
           <div className="border-t border-vn-rule/70 pt-3">
             <button
               type="button"
-              disabled={allDayVisited || !hasUnvisitedTransitLeg || !rushTargetLeg}
+              disabled={allDayVisited || !hasUnvisitedTransitLeg || !rushTargetLeg || adaptiveBusy}
               onClick={handleKeepOriginalTraffic}
               className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -1552,55 +1676,25 @@ export default function ItineraryPanel({
           </button>
         }
       >
-        <div className="space-y-3 text-xs text-slate-600">
-          {alternativesLoading ? (
-            <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-vn-muted">
-              {t('itinerary.adaptive.searching')}
-            </p>
-          ) : budgetPlan ? (
-            <>
-              <p className="leading-relaxed">
-                {t('itinerary.panel.budgetModalBody')}
-              </p>
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="text-slate-500">{t('itinerary.panel.budgetCurrent')}</span>
-                <span className="min-w-0 truncate font-semibold text-slate-700">
-                  {budgetPlan.stop.place_name}
-                  {budgetPlan.stop.start_time ? ` · ${budgetPlan.stop.start_time}` : ''} ({formatVnd(budgetPlan.stop.estimated_cost, lang)})
-                </span>
-              </div>
-              <p className="font-bold text-slate-700">{t('itinerary.panel.budgetReplaceWith')}</p>
-              {budgetPlan.choices.map((choice) => (
-                <button
-                  key={choice.alt.place_id}
-                  type="button"
-                  onClick={() => handleSelectBudgetChoice(choice)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-vn-ink">
-                      {choice.alt.place_name}{' '}
-                      <span className="font-semibold text-amber-800">★ {choice.alt.editorial_score}</span>
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-vn-muted">
-                      {choice.alt.address} · {altDistanceNote(choice.alt)}
-                    </p>
-                  </div>
-                  <span className="shrink-0 text-right tabular-nums">
-                    <span className="block text-xs font-bold text-vn-ink">{formatVnd(choice.alt.estimated_cost, lang)}</span>
-                    <span className="block text-[11px] font-semibold text-emerald-700">
-                      {t('itinerary.panel.budgetSavings')} {formatVnd(choice.netSavings, lang)}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </>
-          ) : (
-            <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 font-medium text-amber-950">
-              {allDayVisited ? t('itinerary.budget.allVisitedDay') : t('itinerary.budget.noCheaperStop')}
-            </p>
-          )}
-        </div>
+        <BudgetToolBody
+          status={dayBudgetStatus({
+            tripBudget: budget?.total_budget ?? trip?.budget,
+            dayCount,
+            dayEstimated: dayTotalEstimated,
+            tripEstimated: budget?.total_estimated ?? null
+          })}
+          day={activeDay}
+          estimated={dayTotalEstimated}
+          memberCount={memberCount}
+          loading={alternativesLoading}
+          failed={alternativesFailed}
+          onRetry={retryAlternatives}
+          plans={budgetPlans}
+          noSavingReason={explainNoSavings(dayItems, currentAlternatives.targets)}
+          busy={adaptiveBusy}
+          distanceNote={altDistanceNote}
+          onChoose={handleSelectBudgetChoice}
+        />
       </Modal>
 
       {/* MODAL XUẤT LỊCH / GOOGLE CALENDAR (.ICS) */}
@@ -1730,35 +1824,13 @@ export default function ItineraryPanel({
           </button>
         }
       >
-        <div className="space-y-2">
-          <p className="text-xs text-vn-muted">
-            {t('itinerary.panel.packingHint')}
-          </p>
-          <div className="max-h-64 space-y-1.5 overflow-y-auto pr-0.5">
-            {PACKING_ITEM_IDS.map((itemId) => {
-              const isChecked = checkedItems.includes(itemId);
-              return (
-                <label
-                  key={itemId}
-                  className={cn(
-                    'flex cursor-pointer items-center gap-3 rounded-xl border p-2.5 text-xs font-medium transition-colors',
-                    isChecked
-                      ? 'border-vn-jade-soft bg-vn-jade-soft/25 text-vn-jade-ink line-through'
-                      : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:bg-vn-paper'
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() => handleToggleCheckItem(itemId)}
-                    className="h-4 w-4 rounded accent-vn-lacquer"
-                  />
-                  <span>{t(`itinerary.packing.${itemId}`)}</span>
-                </label>
-              );
-            })}
-          </div>
-        </div>
+        <PackingList
+          trip={trip}
+          items={items}
+          checked={checkedItems}
+          rainDate={firstRainyTripDate(forecast.forecast, resolveTripStartDate(trip), dayCount)}
+          onToggle={handleToggleCheckItem}
+        />
       </Modal>
 
       <DayAnchorModal

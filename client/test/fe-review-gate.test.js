@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { rankBudgetOptions } from '../src/lib/itineraryAdaptive.js';
+import { listBudgetOptions } from '../src/lib/itineraryAdaptive.js';
 import { _resetBodyScrollLockForTests, lockBodyScroll } from '../src/hooks/useFocusTrap.js';
 
 const readSrc = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
@@ -121,11 +121,11 @@ test('PlaceDrawer closes before confirm-visited modal and CheckinModal/Itinerary
   const panel = readSrc('components/itinerary/ItineraryPanel.jsx');
   assert.ok(panel.includes('allDayVisited'));
   assert.ok(panel.includes('hasUnvisitedTransitLeg'));
-  assert.ok(panel.includes('disabled={allDayVisited || !hasUnvisitedTransitLeg}'));
-  assert.ok(panel.includes('rankBudgetOptions(currentAlternatives.targets, dayItems, budgetOptions)'));
+  assert.ok(panel.includes('disabled={allDayVisited || !hasUnvisitedTransitLeg || adaptiveBusy}'));
+  assert.ok(panel.includes('listBudgetOptions(currentAlternatives.targets, dayItems, budgetOptions)'));
   const stop = { day_number: 1, order_index: 1, place_id: 'cafe', estimated_cost: 55000 };
   const same = { place_id: 'same', estimated_cost: 55000 };
-  assert.equal(rankBudgetOptions([{ order_index: 1, alternatives: [same] }], [stop]), null);
+  assert.deepEqual(listBudgetOptions([{ order_index: 1, alternatives: [same] }], [stop]), []);
   const cheaper = { place_id: 'cheaper', estimated_cost: 54999 };
-  assert.equal(rankBudgetOptions([{ order_index: 1, alternatives: [cheaper] }], [stop]).choices[0].netSavings, 1);
+  assert.equal(listBudgetOptions([{ order_index: 1, alternatives: [cheaper] }], [stop])[0].choices[0].netSavings, 1);
 });

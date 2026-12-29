@@ -117,11 +117,13 @@ test('a trip tomorrow waits in bounded steps and reminds on the day itself', (t)
   cleanup();
 });
 
-test('CompanionAlerts gets travel_date and the active day from LiveCompanionView', () => {
-  const live = readSrc('components/companion/LiveCompanionView.jsx');
-  assert.match(live, /<CompanionAlerts[^>]*travelDate=\{trip\?\.travel_date\}[^>]*dayNumber=\{activeDay\}/);
-  const alerts = readSrc('components/companion/CompanionAlerts.jsx');
-  assert.match(alerts, /useTripReminders\(\{[^}]*travelDate, dayNumber, enabled: Boolean\(travelDate\)/);
+test('the trip page arms reminders with travel_date and every day, on all tabs (T-264)', () => {
+  const page = readSrc('pages/TripPage.jsx');
+  assert.match(page, /<TripReminders tripId=\{trip\.id \|\| id\} items=\{effectiveItems\} travelDate=\{trip\.travel_date\} \/>/);
+  // Outside the tab switch: it must not unmount when the traveller changes tab.
+  assert.ok(page.indexOf('<TripReminders') < page.indexOf("viewMode === 'itinerary'", page.indexOf('<SiteHeader')));
+  const reminders = readSrc('components/companion/TripReminders.jsx');
+  assert.match(reminders, /useTripReminders\(\{[^}]*travelDate, enabled: Boolean\(travelDate\)/);
 });
 
 test('api.createTrip keeps travel_date so the live reminders have a date to anchor to', async () => {

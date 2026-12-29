@@ -5,6 +5,47 @@ info:
     hợp các contract lỗi CSRF, Billing quota và Smart Swap tường minh).
   version: 2.0.0
 paths:
+  /api/v1/weather:
+    get:
+      tags:
+      - weather
+      summary: Weather
+      description: 'Inclusive Vietnam dates, up to 31 days. Rain totals refer to whole
+        source intervals.
+  
+  
+        An interval shared by two periods has the same start and end in both.
+  
+        Empty lists indicate missing data. Temperature is measured at interval start.'
+      operationId: weather_api_v1_weather_get
+      parameters:
+      - name: start_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          title: Start Date
+      - name: end_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+          title: End Date
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeatherForecast'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
   /api/v1/auth/register:
     post:
       tags:
@@ -3699,6 +3740,94 @@ paths:
                 $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
+    WeatherDay:
+      properties:
+        date:
+          type: string
+          format: date
+          title: Date
+        available:
+          type: boolean
+          title: Available
+        periods:
+          additionalProperties:
+            items:
+              $ref: '#/components/schemas/WeatherInterval'
+            type: array
+          type: object
+          title: Periods
+      type: object
+      required:
+      - date
+      - available
+      - periods
+      title: WeatherDay
+    WeatherForecast:
+      properties:
+        source:
+          type: string
+          title: Source
+        license:
+          type: string
+          title: License
+        updated_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Updated At
+        stale:
+          type: boolean
+          title: Stale
+        days:
+          items:
+            $ref: '#/components/schemas/WeatherDay'
+          type: array
+          title: Days
+      type: object
+      required:
+      - source
+      - license
+      - updated_at
+      - stale
+      - days
+      title: WeatherForecast
+    WeatherInterval:
+      properties:
+        start:
+          type: string
+          format: date-time
+          title: Start
+        end:
+          type: string
+          format: date-time
+          title: End
+        hours:
+          type: integer
+          enum:
+          - 1
+          - 6
+          title: Hours
+        rain_mm:
+          type: number
+          title: Rain Mm
+        raining:
+          type: boolean
+          title: Raining
+        temperature_c:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Temperature C
+      type: object
+      required:
+      - start
+      - end
+      - hours
+      - rain_mm
+      - raining
+      - temperature_c
+      title: WeatherInterval
     AdminPage_FeedbackRecord_:
       properties:
         items:

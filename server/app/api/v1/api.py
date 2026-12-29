@@ -22,6 +22,7 @@ from app.api.v1.endpoints import (
     system,
     transit,
     trips,
+    weather,
 )
 
 api_router = APIRouter(prefix="/api/v1")
@@ -39,3 +40,4 @@ api_router.include_router(geo.router)
 api_router.include_router(fx.router)
 api_router.include_router(transit.router)
 api_router.include_router(feedback.router)
+api_router.include_router(weather.router)

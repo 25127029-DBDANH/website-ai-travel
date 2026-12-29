@@ -18,7 +18,7 @@ const { api, ApiError, setUseBackend } = await import('../src/lib/api.js');
 const {
   estimateBudgetSwapImpact,
   normalizeDistrict,
-  rankBudgetOptions,
+  listBudgetOptions,
   selectRainTargetStop,
   toCatalogReplacement
 } = await import('../src/lib/itineraryAdaptive.js');
@@ -802,7 +802,7 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
   ];
 
   const catalogAlt = { place_id: 'p-catalog-com', place_name: 'Cơm bình dân', category: 'food', estimated_cost: 40000, latitude: 10.8, longitude: 106.69 };
-  const plan = rankBudgetOptions([{ order_index: 1, alternatives: [catalogAlt] }], persistedItems, { memberCount: 1 });
+  const [plan] = listBudgetOptions([{ order_index: 1, alternatives: [catalogAlt] }], persistedItems, { memberCount: 1 });
   const modalTarget = plan.stop;
   assert.equal(modalTarget.order_index, 1, 'Modal must pick order_index=1 even when stored as [2, 1]');
 
@@ -864,7 +864,7 @@ test('budget modal + optimizeBudget handles [2, 1] order, recomputes true-order 
     { day_number: 1, order_index: 2, place_id: 'p-45k', place_name: 'Bánh mì 45k', category: 'food', estimated_cost: 45000, visited: false }
   ];
   const sameCost = { place_id: 'p-same-45k', estimated_cost: 45000, latitude: 10.77, longitude: 106.7 };
-  assert.equal(rankBudgetOptions([{ order_index: 2, alternatives: [sameCost] }], cheapStops), null);
+  assert.deepEqual(listBudgetOptions([{ order_index: 2, alternatives: [sameCost] }], cheapStops), []);
   await seedMockTrip('trip-cheap-only', cheapStops);
   try {
     await assert.rejects(
@@ -1044,9 +1044,9 @@ test('optimizeBudget rejects swap that increases total cost (ticket + transit) f
     replacementLocation: { latitude: farAlt.latitude, longitude: farAlt.longitude }
   });
   assert.ok(impact.netSavings < 0, `Expected net increase in cost, got netSavings=${impact.netSavings}`);
-  assert.equal(
-    rankBudgetOptions([{ order_index: 2, alternatives: [farAlt] }], q1DayStops, { memberCount: 1, defaultTransportMode: 'grab_bike' }),
-    null
+  assert.deepEqual(
+    listBudgetOptions([{ order_index: 2, alternatives: [farAlt] }], q1DayStops, { memberCount: 1, defaultTransportMode: 'grab_bike' }),
+    []
   );
 
   // Even when called directly via API gateway with explicit targetOrderIndex=2, backend/local recompute blocks PUT
@@ -1155,7 +1155,7 @@ test('modal and save stay in parity for both 1-person and 4-person trips using t
   assert.equal(onePersonImpact.netSavings, 15832);
   assert.equal(fourPersonImpact.netSavings, 63328);
 
-  const plan4 = rankBudgetOptions([{ order_index: 2, alternatives: [catalogAlt] }], stops, { memberCount: 4 });
+  const [plan4] = listBudgetOptions([{ order_index: 2, alternatives: [catalogAlt] }], stops, { memberCount: 4 });
   const target4 = plan4.stop;
   assert.equal(target4.place_id, 'p-q1-pho-95k');
   assert.equal(plan4.choices[0].netSavings, 63328, 'modal shows the same saving the save path checks');

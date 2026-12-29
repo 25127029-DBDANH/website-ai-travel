@@ -172,10 +172,12 @@ test('computeReturnLegs handles GrabBike, GrabCar, rain surge, rush hour, self_d
   // Rain + rush hour + grab_car trip
   const rainyCarTrip = { ...SAMPLE_TRIP, transport_mode: 'grab_car', member_count: 5 };
   const resolved = resolveAllDayAnchors(rainyCarTrip, stored);
+  // T-264: only a ride inside 17:00-19:00 is slowed, so this day ends at 17:30.
   const rainyItems = SAMPLE_ITEMS.map((it) =>
     it.day_number === 1
       ? {
           ...it,
+          ...(it.order_index === 2 ? { start_time: '16:00', end_time: '17:30' } : {}),
           transit_info: {
             ...(it.transit_info || {}),
             mode: 'grab_car',
@@ -196,8 +198,12 @@ test('computeReturnLegs handles GrabBike, GrabCar, rain surge, rush hour, self_d
   assert.equal(legs[0].transit_info.is_rain_mode, true);
   assert.equal(legs[0].transit_info.is_rush_hour, true);
   assert.ok(legs[0].transit_info.duration_min >= 22);
-  assert.equal(legs[0].transit_info.start_time, '11:30');
+  assert.equal(legs[0].transit_info.start_time, '17:30');
   assert.ok(legs[0].transit_info.estimated_fare_vnd >= 70000);
+
+  // The same day ending at 11:30 keeps rush mode for its other rides, not for this one.
+  const middayItems = rainyItems.map((it) => (it.order_index === 2 ? { ...it, end_time: '11:30' } : it));
+  assert.equal(computeReturnLegs(rainyCarTrip, middayItems, resolved)[0].transit_info.is_rush_hour, false);
 
   // Day 2 custom end equals last stop coordinates -> 0 km / 0 đ
   assert.equal(legs[1].transit_info.distance_km, 0);

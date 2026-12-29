@@ -87,6 +87,6 @@ test('LiveCompanionView & ItineraryPanel wire adaptive rush-hour guards and empt
   assert.match(liveSrc, /resolveEffectiveGoogleMapsMode/);
 
   const panelSrc = fs.readFileSync(path.join(ROOT, 'src/components/itinerary/ItineraryPanel.jsx'), 'utf8');
-  assert.match(panelSrc, /disabled=\{allDayVisited \|\| !hasUnvisitedTransitLeg \|\| !rushTargetLeg\}/);
+  assert.match(panelSrc, /disabled=\{allDayVisited \|\| !hasUnvisitedTransitLeg \|\| !rushTargetLeg \|\| adaptiveBusy\}/);
   assert.match(panelSrc, /itinerary\.rain\.noAlternatives/);
 });
