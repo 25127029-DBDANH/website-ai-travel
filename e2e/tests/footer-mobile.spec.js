@@ -23,8 +23,8 @@ const routes = [
       ['Sài Gòn Guide', '/'],
       ...sections.map(([name, target]) => [name, target.startsWith('/') ? target : `/${target}`]),
       ['Chuyến đi của tôi', '/trips'],
-      ['group7@gmail.com', 'mailto:phamgiah602@gmail.com'],
-      ['(+84) 034xxxxxxx', 'tel:+840348940290']
+      ['phamgiah602@gmail.com', 'mailto:phamgiah602@gmail.com'],
+      ['0348 940 290', 'tel:+840348940290']
     ],
     buttons: ['Góp ý']
   }

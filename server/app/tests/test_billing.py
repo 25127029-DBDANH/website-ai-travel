@@ -234,8 +234,7 @@ def test_default_plans_json_is_valid_and_contains_two_tiers() -> None:
     assert cfg.get("plus").prices["monthly"].amount_vnd == 99000
     assert cfg.get("plus").prices["yearly"].amount_vnd == 799000
     assert cfg.get("plus").prices["yearly"].duration_days == 365
-    assert cfg.get("plus").max_members == 6
-    assert cfg.get("free").limits.ai_trips_per_month == 10
+    assert cfg.get("free").limits.ai_trips_per_month == 30
     assert cfg.get("free").limits.max_days == 7
     assert cfg.get("free").limits.swaps_per_trip is None
     assert cfg.get("free").limits.saved_trips is None
@@ -405,9 +404,9 @@ async def test_ai_generate_enforces_quota_and_refunds_on_error_or_fallback(
     me_before = await client.get("/api/v1/billing/me", headers=headers)
     assert me_before.json()["usage"]["ai_trips_per_month"] == 0
 
-    # Real gemini generations consume quota (Free limit = 10)
+    # Real gemini generations consume quota (Free limit = 30)
     fake_ai.generate_source = "gemini"
-    for _ in range(10):
+    for _ in range(30):
         response = await client.post(
             "/api/v1/ai/generate", json=_generation_payload(), headers=headers
         )
@@ -417,8 +416,8 @@ async def test_ai_generate_enforces_quota_and_refunds_on_error_or_fallback(
     assert r3.json() == {
         "code": "PLAN_LIMIT_REACHED",
         "metric": "ai_trips_per_month",
-        "limit": 10,
-        "used": 10,
+        "limit": 30,
+        "used": 30,
         "scope": "user",
         "plan": "free",
         "upgrade_to": "plus",
@@ -650,7 +649,6 @@ async def test_subscription_renewal_and_legacy_plan_compatibility(
     assert me.json()["plan"] == "plus"
     assert me.json()["subscription"]["expires_at"] == renewed["subscription"]["expires_at"]
     assert me.json()["limits"]["max_days"] == 14
-    assert me.json()["features"]["group_trips"] is True
 
 
 @pytest.mark.integration
@@ -891,7 +889,7 @@ async def test_concurrent_ai_generate_does_not_exceed_remaining_quota(
 
 async def test_guest_ip_usage_is_visible(client: AsyncClient) -> None:
     me = (await client.get("/api/v1/billing/me")).json()
-    assert me["limits"]["guest_ip_ai_trips_per_month"] == 30
+    assert me["limits"]["guest_ip_ai_trips_per_month"] == 90
     assert me["usage"]["ai_trips_per_month_ip"] == 0
 
 
@@ -1111,3 +1109,34 @@ async def test_ai_wait_releases_only_pool_connection(tmp_path, consume, billing)
             assert result.source == "gemini"
     finally:
         await engine.dispose()
+
+
+async def test_guest_generation_storage_and_shared_ip_limits(billing_ai_setup, trip_payload):
+    client, fake = billing_ai_setup
+
+    async def generate(headers):
+        return await client.post("/api/v1/ai/generate", json=_generation_payload(), headers=headers)
+
+    for guest in range(3):
+        headers = {"x-session-id": str(uuid4())}
+        for _ in range(30):
+            generated = await generate(headers)
+            assert generated.status_code == 200, generated.text
+            if guest == 0:
+                saved = await client.post(
+                    "/api/v1/trips/",
+                    json={**trip_payload, "itinerary_items": generated.json()["itinerary_items"]},
+                    headers=headers,
+                )
+                assert saved.status_code == 201, saved.text
+        if guest == 0:
+            blocked = await generate(headers)
+            assert blocked.status_code == 402
+            assert blocked.json()["scope"] == "session"
+            blocked_save = await client.post("/api/v1/trips/", json=trip_payload, headers=headers)
+            assert blocked_save.status_code == 429
+    blocked = await generate({"x-session-id": str(uuid4())})
+    assert blocked.status_code == 402
+    assert blocked.json()["scope"] == "ip"
+    assert blocked.json()["used"] == 90
+    assert fake.generate_calls == 90

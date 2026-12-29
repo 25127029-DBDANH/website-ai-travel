@@ -8,8 +8,7 @@ import {
   Loader2,
   Minus,
   ShieldCheck,
-  Sparkles,
-  Users
+  Sparkles
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -59,22 +58,11 @@ function buildPlanFeatures(plan, t) {
       : t('billing.feature.saved', { count: limits.saved_trips })
   );
 
-  if (plan.max_members > 1) {
-    items.push(t('billing.feature.groupMembers', { count: plan.max_members }));
-  }
   if (features.adaptive_rain_budget) {
     items.push(t('billing.feature.adaptive'));
   }
   if (features.pdf_export || features.offline) {
     items.push(t('billing.feature.pdfOffline'));
-  }
-  if (features.ai_chat_quota === null) {
-    items.push(t('billing.feature.aiChatUnlimited'));
-  } else if (Number(features.ai_chat_quota) > 0) {
-    items.push(t('billing.feature.aiChatQuota', { count: features.ai_chat_quota }));
-  }
-  if (features.no_ads && features.share_without_badge) {
-    items.push(t('billing.feature.cleanShare'));
   }
   return items;
 }
@@ -102,17 +90,6 @@ function buildComparisonRows(plans, t) {
           text: t('billing.pricing.compare.daysValue', { count: plan.limits.max_days })
         };
 
-  const formatMembers = (plan) => {
-    const count = Number(plan.max_members) || 1;
-    return {
-      type: 'text',
-      text:
-        count > 1
-          ? t('billing.pricing.compare.membersUpTo', { count })
-          : t('billing.pricing.compare.memberCount', { count })
-    };
-  };
-
   const formatSavesSwaps = (plan) => {
     const unlimited =
       plan.limits?.saved_trips == null && plan.limits?.swaps_per_trip == null;
@@ -133,15 +110,6 @@ function buildComparisonRows(plans, t) {
       : t('billing.pricing.compare.notIncluded')
   });
 
-  const formatChat = (plan) => {
-    const quota = plan.features?.ai_chat_quota;
-    if (quota === null) return { type: 'text', text: t('billing.unlimited') };
-    if (Number(quota) > 0) {
-      return { type: 'text', text: t('billing.pricing.compare.chatValue', { count: quota }) };
-    }
-    return formatBool(false);
-  };
-
   return [
     {
       key: 'aiTrips',
@@ -154,12 +122,6 @@ function buildComparisonRows(plans, t) {
       label: t('billing.pricing.compare.maxDays'),
       free: formatDays(free),
       plus: formatDays(plus)
-    },
-    {
-      key: 'members',
-      label: t('billing.pricing.compare.members'),
-      free: formatMembers(free),
-      plus: formatMembers(plus)
     },
     {
       key: 'savesSwaps',
@@ -179,18 +141,6 @@ function buildComparisonRows(plans, t) {
       free: formatBool(free.features?.adaptive_rain_budget),
       plus: formatBool(plus.features?.adaptive_rain_budget)
     },
-    {
-      key: 'aiChat',
-      label: t('billing.pricing.compare.aiChat'),
-      free: formatChat(free),
-      plus: formatChat(plus)
-    },
-    {
-      key: 'cleanShare',
-      label: t('billing.pricing.compare.cleanShare'),
-      free: formatBool(free.features?.no_ads && free.features?.share_without_badge),
-      plus: formatBool(plus.features?.no_ads && plus.features?.share_without_badge)
-    }
   ];
 }
 
@@ -494,12 +444,7 @@ export default function PricingPage() {
                 plan_name_vi: plan.name_vi,
                 plan_name_en: plan.name_en
               });
-              const tagline =
-                lang === 'vi'
-                  ? plan.tagline_vi
-                  : lang === 'en'
-                    ? plan.tagline_en
-                    : t(`billing.plan.${plan.code}.tagline`);
+              const tagline = t(`billing.plan.${plan.code}.tagline`);
               const featureList = buildPlanFeatures(plan, t);
 
               const activeBilling = isPlus ? plusCycle : null;
@@ -540,14 +485,6 @@ export default function PricingPage() {
                         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-vn-lacquer px-2.5 py-1 text-xs font-semibold text-white">
                           <Sparkles className="h-3 w-3" aria-hidden="true" />
                           <span>{t('billing.pricing.popular')}</span>
-                        </span>
-                      ) : null}
-                      {plan.max_members > 1 ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-vn-paper-2 px-2.5 py-1 text-xs font-semibold text-vn-ink">
-                          <Users className="h-3 w-3" aria-hidden="true" />
-                          <span>
-                            {t('billing.pricing.maxMembersBadge', { count: plan.max_members })}
-                          </span>
                         </span>
                       ) : null}
                     </div>

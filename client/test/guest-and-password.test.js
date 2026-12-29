@@ -165,11 +165,11 @@ test('request 401 during a signed-in session clears the session hint and emits h
 test('error.TRIP_SESSION_LIMIT_REACHED exists and translates in both vi and en', () => {
   assert.equal(
     translations.vi['error.TRIP_SESSION_LIMIT_REACHED'],
-    'Khách chỉ tạo được tối đa 10 chuyến. Hãy đăng ký để lưu thêm.'
+    'Khách chỉ tạo được tối đa 30 chuyến. Hãy đăng ký để lưu thêm.'
   );
   assert.equal(
     translations.en['error.TRIP_SESSION_LIMIT_REACHED'],
-    'Guests can create up to 10 trips. Sign up to save more.'
+    'Guests can create up to 30 trips. Sign up to save more.'
   );
 
   for (const lang of ['vi', 'en']) {

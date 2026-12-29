@@ -105,14 +105,14 @@ async def test_login_claims_guest_trips_and_returns_them_to_account(
 
 
 @pytest.mark.integration
-async def test_guest_session_is_limited_to_ten_trips(
+async def test_guest_session_is_limited_to_thirty_trips(
     client: AsyncClient,
     trip_payload: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(settings, "BILLING_ENFORCE", False)
     headers = {"x-session-id": str(uuid4())}
-    for number in range(10):
+    for number in range(30):
         response = await client.post(
             "/api/v1/trips/",
             json={**trip_payload, "title": f"Guest trip {number}"},
@@ -121,7 +121,7 @@ async def test_guest_session_is_limited_to_ten_trips(
         assert response.status_code == 201, response.text
 
     blocked = await client.post(
-        "/api/v1/trips/", json={**trip_payload, "title": "Guest trip 11"}, headers=headers
+        "/api/v1/trips/", json={**trip_payload, "title": "Guest trip 31"}, headers=headers
     )
     assert blocked.status_code == 429
     assert blocked.json()["detail"] == "TRIP_SESSION_LIMIT_REACHED"
