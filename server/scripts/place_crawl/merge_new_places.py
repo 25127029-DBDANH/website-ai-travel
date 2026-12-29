@@ -99,8 +99,9 @@ def price_fields(result, category, catalog):
 def _snapshot_value(place, key):
     if key == "id":  # the stable id seed_places() gives the row (hcmc_data._load_catalog)
         return str(uuid5(NAMESPACE_URL, f"hcmc-places/{place['name']}"))
-    if key == "photo_url":  # the cover photo seed_places() stores (photo_urls[0])
-        return (place.get("photo_urls") or [None])[0]
+    if key == "photo_url":  # bundled into the client: never a Google link, those expire
+        urls = place.get("photo_urls") or []
+        return next((u for u in urls if "googleusercontent.com" not in u), None)
     return place[key]
 
 
