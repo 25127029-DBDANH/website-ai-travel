@@ -66,15 +66,21 @@ def test_places_required_fields():
         minimum, maximum = bounds[p["price_tier"]]
         assert minimum <= cost <= maximum
         photos = json.loads(p["photos"])
-        assert 3 <= len(photos) <= 4
+        assert 0 <= len(photos) <= 6
         assert len({photo["url"] for photo in photos}) == len(photos)
-        assert p["photo_url"] == photos[0]["url"]
+        assert p["photo_url"] == (photos[0]["url"] if photos else None)
         assert p["photo_is_generic"] is False
         assert p["source_url"].startswith("https://www.google.com/maps/place/")
         for photo in photos:
-            assert photo["url"].startswith("https://")
-            assert photo["source"] == "Google Maps"
-            assert photo["source_url"] == p["source_url"]
+            if photo["url"].startswith("/images/places/"):
+                assert photo["source"] == "Wikimedia Commons"
+                assert photo["source_url"].startswith("https://commons.wikimedia.org/")
+                assert photo.get("author") and photo.get("license")
+                assert str(photo.get("license_url") or "").startswith("https://")
+            else:
+                assert photo["url"].startswith("https://")
+                assert photo["source"] == "Google Maps"
+                assert photo["source_url"] == p["source_url"]
             assert photo["url"] not in seen_urls
             seen_urls.add(photo["url"])
         assert p["tags"] and p["tags"].startswith("["), f"Tags must be JSON string for {p['name']}"
@@ -132,15 +138,14 @@ def test_reviewed_catalog_applies_director_decisions():
         "Karaoke Rome": "vua",
     }.items():
         assert by_name[name]["price_tier"] == tier
-    assert len(json.loads(by_name["Hào Huê Quán"]["photos"])) == 4
-    assert len(json.loads(by_name["Karaoke Rome"]["photos"])) == 3
+    assert json.loads(by_name["Hào Huê Quán"]["photos"]) == []
+    assert json.loads(by_name["Karaoke Rome"]["photos"]) == []
     assert by_name["Pho Hoa Pasteur"]["district"] == "Quận 3"
     assert by_name["Pho Hoa Pasteur"]["open_time"] == "05:30"
     assert by_name["Pho Hoa Pasteur"]["close_time"] == "22:30"
     assert by_name["Banh Xeo 46A"]["district"] == "Quận 1"
 
-    # The first approved Opera House image is crawl slot two, not the cover (slot one).
-    assert opera["photo_url"].split("/")[-1].startswith("AABkmLePqK5WlHJa")
+    assert opera["photo_url"] == "/images/places/nha-hat-thanh-pho-ho-chi-minh-1.jpg"
     assert not {
         "Vua Bít Tết Tawaza 台灣仔牛排",
         "The August coffee and poshtel",
@@ -321,7 +326,7 @@ async def test_legacy_schema_migration_and_seed_upsert(tmp_path: Path) -> None:
             opera = next(item for item in results if item["name"] == "HCMC Opera House")
             assert opera["id"] == "legacy-opera"
             assert opera["photo_is_generic"] is False
-            assert len(opera["photos"]) == 3
+            assert len(opera["photos"]) == 2
             assert opera["photo_url"] == opera["photos"][0]["url"]
             assert opera["price_tier"] == "re"
             assert opera["price_text"] == "Ngắm bên ngoài miễn phí · xem show ~700k+"

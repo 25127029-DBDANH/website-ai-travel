@@ -1,5 +1,5 @@
-import { Check, Loader2, MapPin, Plus, RefreshCw, RotateCcw } from 'lucide-react';
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { Check, Loader2, Plus, RefreshCw, RotateCcw } from 'lucide-react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
@@ -8,6 +8,7 @@ import { sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
 import { placeIdOf } from '../../lib/swapOptions.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 import Modal from '../Modal.jsx';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 
 const SKELETON_ROWS = 3;
 
@@ -32,6 +33,16 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
   const listRef = useRef(null);
   const firstOptionRef = useRef(null);
   const shownRef = useRef(0);
+  const [failedUrls, setFailedUrls] = useState(() => new Set());
+  const markFailed = (url) => {
+    if (!url) return;
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
   // Mở modal: focus lựa chọn đầu; chưa có thì focus khung danh sách (aria-busy) rồi chuyển vào lựa chọn đầu.
   const initialFocusRef = useMemo(
     () => ({
@@ -177,6 +188,7 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
                 const altId = placeIdOf(alt);
                 const isSelected = placeIdOf(swap.selected) === altId;
                 const altPhoto = alt.photo_url ? assetUrl(sizedPhotoUrl(alt.photo_url, 160, 120)) : null;
+                const showAltPhoto = Boolean(altPhoto && !failedUrls.has(altPhoto));
                 return (
                   <button
                     key={altId}
@@ -193,7 +205,7 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
                     )}
                   >
                     <div className="flex min-w-0 items-center gap-3">
-                      {altPhoto ? (
+                      {showAltPhoto ? (
                         <img
                           src={altPhoto}
                           alt=""
@@ -201,12 +213,15 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
                           height="48"
                           loading="lazy"
                           decoding="async"
+                          onError={() => markFailed(altPhoto)}
                           className="h-12 w-14 shrink-0 rounded-xl object-cover"
                         />
                       ) : (
-                        <div className="grid h-12 w-14 shrink-0 place-items-center rounded-xl bg-vn-paper-2 text-vn-muted">
-                          <MapPin className="h-4 w-4" aria-hidden="true" />
-                        </div>
+                        <PlacePhotoFallback
+                          place={alt}
+                          variant="compact"
+                          className="h-12 w-14 shrink-0 rounded-xl"
+                        />
                       )}
                       <div className="min-w-0">
                         <p className="truncate font-display text-sm font-bold text-vn-ink">

@@ -28,7 +28,7 @@ const SAMPLE_DAY_SCHEDULE = Object.freeze([
     nameVi: 'Bánh Mì Hòa Mã',
     address: "53 Cao Thắng, Bàn Cờ, Hồ Chí Minh, Vietnam",
     description: "Tiệm bánh mì chảo lâu đời nhất Sài Gòn từ 1958 — ốp la, pate, chả lụa nóng hổi.",
-    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLf50XV6YTSwpFbKAoZIO2ASKwB9zpUVscRmHpGQvh9qNVv-CNYPFbaAgGBIkZntwbHCoVJTksHYgM-YEDDg3tCLnO7KhFgh-wAJgxH1jJJOZ1eEQwLbcGUcJA7TZsaxDGBl6EPR7EVVGbo=w800-h600-k-no",
+    photoUrl: null,
     nameEn: 'Banh Mi Hoa Ma',
     districtVi: 'Quận 3',
     districtEn: 'District 3'
@@ -39,7 +39,7 @@ const SAMPLE_DAY_SCHEDULE = Object.freeze([
     nameVi: 'Là Việt Coffee Saigon',
     address: "57A Tú Xương, Xuân Hòa, Hồ Chí Minh, Vietnam",
     description: "Cafe",
-    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLfLAp8N0Ck0ahu46CSadSHjGR1RlvhXoKUtwGTA2Fg2XvZcoWacfu1-qCmrp-zZaJKwwPL8mSfbddNhIUoIPOXmu34Okjem9H7Wnu345pEGKTCqGzO5AdvFn8dipCSlLys2HVQQRxWNpgs=w800-h600-k-no",
+    photoUrl: null,
     nameEn: 'La Viet Coffee Saigon',
     districtVi: 'Quận 3',
     districtEn: 'District 3'
@@ -50,7 +50,7 @@ const SAMPLE_DAY_SCHEDULE = Object.freeze([
     nameVi: 'Tiến Phát - Điểm tâm Hồng Kông',
     address: "18 Đ. Ký Hoà, Chợ Lớn, Hồ Chí Minh, Vietnam",
     description: "Dim sum restaurant",
-    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLeNcFytFNgCErugL425HNO3aE0LJGSDHCf5N1RHJjuT-OVF5s6tUE2recmmU0z44-EdBsS8DhM10IQ7sY-SI_89oQRl-ZKh5F07-uTQ8zqm75xk8iUtu3kZCFEIdzGJb8Gu5LaD5YqfDgq_=w800-h600-k-no",
+    photoUrl: null,
     nameEn: 'Tien Phat Hong Kong Dim Sum',
     districtVi: 'Quận 5',
     districtEn: 'District 5'
@@ -74,7 +74,7 @@ const SAMPLE_DAY_SCHEDULE = Object.freeze([
     nameVi: 'Bánh canh cua Út Lệ',
     address: "210 Tô Hiến Thành, Cư xá Bắc Hải, Hòa Hưng, Hồ Chí Minh 70000, Vietnam",
     description: "Noodle shop",
-    photoUrl: "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TjopOxZoyVBQPri2bjYrIwu1ESYRoOZsGV3ohiEc9eDWLvbpwaezWTmNLmrbamizQ3gWBcLELxynuYqTvy4ynYUt3s71FQ-iEIJi2lkNG_z2ND67weKob9qd_LJ0oCZq0llC97HVX1fDw=w800-h600-k-no",
+    photoUrl: null,
     nameEn: 'Ut Le Crab Tapioca Noodle Soup',
     districtVi: 'Quận 10',
     districtEn: 'District 10'
@@ -85,7 +85,7 @@ const SAMPLE_DAY_SCHEDULE = Object.freeze([
     nameVi: 'Karaoke Rome',
     address: "Chung cư Phú Thọ - Khu B, Lê Đại Hành, Phú Thọ, Hồ Chí Minh 70000, Vietnam",
     description: "Karaoke bar",
-    photoUrl: "https://lh3.googleusercontent.com/gps-cs-s/ANWiy9TZ_P-hG7kop6Z9-yvgow9FZvRENnppMg62v5_FWEhi22a4D4UxDx8iWvCiGdNpSEMb6bNQ3AprO0h3noSMbDgTl1gpUh7-B15CgRLOieLYNDcwycFwz2yjmnpgi1GftcRzqk8=w800-h600-k-no",
+    photoUrl: null,
     nameEn: 'Karaoke Rome',
     districtVi: 'Quận 11',
     districtEn: 'District 11'
@@ -96,7 +96,7 @@ const SAMPLE_DAY_SCHEDULE = Object.freeze([
     nameVi: 'Hủ tiếu Sườn Sụn Liên',
     address: "103/13 Hồ Thị Kỷ, Quận 10, Hồ Chí Minh 700000, Vietnam",
     description: "Bistro",
-    photoUrl: "https://lh3.googleusercontent.com/grass-cs/AABkmLdON1bnzaS4dRqV6B0oi9sZDB2sv-7cYSCauKUhj_fK46Nw1Peifl_z7dcBv2mQh4SAgh2biPfgnG8O51oWCx4sTDXoxgLio0EmzcgPg-XfMgqSkZdJ9yjzUCApMus6E9SOPH-5xg=w800-h600-k-no",
+    photoUrl: null,
     nameEn: 'Lien Pork Rib Hu Tieu',
     districtVi: 'Quận 10',
     districtEn: 'District 10'
@@ -246,7 +246,7 @@ export function buildSampleDayRoute(catalogPlaces = []) {
       name_vi: slot.nameVi,
       address: source.address || slot.address,
       description: source.description || slot.description,
-      photoUrl: source.photo_url || source.photo_urls?.[0] || slot.photoUrl
+      photoUrl: source.photo_url || source.photo_urls?.[0] || slot.photoUrl || null
     };
 
     const openTime = source.open_time || '';

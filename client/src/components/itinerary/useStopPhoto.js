@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { isGenericPhoto } from '../../lib/placeDetail.js';
 import {
   displayPhotoSrc,
   hasRealPhoto,
@@ -13,7 +14,8 @@ const NO_FAILURES = [];
 /**
  * Photo for a timeline card. Walks the stop's candidates (trip snapshot → stop gallery
  * → live catalog row) on every load error, and only asks the catalog (1 cached request
- * per place) when the stop has no working real photo left.
+ * per place) when the stop has no working real photo left. Old trips may still store a stock
+ * dish photo (/images/pho.jpg): it is never shown as if it were the venue.
  */
 export function useStopPhoto(item) {
   const placeId = item?.place_id != null ? String(item.place_id) : '';
@@ -45,7 +47,7 @@ export function useStopPhoto(item) {
     };
   }, [needsLookup, identity, placeId, placeName]);
 
-  const url = candidates.find((candidate) => !failed.has(candidate)) || null;
+  const url = candidates.find((candidate) => !failed.has(candidate) && !isGenericPhoto(candidate)) || null;
 
   const onError = () => {
     if (!url) return;
@@ -59,6 +61,7 @@ export function useStopPhoto(item) {
     url,
     src: url ? displayPhotoSrc(sizedPhotoUrl(url, 480, 360)) : null,
     srcSet: url ? thumbnailSrcSet(url) : null,
-    onError
+    onError,
+    catalogPlace
   };
 }

@@ -168,7 +168,14 @@ function normalizePhoto(rawPhoto) {
   if (!url) return null;
   const source = cleanString(rawPhoto.source) || 'Google Maps';
   const sourceUrl = sanitizeHttpUrl(rawPhoto.source_url) || sanitizeHttpUrl(rawPhoto.sourceUrl);
-  return { url, source, sourceUrl };
+  const author = cleanString(rawPhoto.author);
+  const license = cleanString(rawPhoto.license);
+  const licenseUrl = sanitizeHttpUrl(rawPhoto.license_url) || sanitizeHttpUrl(rawPhoto.licenseUrl);
+  const out = { url, source, sourceUrl };
+  if (author) out.author = author;
+  if (license) out.license = license;
+  if (licenseUrl) out.licenseUrl = licenseUrl;
+  return out;
 }
 
 export function isGenericPhoto(url) {
@@ -222,7 +229,11 @@ export function normalizePhotos(rawPhotos, fallbackPhoto = null) {
 export function photoCreditText(photo, lang = 'vi') {
   if (!photo || typeof photo !== 'object') return '';
   const source = cleanString(photo.source) || 'Google Maps';
+  const author = cleanString(photo.author);
   const prefix = translateKey(lang, 'place.photoCreditPrefix');
+  if (author && author.toLowerCase() !== source.toLowerCase()) {
+    return `${prefix}: ${author} · ${source}`;
+  }
   return `${prefix}: ${source}`;
 }
 
@@ -251,6 +262,9 @@ export function resolvePlacePhotos(place) {
       url: item.url,
       source: item.source,
       sourceUrl: item.sourceUrl,
+      ...(item.author ? { author: item.author } : {}),
+      ...(item.license ? { license: item.license } : {}),
+      ...(item.licenseUrl ? { licenseUrl: item.licenseUrl } : {}),
       credit: true
     }));
   }
@@ -264,6 +278,9 @@ export function resolvePlacePhotos(place) {
       url: single.url,
       source: single.credit ? normalizedPhoto?.source || 'Google Maps' : null,
       sourceUrl: single.credit ? normalizedPhoto?.sourceUrl ?? null : null,
+      ...(normalizedPhoto?.author ? { author: normalizedPhoto.author } : {}),
+      ...(normalizedPhoto?.license ? { license: normalizedPhoto.license } : {}),
+      ...(normalizedPhoto?.licenseUrl ? { licenseUrl: normalizedPhoto.licenseUrl } : {}),
       credit: single.credit
     }
   ];
@@ -417,7 +434,10 @@ export function normalizePlace(raw) {
     isIndoor,
     rating: parseRating(raw.rating ?? raw.average_rating ?? raw.editorial_score),
     description: cleanString(raw.description),
-    tags: parseTags(raw.tags)
+    tags: parseTags(raw.tags),
+    typeCode: cleanString(raw.typeCode ?? raw.type_code) || null,
+    cuisineCode: cleanString(raw.cuisineCode ?? raw.cuisine_code) || null,
+    dishes: Array.isArray(raw.dishes) ? raw.dishes.filter((d) => typeof d === 'string' && d.trim()) : []
   };
 }
 
@@ -476,6 +496,15 @@ export function mergePlace(seed, detail) {
 
   if (next.tags.length > 0) {
     merged.tags = next.tags;
+  }
+  if (next.typeCode) {
+    merged.typeCode = next.typeCode;
+  }
+  if (next.cuisineCode) {
+    merged.cuisineCode = next.cuisineCode;
+  }
+  if (next.dishes?.length > 0) {
+    merged.dishes = next.dishes;
   }
 
   merged.isGenericPhoto = isGenericPhoto(merged.photoUrl);
