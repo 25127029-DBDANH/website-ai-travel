@@ -10,6 +10,7 @@ import {
   CloudRain,
   Edit2,
   ExternalLink,
+  FileDown,
   Flag,
   Loader2,
   LocateFixed,
@@ -112,6 +113,8 @@ export default function ItineraryPanel({
   onOpenExpenseTracker,
   onOpenRecap,
   onShare,
+  onExportPdf = null,
+  exportingPdf = false,
   resolvedAnchors = null,
   returnLegs = [],
   onSetDayStart = null,
@@ -869,6 +872,23 @@ export default function ItineraryPanel({
                 >
                   <Share2 className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
                   <span className="hidden sm:inline">{t('trip.actions.share')}</span>
+                </button>
+              ) : null}
+
+              {onExportPdf ? (
+                <button
+                  type="button"
+                  onClick={onExportPdf}
+                  disabled={exportingPdf || items.length === 0}
+                  aria-label={t('pdf.toolbar.exportPdf')}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {exportingPdf ? (
+                    <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin text-vn-lacquer" aria-hidden="true" />
+                  ) : (
+                    <FileDown className="h-3.5 w-3.5 text-vn-lacquer-deep" aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:inline">{t('pdf.toolbar.exportPdf')}</span>
                 </button>
               ) : null}
 
@@ -1697,7 +1717,7 @@ export default function ItineraryPanel({
         />
       </Modal>
 
-      {/* MODAL XUẤT LỊCH / GOOGLE CALENDAR (.ICS) */}
+      {/* MODAL XUẤT LỊCH / PDF & GOOGLE CALENDAR (.ICS) */}
       <Modal
         open={showCalendarModal}
         onClose={() => {
@@ -1708,9 +1728,48 @@ export default function ItineraryPanel({
         className="max-w-md"
       >
         <div className="space-y-4">
-          <p className="text-sm leading-relaxed text-vn-ink-2">
-            {t('itinerary.panel.calendarBody', { count: items.length })}
-          </p>
+          {onExportPdf ? (
+            <div className="rounded-2xl border border-vn-rule bg-vn-paper p-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-vn-ink">{t('pdf.modal.cardTitle')}</p>
+                  <p className="mt-0.5 text-xs leading-normal text-vn-ink-2">
+                    {t('pdf.modal.cardDesc')}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-vn-lacquer/10 px-2 py-0.5 text-xs font-bold text-vn-lacquer-deep">
+                  A4
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onExportPdf();
+                }}
+                disabled={exportingPdf || items.length === 0}
+                className="btn-secondary mt-3 w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {exportingPdf ? (
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <FileDown className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
+                )}
+                <span>
+                  {exportingPdf ? t('pdf.modal.preparing') : t('pdf.modal.downloadBtn')}
+                </span>
+              </button>
+            </div>
+          ) : null}
+
+          <div className={cn(onExportPdf && 'border-t border-vn-rule/80 pt-3.5', 'space-y-3')}>
+            {onExportPdf ? (
+              <p className="text-xs font-semibold text-vn-muted">
+                {t('pdf.modal.calendarSection')}
+              </p>
+            ) : null}
+            <p className="text-sm leading-relaxed text-vn-ink-2">
+              {t('itinerary.panel.calendarBody', { count: items.length })}
+            </p>
 
           <ul className="space-y-1.5 rounded-xl border border-vn-rule/80 bg-vn-paper p-3 text-xs text-vn-ink-2">
             <li className="flex items-center gap-2">
@@ -1804,6 +1863,7 @@ export default function ItineraryPanel({
             <p className="text-sm leading-relaxed text-vn-muted">
               {t('itinerary.panel.calendarGoogleHint')}
             </p>
+          </div>
           </div>
         </div>
       </Modal>

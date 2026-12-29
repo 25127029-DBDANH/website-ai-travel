@@ -3,6 +3,7 @@ import Toast from '../components/Toast.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { ACCOUNT_BANNED_EVENT, ACCOUNT_BANNED_KEY, api } from '../lib/api.js';
 import { clearLegacyAuthToken, hasSessionHint, readLegacyAuthToken, setSessionHint } from '../lib/auth.js';
+import { syncOfflineAuthUser, wipeOfflineUserSession } from '../lib/offlineScope.js';
 import { restoreSession } from '../lib/session.js';
 
 const AuthContext = createContext(null);
@@ -32,6 +33,7 @@ export function AuthProvider({ children }) {
         if (!active || authVersion.current !== startVersion) return;
         setSessionHint(Boolean(restored));
         setUser(restored);
+        syncOfflineAuthUser(restored).catch(() => {});
       })
       .catch(() => {
         // Offline or server error: keep the hint so the next visit retries.
@@ -47,6 +49,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const onExpired = () => {
       authVersion.current += 1;
+      wipeOfflineUserSession().catch(() => {});
       setUser(null);
       setLoading(false);
       setAuthVariant('default');
@@ -64,6 +67,7 @@ export function AuthProvider({ children }) {
     const showBan = (reason) => {
       authVersion.current += 1;
       clearLegacyAuthToken();
+      wipeOfflineUserSession().catch(() => {});
       setUser(null);
       setLoading(false);
       setBanReason(reason || null);
@@ -103,6 +107,7 @@ export function AuthProvider({ children }) {
       authVersion.current += 1;
       clearLegacyAuthToken();
       setSessionHint(true);
+      syncOfflineAuthUser(data.user, { claimedTrips: data.claimed_trips }).catch(() => {});
       setUser(data.user);
       setLoading(false);
       if (data.claimed_trips > 0) {
@@ -131,6 +136,7 @@ export function AuthProvider({ children }) {
     setSessionHint(false);
     setUser(null);
     setLoading(false);
+    return wipeOfflineUserSession().catch(() => {});
   }, []);
   // Only the server can clear an httpOnly cookie. If that request fails the visitor stays
   // signed in and is told so, instead of seeing a sign-out that a reload would undo.
@@ -139,11 +145,12 @@ export function AuthProvider({ children }) {
       await api.logout();
     } catch (err) {
       if (err?.status !== 401) {
+        await wipeOfflineUserSession().catch(() => {});
         setNotice({ message: t('auth.logoutFailed'), tone: 'error' });
         return false;
       }
     }
-    clearSession();
+    await clearSession();
     return true;
   }, [clearSession, t]);
   const updateUser = useCallback((patch) => {
@@ -152,13 +159,16 @@ export function AuthProvider({ children }) {
   const refreshUser = useCallback(async () => {
     if (!hasSessionHint()) return null;
     const data = await api.getMe();
-    if (data?.user) setUser(data.user);
+    if (data?.user) {
+      setUser(data.user);
+      syncOfflineAuthUser(data.user).catch(() => {});
+    }
     return data?.user || null;
   }, []);
   const deleteAccount = useCallback(
     async (payload) => {
       const data = await api.deleteAccount(payload);
-      clearSession();
+      await clearSession();
       return data;
     },
     [clearSession]

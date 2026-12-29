@@ -4,12 +4,14 @@ import {
   Camera,
   Compass,
   Copy,
+  FileDown,
   Loader2,
   MapPin,
   Share2,
   Wallet
 } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ExpenseTrackerView from '../components/companion/ExpenseTrackerView.jsx';
 import LiveCompanionView from '../components/companion/LiveCompanionView.jsx';
@@ -18,10 +20,12 @@ import TripRecapModal from '../components/companion/TripRecapModal.jsx';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import OverflowMenu from '../components/itinerary/OverflowMenu.jsx';
 import Modal from '../components/Modal.jsx';
+import OfflineSavedBanner from '../components/OfflineSavedBanner.jsx';
 import SaveTripPrompt from '../components/SaveTripPrompt.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import Toast from '../components/Toast.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useAiModelName } from '../context/NotificationContext.jsx';
 import { SwapOptionsProvider } from '../context/SwapOptionsContext.jsx';
@@ -30,6 +34,7 @@ import { api, ApiError, isBackendEnabled } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
+import { OFFLINE_PURGE_SIGNAL_KEY } from '../lib/offlineScope.js';
 import {
   adjustBudgetWithDayAnchors,
   applyDayAnchorsToItems,
@@ -53,6 +58,20 @@ import { getSummaryProgressState } from '../lib/tripSummary.js';
 const TripFeedbackPrompt = lazy(() =>
   import('../components/feedback/TripFeedbackPrompt.jsx').catch(() => ({ default: () => null }))
 );
+const InAppPrintHelpModal = lazy(() =>
+  import('../components/print/InAppPrintHelpModal.jsx').catch(() => ({ default: () => null }))
+);
+
+let LoadedTripPrintSheet = null;
+function loadTripPrintSheetModule() {
+  if (LoadedTripPrintSheet) return Promise.resolve(LoadedTripPrintSheet);
+  return import('../components/print/TripPrintSheet.jsx')
+    .then((m) => {
+      LoadedTripPrintSheet = m?.default || null;
+      return LoadedTripPrintSheet;
+    })
+    .catch(() => null);
+}
 
 const EMPTY_COMPANION = normalizeCompanion(null);
 
@@ -85,6 +104,7 @@ function LoadingState() {
 export default function TripPage() {
   const { id } = useParams();
   const { lang, t } = useI18n();
+  const { user } = useAuth();
   const { refreshEntitlements } = useEntitlements();
   const aiModel = useAiModelName();
   const location = useLocation();
@@ -93,6 +113,12 @@ export default function TripPage() {
   const [trip, setTrip] = useState(null);
   const [items, setItems] = useState([]);
   const [budget, setBudget] = useState(null);
+  const [offlineMeta, setOfflineMeta] = useState(null);
+  const [refreshingOffline, setRefreshingOffline] = useState(false);
+  const [printMounted, setPrintMounted] = useState(false);
+  const [printEagerImages, setPrintEagerImages] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [inAppPrintCap, setInAppPrintCap] = useState(null);
   // T-218: expenses, day anchors and packing are stored with the trip on the backend.
   const [companion, setCompanion] = useState(EMPTY_COMPANION);
   const [companionReady, setCompanionReady] = useState(false);
@@ -117,12 +143,24 @@ export default function TripPage() {
   tRef.current = t;
   const idRef = useRef(id);
   idRef.current = id;
+  const offlineMetaRef = useRef(null);
+  offlineMetaRef.current = offlineMeta;
+  const printRootRef = useRef(null);
+  const prevUserIdRef = useRef(user?.id ?? null);
   const companionRef = useRef(EMPTY_COMPANION);
   const companionQueueRef = useRef(Promise.resolve());
   const canPersistCompanionRef = useRef(false);
 
+  const isOfflineWriteBlocked = useCallback(() => {
+    if (!isBackendEnabled()) return false;
+    return (
+      Boolean(offlineMetaRef.current?.fromCache) ||
+      (typeof navigator !== 'undefined' && navigator.onLine === false)
+    );
+  }, []);
+
   // Saves run one after another so an older PATCH never lands after a newer one.
-  const persistCompanion = useCallback((patch) => {
+  const persistCompanion = useCallback((patch, rollbackSnapshot = null) => {
     if (!canPersistCompanionRef.current) return Promise.resolve(false);
     const tripId = idRef.current;
     const run = companionQueueRef.current.then(async () => {
@@ -132,6 +170,10 @@ export default function TripPage() {
         return true;
       } catch {
         if (tripId === idRef.current) {
+          if (rollbackSnapshot) {
+            companionRef.current = rollbackSnapshot;
+            setCompanion(rollbackSnapshot);
+          }
           setToast({ message: tRef.current('trip.companion.saveError'), tone: 'error' });
         }
         return false;
@@ -143,22 +185,26 @@ export default function TripPage() {
 
   const updateCompanion = useCallback(
     (section, updater) => {
-      const prevValue = companionRef.current[section];
+      if (canPersistCompanionRef.current && isOfflineWriteBlocked()) {
+        setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+        return Promise.resolve(false);
+      }
+      const prevSnapshot = companionRef.current;
+      const prevValue = prevSnapshot[section];
       const nextValue = typeof updater === 'function' ? updater(prevValue) : updater;
-      const next = { ...companionRef.current, [section]: nextValue };
+      const next = { ...prevSnapshot, [section]: nextValue };
       companionRef.current = next;
       setCompanion(next);
-      return persistCompanion({ [section]: nextValue });
+      return persistCompanion({ [section]: nextValue }, prevSnapshot);
     },
-    [persistCompanion]
+    [isOfflineWriteBlocked, persistCompanion]
   );
 
   const updateDayAnchors = useCallback(
-    (updater) => {
+    (updater) =>
       updateCompanion('anchors', (prev) =>
         sanitizeDayAnchors(typeof updater === 'function' ? updater(prev) : updater)
-      );
-    },
+      ),
     [updateCompanion]
   );
 
@@ -185,10 +231,13 @@ export default function TripPage() {
           ...(prev?.[dayKey] || {}),
           start: { mode: 'custom', label, lat, lng }
         }
-      }));
-      setToast({
-        message: tRef.current('trip.anchor.toastStartUpdated', { day }),
-        tone: 'success'
+      })).then((saved) => {
+        if (saved) {
+          setToast({
+            message: tRef.current('trip.anchor.toastStartUpdated', { day }),
+            tone: 'success'
+          });
+        }
       });
     },
     [updateDayAnchors]
@@ -206,10 +255,13 @@ export default function TripPage() {
           else delete next[dayKey];
         }
         return next;
-      });
-      setToast({
-        message: tRef.current('trip.anchor.toastStartReset', { day }),
-        tone: 'success'
+      }).then((saved) => {
+        if (saved) {
+          setToast({
+            message: tRef.current('trip.anchor.toastStartReset', { day }),
+            tone: 'success'
+          });
+        }
       });
     },
     [updateDayAnchors]
@@ -227,10 +279,13 @@ export default function TripPage() {
             visited: Boolean(endSpec?.visited ?? prev?.[dayKey]?.end?.visited)
           }
         }
-      }));
-      setToast({
-        message: tRef.current('trip.anchor.toastEndUpdated', { day }),
-        tone: 'success'
+      })).then((saved) => {
+        if (saved) {
+          setToast({
+            message: tRef.current('trip.anchor.toastEndUpdated', { day }),
+            tone: 'success'
+          });
+        }
       });
     },
     [updateDayAnchors]
@@ -248,10 +303,13 @@ export default function TripPage() {
           else delete next[dayKey];
         }
         return next;
-      });
-      setToast({
-        message: tRef.current('trip.anchor.toastEndCleared', { day }),
-        tone: 'success'
+      }).then((saved) => {
+        if (saved) {
+          setToast({
+            message: tRef.current('trip.anchor.toastEndCleared', { day }),
+            tone: 'success'
+          });
+        }
       });
     },
     [updateDayAnchors]
@@ -309,59 +367,88 @@ export default function TripPage() {
   // one this page computes so both show the same number (T-218 #10).
   const anchorTransitCost = clampAnchorTransit(effectiveBudget?.anchor_transit_cost);
   useEffect(() => {
-    if (!companionReady || !trip || loading) return;
+    if (!companionReady || !trip || loading || offlineMeta?.fromCache) return;
     if (anchorTransitCost === companionRef.current.anchor_transit_vnd) return;
     updateCompanion('anchor_transit_vnd', anchorTransitCost);
-  }, [companionReady, trip, loading, anchorTransitCost, updateCompanion]);
+  }, [companionReady, trip, loading, offlineMeta, anchorTransitCost, updateCompanion]);
 
   const dismissToast = useCallback(() => setToast(null), []);
 
-  const loadTrip = useCallback(async () => {
-    const token = ++requestIdRef.current;
-    setLoading(true);
-    setLoadError('');
-    setNotFound(false);
-    try {
-      const tripData = await api.getTrip(id);
-      if (token !== requestIdRef.current) return;
-      setTrip(tripData.trip);
-      setItems(tripData.itinerary_items || []);
-      setBudget(tripData.budget_summary || null);
-
-      const persistable = tripData.trip?.source !== 'demo' && id !== 'demo';
-      let loadedCompanion = normalizeCompanion(tripData.companion);
-      const migration = persistable
-        ? planLegacyAnchorMigration(loadedCompanion.anchors, readDayAnchors(id))
-        : { upload: null, clearLegacy: false };
-      if (migration.upload) loadedCompanion = { ...loadedCompanion, anchors: migration.upload };
-      companionRef.current = loadedCompanion;
-      canPersistCompanionRef.current = persistable;
-      setCompanion(loadedCompanion);
-      setCompanionReady(persistable);
-      if (migration.upload) {
-        // One-time hand-off: the old key is removed only once the backend has the data.
-        persistCompanion({ anchors: migration.upload }).then((saved) => {
-          if (saved) clearLegacyDayAnchors(id);
-        });
-      } else if (migration.clearLegacy) {
-        clearLegacyDayAnchors(id);
-      }
-    } catch (error) {
-      if (token !== requestIdRef.current) return;
-      if (error instanceof ApiError && error.status === 404) {
-        setNotFound(true);
+  const loadTrip = useCallback(
+    async ({ background = false } = {}) => {
+      const token = ++requestIdRef.current;
+      if (background) {
+        setRefreshingOffline(true);
       } else {
-        setLoadError(translateApiError(tRef.current, error));
+        setLoading(true);
+        setLoadError('');
+        setNotFound(false);
       }
-    } finally {
-      if (token === requestIdRef.current) setLoading(false);
-    }
-  }, [id, persistCompanion]);
+      try {
+        const tripData = await api.getTrip(id);
+        if (token !== requestIdRef.current) return;
+        const fromOfflineCache = Boolean(tripData.offlineMeta?.fromCache);
+        const wasOfflineCache = Boolean(offlineMetaRef.current?.fromCache);
+
+        setTrip(tripData.trip);
+        setItems(tripData.itinerary_items || []);
+        setBudget(tripData.budget_summary || null);
+        setOfflineMeta(tripData.offlineMeta || null);
+
+        const persistable = tripData.trip?.source !== 'demo' && id !== 'demo';
+        let loadedCompanion = normalizeCompanion(tripData.companion);
+        const migration =
+          persistable && !fromOfflineCache
+            ? planLegacyAnchorMigration(loadedCompanion.anchors, readDayAnchors(id))
+            : { upload: null, clearLegacy: false };
+        if (migration.upload) loadedCompanion = { ...loadedCompanion, anchors: migration.upload };
+        companionRef.current = loadedCompanion;
+        canPersistCompanionRef.current = persistable;
+        setCompanion(loadedCompanion);
+        setCompanionReady(persistable);
+
+        if (migration.upload) {
+          // One-time hand-off: the old key is removed only once the backend has the data.
+          persistCompanion({ anchors: migration.upload }).then((saved) => {
+            if (saved) clearLegacyDayAnchors(id);
+          });
+        } else if (migration.clearLegacy) {
+          clearLegacyDayAnchors(id);
+        }
+
+        if (background && wasOfflineCache && !fromOfflineCache) {
+          setToast({ message: tRef.current('offline.refreshedToast'), tone: 'success' });
+        }
+      } catch (error) {
+        if (token !== requestIdRef.current) return;
+        if (background && offlineMetaRef.current?.fromCache) {
+          return;
+        }
+        setOfflineMeta(null);
+        if (error instanceof ApiError && error.status === 404) {
+          setNotFound(true);
+        } else {
+          setLoadError(translateApiError(tRef.current, error));
+        }
+      } finally {
+        if (token === requestIdRef.current) {
+          if (background) setRefreshingOffline(false);
+          else setLoading(false);
+        }
+      }
+    },
+    [id, persistCompanion]
+  );
 
   useEffect(() => {
     setTrip(null);
     setItems([]);
     setBudget(null);
+    setOfflineMeta(null);
+    setRefreshingOffline(false);
+    setPrintEagerImages(false);
+    setExportingPdf(false);
+    setInAppPrintCap(null);
     companionRef.current = EMPTY_COMPANION;
     canPersistCompanionRef.current = false;
     setCompanion(EMPTY_COMPANION);
@@ -375,6 +462,111 @@ export default function TripPage() {
     setShowRecapModal(false);
     loadTrip();
   }, [id, loadTrip]);
+
+  // Immediately drop any account-owned or cached view if the signed-in user signs out, switches accounts, or is banned;
+  // conversely, if GET /auth/me just resolved a signed-in user after an online trip loaded, persist under user:<id>.
+  useEffect(() => {
+    const prevId = prevUserIdRef.current;
+    const nextId = user?.id ?? null;
+    prevUserIdRef.current = nextId;
+
+    if (prevId && prevId !== nextId) {
+      setTrip(null);
+      setItems([]);
+      setOfflineMeta(null);
+      loadTrip();
+      return;
+    }
+
+    if (!prevId && nextId && trip && trip.source !== 'demo' && !offlineMetaRef.current?.fromCache) {
+      const userScope = `user:${String(nextId).trim()}`;
+      import('../lib/tripOfflineStore.js')
+        .then((m) =>
+          m.saveOfflineTrip(
+            { trip, itinerary_items: items, budget_summary: budget, companion },
+            { scope: userScope, cachePhotos: false }
+          )
+        )
+        .catch(() => {});
+    }
+  }, [user?.id, trip, items, budget, companion, loadTrip]);
+
+  // Automatically fetch the fresh copy as soon as connectivity or sleeping server recovers.
+  useEffect(() => {
+    if (!offlineMeta?.fromCache) return undefined;
+    const refresh = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      loadTrip({ background: true });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    let retryTimer = null;
+    if (offlineMeta.reason === 'server_error' || offlineMeta.reason === 'timeout') {
+      retryTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') refresh();
+      }, 15_000);
+    }
+    return () => {
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (retryTimer !== null) window.clearInterval(retryTimer);
+    };
+  }, [offlineMeta, loadTrip]);
+
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === OFFLINE_PURGE_SIGNAL_KEY && offlineMetaRef.current?.fromCache) {
+        setTrip(null);
+        setItems([]);
+        setOfflineMeta(null);
+        loadTrip();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [loadTrip]);
+
+  // Mount the print sheet only when printing is actually triggered (PDF button or Cmd+P/Ctrl+P).
+  // Preloading the JS chunk during idle time causes zero extra re-renders while browsing.
+  useEffect(() => {
+    if (!trip) return undefined;
+    let cancelled = false;
+    const onBeforePrint = () => {
+      if (LoadedTripPrintSheet) {
+        flushSync(() => {
+          setPrintMounted(true);
+          setPrintEagerImages(true);
+        });
+      } else {
+        loadTripPrintSheetModule().then((Comp) => {
+          if (!cancelled && Comp) {
+            setPrintMounted(true);
+            setPrintEagerImages(true);
+          }
+        });
+      }
+    };
+    window.addEventListener('beforeprint', onBeforePrint);
+    let idleId = null;
+    let timerId = null;
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(() => loadTripPrintSheetModule(), { timeout: 3000 });
+    } else {
+      timerId = window.setTimeout(() => loadTripPrintSheetModule(), 1800);
+    }
+    return () => {
+      cancelled = true;
+      window.removeEventListener('beforeprint', onBeforePrint);
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [trip]);
 
   useEffect(() => {
     const { aiConceptSource, aiGenerationSource } = location.state || {};
@@ -398,6 +590,10 @@ export default function TripPage() {
 
   // Đổi địa điểm trực tiếp (Direct Place Swap)
   const handleSwap = async (item, replacement) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     const key = `${item.day_number}-${item.order_index}`;
     setSwappingKey(key);
     try {
@@ -417,6 +613,10 @@ export default function TripPage() {
 
   // Kịch bản Trời mưa (gộp swap điểm + bật/tắt GrabCar trong 1 lần gọi atomic)
   const handleToggleRain = async (day, enable, replacementSwap = null) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return false;
+    }
     try {
       const res = await api.applyRainMode(id, day, enable, replacementSwap);
       setItems([...res.items]);
@@ -439,6 +639,10 @@ export default function TripPage() {
 
   // Kịch bản Giờ cao điểm (gộp swap + buffer 20 phút trong 1 lần gọi atomic)
   const handleToggleTraffic = async (day, enable, replacementSwap = null) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return false;
+    }
     try {
       const res = await api.applyTrafficMode(id, day, enable, replacementSwap);
       setItems([...res.items]);
@@ -459,6 +663,10 @@ export default function TripPage() {
 
   // Tinh chỉnh AI: Giảm chi phí (bỏ qua các điểm đã check-in)
   const handleOptimizeBudget = async (day, targetOrderIndex, replacement) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     try {
       const res = await api.optimizeBudget(id, day, targetOrderIndex, replacement);
       setItems([...res.items]);
@@ -474,6 +682,10 @@ export default function TripPage() {
 
   // Check-in (Companion - 1 chiều, xác nhận trước khi khóa điểm)
   const executeToggleVisited = async (item) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     try {
       const res = await api.toggleVisited(id, item.day_number, item.order_index);
       setItems([...res.items]);
@@ -488,11 +700,19 @@ export default function TripPage() {
 
   const handleToggleVisited = (item) => {
     if (!item || item.visited) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     setConfirmVisitedStop(item);
   };
 
   // Chốt địa điểm / Phê duyệt (Accept stop)
   const handleToggleAccept = async (item) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     try {
       const res = await api.toggleAcceptPlace(id, item.day_number, item.order_index);
       setItems([...res.items]);
@@ -512,6 +732,10 @@ export default function TripPage() {
 
   // Lưu ảnh check-in chụp bằng camera hoặc tải lên
   const handleSaveCheckin = async (item, data) => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return false;
+    }
     try {
       const res = await api.saveCheckin(id, item.day_number, item.order_index, data);
       setItems([...res.items]);
@@ -526,8 +750,61 @@ export default function TripPage() {
     }
   };
 
+  const handleExportPdf = useCallback(async () => {
+    if (!trip || exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const [pdfMod] = await Promise.all([
+        import('../lib/tripPdf.js'),
+        loadTripPrintSheetModule()
+      ]);
+      const cap = pdfMod.detectPrintCapability();
+      if (!cap.canPrint) {
+        setInAppPrintCap(cap);
+        return;
+      }
+
+      flushSync(() => {
+        setPrintMounted(true);
+        setPrintEagerImages(true);
+      });
+
+      await pdfMod.waitForPrintAssets(printRootRef.current);
+
+      const originalTitle = document.title;
+      const suggestedTitle = pdfMod.buildSuggestedPdfTitle(displayTitle);
+      let restored = false;
+      const restoreTitle = () => {
+        if (restored) return;
+        restored = true;
+        document.title = originalTitle;
+        window.removeEventListener('afterprint', restoreTitle);
+      };
+      window.addEventListener('afterprint', restoreTitle);
+      window.setTimeout(restoreTitle, 4000);
+      document.title = suggestedTitle;
+
+      try {
+        window.print();
+      } catch {
+        restoreTitle();
+        setInAppPrintCap({
+          ...cap,
+          canPrint: false,
+          reason: 'print_failed'
+        });
+      }
+    } finally {
+      setExportingPdf(false);
+    }
+  }, [trip, exportingPdf, displayTitle]);
+
   const handleDuplicate = async () => {
     if (duplicating) return;
+    if (isOfflineWriteBlocked()) {
+      setToast({ message: tRef.current('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     setDuplicating(true);
     try {
       const { id: copyId } = await api.duplicateTrip(id);
@@ -542,6 +819,13 @@ export default function TripPage() {
   };
 
   const pageOverflowItems = [
+    {
+      id: 'export-pdf',
+      label: exportingPdf ? t('pdf.modal.preparing') : t('pdf.toolbar.exportPdfMenu'),
+      icon: FileDown,
+      disabled: exportingPdf || items.length === 0,
+      onSelect: handleExportPdf
+    },
     {
       id: 'photobook',
       label: t('trip.actions.photobook'),
@@ -627,7 +911,15 @@ export default function TripPage() {
         <SiteHeader />
         <TripReminders tripId={trip.id || id} items={effectiveItems} travelDate={trip.travel_date} />
         <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
-          <SaveTripPrompt hasItinerary={items.length > 0} />
+          {offlineMeta?.fromCache ? (
+            <OfflineSavedBanner
+              offlineMeta={offlineMeta}
+              refreshing={refreshingOffline}
+              onRefresh={() => loadTrip({ background: true })}
+              className="mb-3"
+            />
+          ) : null}
+          <SaveTripPrompt hasItinerary={items.length > 0 && !offlineMeta?.fromCache} />
 
           {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
           <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
@@ -726,6 +1018,8 @@ export default function TripPage() {
                 onOpenExpenseTracker={() => setViewMode('expense')}
                 onOpenRecap={() => setShowRecapModal(true)}
                 onShare={() => setShareOpen(true)}
+                onExportPdf={handleExportPdf}
+                exportingPdf={exportingPdf}
                 resolvedAnchors={resolvedAnchors}
                 returnLegs={returnLegs}
                 onSetDayStart={handleSetDayStart}
@@ -851,6 +1145,26 @@ export default function TripPage() {
         </Modal>
 
         <Toast message={toast?.message} tone={toast?.tone} onClose={dismissToast} />
+
+        {printMounted && LoadedTripPrintSheet ? (
+          <LoadedTripPrintSheet
+            ref={printRootRef}
+            trip={trip}
+            items={items}
+            displayTitle={displayTitle}
+            eagerImages={printEagerImages}
+          />
+        ) : null}
+
+        {inAppPrintCap ? (
+          <Suspense fallback={null}>
+            <InAppPrintHelpModal
+              open={Boolean(inAppPrintCap)}
+              capability={inAppPrintCap}
+              onClose={() => setInAppPrintCap(null)}
+            />
+          </Suspense>
+        ) : null}
       </div>
     </SwapOptionsProvider>
   );

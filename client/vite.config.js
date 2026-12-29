@@ -1,5 +1,10 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import {
+  buildServiceWorkerSource,
+  computeSwBuildId,
+  shouldIncludeInSwShell
+} from './src/lib/swScript.js';
 
 // Open the TLS connection to the API while the JS bundle downloads (T-214 #3). T-227: the
 // app calls /api on its own origin (Vercel/Vite proxy), so there is nothing to preconnect to
@@ -43,12 +48,63 @@ function apiPreconnect(mode) {
   };
 }
 
+function attachNoStoreSwHeaders(middlewares) {
+  middlewares.use((req, res, next) => {
+    const pathname = (req.url || '').split('?')[0];
+    if (pathname === '/sw.js' || pathname === '/sw-config.json') {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Service-Worker-Allowed', '/');
+    } else if (pathname === '/' || pathname === '/index.html') {
+      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+    }
+    next();
+  });
+}
+
+function offlineServiceWorkerPlugin(mode) {
+  return {
+    name: 'hcmc-offline-sw',
+    configureServer(server) {
+      attachNoStoreSwHeaders(server.middlewares);
+      server.middlewares.use((req, res, next) => {
+        const pathname = (req.url || '').split('?')[0];
+        if (pathname !== '/sw.js') return next();
+        const env = loadEnv(mode, process.cwd(), 'VITE_');
+        const source = buildServiceWorkerSource({
+          buildId: computeSwBuildId(['/index.html'], env.VITE_SW_BUILD_TAG || 'dev'),
+          shellUrls: ['/index.html', '/favicon.svg?v=4', '/brand/option-1.svg']
+        });
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.end(source);
+      });
+    },
+    configurePreviewServer(server) {
+      attachNoStoreSwHeaders(server.middlewares);
+    },
+    generateBundle(_options, bundle) {
+      const env = loadEnv(mode, process.cwd(), 'VITE_');
+      const shellAssets = ['/index.html', '/favicon.svg?v=4', '/brand/option-1.svg'];
+      for (const fileName of Object.keys(bundle)) {
+        if (shouldIncludeInSwShell(fileName)) {
+          shellAssets.push(`/${fileName.replace(/^\/+/, '')}`);
+        }
+      }
+      const buildId = computeSwBuildId(shellAssets, env.VITE_SW_BUILD_TAG || '');
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source: buildServiceWorkerSource({ buildId, shellUrls: shellAssets })
+      });
+    }
+  };
+}
+
 // loadEnv with these prefixes reads .env files and process.env; nothing here reaches the bundle.
 const proxyEnv = (mode) => loadEnv(mode, process.cwd(), ['VITE_DEV_API_', 'API_PROXY_']);
 
 export default defineConfig(({ mode }) => ({
   base: '/',
-  plugins: [react(), apiPreconnect(mode)],
+  plugins: [react(), apiPreconnect(mode), offlineServiceWorkerPlugin(mode)],
   server: {
     port: 5173,
     proxy: apiProxyConfig(proxyEnv(mode)),

@@ -7,6 +7,7 @@ import LocationPermissionToast from './components/LocationPermissionToast.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import FeedbackHost from './components/feedback/FeedbackHost.jsx';
 import PaywallModal from './components/PaywallModal.jsx';
+import RouteErrorBoundary from './components/RouteErrorBoundary.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { EntitlementsProvider } from './context/EntitlementsContext.jsx';
 import { excludesWelcome, shouldWelcome } from './lib/welcomeAuth.js';
@@ -130,22 +131,24 @@ function Application() {
               <PlaceDrawerProvider>
                 <RouteEffects />
                 <SmoothScroll />
-                <Suspense fallback={<RouteFallback />}>
-                  <Routes>
-                    <Route path="/" element={<LandingPage />} />
-                    <Route path="/plan" element={<PlanTripPage />} />
-                    <Route path="/trips" element={<MyTripsPage />} />
-                    <Route path="/trip/:id" element={<TripPage />} />
-                    <Route path="/s/:token" element={<SharedTripPage />} />
-                    <Route path="/pricing" element={<PricingPage />} />
-                    <Route path="/billing/checkout/:paymentId" element={<BillingCheckoutPage />} />
-                    <Route path="/settings" element={<SettingsPage />} />
-                    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                    <Route path="/reset-password" element={<ResetPasswordPage />} />
-                    <Route path="/admin/*" element={<AdminApp />} />
-                    <Route path="*" element={<NotFoundPage />} />
-                  </Routes>
-                </Suspense>
+                <RouteErrorBoundary>
+                  <Suspense fallback={<RouteFallback />}>
+                    <Routes>
+                      <Route path="/" element={<LandingPage />} />
+                      <Route path="/plan" element={<PlanTripPage />} />
+                      <Route path="/trips" element={<MyTripsPage />} />
+                      <Route path="/trip/:id" element={<TripPage />} />
+                      <Route path="/s/:token" element={<SharedTripPage />} />
+                      <Route path="/pricing" element={<PricingPage />} />
+                      <Route path="/billing/checkout/:paymentId" element={<BillingCheckoutPage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                      <Route path="/reset-password" element={<ResetPasswordPage />} />
+                      <Route path="/admin/*" element={<AdminApp />} />
+                      <Route path="*" element={<NotFoundPage />} />
+                    </Routes>
+                  </Suspense>
+                </RouteErrorBoundary>
                 <LocationPermissionToast />
                 <WelcomeAuthPrompt />
                 <AuthModal />
