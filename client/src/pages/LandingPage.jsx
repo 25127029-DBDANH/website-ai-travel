@@ -109,7 +109,7 @@ export default function LandingPage() {
               <div className="inline-block rounded-2xl border-2 border-vn-lacquer/80 bg-vn-paper-hi/[0.95] px-5 py-3.5 shadow-[0_18px_38px_-18px_rgba(29,25,21,0.55)] sm:px-7 sm:py-4">
                 <h2
                   id="faq-heading"
-                  className="editorial-h2 text-[clamp(32px,4.4vw,52px)] text-vn-ink"
+                  className="editorial-h2 text-display text-vn-ink"
                 >
                   {t('landing.faq.title')}
                 </h2>
@@ -137,11 +137,11 @@ export default function LandingPage() {
                     }}
                     className="border-b border-vn-rule last:border-b-0"
                   >
-                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 rounded-lg py-5 text-[20px] font-semibold leading-[1.25] text-vn-ink touch-manipulation select-none sm:text-[22px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
+                    <summary className="faq-summary flex min-h-[64px] cursor-pointer list-none items-center justify-between gap-5 rounded-lg py-5 text-xl font-semibold leading-tight text-vn-ink touch-manipulation select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer">
                       <span>{t(`landing.faq.q${qNum}.q`)}</span>
                       <span aria-hidden="true" className="faq-pm" />
                     </summary>
-                    <p className="m-0 max-w-[60ch] pb-6 text-[16.5px] leading-[1.65] text-vn-ink-2 tabular-nums">
+                    <p className="m-0 max-w-[60ch] pb-6 text-base leading-relaxed text-vn-ink-2">
                       {answer}
                     </p>
                   </details>
@@ -161,11 +161,11 @@ export default function LandingPage() {
             <div className="max-w-[54ch] rounded-2xl border border-vn-paper/15 bg-vn-ink/[0.84] px-6 py-6 shadow-[0_20px_44px_-22px_rgba(0,0,0,0.7)] sm:px-8 sm:py-7">
               <h2
                 id="plan-heading"
-                className="editorial-h2 text-[clamp(30px,4.5vw,52px)] text-vn-paper-hi"
+                className="editorial-h2 text-display text-vn-paper-hi"
               >
                 {t('form.title')}
               </h2>
-              <p className="mt-3 text-[16.5px] leading-[1.6] text-vn-paper">
+              <p className="mt-3 text-base leading-relaxed text-vn-paper">
                 {t('form.subtitle')}
               </p>
               <div className="mt-5">

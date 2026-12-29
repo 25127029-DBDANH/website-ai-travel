@@ -23,7 +23,7 @@ export default function TripIntro({
       />
 
       <div className="rounded-2xl border border-vn-rule bg-vn-paper p-3.5 sm:p-4">
-        <label htmlFor="trip-quickfill" className="mb-2 flex items-center gap-1.5 text-sm font-bold text-vn-ink">
+        <label htmlFor="trip-quickfill" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-vn-ink">
           <Wand2 className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
           {t('form.intro.sentenceLabel')}
         </label>
@@ -54,20 +54,20 @@ export default function TripIntro({
           <button
             type="button"
             onClick={() => onQuickFill()}
-            className="btn-secondary min-h-11 shrink-0 scroll-mb-24 border-vn-lacquer-soft bg-vn-paper-hi px-4 py-2.5 text-sm font-bold text-vn-lacquer-deep hover:border-vn-lacquer"
+            className="btn-secondary min-h-11 shrink-0 scroll-mb-24 border-vn-lacquer-soft bg-vn-paper-hi px-4 py-2.5 text-sm font-semibold text-vn-lacquer-deep hover:border-vn-lacquer"
           >
             {t('form.intro.sentenceApply')}
           </button>
         </div>
         <FieldError id="trip-quickfill-error" message={quickFillError} />
         {!quickFillError && (
-          <p id="trip-quickfill-hint" className="mt-2 text-xs leading-relaxed text-vn-ink-2">
+          <p id="trip-quickfill-hint" className="mt-2 text-sm leading-relaxed text-vn-ink-2">
             {t('form.quickFill.hint')}
           </p>
         )}
 
         <div className="mt-3.5 border-t border-vn-rule/70 pt-3">
-          <p className="text-xs font-semibold text-vn-ink-2">{t('form.intro.samplesLabel')}</p>
+          <p className="text-xs font-medium text-vn-ink-2">{t('form.intro.samplesLabel')}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {SAMPLE_KEYS.map((key) => {
               const sample = t(key);
@@ -95,11 +95,11 @@ export default function TripIntro({
 export function TripIntroFooter({ t, onQuickSample, onManual }) {
   return (
     <WizardFooterBar alwaysSticky>
-      <div className="grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+      <div className="grid grid-cols-2 gap-2.5 max-[19em]:grid-cols-1 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
         <button
           type="button"
           onClick={onQuickSample}
-          className="btn-secondary min-h-11 w-full min-w-0 gap-1.5 px-3 py-2.5 text-center text-sm font-bold leading-snug text-vn-lacquer-deep sm:w-auto sm:gap-2 sm:px-5"
+          className="btn-secondary min-h-11 w-full min-w-0 gap-1.5 px-3 py-2.5 text-center text-sm font-semibold leading-snug text-vn-lacquer-deep sm:w-auto sm:gap-2 sm:px-5"
         >
           <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 break-words">{t('form.intro.quickCreate')}</span>
@@ -107,7 +107,7 @@ export function TripIntroFooter({ t, onQuickSample, onManual }) {
         <button
           type="button"
           onClick={onManual}
-          className="btn-primary min-h-11 w-full min-w-0 gap-1.5 px-3 py-2.5 text-center text-sm font-bold leading-snug sm:w-auto sm:gap-2 sm:px-5"
+          className="btn-primary min-h-11 w-full min-w-0 gap-1.5 px-3 py-2.5 text-center text-sm font-semibold leading-snug sm:w-auto sm:gap-2 sm:px-5"
         >
           <span className="min-w-0 break-words">{t('form.intro.manual')}</span>
           <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />

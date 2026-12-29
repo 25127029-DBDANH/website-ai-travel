@@ -40,14 +40,14 @@ function MarqueeCard({ card, failed, onFail, onOpen, isCopy }) {
                 {card.name || <MapPin className="inline h-3.5 w-3.5 -translate-y-px text-white/80" />}
               </p>
               {card.district && (
-                <p className="mt-0.5 flex items-center gap-1 text-[10px] font-semibold text-white/80">
+                <p className="mt-0.5 flex items-center gap-1 text-xs font-semibold text-white/80">
                   <MapPin className="h-2.5 w-2.5" />
                   {card.district}
                 </p>
               )}
             </div>
             {card.category && (
-              <span className="shrink-0 rounded-full bg-vn-ink/80 px-2 py-0.5 text-[10px] font-semibold text-white">
+              <span className="shrink-0 rounded-full bg-vn-ink/80 px-2 py-0.5 text-xs font-semibold text-white">
                 {card.category}
               </span>
             )}
@@ -162,7 +162,7 @@ export default function PhotoMarquee() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h2 className="font-display text-lg font-bold text-vn-ink">
+              <h2 className="font-display text-xl font-bold text-vn-ink">
                 {t('hero.gallery')}
               </h2>
               <p className="mt-1 text-sm text-vn-ink-2">{t('hero.galleryHint')}</p>
@@ -210,7 +210,7 @@ export default function PhotoMarquee() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="font-display text-lg font-bold text-vn-ink">
+            <h2 className="font-display text-xl font-bold text-vn-ink">
               {t('hero.gallery')}
             </h2>
             <p className="mt-1 text-sm text-vn-ink-2">{t('hero.galleryHint')}</p>

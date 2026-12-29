@@ -122,23 +122,23 @@ export default function RecoveryCodePanel({
         <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
         <div className="min-w-0">
           {title ? (
-            <p className="font-display text-sm font-extrabold text-amber-950">{title}</p>
+            <p className="font-display text-sm font-semibold text-amber-950">{title}</p>
           ) : null}
-          <p className="text-xs leading-relaxed text-amber-900">
+          <p className="text-sm leading-relaxed text-amber-900">
             {description || t('recovery.panel.description')}
           </p>
         </div>
       </div>
 
       <div className="rounded-2xl border border-vn-rule bg-vn-paper p-4 text-center">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-vn-muted">
+        <p className="text-xs font-semibold text-vn-muted">
           {t('recovery.panel.codeLabel')}
         </p>
         <p
           ref={codeRef}
           tabIndex={0}
           aria-label={`${t('recovery.panel.codeLabel')}: ${formattedCode}`}
-          className="mt-2 select-all break-words text-lg font-extrabold tabular-nums tracking-[0.12em] text-vn-ink sm:text-2xl sm:tracking-[0.14em]"
+          className="mt-2 select-all break-words text-xl font-bold tabular-nums tracking-caps text-vn-ink sm:text-2xl sm:tracking-caps"
         >
           {formattedCode}
         </p>
@@ -148,7 +148,7 @@ export default function RecoveryCodePanel({
             ref={copyBtnRef}
             type="button"
             onClick={handleCopy}
-            className="control-pill inline-flex items-center gap-1.5 !px-4 !py-2 text-xs font-bold"
+            className="control-pill inline-flex items-center gap-1.5 !px-4 !py-2 text-xs font-semibold"
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-vn-jade-ink" aria-hidden="true" />
@@ -161,7 +161,7 @@ export default function RecoveryCodePanel({
           <button
             type="button"
             onClick={handleDownload}
-            className="control-pill inline-flex items-center gap-1.5 !px-4 !py-2 text-xs font-bold"
+            className="control-pill inline-flex items-center gap-1.5 !px-4 !py-2 text-xs font-semibold"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             {t('recovery.panel.download')}

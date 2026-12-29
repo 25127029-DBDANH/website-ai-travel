@@ -12,7 +12,7 @@ export default function StatusBadge({ tone = 'neutral', children, className = ''
   return (
     <span
       className={cn(
-        'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold leading-5',
+        'inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium leading-normal',
         TONE_CLASSES[tone] || TONE_CLASSES.neutral,
         className
       )}

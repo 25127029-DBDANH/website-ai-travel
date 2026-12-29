@@ -2,21 +2,146 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ---------- Type (scale: tailwind.config.js, rules: DESIGN.md) ---------- */
+/* Shown until Be Vietnam Pro arrives. Arial/Roboto resized to its measured width and height, so
+   the swap does not move the page. */
+/* Android has Roboto, not Arial, so it gets its own pair. */
+@font-face {
+  font-family: 'Be Vietnam Pro Fallback Android';
+  font-weight: 400 500;
+  src: local('Roboto'), local('Roboto-Regular');
+  size-adjust: 109.3%;
+  ascent-override: 91.5%;
+  descent-override: 24.2%;
+  line-gap-override: 0%;
+  /* Latin and Vietnamese only: arrows, ◆ and CJK must still come from the system font. */
+  unicode-range: U+0-24F, U+300-36F, U+1E00-1EFF, U+2010-2027, U+20AB;
+}
+@font-face {
+  font-family: 'Be Vietnam Pro Fallback Android';
+  font-weight: 600 800;
+  src: local('Roboto Bold'), local('Roboto-Bold');
+  size-adjust: 110.8%;
+  ascent-override: 90.3%;
+  descent-override: 23.9%;
+  line-gap-override: 0%;
+  unicode-range: U+0-24F, U+300-36F, U+1E00-1EFF, U+2010-2027, U+20AB;
+}
+@font-face {
+  font-family: 'Be Vietnam Pro Fallback';
+  font-weight: 400 500;
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans');
+  size-adjust: 106.5%;
+  ascent-override: 93.9%;
+  descent-override: 24.9%;
+  line-gap-override: 0%;
+  unicode-range: U+0-24F, U+300-36F, U+1E00-1EFF, U+2010-2027, U+20AB;
+}
+@font-face {
+  font-family: 'Be Vietnam Pro Fallback';
+  font-weight: 600 800;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold');
+  size-adjust: 103.5%;
+  ascent-override: 96.6%;
+  descent-override: 25.6%;
+  line-gap-override: 0%;
+  unicode-range: U+0-24F, U+300-36F, U+1E00-1EFF, U+2010-2027, U+20AB;
+}
+/* Be Vietnam Pro has no tabular figures, so .tabular-nums takes its digits from here: the same
+   outlines on one width (fonts/build-tabular-digits.mjs). About 1.7 kB per weight, inlined by Vite. */
+@font-face {
+  font-family: 'Be Vietnam Pro Digits';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/be-vietnam-pro-digits-400.woff') format('woff');
+  unicode-range: U+30-39;
+}
+@font-face {
+  font-family: 'Be Vietnam Pro Digits';
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/be-vietnam-pro-digits-500.woff') format('woff');
+  unicode-range: U+30-39;
+}
+@font-face {
+  font-family: 'Be Vietnam Pro Digits';
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/be-vietnam-pro-digits-600.woff') format('woff');
+  unicode-range: U+30-39;
+}
+@font-face {
+  font-family: 'Be Vietnam Pro Digits';
+  font-weight: 700 800;
+  font-display: swap;
+  src: url('./fonts/be-vietnam-pro-digits-700.woff') format('woff');
+  unicode-range: U+30-39;
+}
+
 @layer base {
   :root {
     --vehicle-swap-duration: 180ms;
     --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
     --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
     interpolate-size: allow-keywords;
+    --tracking-tight: -0.02em;
+    --tracking-caps: 0.08em;
+    --font-cjk: system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', 'Hiragino Sans', 'Apple SD Gothic Neo', 'Malgun Gothic';
+  }
+
+  /* Chinese, Japanese and Korean share code points but not glyph shapes: each language names its own
+     system fonts. [lang] restates the family so a nested lang (language menu) picks its own too. */
+  :lang(ja) {
+    --font-cjk: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', Meiryo, 'Noto Sans JP', 'Noto Sans CJK JP';
+  }
+
+  :lang(ko) {
+    --font-cjk: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', 'Noto Sans CJK KR';
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+
+  :lang(zh-Hans) {
+    --font-cjk: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC';
+  }
+
+  :lang(ja),
+  :lang(zh-Hans) {
+    line-break: strict;
+  }
+
+  /* Tracking is a Latin device; between Han, Kana or Hangul it only opens holes. */
+  :lang(ja),
+  :lang(ko),
+  :lang(zh-Hans) {
+    --tracking-tight: 0;
+    --tracking-caps: 0;
+  }
+
+  body,
+  [lang] {
+    font-family: theme('fontFamily.sans');
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
+    /* No italic is loaded: never let the browser slant the upright letters. */
+    font-synthesis: weight;
   }
 
   body {
-    @apply bg-vn-paper font-sans text-vn-ink antialiased;
+    @apply bg-vn-paper text-vn-ink antialiased;
     min-height: 100vh;
     min-height: 100dvh;
     -webkit-tap-highlight-color: transparent;
@@ -87,7 +212,7 @@
   }
 
   .control-pill {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-vn-rule bg-vn-paper-hi px-2.5 py-1.5 text-xs font-bold text-vn-ink-2 transition-[transform,color,border-color,background-color,box-shadow] duration-200 ease-out-strong hover:border-vn-ink-2 hover:text-vn-ink active:scale-[0.97] active:duration-[160ms];
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-vn-rule bg-vn-paper-hi px-2.5 py-1.5 text-xs font-semibold text-vn-ink-2 transition-[transform,color,border-color,background-color,box-shadow] duration-200 ease-out-strong hover:border-vn-ink-2 hover:text-vn-ink active:scale-[0.97] active:duration-[160ms];
   }
 
   .control-pill-active {
@@ -115,7 +240,7 @@
   }
 
   .section-eyebrow {
-    @apply inline-flex items-center gap-2 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-vn-lacquer-deep;
+    @apply inline-flex items-center gap-2 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-caps text-vn-lacquer-deep;
   }
 
   .scrollbar-thin {
@@ -155,7 +280,7 @@
   }
 
   .trip-map-pin {
-    @apply grid h-7 w-7 place-items-center rounded-lg border-2 border-vn-paper-hi bg-vn-ink text-[11px] font-extrabold leading-none text-vn-paper-hi shadow-md transition-[transform,background-color] duration-200 ease-out-strong;
+    @apply grid h-7 w-7 place-items-center rounded-lg border-2 border-vn-paper-hi bg-vn-ink text-xs font-extrabold leading-none text-vn-paper-hi shadow-md transition-[transform,background-color] duration-200 ease-out-strong;
   }
 
   .trip-map-pin--anchor {
@@ -196,7 +321,7 @@
   .trip-map-pin-label {
     transform: rotate(45deg);
     color: #ffffff;
-    font-size: 12px;
+    font-size: 0.75rem;
     font-weight: 800;
     line-height: 1;
   }
@@ -213,8 +338,8 @@
     border: 1.5px solid #ffffff;
     background-color: #047857;
     color: #ffffff;
-    font-size: 9px;
-    font-weight: 900;
+    font-size: 9px; /* off-scale: a tick drawn as an icon inside a 15px dot */
+    font-weight: 800;
     line-height: 1;
     box-shadow: 0 1px 4px rgba(29, 25, 21, 0.32);
   }
@@ -235,6 +360,42 @@
     box-shadow: 0 0 0 5px rgba(29, 25, 21, 0.22), 0 5px 12px rgba(29, 25, 21, 0.4);
   }
 
+  .trip-map-popup {
+    min-width: 170px;
+    padding: 2px;
+    color: #463c34;
+    font-size: 0.75rem;
+    line-height: 1.5;
+  }
+
+  .trip-map-popup-meta {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: #5c5046;
+    font-weight: 500;
+  }
+
+  .trip-map-popup-name {
+    margin: 2px 0;
+    color: #1d1915;
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .trip-map-popup-cost {
+    color: #8e2a20;
+    font-weight: 600;
+  }
+
+  .trip-map-popup-visited {
+    margin-left: 4px;
+    padding: 0 6px;
+    border-radius: 4px;
+    color: #ffffff;
+    font-weight: 600;
+  }
+
   .trip-map-popup-detail {
     margin-top: 8px;
     display: inline-flex;
@@ -246,9 +407,9 @@
     border: 1px solid #1d1915;
     background: #1d1915;
     color: #ffffff;
-    font-size: 11px;
-    font-weight: 700;
-    line-height: 1.2;
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.5;
     cursor: pointer;
     transition: background-color 150ms ease-out, border-color 150ms ease-out;
   }
@@ -440,8 +601,9 @@
   }
 }
 
+/* Off-scale on purpose: the painted sign word is sized to its board, not to the text around it. */
 .saigon-sign-word {
-  font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+  font-size: min(17.5vw, 5.75rem); /* off-scale: the signboard word is a drawing sized to its frame */
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 0.96;
@@ -449,36 +611,25 @@
   white-space: nowrap;
 }
 
-  .editorial-h2 {
-    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.12;
-    text-wrap: balance;
+@media (min-width: 40em) {
+  .saigon-sign-word {
+    font-size: clamp(72px, 8.5vw, 7.625rem); /* off-scale: same signboard, wide screens */
   }
+}
 
+  /* 1.2 is the tightest leading where "Ộ" does not touch the dot below the line above. */
+  .editorial-h2,
   .editorial-h3 {
-    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
     font-weight: 700;
-    letter-spacing: -0.015em;
-    line-height: 1.16;
+    letter-spacing: var(--tracking-tight);
+    line-height: 1.2;
+    text-wrap: balance;
   }
 
   .editorial-deck {
-    font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
-    font-style: normal;
     font-weight: 600;
-    line-height: 1.28;
+    line-height: 1.3;
     text-wrap: balance;
-  }
-
-  :lang(zh-Hans) .italic,
-  :lang(zh-Hans) .editorial-deck,
-  :lang(ko) .italic,
-  :lang(ko) .editorial-deck,
-  :lang(ja) .italic,
-  :lang(ja) .editorial-deck {
-    font-style: normal;
   }
 
 .pasted-photo {
@@ -604,7 +755,7 @@ details[open] .faq-pm::after {
 }
 .route-vehicle--bike { --vehicle-width: 31px; --vehicle-height: 19px; }
 .route-vehicle--car { --vehicle-width: 63px; --vehicle-height: 34px; }
-@media (max-width: 820px) {
+@media (max-width: 51.25em) {
   .route-vehicle--bike { --vehicle-width: 24px; --vehicle-height: 15px; }
   .route-vehicle--car { --vehicle-width: 50px; --vehicle-height: 27px; }
 }
@@ -783,7 +934,7 @@ details[open] .faq-pm::after {
   );
 }
 
-@media (max-width: 767px) {
+@media (max-width: 47.9375em) {
   .landing-backdrop--hero::before {
     background-image: url('/images/landing/hero-skyline-day-mobile.jpg');
     background-image: image-set(
@@ -864,7 +1015,7 @@ details[open] .faq-pm::after {
 @media (hover: hover) and (pointer: fine) {
   .quick-trigger:hover { border-color: #463C34; }
 }
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   .quick-trigger--desktop { display: none; }
 }
 
@@ -918,7 +1069,7 @@ details[open] .faq-pm::after {
   flex: 1;
 }
 .quick-dialog-heading h2 {
-  @apply m-0 text-xl font-bold leading-tight text-vn-ink;
+  @apply m-0 text-xl font-bold text-vn-ink;
 }
 .quick-close-btn {
   @apply inline-flex shrink-0 items-center justify-center rounded-full border border-vn-rule bg-vn-paper text-vn-ink;
@@ -953,7 +1104,7 @@ details[open] .faq-pm::after {
   }
 }
 .quick-tab-btn.is-active {
-  @apply border-vn-lacquer-soft bg-vn-paper-hi font-bold text-vn-lacquer-deep;
+  @apply border-vn-lacquer-soft bg-vn-paper-hi text-vn-lacquer-deep;
   box-shadow: 0 2px 8px -4px rgb(29 25 21 / 0.16);
 }
 .quick-nav-icon {
@@ -976,13 +1127,13 @@ details[open] .faq-pm::after {
   flex: 1;
 }
 .quick-panel-title {
-  @apply m-0 flex items-center gap-2 text-lg font-bold leading-snug text-vn-ink;
+  @apply m-0 flex items-center gap-2 text-xl font-bold text-vn-ink;
 }
 .quick-panel-icon {
   @apply shrink-0 text-vn-lacquer-deep;
 }
 .quick-panel-desc {
-  @apply mt-1 text-xs leading-relaxed text-vn-ink-2;
+  @apply mt-1 text-sm text-vn-ink-2;
 }
 .quick-reset-btn {
   @apply inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper px-3 py-2 text-xs font-semibold text-vn-ink-2;
@@ -1011,7 +1162,7 @@ details[open] .faq-pm::after {
   @apply m-0;
 }
 .quick-accordion-trigger {
-  @apply flex w-full items-center justify-between gap-2.5 bg-vn-paper-hi px-3.5 py-2.5 text-left text-sm font-bold text-vn-ink;
+  @apply flex w-full items-center justify-between gap-2.5 bg-vn-paper-hi px-3.5 py-2.5 text-left text-sm font-semibold text-vn-ink;
   min-height: 48px;
 }
 .quick-accordion-trigger.is-open {
@@ -1056,10 +1207,10 @@ details[open] .faq-pm::after {
   opacity: 0.65;
 }
 .quick-field-label {
-  @apply block text-xs font-bold tracking-normal text-vn-ink;
+  @apply block text-sm font-semibold text-vn-ink;
 }
 .quick-field-hint {
-  @apply m-0 text-xs leading-relaxed text-vn-ink-2;
+  @apply m-0 text-sm text-vn-ink-2;
 }
 .quick-choices {
   @apply flex flex-wrap gap-1.5;
@@ -1077,13 +1228,13 @@ details[open] .faq-pm::after {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-@media (min-width: 420px) {
+@media (min-width: 26.25em) {
   .quick-choices--cols-4 {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 .quick-choice-btn {
-  @apply inline-flex items-center justify-center rounded-xl border border-vn-rule bg-vn-paper px-2.5 py-2 text-center text-xs font-semibold leading-snug text-vn-ink;
+  @apply inline-flex items-center justify-center rounded-xl border border-vn-rule bg-vn-paper px-2 py-2 text-center text-sm font-medium text-vn-ink;
   min-height: 44px;
   min-width: 0;
   overflow-wrap: break-word;
@@ -1095,7 +1246,7 @@ details[open] .faq-pm::after {
   }
 }
 .quick-choice-btn[aria-pressed="true"] {
-  @apply border-vn-lacquer-deep bg-vn-lacquer-deep font-bold text-white;
+  @apply border-vn-lacquer-deep bg-vn-lacquer-deep text-white;
 }
 .quick-choice-btn:disabled {
   cursor: not-allowed;
@@ -1108,7 +1259,7 @@ details[open] .faq-pm::after {
   @apply flex items-center justify-between gap-2;
 }
 .quick-range-value {
-  @apply rounded-full bg-vn-paper-hi px-2 py-0.5 text-xs font-bold tabular-nums text-vn-lacquer-deep border border-vn-rule;
+  @apply rounded-full bg-vn-paper-hi px-2 py-0.5 text-xs font-semibold tabular-nums text-vn-lacquer-deep border border-vn-rule;
 }
 .quick-range input[type="range"] {
   width: 100%;
@@ -1131,16 +1282,16 @@ details[open] .faq-pm::after {
   @apply grid min-w-0 flex-1 gap-0.5;
 }
 .quick-switch-label {
-  @apply text-sm font-semibold leading-snug text-vn-ink;
+  @apply text-sm font-semibold text-vn-ink;
 }
 .quick-switch-hint {
-  @apply text-xs leading-relaxed text-vn-ink-2;
+  @apply text-sm text-vn-ink-2;
 }
 .quick-switch-control {
   @apply inline-flex shrink-0 items-center gap-2;
 }
 .quick-switch-state {
-  @apply text-xs font-bold text-vn-ink-2;
+  @apply text-xs font-medium text-vn-ink-2;
 }
 .quick-switch-track {
   @apply relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-vn-ink-2/35 bg-vn-paper-2 p-0.5;
@@ -1162,7 +1313,7 @@ details[open] .faq-pm::after {
   @apply grid gap-2;
   grid-template-columns: minmax(0, 1fr);
 }
-@media (min-width: 520px) {
+@media (min-width: 32.5em) {
   .quick-provider-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1182,13 +1333,13 @@ details[open] .faq-pm::after {
   @apply border-vn-lacquer-deep bg-vn-lacquer/10;
 }
 .quick-provider-name {
-  @apply text-sm font-bold text-vn-ink;
+  @apply text-sm font-semibold text-vn-ink;
 }
 .quick-provider-btn[aria-pressed="true"] .quick-provider-name {
   @apply text-vn-lacquer-deep;
 }
 .quick-provider-desc {
-  @apply text-xs leading-relaxed text-vn-ink-2;
+  @apply text-sm text-vn-ink-2;
 }
 
 /* Billing & account group */
@@ -1211,15 +1362,15 @@ details[open] .faq-pm::after {
   flex: 1;
 }
 .quick-billing-name {
-  @apply m-0 text-sm font-bold leading-snug text-vn-ink;
+  @apply m-0 text-sm font-semibold text-vn-ink;
   overflow-wrap: anywhere;
 }
 .quick-billing-sub {
-  @apply m-0 mt-0.5 text-xs leading-snug text-vn-ink-2;
+  @apply m-0 mt-0.5 text-xs text-vn-ink-2;
   overflow-wrap: anywhere;
 }
 .quick-plan-badge {
-  @apply shrink-0 whitespace-nowrap rounded-full bg-vn-paper-2 px-2.5 py-1 text-xs font-extrabold leading-none text-vn-ink;
+  @apply shrink-0 whitespace-nowrap rounded-full bg-vn-paper-2 px-2.5 py-1 text-xs font-semibold leading-none text-vn-ink;
 }
 .quick-plan-badge.is-plus {
   @apply bg-vn-lacquer text-white;
@@ -1231,10 +1382,10 @@ details[open] .faq-pm::after {
   @apply flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-vn-ink-2;
 }
 .quick-billing-quota-label strong {
-  @apply font-bold text-vn-ink;
+  @apply font-semibold text-vn-ink;
 }
 .quick-billing-quota-num {
-  @apply font-bold tabular-nums text-vn-lacquer-deep;
+  @apply font-semibold tabular-nums text-vn-lacquer-deep;
 }
 .quick-meter-track {
   @apply h-2 w-full overflow-hidden rounded-full bg-vn-paper-2;
@@ -1269,7 +1420,7 @@ details[open] .faq-pm::after {
 
 /* Privacy group */
 .quick-privacy-note {
-  @apply m-0 rounded-xl border border-vn-rule/80 bg-vn-paper/75 px-3.5 py-3 text-xs leading-relaxed text-vn-ink-2;
+  @apply m-0 rounded-xl border border-vn-rule/80 bg-vn-paper/75 px-3.5 py-3 text-sm text-vn-ink-2;
 }
 .quick-privacy-actions {
   min-width: 0;
@@ -1285,11 +1436,11 @@ details[open] .faq-pm::after {
   }
 }
 .quick-danger-btn {
-  @apply inline-flex items-center justify-center rounded-xl border border-vn-lacquer-deep bg-vn-lacquer-deep px-3 py-2 text-xs font-bold text-white;
+  @apply inline-flex items-center justify-center rounded-xl border border-vn-lacquer-deep bg-vn-lacquer-deep px-3 py-2 text-sm font-semibold text-white;
   min-height: 44px;
 }
 .quick-status {
-  @apply m-0 text-xs font-semibold text-vn-jade-ink;
+  @apply m-0 text-sm font-medium text-vn-jade-ink;
 }
 .quick-status:empty {
   display: none;
@@ -1336,10 +1487,10 @@ details[open] .faq-pm::after {
     text-decoration: underline;
   }
 }
-@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+@media (max-width: 40em) and (prefers-reduced-motion: no-preference) {
   .quick-dialog[open] { animation: header-drawer-in var(--vehicle-swap-duration) var(--ease-out-strong) both; }
 }
-@media (min-width: 641px) {
+@media (min-width: 40.0625em) {
   .quick-dialog {
     inset: 0;
     margin: auto;
@@ -1376,11 +1527,11 @@ details[open] .faq-pm::after {
   background: rgb(22 16 12 / 86%);
   color: white;
   text-align: start;
-  font-size: .8125rem;
-  line-height: 1.25;
+  font-size: 0.75rem;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
-@media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+@media (min-width: 40em) and (hover: hover) and (pointer: fine) {
   .hero-photo-caption { opacity: 0; }
   .hero-photo-button:is(:hover, :focus-visible) .hero-photo-caption { opacity: 1; }
 }
@@ -1395,8 +1546,7 @@ details[open] .faq-pm::after {
   box-sizing: content-box;
   padding-inline: .14em;
   border-radius: .1em;
-  font-family: inherit;
-  font-variant-numeric: tabular-nums;
+  font-family: theme('fontFamily.sans'); /* each flap already has its own box */
   text-align: center;
   perspective: 6em;
 }
@@ -1445,10 +1595,11 @@ details[open] .faq-pm::after {
   filter: saturate(0.62) brightness(1.03) contrast(0.96);
 }
 
-.leaflet-container,
-.leaflet-popup-content,
-.leaflet-tooltip {
-  font-family: "Be Vietnam Pro", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "Microsoft YaHei", "Malgun Gothic", "Noto Sans CJK SC", sans-serif;
+/* Doubled class: leaflet.css loads later with the map and would put Helvetica back. */
+.leaflet-container.leaflet-container {
+  font-family: theme('fontFamily.sans');
+  font-size: 0.75rem;
+  line-height: 1.5;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1525,8 +1676,10 @@ details[open] .faq-pm::after {
   border-radius: 6px;
   box-shadow: 0 2px 6px rgba(29, 25, 21, 0.28);
   color: white;
-  font: 700 10.5px/1 "Be Vietnam Pro", Inter, sans-serif;
-  letter-spacing: -0.01em;
+  /* Off-scale: leg numbers share the map with the route, 11px keeps the badge off the streets. */
+  font-size: 11px; /* off-scale: a leg number inside a 22px map badge */
+  font-weight: 700;
+  line-height: 1;
 }
 
 .trip-leg-dir {
@@ -1540,7 +1693,7 @@ details[open] .faq-pm::after {
 
 .trip-leg-dir-arrow {
   display: inline-block;
-  font-size: 10px;
+  font-size: 10px; /* off-scale: an arrow glyph, not text */
   line-height: 1;
   text-shadow:
     -1px 0 0 #fff,
@@ -1561,19 +1714,27 @@ details[open] .faq-pm::after {
 
 .trip-map-leaflet.leaflet-container .leaflet-control-attribution {
   background-color: white;
-  font-size: 0.625rem;
+  font-size: 0.625rem; /* off-scale: the licence line must stay whole without covering the map */
   line-height: 1.5;
+  font-family: 'Helvetica Neue', Arial, sans-serif; /* narrower than Be Vietnam Pro: one line on a phone */
   letter-spacing: -0.025em;
   padding-inline: 2px;
 }
 
-@media (width < 768px) {
+@media (width < 48em) {
   .trip-itinerary-grid:has([data-map-mode]) {
     grid-template-rows: min(32svh, 43%) minmax(0, 1fr);
   }
 
   .trip-itinerary-grid:has([data-map-mode="overview"]) {
     grid-template-rows: min(48svh, 65%) minmax(0, 1fr);
+  }
+
+  /* Browser text at 200% on a phone: the map row must fit its own two-line header. */
+  @media (width < 19em) {
+    .trip-itinerary-grid:has([data-map-mode]) {
+      grid-template-rows: 15rem minmax(0, 1fr);
+    }
   }
 
   .trip-itinerary-map:has([data-map-mode]) {
@@ -1597,4 +1758,27 @@ details[open] .faq-pm::after {
   background: rgba(29, 25, 21, 0.48);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* ---------- Type rules that must win over utilities ---------- */
+.tabular-nums {
+  font-family: 'Be Vietnam Pro Digits', theme('fontFamily.sans');
+}
+
+/* Stacked marks (Ẩ, Ễ, Ộ) rise 1.15em, above the line box. Clip a shortened line sideways only,
+   so the mark on its first capital stays whole. Browsers without overflow: clip keep Tailwind's rule. */
+@supports (overflow-x: clip) {
+  .truncate {
+    min-width: 0;
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+}
+
+/* Below 16px iOS zooms the page when a field takes focus. Covers landscape phones and tablets,
+   where the sm: step would already apply. */
+@media (pointer: coarse) {
+  html:root :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range']) {
+    font-size: max(1rem, 16px); /* off-scale: base size with a hard floor, or iOS zooms on focus */
+  }
 }

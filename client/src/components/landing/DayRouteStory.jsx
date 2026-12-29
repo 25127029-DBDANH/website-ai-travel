@@ -92,11 +92,11 @@ export default function DayRouteStory({ catalogPlaces }) {
   const [unitsPerPixel, setUnitsPerPixel] = useState(1);
 
   const [compactMap, setCompactMap] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 820px)').matches : false
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 51.25em)').matches : false
   );
-  const [narrowMap, setNarrowMap] = useState(() => typeof window !== 'undefined' && window.matchMedia('(width < 640px)').matches);
+  const [narrowMap, setNarrowMap] = useState(() => typeof window !== 'undefined' && window.matchMedia('(width < 40em)').matches);
   const followVehicle = narrowMap && !reduced;
-  const [desktopMap, setDesktopMap] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1024px)').matches);
+  const [desktopMap, setDesktopMap] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 64em)').matches);
   const [mapCollapsed, setMapCollapsed] = useState(false);
   const [shouldLoadMap, setShouldLoadMap] = useState(false);
   const [liveProjection, setLiveProjection] = useState(null);
@@ -128,9 +128,9 @@ export default function DayRouteStory({ catalogPlaces }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(max-width: 820px)');
-    const narrow = window.matchMedia('(width < 640px)');
-    const desktop = window.matchMedia('(min-width: 1024px)');
+    const mq = window.matchMedia('(max-width: 51.25em)');
+    const narrow = window.matchMedia('(width < 40em)');
+    const desktop = window.matchMedia('(min-width: 64em)');
     const onChange = () => {
       setNarrowMap(narrow.matches);
       setCompactMap(mq.matches);
@@ -263,9 +263,9 @@ export default function DayRouteStory({ catalogPlaces }) {
   const pinInnerR = overlayGeometry.isPixelSpace ? (compactMap ? 11 : 12.8) : 14;
   const pinTextClass = overlayGeometry.isPixelSpace
     ? compactMap
-      ? 'pointer-events-none text-[11.5px] font-extrabold select-none'
-      : 'pointer-events-none text-[13px] font-extrabold select-none'
-    : 'pointer-events-none text-[16px] font-extrabold select-none';
+      ? 'pointer-events-none text-xs font-extrabold select-none'
+      : 'pointer-events-none text-sm font-extrabold select-none'
+    : 'pointer-events-none text-base font-extrabold select-none';
   const pinTextY = overlayGeometry.isPixelSpace ? (compactMap ? 4 : 4.5) : 5.5;
   const casingWidth = overlayGeometry.isPixelSpace ? (compactMap ? 7 : 8.5) : 9.5;
   const dashWidth = overlayGeometry.isPixelSpace ? (compactMap ? 2.6 : 3.2) : 3.5;
@@ -285,14 +285,14 @@ export default function DayRouteStory({ catalogPlaces }) {
           <div className="rounded-2xl border-2 border-vn-lacquer/80 bg-vn-paper-hi/[0.95] px-5 py-4 shadow-[0_18px_38px_-18px_rgba(29,25,21,0.55)] sm:px-7 sm:py-5">
             <h2
               id="day-route-heading"
-              className="editorial-h2 text-[clamp(32px,6vw,54px)] text-vn-ink"
+              className="editorial-h2 text-display text-vn-ink max-[19em]:text-headline"
             >
               {t('landing.day.title')}{' '}
-              <em className="not-italic text-vn-lacquer-deep tabular-nums">
+              <em className="not-italic text-vn-lacquer-deep">
                 {t('landing.day.titleAccent', { amount: roundedDayTotal })}
               </em>
             </h2>
-            <p className="mt-3.5 max-w-[46ch] text-[17px] leading-[1.6] text-vn-ink-2">
+            <p className="mt-3.5 max-w-[46ch] text-base leading-relaxed text-vn-ink-2">
               {t('landing.day.lead')}
             </p>
           </div>
@@ -305,20 +305,20 @@ export default function DayRouteStory({ catalogPlaces }) {
           className="sticky top-[60px] z-10 -mx-4 border-b border-vn-rule/80 bg-vn-paper-hi px-4 py-1.5 shadow-[0_10px_24px_-16px_rgba(29,25,21,0.45)] sm:top-[68px] lg:top-[88px] lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mx-0 lg:self-start lg:border-b-0 lg:bg-transparent lg:p-0 lg:shadow-none"
         >
           <div className="rounded-2xl border border-vn-rule bg-vn-map p-2 shadow-[0_22px_48px_-24px_rgba(29,25,21,0.58)] sm:rounded-[20px] sm:p-4">
-            <div className={cn('flex items-center justify-between gap-2 px-1', !mapCollapsed && 'pb-1.5 sm:pb-2.5')}>
+            <div className={cn('flex flex-wrap items-center justify-between gap-2 px-1', !mapCollapsed && 'pb-1.5 sm:pb-2.5')}>
               {mapCollapsed ? (
-                <p className="m-0 flex min-w-0 items-center gap-1.5 text-[13px] font-bold text-vn-ink tabular-nums lg:hidden">
-                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-vn-lacquer-deep text-[11px] font-extrabold text-white">
+                <p className="m-0 flex min-w-0 items-center gap-1.5 text-sm font-bold text-vn-ink tabular-nums lg:hidden">
+                  <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-vn-lacquer-deep text-xs font-extrabold text-white">
                     {activeIdx + 1}
                   </span>
                   <span className="truncate">{lang === 'vi' ? currentStop.nameVi : currentStop.nameEn}</span>
                   <span className="shrink-0 text-vn-lacquer-deep">· {formatLandingVnd(currentStop.cumTotal, lang)}</span>
                 </p>
               ) : null}
-              <strong className={cn('truncate text-[13.5px] font-bold text-vn-ink sm:text-[15px]', mapCollapsed && 'hidden lg:inline')}>
+              <strong className={cn('min-w-0 flex-[1_1_5rem] truncate text-sm font-bold text-vn-ink sm:text-base lg:flex-initial', mapCollapsed && 'hidden lg:inline')}>
                 {t('landing.day.mapTitle')}
               </strong>
-              <span className="hidden text-[13.5px] font-medium text-vn-muted tabular-nums lg:inline">
+              <span className="hidden text-sm font-medium text-vn-muted tabular-nums lg:inline">
                 {t('landing.day.mapStats', {
                   count: dayRoute.stops.length,
                   km: formatLandingKm(dayRoute.totalKm, lang)
@@ -332,7 +332,7 @@ export default function DayRouteStory({ catalogPlaces }) {
                 aria-expanded={!mapCollapsed}
                 aria-controls="day-route-map-panel"
                 onClick={() => setMapCollapsed((v) => !v)}
-                className="-my-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 touch-manipulation select-none items-center justify-center rounded-full border border-vn-rule bg-white px-3 text-[12px] font-bold text-vn-ink transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer lg:hidden"
+                className="-my-1 inline-flex min-h-[44px] min-w-[44px] shrink-0 touch-manipulation select-none items-center justify-center rounded-full border border-vn-rule bg-white px-3 text-xs font-bold text-vn-ink transition-[background-color,border-color,transform] duration-150 active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer lg:hidden"
               >
                 {t(mapCollapsed ? 'landing.day.expandMap' : 'landing.day.collapseMap')}
               </button>
@@ -476,7 +476,7 @@ export default function DayRouteStory({ catalogPlaces }) {
 
               <RouteVehiclePicker group={group} model={model} onSelect={selectVehicle} />
 
-              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-1 text-[12px] text-vn-ink-2">
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 px-1 text-xs text-vn-ink-2">
                 <span className="hidden sm:inline">
                   {tilesUnavailable ? t('landing.day.tilesFallback') : t('landing.day.legendRoute')}
                 </span>
@@ -494,38 +494,38 @@ export default function DayRouteStory({ catalogPlaces }) {
                 </a>
               </div>
 
-              <dl className="mt-1 grid grid-cols-[0.72fr_0.94fr_1.06fr_1.28fr] gap-1.5 sm:mt-2 sm:grid-cols-4 sm:gap-2">
+              <dl className="mt-1 grid grid-cols-[0.72fr_0.94fr_1.06fr_1.28fr] gap-1.5 max-[19em]:grid-cols-2 sm:mt-2 sm:grid-cols-4 sm:gap-2">
                 <div className="min-w-0 rounded-xl bg-white px-2 py-1.5 sm:px-3 sm:py-2.5">
-                  <dt className="truncate text-[10px] font-bold uppercase tracking-[0.05em] text-vn-muted sm:text-[11.5px]">
+                  <dt className="truncate text-xs font-bold uppercase tracking-caps text-vn-muted">
                     {t('landing.day.meterStop')}
                   </dt>
-                  <dd className="mt-0.5 whitespace-nowrap text-[13px] font-extrabold leading-tight text-vn-ink tabular-nums sm:mt-1 sm:text-[19px]">
+                  <dd className="mt-0.5 whitespace-nowrap text-sm font-extrabold leading-tight text-vn-ink tabular-nums sm:mt-1 sm:text-xl">
                     {activeIdx + 1}/{dayRoute.stops.length}
                   </dd>
                 </div>
                 <div className="min-w-0 rounded-xl bg-white px-2 py-1.5 sm:px-3 sm:py-2.5">
-                  <dt className="truncate text-[10px] font-bold uppercase tracking-[0.05em] text-vn-muted sm:text-[11.5px]">
+                  <dt className="truncate text-xs font-bold uppercase tracking-caps text-vn-muted">
                     {t('landing.day.meterKm')}
                   </dt>
-                  <dd className="mt-0.5 whitespace-nowrap text-[13px] font-extrabold leading-tight text-vn-ink tabular-nums sm:mt-1 sm:text-[19px]">
+                  <dd className="mt-0.5 whitespace-nowrap text-sm font-extrabold leading-tight text-vn-ink tabular-nums sm:mt-1 sm:text-xl">
                     {formatLandingKm(currentStop.cumKm, lang)} km
                   </dd>
                 </div>
                 <div className="min-w-0 rounded-xl bg-white px-2 py-1.5 sm:px-3 sm:py-2.5">
-                  <dt className="truncate text-[10px] font-bold uppercase tracking-[0.05em] text-vn-muted sm:text-[11.5px]">
+                  <dt className="truncate text-xs font-bold uppercase tracking-caps text-vn-muted">
                     {t('landing.day.meterRide')}
                   </dt>
-                  <dd className="mt-0.5 whitespace-nowrap text-[13px] font-extrabold leading-tight text-vn-ink tabular-nums sm:mt-1 sm:text-[19px]">
+                  <dd className="mt-0.5 whitespace-nowrap text-sm font-extrabold leading-tight text-vn-ink tabular-nums sm:mt-1 sm:text-xl">
                     {formatLandingVnd(currentStop.cumRide, lang)}
                   </dd>
                 </div>
                 <div className="min-w-0 rounded-xl bg-white px-2 py-1.5 sm:px-3 sm:py-2.5">
-                  <dt className="truncate text-[10px] font-bold uppercase tracking-[0.05em] text-vn-muted sm:text-[11.5px]">
+                  <dt className="truncate text-xs font-bold uppercase tracking-caps text-vn-muted">
                     {t('landing.day.meterTotal')}
                   </dt>
                   <dd
                     data-route-total="true"
-                    className="mt-0.5 whitespace-nowrap text-[13px] font-extrabold leading-tight text-vn-lacquer-deep tabular-nums sm:mt-1 sm:text-[19px]"
+                    className="mt-0.5 whitespace-nowrap text-sm font-extrabold leading-tight text-vn-lacquer-deep tabular-nums sm:mt-1 sm:text-xl"
                   >
                     {formatLandingVnd(currentStop.cumTotal, lang)}
                   </dd>
@@ -561,7 +561,7 @@ export default function DayRouteStory({ catalogPlaces }) {
                   aria-labelledby={`day-name-${idx}`}
                   {...triggerProps(stop, `card-${idx}`)}
                   className={cn(
-                    'grid w-full grid-cols-[auto_1fr] items-center gap-x-4 rounded-xl border bg-white p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer',
+                    'grid w-full grid-cols-[auto_1fr] items-center gap-x-4 max-[19em]:grid-cols-1 rounded-xl border bg-white p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer',
                     isActive ? 'border-vn-lacquer' : 'border-vn-rule'
                   )}
                 >

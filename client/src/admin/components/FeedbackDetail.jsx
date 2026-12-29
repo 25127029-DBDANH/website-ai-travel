@@ -116,7 +116,7 @@ export default function FeedbackDetail({ row, edits, onEdit, onClose, onSaved })
           ) : null}
           {row.other_detail ? (
             <div>
-              <p className="mb-1 text-xs font-semibold text-vn-ink-2">{ta('admin.feedback.detail.other')}</p>
+              <p className="mb-1 text-xs font-medium text-vn-ink-2">{ta('admin.feedback.detail.other')}</p>
               <p className="whitespace-pre-wrap break-words rounded-xl bg-vn-paper px-4 py-3 text-base text-vn-ink">
                 {row.other_detail}
               </p>

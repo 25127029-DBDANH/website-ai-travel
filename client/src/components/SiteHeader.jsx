@@ -102,7 +102,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(min-width: 641px)');
+    const mq = window.matchMedia('(min-width: 40.0625em)');
     const onChange = (event) => {
       if (event.matches && mobileDialogRef.current?.open) {
         closeMobileMenu({ restoreFocus: false });
@@ -138,7 +138,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const activePillClass = 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep';
 
   const navLinkClass =
-    'relative inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-2 text-[13px] font-medium text-vn-ink-2 transition-colors duration-150 md:px-2.5 lg:px-3.5 lg:text-[15px] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-vn-paper-2/70 [@media(hover:hover)_and_(pointer:fine)]:hover:text-vn-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer';
+    'relative inline-flex min-h-[44px] items-center whitespace-nowrap rounded-full px-2 text-sm font-medium text-vn-ink-2 transition-colors duration-150 md:px-2.5 lg:px-3.5 lg:text-base [@media(hover:hover)_and_(pointer:fine)]:hover:bg-vn-paper-2/70 [@media(hover:hover)_and_(pointer:fine)]:hover:text-vn-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vn-lacquer';
 
   const navLinkActiveClass =
     "bg-vn-lacquer/10 font-bold text-vn-lacquer-deep after:pointer-events-none after:absolute after:inset-x-3 after:bottom-1.5 after:h-[2px] after:rounded-full after:bg-vn-lacquer after:content-['']";
@@ -151,7 +151,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
 
   const isPlusPlan = normalizePlanCode(plan) === 'plus';
   const planBadgeClass = cn(
-    'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold leading-none',
+    'shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none',
     isPlusPlan ? 'bg-vn-lacquer text-white' : 'bg-vn-paper-2 text-vn-ink'
   );
 
@@ -161,7 +161,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
       alt={t('brand.name')}
       width="320"
       height="82"
-      className="h-auto w-[96px] min-[390px]:w-[112px] min-[641px]:w-[96px] lg:w-[152px]"
+      className="h-auto w-[96px] min-[24.375em]:w-[112px] min-[40.0625em]:w-[96px] lg:w-[152px]"
     />
   );
 
@@ -169,7 +169,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
     'inline-flex min-h-[44px] min-w-[44px] shrink-0 touch-manipulation select-none items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vn-lacquer';
 
   const ctaClass =
-    'btn-lacquer !min-h-[44px] whitespace-nowrap !px-3 !py-2 !text-[13px] min-[390px]:!px-3.5 min-[641px]:!px-3 md:!px-4 md:!text-[14px] lg:!px-5';
+    'btn-lacquer !min-h-[44px] whitespace-nowrap !px-3 !py-2 !text-sm max-[19em]:!px-2 min-[24.375em]:!px-3.5 min-[40.0625em]:!px-3 md:!px-4 md:!text-sm lg:!px-5';
 
   const ctaContent = (
     <>
@@ -194,7 +194,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
         {t('landing.nav.skip')}
       </a>
 
-      <div className="quick-header mx-auto flex min-h-[60px] max-w-[1240px] items-center justify-between gap-2 px-3 min-[641px]:min-h-[68px] min-[641px]:gap-2.5 min-[641px]:px-3 md:gap-4 md:px-6 lg:px-10">
+      <div className="quick-header mx-auto flex min-h-[60px] max-w-[1240px] items-center justify-between gap-2 px-3 max-[19em]:gap-1 max-[19em]:px-2 min-[40.0625em]:min-h-[68px] min-[40.0625em]:gap-2.5 min-[40.0625em]:px-3 md:gap-4 md:px-6 lg:px-10">
         <div className="flex min-w-0 items-center gap-2 md:gap-4 lg:gap-7">
           {isLanding ? (
             <a href="#top" aria-label={t('brand.name')} className={logoLinkClass}>
@@ -208,7 +208,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
 
           <nav
             aria-label={t('landing.nav.main')}
-            className="hidden items-center gap-0.5 min-[641px]:flex md:gap-1.5 lg:gap-2"
+            className="hidden items-center gap-0.5 min-[40.0625em]:flex md:gap-1.5 lg:gap-2"
           >
             <Link
               to="/trips"
@@ -254,7 +254,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
           </div>
 
           {!loading && user ? (
-            <div className="hidden items-center gap-1.5 min-[641px]:flex">
+            <div className="hidden items-center gap-1.5 min-[40.0625em]:flex">
               <Link
                 to="/settings"
                 title={t('auth.settings')}
@@ -276,14 +276,14 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                 title={t('auth.signOut')}
                 className={cn(pillClass, 'w-[44px] px-0')}
               >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           ) : !loading ? (
             <button
               type="button"
               onClick={() => openAuth('login')}
-              className={cn(pillClass, 'hidden whitespace-nowrap px-3.5 min-[641px]:inline-flex')}
+              className={cn(pillClass, 'hidden whitespace-nowrap px-3.5 min-[40.0625em]:inline-flex')}
             >
               <LogIn className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('auth.signIn')}</span>
@@ -299,14 +299,14 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
             aria-label={mobileMenuOpen ? t('nav.menuClose') : t('nav.menuOpen')}
             className={cn(
               pillClass,
-              'w-[44px] px-0 min-[641px]:hidden',
+              'w-[44px] px-0 min-[40.0625em]:hidden',
               mobileMenuOpen && 'border-vn-lacquer text-vn-lacquer-deep'
             )}
           >
             {mobileMenuOpen ? (
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-5 w-5 shrink-0" aria-hidden="true" />
             ) : (
-              <Menu className="h-5 w-5" aria-hidden="true" />
+              <Menu className="h-5 w-5 shrink-0" aria-hidden="true" />
             )}
           </button>
         </div>

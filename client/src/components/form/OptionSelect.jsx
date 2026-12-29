@@ -169,7 +169,7 @@ export default function OptionSelect({
           {TriggerIcon ? (
             <TriggerIcon className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
           ) : currentOption?.symbol ? (
-            <span aria-hidden="true" className="shrink-0 font-bold text-vn-lacquer-deep">
+            <span aria-hidden="true" className="shrink-0 font-semibold text-vn-lacquer-deep">
               {currentOption.symbol}
             </span>
           ) : null}
@@ -177,7 +177,7 @@ export default function OptionSelect({
             {currentOption ? currentOption.triggerLabel || currentOption.label : placeholder}
           </span>
           {currentOption?.badge ? (
-            <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-px text-[10px] font-bold text-emerald-800">
+            <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-px text-xs font-semibold text-emerald-800">
               {currentOption.badge}
             </span>
           ) : null}
@@ -229,7 +229,7 @@ export default function OptionSelect({
                   'flex min-h-11 select-none items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-100',
                   option.disabled ? 'cursor-not-allowed text-vn-muted opacity-55' : 'cursor-pointer',
                   isSelected
-                    ? 'bg-vn-lacquer/10 font-bold text-vn-lacquer-deep'
+                    ? 'bg-vn-lacquer/10 font-semibold text-vn-lacquer-deep'
                     : !option.disabled && 'text-vn-ink',
                   isActive && !isSelected && !option.disabled && 'bg-vn-paper-2/80',
                   isActive && isSelected && 'ring-1 ring-vn-lacquer-soft'
@@ -239,14 +239,14 @@ export default function OptionSelect({
                   {OptIcon ? (
                     <OptIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   ) : option.symbol ? (
-                    <span aria-hidden="true" className="w-6 shrink-0 text-center text-xs font-bold text-vn-ink-2">
+                    <span aria-hidden="true" className="w-6 shrink-0 text-center text-xs font-semibold text-vn-ink-2">
                       {option.symbol}
                     </span>
                   ) : null}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{option.label}</span>
                     {option.description ? (
-                      <span className="block truncate text-[11px] font-normal text-vn-ink-2">
+                      <span className="block truncate text-xs font-normal text-vn-ink-2">
                         {option.description}
                       </span>
                     ) : null}
@@ -254,7 +254,7 @@ export default function OptionSelect({
                 </span>
                 <span className="inline-flex shrink-0 items-center gap-1.5">
                   {option.badge ? (
-                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-px text-[10px] font-bold text-emerald-800">
+                    <span className="rounded-full border border-emerald-200 bg-emerald-50 px-1.5 py-px text-xs font-semibold text-emerald-800">
                       {option.badge}
                     </span>
                   ) : null}

@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useAdminI18n } from '../hooks/useAdminI18n.js';
 import {
   formatAdminCurrency,
@@ -21,6 +21,28 @@ const SOURCE_PALETTE = [
   '#5C5046'  // vn-muted
 ];
 
+// Draws the chart at the width it really has. A fixed viewBox stretched to the card shrank the
+// 12px axis labels to about 7px on a phone and blew them up to 24px on a wide screen.
+// Dividing by the root font size keeps the labels growing with the browser's text size.
+function useChartWidth(fallback) {
+  const [width, setWidth] = useState(fallback);
+  const observerRef = useRef(null);
+  const ref = useCallback((node) => {
+    observerRef.current?.disconnect();
+    observerRef.current = null;
+    if (!node || typeof ResizeObserver === 'undefined') return;
+    const measure = () => {
+      const textScale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+      const next = Math.round(node.clientWidth / textScale);
+      if (next > 0) setWidth(next);
+    };
+    measure();
+    observerRef.current = new ResizeObserver(measure);
+    observerRef.current.observe(node);
+  }, []);
+  return [ref, width];
+}
+
 export function ChartCard({ title, description, legend = null, readout = null, loading = false, children }) {
   return (
     <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
@@ -28,7 +50,7 @@ export function ChartCard({ title, description, legend = null, readout = null, l
         <div className="min-w-0">
           <h2 className="font-display text-base font-bold text-vn-ink">{title}</h2>
           {description ? (
-            <p className="mt-0.5 text-xs text-vn-muted">{description}</p>
+            <p className="mt-0.5 text-sm text-vn-muted">{description}</p>
           ) : null}
         </div>
         {legend}
@@ -63,22 +85,23 @@ export function ActivityTrendChart({ series = [], loading = false }) {
   const titleId = useId();
   const [activeIndex, setActiveIndex] = useState(null);
   const [showTable, setShowTable] = useState(false);
+  const [chartRef, chartWidth] = useChartWidth(640);
 
   const geom = useMemo(
     () =>
       buildLineSeriesGeometry(series, ['new_users', 'trips'], {
-        width: 640,
+        width: chartWidth,
         height: 224,
         padding: { top: 16, right: 16, bottom: 32, left: 46 }
       }),
-    [series]
+    [series, chartWidth]
   );
 
   const activePoint =
     activeIndex !== null && series[activeIndex] ? series[activeIndex] : series[series.length - 1] || null;
 
   const legend = (
-    <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-vn-ink-2">
+    <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-vn-ink-2">
       <span className="inline-flex items-center gap-1.5">
         <svg width="18" height="8" aria-hidden="true">
           <line x1="0" y1="4" x2="18" y2="4" stroke="#C0392B" strokeWidth="2.5" />
@@ -121,7 +144,7 @@ export function ActivityTrendChart({ series = [], loading = false }) {
         <p className="py-12 text-center text-sm text-vn-muted">{ta('admin.overview.chart.noData')}</p>
       ) : (
         <>
-          <figure className="m-0">
+          <figure ref={chartRef} className="m-0">
             <svg
               viewBox={`0 0 ${geom.width} ${geom.height}`}
               role="img"
@@ -146,7 +169,7 @@ export function ActivityTrendChart({ series = [], loading = false }) {
                     y={tick.y + 4}
                     textAnchor="end"
                     fill="#5C5046"
-                    fontSize="11"
+                    fontSize="12"
                   >
                     {formatCompactNumber(tick.value, lang)}
                   </text>
@@ -160,7 +183,7 @@ export function ActivityTrendChart({ series = [], loading = false }) {
                   y={geom.height - 8}
                   textAnchor="middle"
                   fill="#5C5046"
-                  fontSize="11"
+                  fontSize="12"
                 >
                   {formatAdminShortDate(tick.date, lang)}
                 </text>
@@ -260,7 +283,7 @@ export function ActivityTrendChart({ series = [], loading = false }) {
           <div className={showTable ? 'mt-3 max-h-56 overflow-y-auto rounded-xl border border-vn-rule' : 'sr-only'}>
             <table className="w-full border-collapse text-left text-xs">
               <caption className="sr-only">{ta('admin.overview.chart.activityTitle')}</caption>
-              <thead className="border-b border-vn-rule bg-vn-paper font-bold text-vn-ink-2">
+              <thead className="border-b border-vn-rule bg-vn-paper font-semibold text-vn-ink-2">
                 <tr>
                   <th scope="col" className="px-3 py-2">{ta('admin.overview.chart.colDate')}</th>
                   <th scope="col" className="px-3 py-2 text-right">{ta('admin.overview.chart.seriesNewUsers')}</th>
@@ -289,15 +312,16 @@ export function RevenueBarChart({ series = [], loading = false }) {
   const titleId = useId();
   const [activeIndex, setActiveIndex] = useState(null);
   const [showTable, setShowTable] = useState(false);
+  const [chartRef, chartWidth] = useChartWidth(640);
 
   const geom = useMemo(
     () =>
       buildBarChartGeometry(series, 'revenue_vnd', {
-        width: 640,
+        width: chartWidth,
         height: 224,
         padding: { top: 16, right: 16, bottom: 32, left: 56 }
       }),
-    [series]
+    [series, chartWidth]
   );
 
   const activeBar =
@@ -327,7 +351,7 @@ export function RevenueBarChart({ series = [], loading = false }) {
         <p className="py-12 text-center text-sm text-vn-muted">{ta('admin.overview.chart.noData')}</p>
       ) : (
         <>
-          <figure className="m-0">
+          <figure ref={chartRef} className="m-0">
             <svg
               viewBox={`0 0 ${geom.width} ${geom.height}`}
               role="img"
@@ -352,7 +376,7 @@ export function RevenueBarChart({ series = [], loading = false }) {
                     y={tick.y + 4}
                     textAnchor="end"
                     fill="#5C5046"
-                    fontSize="11"
+                    fontSize="12"
                   >
                     {formatCompactNumber(tick.value, lang)}
                   </text>
@@ -366,7 +390,7 @@ export function RevenueBarChart({ series = [], loading = false }) {
                   y={geom.height - 8}
                   textAnchor="middle"
                   fill="#5C5046"
-                  fontSize="11"
+                  fontSize="12"
                 >
                   {formatAdminShortDate(tick.date, lang)}
                 </text>
@@ -421,7 +445,7 @@ export function RevenueBarChart({ series = [], loading = false }) {
           <div className={showTable ? 'mt-3 max-h-56 overflow-y-auto rounded-xl border border-vn-rule' : 'sr-only'}>
             <table className="w-full border-collapse text-left text-xs">
               <caption className="sr-only">{ta('admin.overview.chart.revenueTitle')}</caption>
-              <thead className="border-b border-vn-rule bg-vn-paper font-bold text-vn-ink-2">
+              <thead className="border-b border-vn-rule bg-vn-paper font-semibold text-vn-ink-2">
                 <tr>
                   <th scope="col" className="px-3 py-2">{ta('admin.overview.chart.colDate')}</th>
                   <th scope="col" className="px-3 py-2 text-right">{ta('admin.overview.chart.seriesRevenue')}</th>
@@ -449,10 +473,11 @@ export function AiSourceChart({ sourceMap = {}, loading = false }) {
   const { ta, lang } = useAdminI18n();
   const titleId = useId();
   const [showTable, setShowTable] = useState(false);
+  const [chartRef, chartWidth] = useChartWidth(560);
 
   const dist = useMemo(() => buildSourceDistribution(sourceMap), [sourceMap]);
   const rowHeight = 36;
-  const svgHeight = Math.max(80, dist.items.length * rowHeight + 12);
+  const svgHeight = dist.items.length * rowHeight + 12;
 
   return (
     <ChartCard
@@ -471,9 +496,9 @@ export function AiSourceChart({ sourceMap = {}, loading = false }) {
         <p className="py-10 text-center text-sm text-vn-muted">{ta('admin.overview.chart.noData')}</p>
       ) : (
         <>
-          <figure className="m-0">
+          <figure ref={chartRef} className="m-0">
             <svg
-              viewBox={`0 0 560 ${svgHeight}`}
+              viewBox={`0 0 ${chartWidth} ${svgHeight}`}
               role="img"
               aria-labelledby={titleId}
               className="h-auto w-full"
@@ -481,8 +506,8 @@ export function AiSourceChart({ sourceMap = {}, loading = false }) {
               <title id={titleId}>{ta('admin.overview.chart.aiSourceTitle')}</title>
               {dist.items.map((item, idx) => {
                 const y = idx * rowHeight + 8;
-                const barTrackX = 128;
-                const barTrackW = 310;
+                const barTrackX = Math.min(128, Math.round(chartWidth * 0.36));
+                const barTrackW = Math.max(24, chartWidth - barTrackX - 104);
                 const barW = Math.max(4, Math.round(item.barRatio * barTrackW));
                 const color = SOURCE_PALETTE[idx % SOURCE_PALETTE.length];
                 return (
@@ -543,7 +568,7 @@ export function AiSourceChart({ sourceMap = {}, loading = false }) {
           <div className={showTable ? 'mt-3 overflow-x-auto rounded-xl border border-vn-rule' : 'sr-only'}>
             <table className="w-full border-collapse text-left text-xs">
               <caption className="sr-only">{ta('admin.overview.chart.aiSourceTitle')}</caption>
-              <thead className="border-b border-vn-rule bg-vn-paper font-bold text-vn-ink-2">
+              <thead className="border-b border-vn-rule bg-vn-paper font-semibold text-vn-ink-2">
                 <tr>
                   <th scope="col" className="px-3 py-2">{ta('admin.overview.chart.colSource')}</th>
                   <th scope="col" className="px-3 py-2 text-right">{ta('admin.overview.chart.colCount')}</th>

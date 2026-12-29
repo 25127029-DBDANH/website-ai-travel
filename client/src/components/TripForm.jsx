@@ -585,7 +585,7 @@ export default function TripForm({ focusTrigger = 0 } = {}) {
             </motion.div>
 
             {formError && (
-              <p id="trip-form-error" role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              <p id="trip-form-error" role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm font-semibold text-rose-700">
                 {formError}
               </p>
             )}

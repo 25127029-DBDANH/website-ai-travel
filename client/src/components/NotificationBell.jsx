@@ -36,7 +36,7 @@ import {
   localizeNotificationItem
 } from '../lib/notifications.js';
 
-const MOBILE_QUERY = '(max-width: 640px)';
+const MOBILE_QUERY = '(max-width: 40em)';
 const PANEL_WIDTH = 380;
 const EDGE_GAP = 12;
 
@@ -100,10 +100,10 @@ function AiStatusRow({ aiStatus, now, lang, t }) {
     <div className={cn('mx-3 mt-3 flex items-start gap-3 rounded-2xl border p-3', tone.box)}>
       <tone.Icon aria-hidden="true" className={cn('mt-0.5 h-4 w-4 shrink-0', tone.icon)} />
       <div className="min-w-0 break-words text-sm">
-        <p className="text-xs font-bold uppercase tracking-[0.12em] text-vn-muted">
+        <p className="text-xs font-semibold text-vn-muted">
           {t('notifications.ai.label', { model })}
         </p>
-        <p className="mt-0.5 font-semibold text-vn-ink">{t(`notifications.ai.${aiStatus.state}`, { model })}</p>
+        <p className="mt-0.5 font-medium text-vn-ink">{t(`notifications.ai.${aiStatus.state}`, { model })}</p>
         {since ? (
           <p className="mt-0.5 text-xs text-vn-ink-2">{t('notifications.ai.since', { time: since })}</p>
         ) : null}
@@ -137,7 +137,7 @@ function NotificationItem({ item, now, lang, t, onSelect }) {
           <Icon className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
-          <span className={cn('block break-words text-sm text-vn-ink', item.read ? 'font-medium' : 'font-bold')}>
+          <span className={cn('block break-words text-sm text-vn-ink', item.read ? 'font-medium' : 'font-semibold')}>
             {title}
           </span>
           {body ? (
@@ -203,7 +203,7 @@ function PanelBody({ notifications, now, lang, t, onSelect }) {
       {status !== 'loading' && items.length === 0 && status !== 'error' ? (
         <div className="flex flex-col items-center px-6 py-10 text-center">
           <BellOff aria-hidden="true" className="h-8 w-8 text-vn-rule" />
-          <p className="mt-3 text-sm font-bold text-vn-ink">{t('notifications.empty.title')}</p>
+          <p className="mt-3 text-sm font-semibold text-vn-ink">{t('notifications.empty.title')}</p>
           <p className="mt-1 text-sm text-vn-muted">{t('notifications.empty.body')}</p>
         </div>
       ) : null}
@@ -214,7 +214,7 @@ function PanelBody({ notifications, now, lang, t, onSelect }) {
           <section key={group} aria-labelledby={headingId} className="px-1 pt-3">
             <h3
               id={headingId}
-              className="flex items-center gap-1.5 px-3 pb-1 text-xs font-bold uppercase tracking-[0.12em] text-vn-muted"
+              className="flex items-center gap-1.5 px-3 pb-1 text-xs font-semibold text-vn-muted"
             >
               <GroupIcon aria-hidden="true" className="h-3.5 w-3.5" />
               {t(`notifications.group.${group}`)}
@@ -230,7 +230,7 @@ function PanelBody({ notifications, now, lang, t, onSelect }) {
       {hasMore && items.length > 0 ? (
         <p className="px-4 pb-1 pt-4 text-xs text-vn-muted">{t('notifications.latestOnly', { count: PAGE_SIZE })}</p>
       ) : null}
-      {offline ? <p className="px-4 pb-1 pt-4 text-xs text-vn-muted">{t('notifications.offline')}</p> : null}
+      {offline ? <p className="px-4 pb-1 pt-4 text-sm text-vn-muted">{t('notifications.offline')}</p> : null}
       <div className="h-3" aria-hidden="true" />
     </>
   );
@@ -351,7 +351,7 @@ export default function NotificationBell() {
   const header = (
     <div className="flex shrink-0 items-center justify-between gap-2 border-b border-vn-rule/80 px-4 py-2">
       <div className="min-w-0">
-        <h2 id={titleId} className="font-display text-base font-extrabold text-vn-ink">
+        <h2 id={titleId} className="font-display text-base font-bold text-vn-ink">
           {t('notifications.title')}
         </h2>
         <p className="text-xs text-vn-muted">
@@ -366,7 +366,7 @@ export default function NotificationBell() {
           ref={markAllRef}
           onClick={unreadCount > 0 ? markAllRead : undefined}
           aria-disabled={unreadCount === 0}
-          className="inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-full px-3 text-xs font-bold text-vn-lacquer-deep transition-colors duration-150 ease-out-strong hover:bg-vn-lacquer/10 aria-disabled:cursor-not-allowed aria-disabled:text-vn-muted/60 aria-disabled:hover:bg-transparent"
+          className="inline-flex min-h-[2.75rem] items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-vn-lacquer-deep transition-colors duration-150 ease-out-strong hover:bg-vn-lacquer/10 aria-disabled:cursor-not-allowed aria-disabled:text-vn-muted/60 aria-disabled:hover:bg-transparent"
         >
           <CheckCheck aria-hidden="true" className="h-4 w-4" />
           {t('notifications.markAllRead')}
@@ -444,11 +444,11 @@ export default function NotificationBell() {
           open && 'border-vn-lacquer text-vn-lacquer-deep'
         )}
       >
-        <Bell aria-hidden="true" className="h-4 w-4" />
+        <Bell aria-hidden="true" className="h-4 w-4 shrink-0" />
         {badge ? (
           <span
             aria-hidden="true"
-            className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-vn-lacquer px-1 text-[10px] font-bold leading-none text-white ring-2 ring-vn-paper-hi"
+            className="absolute -right-1 -top-1 grid h-[1.5em] min-w-[1.5em] place-items-center rounded-full bg-vn-lacquer px-1 text-xs font-semibold leading-none text-white ring-2 ring-vn-paper-hi"
           >
             {badge}
           </span>

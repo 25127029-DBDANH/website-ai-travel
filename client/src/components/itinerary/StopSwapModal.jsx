@@ -123,14 +123,14 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
       <div className="space-y-3.5">
         <p className="text-xs text-vn-ink-2">
           {t('itinerary.swap.replacing')}{' '}
-          <strong className="font-semibold text-vn-ink">{item.place_name}</strong>
+          <strong className="font-medium text-vn-ink">{item.place_name}</strong>
           {item.time_slot ? ` (${item.time_slot})` : ''}
         </p>
 
         {swap.fallback && !loading ? (
           <p
             role="status"
-            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900"
           >
             {t('itinerary.swap.fallbackNotice')}
           </p>
@@ -139,7 +139,7 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
         {swap.applyError ? (
           <p
             role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700"
+            className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-medium text-rose-700"
           >
             {swap.applyError}
           </p>
@@ -162,7 +162,7 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
             </>
           ) : swap.listError ? (
             <div className="rounded-xl border border-rose-200 bg-rose-50 p-3">
-              <p role="alert" className="text-xs font-medium text-rose-700">
+              <p role="alert" className="text-sm font-medium text-rose-700">
                 {swap.listError}
               </p>
               <button
@@ -224,18 +224,18 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
                         />
                       )}
                       <div className="min-w-0">
-                        <p className="truncate font-display text-sm font-bold text-vn-ink">
+                        <p className="truncate font-display text-sm font-semibold text-vn-ink">
                           {alt.place_name}
                         </p>
                         {alt.description ? (
                           <p className="line-clamp-1 text-xs text-vn-muted">{alt.description}</p>
                         ) : null}
                         {alt.replacement_reason ? (
-                          <p className="mt-0.5 line-clamp-1 text-[11px] font-medium text-vn-jade-ink">
+                          <p className="mt-0.5 line-clamp-1 text-xs font-medium text-vn-jade-ink">
                             {alt.replacement_reason}
                           </p>
                         ) : null}
-                        <p className="mt-1 text-[11px] font-semibold text-vn-muted">
+                        <p className="mt-1 text-xs font-medium text-vn-muted">
                           {alt.district}
                           {alt.editorial_score ? ` · ★ ${alt.editorial_score}` : ''}
                           {' · '}
@@ -281,7 +281,7 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
                 onKeyDown={handleReasonKeyDown}
                 maxLength={300}
                 placeholder={t('itinerary.swap.reasonPlaceholder')}
-                className="input min-w-[10rem] flex-1 !py-2 text-xs"
+                className="input min-w-[10rem] flex-1 !py-2 text-base sm:text-sm"
               />
               <button
                 type="button"
@@ -301,7 +301,7 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
         ) : null}
 
         {swap.moreError ? (
-          <p role="alert" className="text-xs font-medium text-rose-700">
+          <p role="alert" className="text-sm font-medium text-rose-700">
             {swap.moreError}
           </p>
         ) : null}

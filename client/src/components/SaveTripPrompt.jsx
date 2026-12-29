@@ -20,8 +20,8 @@ export default function SaveTripPrompt({ hasItinerary }) {
           <BookmarkPlus className="h-4 w-4" />
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-vn-ink">{t('savePrompt.title')}</p>
-          <p className="text-[11px] font-medium leading-snug text-vn-ink-2">
+          <p className="text-sm font-semibold text-vn-ink">{t('savePrompt.title')}</p>
+          <p className="text-sm font-medium leading-snug text-vn-ink-2">
             {t('savePrompt.body')}
           </p>
         </div>
@@ -30,7 +30,7 @@ export default function SaveTripPrompt({ hasItinerary }) {
         <button
           type="button"
           onClick={() => openAuth('register')}
-          className="rounded-full bg-vn-lacquer px-3 py-1.5 text-[11px] font-bold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-lacquer-hover active:scale-[0.97]"
+          className="rounded-full bg-vn-lacquer px-3 py-1.5 text-xs font-semibold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-lacquer-hover active:scale-[0.97]"
         >
           {t('savePrompt.cta')}
         </button>
@@ -40,7 +40,7 @@ export default function SaveTripPrompt({ hasItinerary }) {
             skipForever(SKIP_KEY);
             setVisible(false);
           }}
-          className="rounded-full px-2 py-1.5 text-[10.5px] font-semibold text-vn-muted underline-offset-2 transition-[transform,color] duration-200 ease-out-strong hover:text-vn-ink hover:underline active:scale-[0.97]"
+          className="rounded-full px-2 py-1.5 text-xs font-semibold text-vn-muted underline-offset-2 transition-[transform,color] duration-200 ease-out-strong hover:text-vn-ink hover:underline active:scale-[0.97]"
         >
           {t('savePrompt.never')}
         </button>

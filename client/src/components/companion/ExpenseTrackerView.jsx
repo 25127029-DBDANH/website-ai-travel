@@ -225,13 +225,13 @@ export default function ExpenseTrackerView({
   const [editValue, setEditValue] = useState('');
   const [isDesktop, setIsDesktop] = useState(() =>
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-      ? window.matchMedia('(min-width: 768px)').matches
+      ? window.matchMedia('(min-width: 48em)').matches
       : false
   );
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
-    const mq = window.matchMedia('(min-width: 768px)');
+    const mq = window.matchMedia('(min-width: 48em)');
     setIsDesktop(mq.matches);
     const onChange = (event) => setIsDesktop(event.matches);
     mq.addEventListener?.('change', onChange);
@@ -306,7 +306,7 @@ export default function ExpenseTrackerView({
       key: 'companion.expense.cat.otherShort'
     };
     return (
-      <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-bold', badge.className)}>
+      <span className={cn('inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold', badge.className)}>
         {t(badge.key)}
       </span>
     );
@@ -358,7 +358,7 @@ export default function ExpenseTrackerView({
             }}
             className={cn(
               'rounded-xl border border-vn-lacquer bg-vn-paper-hi text-right font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-vn-lacquer-soft/60',
-              mobile ? 'min-h-11 min-w-0 flex-1 px-3 py-2 text-base' : 'w-28 rounded-lg px-2 py-1 text-xs'
+              mobile ? 'min-h-11 min-w-0 flex-1 px-3 py-2 text-base' : 'w-28 rounded-lg px-2 py-1 text-base sm:text-sm'
             )}
             placeholder="0"
             autoFocus={shouldAutoFocusExpenseInput({ mobile, isDesktop })}
@@ -367,8 +367,8 @@ export default function ExpenseTrackerView({
             type="button"
             onClick={() => handleUpdateActual(exp.id, editValue)}
             className={cn(
-              'shrink-0 bg-vn-lacquer font-bold text-white hover:bg-vn-lacquer-hover',
-              mobile ? 'min-h-11 rounded-xl px-3 text-xs' : 'rounded-lg px-2 py-1 text-[11px]'
+              'shrink-0 bg-vn-lacquer font-semibold text-white hover:bg-vn-lacquer-hover',
+              mobile ? 'min-h-11 rounded-xl px-3 text-xs' : 'rounded-lg px-2 py-1 text-xs'
             )}
           >
             {t('common.save')}
@@ -414,14 +414,14 @@ export default function ExpenseTrackerView({
   return (
     <div className="min-w-0 space-y-5 animate-fade-in">
       {memberCount > 1 && (
-        <div className="flex items-center gap-2 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-3 text-xs font-semibold text-vn-ink">
+        <div className="flex items-center gap-2 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-3 text-sm text-vn-ink">
           <Users className="h-4 w-4 shrink-0 text-vn-lacquer-deep" />
           <span>{t('companion.expense.groupNotice', { count: memberCount })}</span>
         </div>
       )}
 
       {items.length > 0 && !hasVisitedStops && (
-        <div className="flex items-center gap-2 rounded-2xl border border-vn-rule bg-vn-paper p-3 text-xs font-medium text-vn-ink-2">
+        <div className="flex items-center gap-2 rounded-2xl border border-vn-rule bg-vn-paper p-3 text-sm text-vn-ink-2">
           <AlertCircle className="h-4 w-4 shrink-0 text-vn-muted" aria-hidden="true" />
           <span>{t('companion.expense.noCheckinNotice')}</span>
         </div>
@@ -431,42 +431,42 @@ export default function ExpenseTrackerView({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Card 1: Ngân sách */}
         <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-vn-muted">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-vn-muted">
             <Wallet className="h-3.5 w-3.5 text-vn-muted" />
             <span>{t('companion.expense.initialBudget')}</span>
           </p>
-          <p className="mt-1 font-display text-2xl font-extrabold text-vn-ink">
+          <p className="mt-1 font-display text-2xl font-bold text-vn-ink">
             {formatVnd(totalBudget, lang)}
           </p>
-          <p className="mt-1 text-[11px] text-vn-muted">
+          <p className="mt-1 text-xs text-vn-muted">
             {t('companion.expense.plannedTotal')}
           </p>
         </div>
 
         {/* Card 2: Thực tế đã chi */}
         <div className="rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-vn-lacquer-deep">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-vn-lacquer-deep">
             <DollarSign className="h-3.5 w-3.5 text-vn-lacquer-deep" />
             <span>{t('companion.expense.actualSpent')}</span>
           </p>
-          <p className="mt-1 font-display text-2xl font-extrabold text-vn-ink-2">
+          <p className="mt-1 font-display text-2xl font-bold text-vn-ink-2">
             {formatVnd(totalActual, lang)}
           </p>
-          <p className="mt-1 text-[11px] font-semibold text-vn-lacquer-deep">
+          <p className="mt-1 text-xs font-medium text-vn-lacquer-deep">
             {t('companion.expense.percentOfBudget', { percent: percentUsed })}
           </p>
         </div>
 
         {/* Card 3: Chi phí di chuyển xe (Grab / Xanh SM / Be) */}
         <div className="rounded-2xl border border-teal-200 bg-teal-50 p-4">
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-800">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-teal-800">
             <Bike className="h-3.5 w-3.5 text-teal-600" />
             <span>{t('companion.expense.ridesTransit')}</span>
           </p>
-          <p className="mt-1 font-display text-2xl font-extrabold text-teal-900">
+          <p className="mt-1 font-display text-2xl font-bold text-teal-900">
             {formatVnd(transitTotal, lang)}
           </p>
-          <p className="mt-1 text-[11px] font-semibold text-teal-700">
+          <p className="mt-1 text-xs font-medium text-teal-700">
             {t('companion.expense.clickToEditHint')}
           </p>
         </div>
@@ -480,19 +480,19 @@ export default function ExpenseTrackerView({
               : 'border-rose-200 bg-rose-50 text-rose-950'
           )}
         >
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-vn-ink-2">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-vn-ink-2">
             {remaining >= 0 ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <AlertCircle className="h-3.5 w-3.5 text-rose-600" />}
             <span>{remaining >= 0 ? t('companion.expense.remaining') : t('itinerary.budget.health.over')}</span>
           </p>
           <p
             className={cn(
-              'mt-1 font-display text-2xl font-extrabold',
+              'mt-1 font-display text-2xl font-bold',
               remaining >= 0 ? 'text-emerald-700' : 'text-rose-700'
             )}
           >
             {formatVnd(Math.abs(remaining), lang)}
           </p>
-          <p className="mt-1 text-[11px] font-semibold text-vn-ink-2">
+          <p className="mt-1 text-xs font-medium text-vn-ink-2">
             {remaining >= 0
               ? t('companion.expense.withinPlanned')
               : t('companion.expense.abovePlanned')}
@@ -502,9 +502,9 @@ export default function ExpenseTrackerView({
 
       {/* THANH TIẾN TRÌNH CHI TIÊU */}
       <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
-        <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
+        <div className="flex items-center justify-between text-xs font-semibold text-vn-ink-2">
           <span>{t('companion.expense.budgetUsedLabel')}</span>
-          <span className={cn('tabular-nums font-extrabold', percentUsed > 100 ? 'text-rose-600' : 'text-emerald-700')}>
+          <span className={cn('tabular-nums font-semibold', percentUsed > 100 ? 'text-rose-600' : 'text-emerald-700')}>
             {percentUsed}%
           </span>
         </div>
@@ -527,10 +527,10 @@ export default function ExpenseTrackerView({
       <div className="min-w-0 rounded-2xl border border-vn-rule bg-vn-paper-hi p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-vn-rule pb-4">
           <div>
-            <h4 className="font-display text-base font-extrabold text-vn-ink">
+            <h4 className="font-display text-base font-bold text-vn-ink">
               {t('companion.expense.ledgerTitle')}
             </h4>
-            <p className="text-xs text-vn-muted">
+            <p className="text-sm text-vn-muted">
               {t('companion.expense.ledgerHint')}
             </p>
           </div>
@@ -538,7 +538,7 @@ export default function ExpenseTrackerView({
           <button
             type="button"
             onClick={openAddModal}
-            className="btn-primary !py-2 text-xs font-bold"
+            className="btn-primary !py-2 text-xs font-semibold"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>{t('companion.expense.addBtn')}</span>
@@ -547,7 +547,7 @@ export default function ExpenseTrackerView({
 
         {/* THANH LỌC DANH MỤC */}
         <div className="mt-3.5 flex flex-wrap items-center gap-1.5 border-b border-vn-rule pb-3">
-          <span className="mr-1 flex items-center gap-1 text-[11px] font-bold text-vn-muted">
+          <span className="mr-1 flex items-center gap-1 text-xs font-semibold text-vn-muted">
             <Filter className="h-3 w-3" />
             {t('companion.expense.filterLabel')}
           </span>
@@ -565,7 +565,7 @@ export default function ExpenseTrackerView({
               aria-pressed={activeCategoryFilter === cat.id}
               onClick={() => setActiveCategoryFilter(cat.id)}
               className={cn(
-                'min-h-11 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
+                'min-h-11 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                 activeCategoryFilter === cat.id
                   ? 'bg-vn-ink text-white'
                   : 'bg-vn-paper-2 text-vn-ink-2 hover:bg-vn-paper-2'
@@ -593,7 +593,7 @@ export default function ExpenseTrackerView({
                   <li key={exp.id} className="min-w-0 rounded-2xl border border-vn-rule bg-vn-paper p-3">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className={cn('break-words text-sm font-bold text-vn-ink', exp.isTransit && 'font-extrabold text-teal-900')}>
+                        <p className={cn('break-words text-sm font-semibold text-vn-ink', exp.isTransit && 'font-semibold text-teal-900')}>
                           {exp.name}
                         </p>
                         <div className="mt-1">{renderCategoryBadge(exp.category)}</div>
@@ -611,15 +611,15 @@ export default function ExpenseTrackerView({
 
                     <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-vn-rule/80 pt-2.5 text-xs">
                       <div className="min-w-0">
-                        <span className="block text-[11px] font-semibold text-vn-muted">
+                        <span className="block text-xs font-medium text-vn-muted">
                           {t('companion.expense.col.estimated')}
                         </span>
-                        <span className="mt-0.5 block whitespace-nowrap font-semibold tabular-nums text-vn-ink-2">
+                        <span className="mt-0.5 block whitespace-nowrap font-medium tabular-nums text-vn-ink-2">
                           {formatVnd(exp.planned, lang)}
                         </span>
                       </div>
                       <div className="min-w-0 text-right">
-                        <span className="block text-[11px] font-semibold text-vn-muted">
+                        <span className="block text-xs font-medium text-vn-muted">
                           {t('companion.expense.col.diff')}
                         </span>
                         <div className="mt-0.5">{renderDiffValue(exp)}</div>
@@ -627,14 +627,14 @@ export default function ExpenseTrackerView({
                       <div className="col-span-2 min-w-0">
                         {isEditing ? (
                           <div>
-                            <span className="block text-[11px] font-semibold text-vn-muted">
+                            <span className="block text-xs font-medium text-vn-muted">
                               {t('companion.expense.actualSpent')}
                             </span>
                             {renderActualEditor(exp, { mobile: true })}
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-vn-muted">
+                            <span className="text-xs font-medium text-vn-muted">
                               {t('companion.expense.actualSpent')}
                             </span>
                             {renderActualEditor(exp, { mobile: true })}
@@ -653,8 +653,8 @@ export default function ExpenseTrackerView({
         <div className="mt-3 hidden divide-y divide-vn-rule overflow-x-auto md:block">
           <table className="w-full min-w-[640px] text-left text-xs">
             <thead>
-              <tr className="border-b border-vn-rule font-bold text-vn-muted">
-                <th className="whitespace-nowrap pb-3 pl-1 font-extrabold">{t('companion.expense.col.item')}</th>
+              <tr className="border-b border-vn-rule font-semibold text-vn-muted">
+                <th className="whitespace-nowrap pb-3 pl-1 font-semibold">{t('companion.expense.col.item')}</th>
                 <th className="whitespace-nowrap pb-3 text-center">{t('companion.expense.col.category')}</th>
                 <th className="whitespace-nowrap pb-3 text-right">{t('companion.expense.col.estimated')}</th>
                 <th className="whitespace-nowrap pb-3 text-right">{t('companion.expense.actualSpent')}</th>
@@ -676,8 +676,8 @@ export default function ExpenseTrackerView({
 
                   return (
                     <tr key={exp.id} className="hover:bg-vn-paper transition-colors">
-                      <td className="max-w-[280px] py-3 pl-1 font-bold text-vn-ink">
-                        <span className={cn(exp.isTransit ? 'text-teal-900 font-extrabold' : '')}>
+                      <td className="max-w-[280px] py-3 pl-1 font-semibold text-vn-ink">
+                        <span className={cn(exp.isTransit ? 'text-teal-900 font-semibold' : '')}>
                           {exp.name}
                         </span>
                       </td>
@@ -692,7 +692,7 @@ export default function ExpenseTrackerView({
                         {renderActualEditor(exp)}
                       </td>
 
-                      <td className="whitespace-nowrap py-3 text-right font-bold tabular-nums">
+                      <td className="whitespace-nowrap py-3 text-right font-semibold tabular-nums">
                         {renderDiffValue(exp)}
                       </td>
 
@@ -724,7 +724,7 @@ export default function ExpenseTrackerView({
             className="w-full max-w-sm rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 shadow-soft animate-scale-up"
           >
             <div className="flex items-center justify-between border-b border-vn-rule pb-3">
-              <h4 className="font-display text-base font-extrabold text-vn-ink">
+              <h4 className="font-display text-base font-bold text-vn-ink">
                 {t('companion.expense.addModalTitle')}
               </h4>
               <button
@@ -815,7 +815,7 @@ export default function ExpenseTrackerView({
               </button>
               <button
                 type="submit"
-                className="btn-primary flex-1 !py-2.5 text-xs font-bold"
+                className="btn-primary flex-1 !py-2.5 text-xs font-semibold"
               >
                 {t('companion.expense.submitAdd')}
               </button>

@@ -21,11 +21,11 @@ export default function PlanTripPage() {
             <div className="mb-3 inline-block max-w-[60ch] rounded-2xl border border-vn-paper/15 bg-vn-ink/[0.82] px-4 py-2.5 shadow-[0_20px_44px_-22px_rgba(0,0,0,0.7)] sm:mb-4 sm:px-5 sm:py-3.5">
               <h1
                 id="plan-heading"
-                className="editorial-h2 text-[clamp(20px,2.8vw,32px)] text-vn-paper-hi"
+                className="editorial-h2 text-headline text-vn-paper-hi"
               >
                 {t('form.title')}
               </h1>
-              <p className="mt-1 text-xs leading-snug text-vn-paper sm:mt-1.5 sm:text-sm">
+              <p className="mt-1 text-sm leading-snug text-vn-paper sm:mt-1.5">
                 {t('form.subtitle')}
               </p>
             </div>

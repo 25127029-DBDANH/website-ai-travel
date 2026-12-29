@@ -134,7 +134,7 @@ export default function AdminAuditLogPage() {
               {entries.map((entry) => (
                 <span
                   key={entry.key}
-                  className="inline-flex max-w-[220px] truncate rounded-md border border-vn-rule bg-vn-paper px-2 py-0.5 text-[11px] text-vn-ink-2"
+                  className="inline-flex max-w-[220px] truncate rounded-md border border-vn-rule bg-vn-paper px-2 py-0.5 text-xs text-vn-ink-2"
                   title={`${entry.key}: ${entry.value}`}
                 >
                   {`${entry.key}: ${entry.value}`}
@@ -151,7 +151,7 @@ export default function AdminAuditLogPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-vn-ink">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-vn-ink">
           {ta('admin.audit.title')}
         </h1>
         <p className="mt-1 text-sm text-vn-muted">{ta('admin.audit.subtitle')}</p>

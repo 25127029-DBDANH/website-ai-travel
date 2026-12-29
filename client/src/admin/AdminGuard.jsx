@@ -112,7 +112,7 @@ export default function AdminGuard({ children, apiClient = adminApi, initialStat
           <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
             <AlertCircle className="h-6 w-6" aria-hidden="true" />
           </span>
-          <p className="mt-4 text-sm font-semibold text-vn-ink">{ta('admin.loadError')}</p>
+          <p className="mt-4 text-sm font-medium text-vn-ink">{ta('admin.loadError')}</p>
           <button
             type="button"
             onClick={handleRetry}

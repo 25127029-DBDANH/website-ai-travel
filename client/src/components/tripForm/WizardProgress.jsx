@@ -12,7 +12,7 @@ export default function WizardProgress({ steps, currentStep, maxStepIndex, statu
   return (
     <nav aria-label={t('form.wizard.progressLabel')} className="rounded-t-3xl border-b border-vn-rule bg-vn-paper px-4 py-3.5 sm:px-6">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-bold text-vn-ink">
+        <p className="text-sm font-semibold text-vn-ink">
           {t('form.wizard.progress', { current: currentIndex + 1, total: steps.length, title: currentTitle })}
         </p>
 
@@ -60,7 +60,7 @@ export default function WizardProgress({ steps, currentStep, maxStepIndex, statu
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold transition-colors',
+                    'grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-semibold transition-colors',
                     isCurrent && 'bg-vn-lacquer text-white',
                     isComplete && 'bg-emerald-100 text-emerald-700',
                     !isCurrent && isReached && !isComplete && 'border border-vn-rule bg-vn-paper-hi text-vn-ink-2',
@@ -70,9 +70,9 @@ export default function WizardProgress({ steps, currentStep, maxStepIndex, statu
                   {isComplete ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : index + 1}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-xs font-bold leading-snug">{title}</span>
+                  <span className="line-clamp-2 text-xs font-semibold leading-normal">{title}</span>
                   {step.optional && (
-                    <span className="block text-[11px] font-medium leading-snug text-vn-ink-2">
+                    <span className="block text-xs font-medium leading-snug text-vn-ink-2">
                       {t('form.step.optional')}
                     </span>
                   )}

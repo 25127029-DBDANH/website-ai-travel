@@ -135,8 +135,8 @@ export default function BillingCheckoutPage() {
           >
             <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink" aria-hidden="true" />
             <div className="min-w-0">
-              <p className="font-bold text-vn-ink">{t('billing.mockBanner.title')}</p>
-              <p className="mt-0.5 text-xs leading-relaxed text-vn-ink-2">
+              <p className="font-semibold text-vn-ink">{t('billing.mockBanner.title')}</p>
+              <p className="mt-0.5 text-sm leading-relaxed text-vn-ink-2">
                 {t('billing.mockBanner.body')}
               </p>
             </div>
@@ -144,7 +144,7 @@ export default function BillingCheckoutPage() {
         ) : null}
 
         {authLoading || (user && loading) ? (
-          <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-10 text-sm font-semibold text-vn-ink-2">
+          <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-10 text-sm font-medium text-vn-ink-2">
             <Loader2 className="h-6 w-6 animate-spin text-vn-lacquer" aria-hidden="true" />
             <span>{t('common.loading')}</span>
           </div>
@@ -210,12 +210,12 @@ export default function BillingCheckoutPage() {
         ) : (
           <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-6 sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <h1 className="editorial-h2 min-w-0 text-[clamp(26px,4vw,36px)] text-vn-ink">
+              <h1 className="editorial-h2 min-w-0 text-headline text-vn-ink">
                 {t('billing.checkout.title')}
               </h1>
               <span
                 className={cn(
-                  'shrink-0 rounded-full border px-3 py-1 text-xs font-bold',
+                  'shrink-0 rounded-full border px-3 py-1 text-xs font-semibold',
                   payment.status === 'paid'
                     ? 'border-vn-jade/40 bg-vn-jade-soft/50 text-vn-jade-ink'
                     : payment.status === 'failed'
@@ -229,31 +229,31 @@ export default function BillingCheckoutPage() {
 
             <dl className="mt-6 divide-y divide-vn-rule rounded-xl border border-vn-rule bg-vn-paper px-4">
               <div className="flex items-center justify-between gap-3 py-3.5 text-sm">
-                <dt className="font-semibold text-vn-ink-2">{t('billing.checkout.planLabel')}</dt>
-                <dd className="font-display font-extrabold text-vn-ink">{planName}</dd>
+                <dt className="font-medium text-vn-ink-2">{t('billing.checkout.planLabel')}</dt>
+                <dd className="font-display font-semibold text-vn-ink">{planName}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3.5 text-sm">
-                <dt className="font-semibold text-vn-ink-2">{t('billing.checkout.cycleLabel')}</dt>
-                <dd className="text-right font-semibold text-vn-ink">
+                <dt className="font-medium text-vn-ink-2">{t('billing.checkout.cycleLabel')}</dt>
+                <dd className="text-right font-medium text-vn-ink">
                   {cycleLabel(payment.billing, payment.duration_days, t)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-3 py-3.5 text-sm">
-                <dt className="font-semibold text-vn-ink-2">{t('billing.checkout.amountLabel')}</dt>
-                <dd className="font-display text-xl font-extrabold tabular-nums text-vn-ink">
+                <dt className="font-medium text-vn-ink-2">{t('billing.checkout.amountLabel')}</dt>
+                <dd className="font-display text-xl font-bold tabular-nums text-vn-ink">
                   {formatPlanPriceVnd(payment.amount_vnd, lang)}
                 </dd>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 py-3.5 text-xs">
-                <dt className="font-semibold text-vn-ink-2">{t('billing.checkout.orderId')}</dt>
-                <dd className="break-all font-semibold tabular-nums text-vn-ink-2">{payment.id}</dd>
+                <dt className="font-medium text-vn-ink-2">{t('billing.checkout.orderId')}</dt>
+                <dd className="break-all font-medium tabular-nums text-vn-ink-2">{payment.id}</dd>
               </div>
             </dl>
 
             {actionError && !checkoutDisabled ? (
               <p
                 role="alert"
-                className="mt-4 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3.5 py-2.5 text-xs font-semibold text-vn-lacquer-deep"
+                className="mt-4 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3.5 py-2.5 text-sm font-semibold text-vn-lacquer-deep"
               >
                 {actionError}
               </p>
@@ -271,7 +271,7 @@ export default function BillingCheckoutPage() {
                       aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1">
-                      <h2 className="text-lg font-bold text-vn-ink">
+                      <h2 className="text-xl font-bold text-vn-ink">
                         {t('billing.pricing.checkoutDisabledTitle')}
                       </h2>
                       <p className="mt-1 text-sm leading-relaxed text-vn-ink-2">
@@ -336,10 +336,10 @@ export default function BillingCheckoutPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-lg font-bold text-vn-ink">
+                      <h2 className="text-xl font-bold text-vn-ink">
                         {t('billing.checkout.successTitle')}
                       </h2>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-vn-lacquer px-2.5 py-0.5 text-[11px] font-bold text-white">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-vn-lacquer px-2.5 py-0.5 text-xs font-semibold text-white">
                         <Crown className="h-3 w-3" aria-hidden="true" />
                         <span>{planName}</span>
                       </span>
@@ -348,7 +348,7 @@ export default function BillingCheckoutPage() {
                       {t('billing.checkout.successBody', { plan: planName })}
                     </p>
                     {subscription?.expires_at ? (
-                      <p className="mt-1.5 text-xs font-bold tabular-nums text-vn-jade-ink">
+                      <p className="mt-1.5 text-xs font-semibold tabular-nums text-vn-jade-ink">
                         {t('billing.settings.expiresAt', {
                           date: formatBillingDate(subscription.expires_at, lang)
                         })}
@@ -381,7 +381,7 @@ export default function BillingCheckoutPage() {
                     aria-hidden="true"
                   />
                   <div className="min-w-0 flex-1">
-                    <h2 className="text-lg font-bold text-vn-ink">
+                    <h2 className="text-xl font-bold text-vn-ink">
                       {t('billing.checkout.failTitle')}
                     </h2>
                     <p className="mt-1 text-sm leading-relaxed text-vn-ink-2">

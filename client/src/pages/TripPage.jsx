@@ -73,7 +73,7 @@ function LoadingState() {
     <PageShell>
       <div className="mb-4 h-6 w-56 animate-pulse rounded-lg bg-vn-paper-2" />
       <div className="grid h-[65vh] place-items-center rounded-3xl border border-vn-rule bg-vn-paper-hi shadow-card">
-        <div className="flex flex-col items-center gap-2 text-xs font-semibold text-vn-muted">
+        <div className="flex flex-col items-center gap-2 text-xs font-medium text-vn-muted">
           <Loader2 className="h-6 w-6 animate-spin text-vn-lacquer" aria-hidden="true" />
           {t('itinerary.loading')}
         </div>
@@ -576,7 +576,7 @@ export default function TripPage() {
           <span className="grid h-16 w-16 place-items-center rounded-3xl bg-vn-lacquer/10 text-vn-lacquer-deep">
             <MapPin className="h-7 w-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-extrabold text-vn-ink">
+          <h1 className="mt-5 font-display text-xl font-bold text-vn-ink">
             {t('itinerary.notFound.title')}
           </h1>
           <p className="mt-2 text-sm text-vn-ink-2">{t('itinerary.notFound.body')}</p>
@@ -595,7 +595,7 @@ export default function TripPage() {
           <span className="grid h-16 w-16 place-items-center rounded-3xl bg-rose-50 text-rose-700">
             <AlertCircle className="h-7 w-7" aria-hidden="true" />
           </span>
-          <h1 className="mt-5 font-display text-xl font-extrabold text-vn-ink">
+          <h1 className="mt-5 font-display text-xl font-bold text-vn-ink">
             {t('chat.error')}
           </h1>
           <p className="mt-2 text-sm text-vn-ink-2">{loadError}</p>
@@ -630,9 +630,9 @@ export default function TripPage() {
           <SaveTripPrompt hasItinerary={items.length > 0} />
 
           {/* Tiêu đề gọn + 1 dòng tóm tắt chuyến đi */}
-          <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <h1 className="truncate text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
+          <div className="relative z-30 mb-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="min-w-0 sm:flex-[1_1_16rem]">
+              <h1 title={displayTitle} className="line-clamp-2 text-xl font-bold leading-snug tracking-tight text-vn-ink sm:line-clamp-1 sm:text-2xl">
                 {displayTitle}
               </h1>
               <p className="mt-0.5 text-xs font-medium text-vn-muted">
@@ -642,7 +642,7 @@ export default function TripPage() {
             </div>
 
             {/* 3 tab chế độ đồng nhất + menu "⋯" cho thao tác phụ */}
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <div
                 role="tablist"
                 aria-label={t('trip.viewsLabel')}
@@ -654,7 +654,7 @@ export default function TripPage() {
                   aria-selected={viewMode === 'itinerary'}
                   onClick={() => setViewMode('itinerary')}
                   className={cn(
-                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3',
                     viewMode === 'itinerary'
                       ? 'bg-vn-lacquer text-white'
                       : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
@@ -670,7 +670,7 @@ export default function TripPage() {
                   aria-selected={viewMode === 'live'}
                   onClick={() => setViewMode('live')}
                   className={cn(
-                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3',
                     viewMode === 'live'
                       ? 'bg-vn-lacquer text-white'
                       : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
@@ -686,7 +686,7 @@ export default function TripPage() {
                   aria-selected={viewMode === 'expense'}
                   onClick={() => setViewMode('expense')}
                   className={cn(
-                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:text-xs',
+                    'inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3',
                     viewMode === 'expense'
                       ? 'bg-vn-lacquer text-white'
                       : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
@@ -707,7 +707,7 @@ export default function TripPage() {
 
           {/* Nội dung theo chế độ đang chọn */}
           {viewMode === 'itinerary' && (
-            <div className="h-[calc(100dvh-190px)] min-h-[560px] w-full">
+            <div className="h-[calc(100dvh-190px)] min-h-[560px] w-full max-[19em]:min-h-[44rem]">
               <ItineraryPanel
                 trip={trip}
                 items={effectiveItems}
@@ -843,7 +843,7 @@ export default function TripPage() {
             </>
           }
         >
-          <p className="text-xs leading-relaxed text-slate-700">
+          <p className="text-sm leading-relaxed text-slate-700">
             {t('itinerary.visitedConfirm.body', {
               name: confirmVisitedStop?.place_name || ''
             })}

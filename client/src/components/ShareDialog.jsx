@@ -79,7 +79,7 @@ export default function ShareDialog({ open, tripId, onClose, onToast, onSharedCh
       <p className="text-sm leading-relaxed text-vn-ink-2">{t('share.body')}</p>
 
       {loading ? (
-        <div className="mt-4 flex items-center gap-2 rounded-2xl border border-vn-rule bg-vn-paper px-3 py-3 text-xs font-semibold text-vn-muted">
+        <div className="mt-4 flex items-center gap-2 rounded-2xl border border-vn-rule bg-vn-paper px-3 py-3 text-sm text-vn-muted">
           <Loader2 className="h-4 w-4 animate-spin text-vn-lacquer" />
           {t('share.loading')}
         </div>
@@ -92,7 +92,7 @@ export default function ShareDialog({ open, tripId, onClose, onToast, onSharedCh
               value={link.share_url}
               aria-label={t('share.linkLabel')}
               onFocus={(event) => event.target.select()}
-              className="min-h-11 w-full rounded-xl border border-vn-rule bg-vn-paper py-2.5 pl-8 pr-3 text-xs font-semibold text-vn-ink transition-[border-color,box-shadow,background-color] duration-200 ease-out-strong focus:border-vn-lacquer focus:bg-vn-paper-hi focus:outline-none focus:ring-4 focus:ring-vn-lacquer-soft/40"
+              className="min-h-11 w-full rounded-xl border border-vn-rule bg-vn-paper py-2.5 pl-8 pr-3 text-base sm:text-sm font-semibold text-vn-ink transition-[border-color,box-shadow,background-color] duration-200 ease-out-strong focus:border-vn-lacquer focus:bg-vn-paper-hi focus:outline-none focus:ring-4 focus:ring-vn-lacquer-soft/40"
             />
           </div>
           <button type="button" onClick={handleCopy} className="btn-primary !px-3 !py-2.5 text-xs">
@@ -103,7 +103,7 @@ export default function ShareDialog({ open, tripId, onClose, onToast, onSharedCh
       ) : null}
 
       {error ? (
-        <p className="mt-3 flex items-start gap-1.5 text-xs font-semibold text-rose-600">
+        <p className="mt-3 flex items-start gap-1.5 text-sm text-rose-600">
           <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {error}
         </p>
@@ -114,7 +114,7 @@ export default function ShareDialog({ open, tripId, onClose, onToast, onSharedCh
           type="button"
           onClick={handleStop}
           disabled={stopping}
-          className="touch-target mt-4 inline-flex items-center gap-1.5 rounded-lg px-2 text-xs font-bold text-rose-600 transition-[transform,color,background-color] duration-200 ease-out-strong hover:text-rose-700 active:scale-[0.97] disabled:opacity-60"
+          className="touch-target mt-4 inline-flex items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-rose-600 transition-[transform,color,background-color] duration-200 ease-out-strong hover:text-rose-700 active:scale-[0.97] disabled:opacity-60"
         >
           {stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
           {t('share.stop')}

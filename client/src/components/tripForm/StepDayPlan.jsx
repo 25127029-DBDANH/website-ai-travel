@@ -101,7 +101,7 @@ function ScopePicker({ days, scope, overridden, onChange, t }) {
                 event.currentTarget.scrollIntoView?.({ block: 'nearest', inline: 'nearest', container: 'nearest' });
               }}
               className={cn(
-                'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors',
+                'inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors',
                 selected
                   ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-lacquer-deep'
                   : 'border-vn-rule bg-vn-paper-hi text-vn-ink-2 hover:border-vn-lacquer-soft hover:text-vn-ink'
@@ -163,7 +163,7 @@ function SessionRow({
       id={addId}
       type="button"
       onClick={() => addKind(triggerId(kinds.length))}
-      className="inline-flex min-h-11 w-fit shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-vn-lacquer-soft px-3 text-xs font-bold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/10"
+      className="inline-flex min-h-11 w-fit shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-vn-lacquer-soft px-3 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/10"
     >
       <Plus className="h-4 w-4" aria-hidden="true" />
       {t('form.dayPlan.addActivity')}{' '}
@@ -175,7 +175,7 @@ function SessionRow({
     <section aria-labelledby={`${baseId}-title`} className="min-w-0 rounded-2xl border border-vn-rule p-3 sm:p-4">
       {/* Desktop: 3 cột cố định (buổi · bữa ăn · hoạt động) để nút hoạt động thẳng hàng giữa các buổi. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:grid sm:grid-cols-[7rem_8.5rem_minmax(0,1fr)]">
-        <h4 id={`${baseId}-title`} className="mr-auto font-display text-base font-extrabold text-vn-ink sm:col-start-1 sm:mr-0">
+        <h4 id={`${baseId}-title`} className="mr-auto font-display text-base font-bold text-vn-ink sm:col-start-1 sm:mr-0">
           {title}
         </h4>
         {showMeal && scope === null && (
@@ -211,7 +211,7 @@ function SessionRow({
                     dataSelect="activity-kind"
                   />
                   {fallback && (
-                    <p id={`${triggerId(index)}-note`} role="status" className="mt-1 text-xs font-semibold text-amber-700">
+                    <p id={`${triggerId(index)}-note`} role="status" className="mt-1 text-sm font-medium text-amber-700">
                       {t('form.dayPlan.slotUnavailable', { kind: t(`form.activity.${kind}`) })}
                     </p>
                   )}
@@ -225,7 +225,7 @@ function SessionRow({
         )}
         {mealDistricts.length > 1 && (
           <div className="flex w-full min-w-0 items-center gap-3 sm:contents">
-            <span aria-hidden="true" className="shrink-0 text-xs font-bold text-vn-ink-2 sm:col-start-2 sm:justify-self-end">
+            <span aria-hidden="true" className="shrink-0 text-xs font-semibold text-vn-ink-2 sm:col-start-2 sm:justify-self-end">
               {t('form.dayPlan.district')}
             </span>
             <span id={`${baseId}-district-label`} className="sr-only">
@@ -250,13 +250,13 @@ function SessionRow({
 
       {showMeal && scope !== null && (
         <p className="mt-2 text-xs text-vn-ink-2">
-          <span className="font-semibold text-vn-ink">{mealSummaryText(form, meal, districts, t, lang)}</span>
+          <span className="font-medium text-vn-ink">{mealSummaryText(form, meal, districts, t, lang)}</span>
           <span className="block">{t('form.dayPlan.mealsGlobal')}</span>
         </p>
       )}
 
       {missingDays.length > 0 && (
-        <p className="mt-2 text-xs text-vn-ink-2">
+        <p className="mt-2 text-sm text-vn-ink-2">
           {t('form.dayPlan.sessionMissingDays', { session: title, days: missingDays.join(', ') })}
         </p>
       )}
@@ -264,7 +264,7 @@ function SessionRow({
       {showMealDetails && (
         <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="group mt-1">
           <summary className={SUMMARY_CLASS}>
-            <span className="inline-flex min-h-11 items-center gap-1.5 px-1 text-xs font-bold text-vn-lacquer-deep">
+            <span className="inline-flex min-h-11 items-center gap-1.5 px-1 text-xs font-semibold text-vn-lacquer-deep">
               <ChevronDown className={CHEVRON_CLASS} aria-hidden="true" />
               {t('form.dayPlan.more')}
               <span className="sr-only"> {t('form.dayPlan.moreSr', { session: title })}</span>
@@ -341,7 +341,7 @@ export default function StepDayPlan({ form, onPatch, errors, districtRows, t, la
       <StepHeader headingRef={headingRef} title={t('form.step.day_plan.title')} hint={t('form.step.day_plan.hint')} />
 
       {!form.activity_slots_custom && (
-        <p className="flex items-start gap-1.5 text-xs font-semibold text-vn-ink-2">
+        <p className="flex items-start gap-1.5 text-sm text-vn-ink-2">
           <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
           {t('form.dayPlan.suggested')}
         </p>
@@ -366,12 +366,12 @@ export default function StepDayPlan({ form, onPatch, errors, districtRows, t, la
           className="group rounded-2xl border border-vn-rule px-3 sm:px-4"
         >
           <summary className={SUMMARY_CLASS}>
-            <span className="inline-flex min-h-11 flex-wrap items-center gap-x-1.5 text-sm font-bold text-vn-ink">
+            <span className="inline-flex min-h-11 flex-wrap items-center gap-x-1.5 text-sm font-semibold text-vn-ink">
               <CalendarDays className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
               {t('form.dayPlan.perDay')}
               <ChevronDown className={cn(CHEVRON_CLASS, 'text-vn-ink-2')} aria-hidden="true" />
               {overridden.length > 0 && (
-                <span className="text-xs font-semibold text-vn-lacquer-deep">
+                <span className="text-xs font-medium text-vn-lacquer-deep">
                   {t('form.dayPlan.perDayEdited', { days: overridden.join(', ') })}
                 </span>
               )}
@@ -381,7 +381,7 @@ export default function StepDayPlan({ form, onPatch, errors, districtRows, t, la
             <ScopePicker days={days} scope={scope} overridden={overridden} onChange={setScope} t={t} />
             {scope !== null && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-vn-paper px-3 py-2">
-                <p className="min-w-0 flex-1 text-xs text-vn-ink-2">
+                <p className="min-w-0 flex-1 text-sm text-vn-ink-2">
                   {isOverride
                     ? t('form.dayPlan.customDay', { day: scope })
                     : t('form.dayPlan.usingTemplate', { day: scope })}
@@ -396,7 +396,7 @@ export default function StepDayPlan({ form, onPatch, errors, districtRows, t, la
                         session_districts: clearDayOverride(form.session_districts, scope)
                       })
                     }
-                    className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-bold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/10"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/10"
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     {t('form.dayPlan.resetDay')}
@@ -439,7 +439,7 @@ export default function StepDayPlan({ form, onPatch, errors, districtRows, t, la
         })}
       </div>
 
-      <p className="text-xs font-semibold tabular-nums text-vn-ink-2">{t('form.dayPlan.load', { count: total })}</p>
+      <p className="text-xs font-medium tabular-nums text-vn-ink-2">{t('form.dayPlan.load', { count: total })}</p>
 
       <FieldError id="trip-day-plan-error" message={errorMessage} />
     </section>

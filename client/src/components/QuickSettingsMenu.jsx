@@ -160,12 +160,12 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
   const [status, setStatus] = useState('');
   const [resetNotice, setResetNotice] = useState('');
   const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 640px)').matches : false
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 40em)').matches : false
   );
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(max-width: 640px)');
+    const mq = window.matchMedia('(max-width: 40em)');
     const onChange = (event) => setIsMobile(event.matches);
     setIsMobile(mq.matches);
     mq.addEventListener('change', onChange);

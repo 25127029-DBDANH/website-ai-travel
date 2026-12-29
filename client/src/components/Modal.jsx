@@ -51,7 +51,7 @@ export default function Modal({ open, onClose, title, children, footer, classNam
             )}
           >
             <div className="flex shrink-0 items-start justify-between gap-3 px-5 pt-5 sm:px-6 sm:pt-6">
-              <h2 id={titleId} className="font-display text-lg font-extrabold text-vn-ink">
+              <h2 id={titleId} className="font-display text-xl font-bold text-vn-ink">
                 {title}
               </h2>
               <button

@@ -56,7 +56,7 @@ export default function CuratedTripCard({ trip }) {
 
         <span
           className={cn(
-            'absolute left-3 top-3 rounded-full border px-2.5 py-1 text-xs font-bold',
+            'absolute left-3 top-3 rounded-full border px-2.5 py-1 text-xs font-semibold',
             trip.tagColor || 'border-vn-rule bg-vn-paper-hi text-vn-ink'
           )}
         >
@@ -85,13 +85,13 @@ export default function CuratedTripCard({ trip }) {
           {trip.title}
         </h3>
 
-        <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-vn-ink-2">
+        <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-vn-ink-2">
           {trip.description}
         </p>
 
         <div className="mt-3">
-          <span className="text-xs font-semibold text-vn-muted">{t('curated.highlights')}</span>
-          <p className="mt-1 text-xs font-medium leading-relaxed text-vn-ink-2">
+          <span className="text-xs font-medium text-vn-muted">{t('curated.highlights')}</span>
+          <p className="mt-1 text-sm font-medium leading-relaxed text-vn-ink-2">
             {trip.highlights.slice(0, 3).join(' · ')}
           </p>
         </div>

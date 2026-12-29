@@ -104,7 +104,7 @@ function MatchCount({ matchInfo, t }) {
   return (
     <p role="status" aria-live="polite" className="min-h-0">
       {matchInfo && Number.isInteger(matchInfo.count) && (
-        <span className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
+        <span className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
           <MapPinned className="h-4 w-4 shrink-0" aria-hidden="true" />
           {t('form.summary.matchCount', { count: matchInfo.count })}
         </span>
@@ -127,7 +127,7 @@ function SummaryRows({ rows, onEdit, currentStep, t }) {
             <span className="min-w-0 flex-1">
               <span
                 className={cn(
-                  'block text-[11px] font-bold',
+                  'block text-xs font-semibold',
                   row.step === currentStep ? 'text-vn-lacquer-deep' : 'text-vn-ink-2'
                 )}
               >
@@ -138,14 +138,14 @@ function SummaryRows({ rows, onEdit, currentStep, t }) {
                   {row.chips.map((chip) => (
                     <span
                       key={chip}
-                      className="max-w-full break-words rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2 py-0.5 text-[11px] font-semibold text-vn-ink-2"
+                      className="max-w-full break-words rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2 py-0.5 text-xs font-semibold text-vn-ink-2"
                     >
                       {chip}
                     </span>
                   ))}
                 </span>
               ) : (
-                <span className="mt-0.5 block break-words text-sm font-semibold leading-snug tabular-nums text-vn-ink">
+                <span className="mt-0.5 block break-words text-sm font-medium leading-snug tabular-nums text-vn-ink">
                   {row.value}
                 </span>
               )}
@@ -171,7 +171,7 @@ export function TripSummaryAside({ form, t, lang, matchInfo, onEdit, currentStep
       aria-labelledby="trip-summary-title"
       className="sticky top-20 hidden rounded-3xl border border-vn-rule bg-vn-paper-hi p-4 shadow-card lg:block"
     >
-      <h3 id="trip-summary-title" className="font-display text-base font-extrabold text-vn-ink">
+      <h3 id="trip-summary-title" className="font-display text-base font-bold text-vn-ink">
         {t('form.summary.title')}
       </h3>
       <p className="mt-0.5 text-xs text-vn-ink-2">{t('form.summary.editHint')}</p>
@@ -199,8 +199,8 @@ export function TripSummarySheet({ form, t, lang, matchInfo, onEdit, currentStep
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-vn-rule bg-vn-paper px-3 py-2 text-left"
       >
         <span className="min-w-0 flex-1">
-          <span className="block text-[11px] font-bold text-vn-ink-2">{t('form.summary.title')}</span>
-          <span className="block truncate text-xs font-semibold text-vn-ink">
+          <span className="block text-xs font-semibold text-vn-ink-2">{t('form.summary.title')}</span>
+          <span className="block truncate text-xs font-medium text-vn-ink">
             {t('form.summary.compact', {
               days: t('common.days', { count: form.days }),
               area: stayLabel(form, t),

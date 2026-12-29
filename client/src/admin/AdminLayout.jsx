@@ -91,7 +91,7 @@ export default function AdminLayout({ children = null }) {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(min-width: 1024px)');
+    const mq = window.matchMedia('(min-width: 64em)');
     const onChange = (event) => {
       if (event.matches && drawerDialogRef.current?.open) {
         closeDrawer({ restoreFocus: false });
@@ -121,10 +121,10 @@ export default function AdminLayout({ children = null }) {
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <p className="truncate font-display text-sm font-extrabold text-vn-ink">
+            <p className="truncate font-display text-sm font-semibold text-vn-ink">
               {ta('admin.brand')}
             </p>
-            <p className="truncate text-[11px] font-medium text-vn-muted">
+            <p className="truncate text-xs font-medium text-vn-muted">
               {ta('admin.subtitle')}
             </p>
           </div>
@@ -144,7 +144,7 @@ export default function AdminLayout({ children = null }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-3 border-b border-vn-rule bg-vn-paper-hi/95 px-4 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-30 flex min-h-[64px] items-center justify-between gap-3 border-b border-vn-rule bg-vn-paper-hi/95 px-4 backdrop-blur-sm max-[19em]:flex-wrap max-[19em]:py-1 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button
               ref={menuBtnRef}
@@ -158,7 +158,7 @@ export default function AdminLayout({ children = null }) {
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
             <div className="min-w-0">
-              <p className="truncate font-display text-base font-extrabold text-vn-ink">
+              <p className="truncate font-display text-base font-bold text-vn-ink">
                 {ta(activeModule.i18nKey)}
               </p>
             </div>
@@ -179,7 +179,7 @@ export default function AdminLayout({ children = null }) {
               className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper px-3 text-xs font-semibold text-vn-ink transition-colors duration-150 hover:border-vn-ink-2 lg:hidden"
             >
               <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="hidden min-[420px]:inline">{ta('admin.backToSite')}</span>
+              <span className="hidden min-[26.25em]:inline">{ta('admin.backToSite')}</span>
             </Link>
           </div>
         </header>
@@ -215,7 +215,7 @@ export default function AdminLayout({ children = null }) {
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-vn-lacquer text-white">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </span>
-              <h2 id={drawerTitleId} className="truncate font-display text-sm font-extrabold text-vn-ink">
+              <h2 id={drawerTitleId} className="truncate font-display text-sm font-semibold text-vn-ink">
                 {ta('admin.brand')}
               </h2>
             </div>

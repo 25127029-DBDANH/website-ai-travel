@@ -185,7 +185,7 @@ export default function ItineraryPanel({
 
   const timelineRef = useRef(null);
   useEffect(() => {
-    if (timelineRef.current && window.matchMedia('(width < 768px)').matches) {
+    if (timelineRef.current && window.matchMedia('(width < 48em)').matches) {
       timelineRef.current.scrollTop = 0;
     }
   }, [activeDay]);
@@ -835,7 +835,7 @@ export default function ItineraryPanel({
                     aria-label={t('itinerary.dayTabLabel', { day: label, count })}
                     aria-pressed={isActive}
                     className={cn(
-                      'min-h-9 shrink-0 rounded-xl border px-3 py-1.5 text-xs font-bold transition-colors active:scale-[0.98]',
+                      'min-h-9 shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors active:scale-[0.98]',
                       isActive
                         ? 'border-vn-lacquer bg-vn-lacquer text-white'
                         : 'border-vn-rule bg-vn-paper text-vn-ink-2 hover:border-vn-ink-2 hover:text-vn-ink'
@@ -845,7 +845,7 @@ export default function ItineraryPanel({
                     <span
                       aria-hidden="true"
                       className={cn(
-                        'ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums',
+                        'ml-1.5 rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums',
                         isActive ? 'bg-white/20 text-white' : 'bg-vn-paper-2 text-vn-ink-2'
                       )}
                     >
@@ -857,7 +857,7 @@ export default function ItineraryPanel({
             </nav>
 
             {/* Hành động chính (tối đa 3 nút: Chia sẻ, Xuất lịch, Tiện ích "⋯") */}
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5 max-[19em]:max-w-full max-[19em]:shrink max-[19em]:flex-wrap">
               {actions}
 
               {onShare ? (
@@ -945,13 +945,13 @@ export default function ItineraryPanel({
 
               {/* Dòng tóm tắt ngày */}
               <div className="flex shrink-0 items-center justify-between border-b border-vn-rule/70 px-4 py-2 text-xs">
-                <span className="font-display font-bold text-vn-ink">
+                <span className="font-display font-semibold text-vn-ink">
                   {formatDayLabel(lang, activeDay)}
                   <span className="ml-1.5 font-sans font-normal text-vn-muted">
                     · {t('itinerary.stops', { count: dayItems.length })}
                   </span>
                 </span>
-                <span className="text-[11px] font-medium text-vn-muted tabular-nums">
+                <span className="text-xs text-vn-muted tabular-nums">
                   {t('itinerary.panel.dayCounts', {
                     accepted: acceptedCount,
                     visited: visitedCount,
@@ -962,7 +962,7 @@ export default function ItineraryPanel({
 
               {/* Thông báo trạng thái khi đang bật chế độ Mưa / Kẹt xe */}
               {rainMode ? (
-                <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-900">
+                <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm text-sky-900">
                   <span className="flex items-center gap-1.5">
                     <CloudRain className="h-3.5 w-3.5 shrink-0 text-sky-700" aria-hidden="true" />
                     <span>{t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainBanner')}</span>
@@ -978,7 +978,7 @@ export default function ItineraryPanel({
               ) : null}
 
               {trafficMode ? (
-                <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
+                <div className="mx-4 mt-2 flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-900">
                   <span className="flex items-center gap-1.5">
                     <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
                     <span>{t('itinerary.panel.trafficBanner')}</span>
@@ -1027,8 +1027,8 @@ export default function ItineraryPanel({
 
                   {dayItems.length === 0 ? (
                     <div className="rounded-2xl border border-dashed border-vn-rule bg-vn-paper px-4 py-8 text-center">
-                      <p className="text-xs font-bold text-vn-ink-2">{t('itinerary.noStops')}</p>
-                      <p className="mx-auto mt-1 max-w-xs text-xs text-vn-muted">
+                      <p className="text-xs font-semibold text-vn-ink-2">{t('itinerary.noStops')}</p>
+                      <p className="mx-auto mt-1 max-w-xs text-sm text-vn-muted">
                         {t('itinerary.noStopsBody')}
                       </p>
                     </div>
@@ -1039,39 +1039,39 @@ export default function ItineraryPanel({
                         <div className="relative mb-2 sm:pl-10">
                           <span
                             aria-hidden="true"
-                            className="absolute left-[7px] top-4 z-10 hidden h-4 w-4 place-items-center rounded-full border-2 border-vn-paper-hi bg-vn-ink text-[9px] font-bold text-vn-paper-hi sm:grid"
+                            className="absolute left-[7px] top-4 z-10 hidden h-4 w-4 place-items-center rounded-full border-2 border-vn-paper-hi bg-vn-ink sm:grid"
                           >
-                            ◆
+                            <span className="h-1.5 w-1.5 rotate-45 bg-vn-paper-hi" />
                           </span>
                           <div className="rounded-2xl border border-vn-rule bg-vn-paper px-3 py-2.5 sm:px-3.5">
                             <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-2">
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-bold text-vn-ink">
+                                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-vn-ink">
                                   <MapPin className="h-3.5 w-3.5 shrink-0 text-vn-lacquer" aria-hidden="true" />
                                   <span>{t('trip.anchor.startTitle', { day: activeDay })}</span>
                                 </span>
                                 {start?.source === 'prev_day_end' ? (
-                                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
                                     {t('trip.anchor.sourcePrevDayEnd', { day: activeDay - 1 })}
                                   </span>
                                 ) : start?.source === 'custom' ? (
-                                  <span className="rounded-md bg-vn-lacquer/10 px-1.5 py-0.5 text-[10px] font-semibold text-vn-lacquer-deep">
+                                  <span className="rounded-md bg-vn-lacquer/10 px-1.5 py-0.5 text-xs font-medium text-vn-lacquer-deep">
                                     {t('trip.anchor.sourceCustom')}
                                   </span>
                                 ) : start?.source === 'trip_start' && Number(activeDay) > 1 ? (
-                                  <span className="rounded-md bg-vn-paper-2 px-1.5 py-0.5 text-[10px] font-semibold text-vn-ink-2">
+                                  <span className="rounded-md bg-vn-paper-2 px-1.5 py-0.5 text-xs font-medium text-vn-ink-2">
                                     {t('trip.anchor.sourceTripStart')}
                                   </span>
                                 ) : null}
                               </div>
 
                               {canEditAnchors ? (
-                                <div className="flex shrink-0 flex-wrap items-center gap-1 sm:gap-1.5">
+                                <div className="flex shrink-0 flex-wrap items-center gap-1 max-[19em]:shrink sm:gap-1.5">
                                   <button
                                     type="button"
                                     onClick={handleQuickGpsStart}
                                     disabled={anchorGpsLoading}
-                                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-[11px] font-semibold text-vn-lacquer-deep transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/5 disabled:opacity-60"
+                                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:border-vn-lacquer-soft hover:bg-vn-lacquer/5 disabled:opacity-60"
                                   >
                                     {anchorGpsLoading ? (
                                       <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
@@ -1083,7 +1083,7 @@ export default function ItineraryPanel({
                                   <button
                                     type="button"
                                     onClick={() => setAnchorModal({ mode: 'start', day: activeDay })}
-                                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-[11px] font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
+                                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
                                   >
                                     <Edit2 className="h-3 w-3" aria-hidden="true" />
                                     <span>{start ? t('trip.anchor.editBtn') : t('trip.anchor.setStartBtn')}</span>
@@ -1100,7 +1100,7 @@ export default function ItineraryPanel({
                                 : t('trip.anchor.missingStartHint')}
                             </p>
                             {anchorGpsNotice ? (
-                              <p role="status" className="mt-1.5 text-[11px] font-medium text-amber-800">
+                              <p role="status" className="mt-1.5 text-sm font-medium text-amber-800">
                                 {anchorGpsNotice}
                               </p>
                             ) : null}
@@ -1151,7 +1151,7 @@ export default function ItineraryPanel({
                             <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
                               <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />
                               <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-1.5 text-xs text-vn-ink-2">
-                                <span className="inline-flex items-center gap-1.5 font-semibold text-vn-ink">
+                                <span className="inline-flex items-center gap-1.5 font-medium text-vn-ink">
                                   <Car className="h-3.5 w-3.5 shrink-0 text-vn-muted" aria-hidden="true" />
                                   <span>{t('trip.route.self')}</span>
                                 </span>
@@ -1164,7 +1164,7 @@ export default function ItineraryPanel({
                                   </>
                                 )}
                                 {item.transit_info?.is_rush_hour ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
                                     <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                                     {t('itinerary.transit.rushTag')}
                                   </span>
@@ -1212,7 +1212,7 @@ export default function ItineraryPanel({
                             <span
                               aria-hidden="true"
                               data-stop-order-badge={stopOrder}
-                              className="mb-1.5 mr-1.5 inline-grid h-6 min-w-6 place-items-center rounded-full border-2 border-vn-paper-hi px-1 text-[11px] font-extrabold leading-none text-white shadow-sm sm:absolute sm:left-[3px] sm:top-4 sm:z-10 sm:mb-0 sm:mr-0"
+                              className="mb-1.5 mr-1.5 inline-grid h-6 min-w-6 place-items-center rounded-full border-2 border-vn-paper-hi px-1 text-xs font-semibold leading-none text-white shadow-sm sm:absolute sm:left-[3px] sm:top-4 sm:z-10 sm:mb-0 sm:mr-0"
                               style={{ backgroundColor: stopTone }}
                             >
                               {stopOrder}
@@ -1305,7 +1305,7 @@ export default function ItineraryPanel({
                                   <div className="relative my-2 flex items-center py-0.5 sm:pl-10">
                                     <span className="absolute left-4 top-1/2 hidden h-px w-4 bg-vn-rule sm:block" aria-hidden="true" />
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-1.5 text-xs text-vn-ink-2">
-                                      <span className="inline-flex items-center gap-1.5 font-semibold text-vn-ink">
+                                      <span className="inline-flex items-center gap-1.5 font-medium text-vn-ink">
                                         <Car className="h-3.5 w-3.5 shrink-0 text-vn-muted" aria-hidden="true" />
                                         <span>{t('trip.route.self')}</span>
                                       </span>
@@ -1346,7 +1346,7 @@ export default function ItineraryPanel({
                                   <button
                                     type="button"
                                     onClick={() => setReturnRideOpen(true)}
-                                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800 transition-colors hover:bg-emerald-100"
+                                    className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 transition-colors hover:bg-emerald-100"
                                   >
                                     <Bike className="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>{t('trip.anchor.bookReturnRide')}</span>
@@ -1358,14 +1358,14 @@ export default function ItineraryPanel({
                             <div className="relative sm:pl-10">
                               <span
                                 aria-hidden="true"
-                                className="absolute left-[7px] top-4 z-10 hidden h-4 w-4 place-items-center rounded-full border-2 border-vn-paper-hi bg-vn-jade-ink text-[9px] font-bold text-white sm:grid"
+                                className="absolute left-[7px] top-4 z-10 hidden h-4 w-4 place-items-center rounded-full border-2 border-vn-paper-hi bg-vn-jade-ink sm:grid"
                               >
-                                ⚑
+                                <span className="h-1.5 w-1.5 bg-white" />
                               </span>
                               <div className="rounded-2xl border border-vn-jade-soft/70 bg-vn-jade-soft/15 px-4 py-3">
                                 <div className="flex flex-wrap items-start justify-between gap-2">
                                   <div className="min-w-0 flex-1">
-                                    <p className="inline-flex items-center gap-1.5 text-xs font-extrabold text-vn-jade-ink">
+                                    <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-vn-jade-ink">
                                       <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                       <span>
                                         {isReturnToStart
@@ -1375,12 +1375,12 @@ export default function ItineraryPanel({
                                     </p>
                                     <p
                                       title={end.label || t('trip.anchor.pinnedOnMap')}
-                                      className="mt-0.5 truncate text-xs font-semibold text-vn-ink"
+                                      className="mt-0.5 truncate text-xs font-medium text-vn-ink"
                                     >
                                       {end.label || t('trip.anchor.pinnedOnMap')}
                                     </p>
                                     {Number(activeDay) < dayCount ? (
-                                      <p className="mt-1 text-[11px] text-vn-ink-2">
+                                      <p className="mt-1 text-sm text-vn-ink-2">
                                         {t('trip.anchor.nextDayCarryHint', { nextDay: Number(activeDay) + 1 })}
                                       </p>
                                     ) : null}
@@ -1391,7 +1391,7 @@ export default function ItineraryPanel({
                                       <button
                                         type="button"
                                         onClick={() => setAnchorModal({ mode: 'end', day: activeDay })}
-                                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-[11px] font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
+                                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
                                       >
                                         <Edit2 className="h-3 w-3" aria-hidden="true" />
                                         <span>{t('trip.anchor.editBtn')}</span>
@@ -1400,7 +1400,7 @@ export default function ItineraryPanel({
                                         type="button"
                                         onClick={() => onClearDayEnd?.(activeDay)}
                                         aria-label={t('trip.anchor.clearEndBtn')}
-                                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-[11px] font-semibold text-rose-700 transition-colors hover:bg-rose-50"
+                                        className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-rose-700 transition-colors hover:bg-rose-50"
                                       >
                                         <X className="h-3 w-3" aria-hidden="true" />
                                         <span>{t('trip.anchor.clearEndBtn')}</span>
@@ -1419,10 +1419,10 @@ export default function ItineraryPanel({
                             className="absolute left-[10px] top-5 z-10 hidden h-2.5 w-2.5 rounded-full border-2 border-vn-paper-hi bg-vn-muted sm:block"
                           />
                           <div className="rounded-2xl border border-dashed border-vn-rule bg-vn-paper/80 px-4 py-3">
-                            <p className="text-xs font-bold text-vn-ink">
+                            <p className="text-sm font-semibold text-vn-ink">
                               {t('trip.anchor.endPromptTitle', { day: activeDay })}
                             </p>
-                            <p className="mt-0.5 text-[11px] text-vn-muted">
+                            <p className="mt-0.5 text-sm text-vn-muted">
                               {t('trip.anchor.endPromptBody')}
                             </p>
                             <div className="mt-2.5 flex flex-wrap gap-2">
@@ -1430,7 +1430,7 @@ export default function ItineraryPanel({
                                 <button
                                   type="button"
                                   onClick={() => onSetDayEnd?.(activeDay, { mode: 'return_start', visited: false })}
-                                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-vn-jade-ink px-3 py-1.5 text-xs font-bold text-white transition-colors hover:brightness-110"
+                                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-vn-jade-ink px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110"
                                 >
                                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>{t('trip.anchor.returnToStartBtn')}</span>
@@ -1452,7 +1452,7 @@ export default function ItineraryPanel({
                   )}
                 </div>
                 {forecast.status === 'ready' && dayItems.some((stop) => showsRainLine(stop) && rainOutlookOf(stop)) ? (
-                  <ForecastCredit className="mt-4 text-[11px] text-vn-muted sm:pl-10" />
+                  <ForecastCredit className="mt-4 text-xs text-vn-muted sm:pl-10" />
                 ) : null}
                 {timelineEnd}
               </div>
@@ -1469,13 +1469,13 @@ export default function ItineraryPanel({
         className="max-w-lg"
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-xs text-sky-950">
+          <div className="rounded-xl border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
             {allDayVisited ? (
-              <p className="font-semibold">{t('itinerary.budget.allVisitedDay')}</p>
+              <p className="font-medium">{t('itinerary.budget.allVisitedDay')}</p>
             ) : rainTargetStop ? (
               <p>
                 {t('itinerary.panel.rainOutdoorAffected')}{' '}
-                <strong className="font-bold">
+                <strong className="font-semibold">
                   {rainTargetStop.place_name}
                 </strong>
                 {rainTargetStop.district ? ` (${rainTargetStop.district})` : ''}.{' '}
@@ -1490,7 +1490,7 @@ export default function ItineraryPanel({
               <p>{t(mode === 'self_drive' ? 'itinerary.panel.selfDriveRain' : 'itinerary.panel.rainAllIndoor')}</p>
             )}
             {!rainMode && hasUnvisitedTransitLeg ? (
-              <p className="mt-2 font-semibold tabular-nums">
+              <p className="mt-2 font-medium tabular-nums">
                 {mode === 'self_drive'
                   ? t('itinerary.tools.rain.ridesOwn')
                   : t('itinerary.tools.rain.rides', {
@@ -1499,12 +1499,12 @@ export default function ItineraryPanel({
                     })}
               </p>
             ) : null}
-            {rainTargetOutlook ? <ForecastCredit className="mt-2 text-[11px] text-sky-900" /> : null}
+            {rainTargetOutlook ? <ForecastCredit className="mt-2 text-xs text-sky-900" /> : null}
           </div>
 
           {rainTargetStop ? (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-vn-ink-2">
+              <p className="text-xs font-semibold text-vn-ink-2">
                 {t('itinerary.panel.rainSwapHeading')}
               </p>
               {alternativesLoading ? (
@@ -1514,7 +1514,7 @@ export default function ItineraryPanel({
               ) : alternativesFailed ? (
                 <LoadError onRetry={retryAlternatives} />
               ) : rainAlternatives.length === 0 ? (
-                <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
+                <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-sm text-vn-muted">
                   {t('itinerary.rain.noAlternatives')}
                 </p>
               ) : (
@@ -1527,15 +1527,15 @@ export default function ItineraryPanel({
                     className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-wait disabled:opacity-50"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-vn-ink">
+                      <p className="truncate text-sm font-semibold text-vn-ink">
                         {alt.place_name}{' '}
-                        <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
+                        <span className="font-medium text-amber-800">★ {alt.editorial_score}</span>
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-vn-muted">
+                      <p className="mt-0.5 truncate text-xs text-vn-muted">
                         {alt.address} · {altDistanceNote(alt)} · {t('itinerary.adaptive.indoor')}
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
+                    <span className="shrink-0 text-xs font-semibold text-vn-lacquer-deep tabular-nums">
                       {formatVnd(alt.estimated_cost, lang)}
                     </span>
                   </button>
@@ -1568,10 +1568,10 @@ export default function ItineraryPanel({
         className="max-w-lg"
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
             {rushTargetLeg ? (
               <>
-                <p className="font-semibold">
+                <p className="font-medium">
                   {rushTargetLeg.fromStop?.place_name} → {rushTargetLeg.targetStop?.place_name}
                   {rushTargetLeg.targetStop?.time_slot || rushTargetLeg.targetStop?.start_time
                     ? ` (${rushTargetLeg.targetStop.time_slot || rushTargetLeg.targetStop.start_time})`
@@ -1580,7 +1580,7 @@ export default function ItineraryPanel({
                 <p className="mt-1 text-amber-900">{t('itinerary.panel.trafficDelayHint')}</p>
                 {rushMoves.length > 0 ? (
                   <>
-                    <p className="mt-2 font-semibold">
+                    <p className="mt-2 font-medium">
                       {t('itinerary.tools.rush.previewHeading', { min: RUSH_HOUR_BUFFER_MIN })}
                     </p>
                     <ul className="mt-1 space-y-0.5 tabular-nums">
@@ -1599,7 +1599,7 @@ export default function ItineraryPanel({
               </p>
             )}
             {allDayVisited ? (
-              <p className="mt-2 font-semibold text-amber-950">
+              <p className="mt-2 font-medium text-amber-950">
                 {t('itinerary.budget.allVisitedDay')}
               </p>
             ) : null}
@@ -1607,17 +1607,17 @@ export default function ItineraryPanel({
 
           {rushTargetLeg && !allDayVisited && (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-vn-ink-2">
+              <p className="text-xs font-semibold text-vn-ink-2">
                 {t('itinerary.panel.trafficSwapHeading')}
               </p>
               {alternativesLoading ? (
-                <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
+                <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-sm text-vn-muted">
                   {t('itinerary.adaptive.searching')}
                 </p>
               ) : alternativesFailed ? (
                 <LoadError onRetry={retryAlternatives} />
               ) : rushAlternatives.length === 0 ? (
-                <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-xs text-vn-muted">
+                <p role="status" className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-4 text-center text-sm text-vn-muted">
                   {t('itinerary.traffic.noAlternatives')}
                 </p>
               ) : null}
@@ -1630,15 +1630,15 @@ export default function ItineraryPanel({
                   className="flex w-full items-center justify-between gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3 text-left transition-colors hover:border-vn-lacquer-soft hover:bg-vn-paper disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-vn-ink">
+                    <p className="truncate text-sm font-semibold text-vn-ink">
                       {alt.place_name}{' '}
-                      <span className="font-semibold text-amber-800">★ {alt.editorial_score}</span>
+                      <span className="font-medium text-amber-800">★ {alt.editorial_score}</span>
                     </p>
-                    <p className="mt-0.5 truncate text-[11px] text-vn-muted">
+                    <p className="mt-0.5 truncate text-xs text-vn-muted">
                       {alt.address} · {altDistanceNote(alt, true)}
                     </p>
                   </div>
-                  <span className="shrink-0 text-xs font-bold text-vn-lacquer-deep tabular-nums">
+                  <span className="shrink-0 text-xs font-semibold text-vn-lacquer-deep tabular-nums">
                     {formatVnd(alt.estimated_cost, lang)}
                   </span>
                 </button>
@@ -1708,7 +1708,7 @@ export default function ItineraryPanel({
         className="max-w-md"
       >
         <div className="space-y-4">
-          <p className="text-xs leading-relaxed text-vn-ink-2">
+          <p className="text-sm leading-relaxed text-vn-ink-2">
             {t('itinerary.panel.calendarBody', { count: items.length })}
           </p>
 
@@ -1730,7 +1730,7 @@ export default function ItineraryPanel({
           </ul>
 
           {!calendarStartDate ? (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium text-amber-950">
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
               {t('itinerary.panel.calendarNoDateNotice')}
             </p>
           ) : null}
@@ -1738,7 +1738,7 @@ export default function ItineraryPanel({
           {calendarFeedback === 'ics' ? (
             <p
               role="status"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
             >
               {t('itinerary.panel.calendarDownloaded')}
             </p>
@@ -1765,7 +1765,7 @@ export default function ItineraryPanel({
           {calendarFeedback === 'error' ? (
             <p
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-800"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800"
             >
               {t('itinerary.panel.calendarError')}
             </p>
@@ -1801,7 +1801,7 @@ export default function ItineraryPanel({
               <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('itinerary.panel.calendarGoogleBtn')}</span>
             </a>
-            <p className="text-[11px] leading-relaxed text-vn-muted">
+            <p className="text-sm leading-relaxed text-vn-muted">
               {t('itinerary.panel.calendarGoogleHint')}
             </p>
           </div>

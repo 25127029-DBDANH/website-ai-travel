@@ -407,7 +407,7 @@ export default function AdminNotificationsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-vn-ink">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-vn-ink">
           {ta('admin.notifications.title')}
         </h1>
         <p className="mt-1 text-sm text-vn-muted">{ta('admin.notifications.subtitle')}</p>
@@ -418,7 +418,7 @@ export default function AdminNotificationsPage() {
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-vn-lacquer/10 text-vn-lacquer-deep">
             <Megaphone className="h-4 w-4" aria-hidden="true" />
           </span>
-          <h2 className="font-display text-lg font-bold text-vn-ink">
+          <h2 className="font-display text-xl font-bold text-vn-ink">
             {ta('admin.notifications.composeTitle')}
           </h2>
         </div>
@@ -445,8 +445,8 @@ export default function AdminNotificationsPage() {
                     className="mt-0.5 h-4 w-4 shrink-0 accent-vn-lacquer"
                   />
                   <span className="min-w-0">
-                    <span className="block text-sm font-semibold text-vn-ink">{ta(`admin.recipients.${name}`)}</span>
-                    <span id={`${recipientsId}-${name}`} className="mt-0.5 block text-xs leading-relaxed text-vn-muted">
+                    <span className="block text-sm font-medium text-vn-ink">{ta(`admin.recipients.${name}`)}</span>
+                    <span id={`${recipientsId}-${name}`} className="mt-0.5 block text-sm leading-relaxed text-vn-muted">
                       {ta(`admin.recipients.${name}Hint`)}
                     </span>
                   </span>
@@ -459,7 +459,7 @@ export default function AdminNotificationsPage() {
               </div>
             ) : null}
             {fieldErrors.recipients ? (
-              <p role="alert" className="mt-2 text-xs font-medium text-vn-lacquer-deep">
+              <p role="alert" className="mt-2 text-sm font-medium text-vn-lacquer-deep">
                 {ta(`admin.notifications.error.${fieldErrors.recipients}`)}
               </p>
             ) : null}
@@ -494,7 +494,7 @@ export default function AdminNotificationsPage() {
               className="input"
             />
             {fieldErrors.title ? (
-              <p id={`${titleId}-err`} role="alert" className="mt-1 text-xs font-medium text-vn-lacquer-deep">
+              <p id={`${titleId}-err`} role="alert" className="mt-1 text-sm font-medium text-vn-lacquer-deep">
                 {ta(`admin.notifications.error.${fieldErrors.title}`)}
               </p>
             ) : null}
@@ -528,7 +528,7 @@ export default function AdminNotificationsPage() {
               className="input min-h-[112px] resize-y"
             />
             {fieldErrors.body ? (
-              <p id={`${bodyId}-err`} role="alert" className="mt-1 text-xs font-medium text-vn-lacquer-deep">
+              <p id={`${bodyId}-err`} role="alert" className="mt-1 text-sm font-medium text-vn-lacquer-deep">
                 {ta(`admin.notifications.error.${fieldErrors.body}`)}
               </p>
             ) : null}
@@ -553,11 +553,11 @@ export default function AdminNotificationsPage() {
               }}
               className="input"
             />
-            <p id={`${linkId}-hint`} className="mt-1 text-xs text-vn-muted">
+            <p id={`${linkId}-hint`} className="mt-1 text-sm text-vn-muted">
               {ta('admin.notifications.field.linkHint')}
             </p>
             {fieldErrors.link ? (
-              <p id={`${linkId}-err`} role="alert" className="mt-1 text-xs font-medium text-vn-lacquer-deep">
+              <p id={`${linkId}-err`} role="alert" className="mt-1 text-sm font-medium text-vn-lacquer-deep">
                 {ta(`admin.notifications.error.${fieldErrors.link}`)}
               </p>
             ) : null}
@@ -586,7 +586,7 @@ export default function AdminNotificationsPage() {
             <button type="submit" aria-disabled={checking || sending} className="btn-primary !min-h-[44px] aria-disabled:opacity-70">
               {checking ? ta('admin.notifications.checking') : ta('admin.notifications.submit')}
             </button>
-            <p role="status" className="min-w-0 flex-1 basis-60 text-sm font-semibold text-vn-ink">
+            <p role="status" className="min-w-0 flex-1 basis-60 text-sm font-medium text-vn-ink">
               {reach}
             </p>
             {audience === 'accounts' && accountCount.status === 'error' ? (
@@ -603,14 +603,14 @@ export default function AdminNotificationsPage() {
       </section>
 
       <section className="space-y-3">
-        <h2 className="font-display text-lg font-bold text-vn-ink">
+        <h2 className="font-display text-xl font-bold text-vn-ink">
           {ta('admin.notifications.historyTitle')}
         </h2>
         <p
           ref={deletedNote}
           tabIndex={-1}
           role="status"
-          className="text-sm font-semibold text-vn-jade-ink outline-none empty:sr-only"
+          className="text-sm font-medium text-vn-jade-ink outline-none empty:sr-only"
         >
           {deleted ? ta('admin.notifications.deleted') : ''}
         </p>
@@ -658,10 +658,10 @@ export default function AdminNotificationsPage() {
               <p>{ta(`admin.recipients.${pendingPayload.audience}Hint`)}</p>
             )}
             <div className="space-y-2 rounded-xl border border-vn-rule bg-vn-paper p-4">
-              <p className="font-display text-sm font-bold text-vn-ink">{pendingPayload.title}</p>
+              <p className="font-display text-sm font-semibold text-vn-ink">{pendingPayload.title}</p>
               <p className="whitespace-pre-line text-sm text-vn-ink-2">{pendingPayload.body}</p>
               {pendingPayload.link ? (
-                <p className="break-all text-xs font-semibold text-vn-lacquer-deep">{pendingPayload.link}</p>
+                <p className="break-all text-xs font-medium text-vn-lacquer-deep">{pendingPayload.link}</p>
               ) : null}
             </div>
             <p role="alert" className="font-semibold text-vn-lacquer-deep empty:hidden">

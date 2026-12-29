@@ -94,7 +94,7 @@ export default function TimelineItem({
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
                   className={cn(
-                    'rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums',
+                    'rounded-lg px-2 py-0.5 text-xs font-semibold tabular-nums',
                     isVisited
                       ? 'bg-vn-jade-ink text-white'
                       : 'bg-vn-ink text-vn-paper-hi'
@@ -103,12 +103,12 @@ export default function TimelineItem({
                   {timeSlot}
                 </span>
                 {isVisited ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-vn-jade-soft/50 px-2 py-0.5 text-[11px] font-semibold text-vn-jade-ink">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-vn-jade-soft/50 px-2 py-0.5 text-xs font-semibold text-vn-jade-ink">
                     <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                     {t('itinerary.card.visited')}
                   </span>
                 ) : isAccepted ? (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-vn-jade-soft/35 px-2 py-0.5 text-[11px] font-semibold text-vn-jade-ink">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-vn-jade-soft/35 px-2 py-0.5 text-xs font-semibold text-vn-jade-ink">
                     <Check className="h-3 w-3" aria-hidden="true" />
                     {t('itinerary.card.accepted')}
                   </span>
@@ -117,7 +117,7 @@ export default function TimelineItem({
 
               <span
                 className={cn(
-                  'shrink-0 font-display text-xs font-extrabold tabular-nums sm:text-sm',
+                  'shrink-0 font-display text-sm font-semibold tabular-nums',
                   item.estimated_cost > 0 ? 'text-vn-ink' : 'text-vn-jade-ink'
                 )}
               >
@@ -125,7 +125,7 @@ export default function TimelineItem({
                   ? formatVnd(item.estimated_cost, lang)
                   : t('itinerary.free')}
                 {item.estimated_cost > 0 && memberCount > 1 ? (
-                  <span className="ml-0.5 text-[11px] font-medium text-vn-muted">
+                  <span className="ml-0.5 text-xs font-medium text-vn-muted">
                     /{t('itinerary.card.perPersonShort')}
                   </span>
                 ) : null}
@@ -133,7 +133,7 @@ export default function TimelineItem({
             </div>
 
             <div className="min-w-0">
-              <h3 className="line-clamp-2 break-words font-display text-sm font-extrabold leading-snug text-vn-ink sm:text-base">
+              <h3 className="line-clamp-2 break-words font-display text-base font-bold text-vn-ink">
                 {item.place_name}
               </h3>
               {item.description ? (

@@ -15,7 +15,7 @@ export default function NotFoundPage() {
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-vn-lacquer/10 text-vn-lacquer-deep">
             <MapPin className="h-7 w-7" />
           </span>
-          <p className="mt-5 text-[10px] font-extrabold uppercase tracking-[0.22em] text-vn-muted">
+          <p className="mt-5 text-xs font-semibold text-vn-muted">
             404
           </p>
           <h1 className="mt-2 text-xl font-bold text-vn-ink">

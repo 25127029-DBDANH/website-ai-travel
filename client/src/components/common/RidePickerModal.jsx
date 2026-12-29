@@ -270,7 +270,7 @@ export default function RidePickerModal({
             <MapPin className="h-5 w-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h3 id={titleId} className="font-display text-base font-extrabold text-vn-ink sm:text-lg">
+            <h3 id={titleId} className="font-display text-base font-bold text-vn-ink sm:text-xl">
               {t('ride.modalTitle')}
             </h3>
             <p className="text-xs text-vn-ink-2">{t('ride.modalSubtitle')}</p>
@@ -282,12 +282,12 @@ export default function RidePickerModal({
           <div className="flex items-start gap-2">
             <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
             <div className="min-w-0 flex-1">
-              <span className="text-[11px] font-semibold text-vn-ink-2">
+              <span className="text-xs font-medium text-vn-ink-2">
                 {t('ride.destinationLabel')}
               </span>
               <p
                 title={stop.place_name || stop.name}
-                className="truncate font-display text-sm font-bold text-vn-ink"
+                className="truncate font-display text-sm font-semibold text-vn-ink"
               >
                 {stop.place_name || stop.name}
               </p>
@@ -309,50 +309,50 @@ export default function RidePickerModal({
           </div>
           {hasReliableDistance ? (
             <>
-              <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-semibold text-slate-700">
+              <div className="mt-2.5 flex items-center justify-between border-t border-slate-200 pt-2 text-xs font-medium text-slate-700">
                 <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
                   <span>{t('ride.tripEstimateMeta', { km: distanceKm, min: estimatedMin })}</span>
                   {isRaining ? (
-                    <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-800">
+                    <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-semibold text-sky-800">
                       {t('ride.rainModeTag')}
                     </span>
                   ) : null}
                   {carsNeeded > 1 && preferCar ? (
-                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
                       {t('ride.carsCount', { cars: carsNeeded })}
                     </span>
                   ) : null}
                   {!preferCar && safeMemberCount > 1 ? (
-                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-semibold text-amber-800">
                       {t('itinerary.transit.bikesCount', { count: safeMemberCount })}
                     </span>
                   ) : null}
                 </span>
-                <span className="font-bold text-emerald-700 tabular-nums">
+                <span className="font-semibold text-emerald-700 tabular-nums">
                   {t('ride.estimatedFare', { fare: formattedFare })}
                 </span>
               </div>
 
               {isMinFare ? (
-                <p className="mt-2 rounded-xl bg-amber-50/90 px-2.5 py-1.5 text-[11px] leading-snug text-amber-900">
+                <p className="mt-2 rounded-xl bg-amber-50/90 px-2.5 py-1.5 text-sm leading-snug text-amber-900">
                   {isRaining ? t('ride.minFareRainNote') : t('ride.minFareNote')}
                 </p>
               ) : null}
 
               {safeMemberCount > 4 ? (
-                <p className="mt-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 text-[11px] leading-snug text-slate-700">
+                <p className="mt-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 text-sm leading-snug text-slate-700">
                   {t('ride.groupCarsNote', { count: safeMemberCount, cars: carsNeeded })}
                 </p>
               ) : null}
 
               {isShortWalk ? (
-                <p className="mt-1.5 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium leading-snug text-emerald-800">
+                <p className="mt-1.5 rounded-xl bg-emerald-50 px-2.5 py-1.5 text-sm font-medium leading-snug text-emerald-800">
                   {t('ride.shortWalkHint', { meters: shortWalkMeters, min: shortWalkMin })}
                 </p>
               ) : null}
             </>
           ) : (
-            <p className="mt-2.5 border-t border-slate-200 pt-2 text-[11px] leading-snug text-slate-600">
+            <p className="mt-2.5 border-t border-slate-200 pt-2 text-sm leading-snug text-slate-600">
               {t('ride.estimateUnavailable')} {t('ride.noOriginEstimateHint')}
             </p>
           )}
@@ -396,7 +396,7 @@ export default function RidePickerModal({
 
         {/* 3 LỰA CHỌN: GRAB · XANH SM · BE */}
         <div className="mt-4 space-y-2.5">
-          <p className="text-xs font-bold text-vn-ink-2">{t('ride.selectProvider')}</p>
+          <p className="text-xs font-semibold text-vn-ink-2">{t('ride.selectProvider')}</p>
 
           {RIDE_APPS.map((app) => {
             const isSelected = selectedService === app.id;
@@ -448,21 +448,21 @@ export default function RidePickerModal({
 
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-display text-sm font-bold text-slate-900">
+                        <span className="font-display text-sm font-semibold text-slate-900">
                           {app.name}
                         </span>
                         {isCheapest ? (
-                          <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                          <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">
                             {t('ride.cheapestBadge')}
                           </span>
                         ) : null}
                         {app.id === 'xanhsm' ? (
-                          <span className="rounded-md bg-teal-100 px-1.5 py-0.5 text-[10px] font-bold text-teal-800">
+                          <span className="rounded-md bg-teal-100 px-1.5 py-0.5 text-xs font-semibold text-teal-800">
                             {t('ride.electricBadge')}
                           </span>
                         ) : null}
                         {app.id === 'grab' && !isCheapest ? (
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-700">
                             {t('ride.popularBadge')}
                           </span>
                         ) : null}
@@ -471,7 +471,7 @@ export default function RidePickerModal({
                         {primaryLabel ? `${primaryLabel} · ` : ''}{t(`ride.vehicles.${app.id}`)}
                       </span>
                       {fareInfo ? (
-                        <span className="mt-0.5 block text-[11px] font-bold text-slate-900 tabular-nums">
+                        <span className="mt-0.5 block text-xs font-semibold text-slate-900 tabular-nums">
                           ~{formatVnd(primaryFareVnd, lang)}{' '}
                           <span className="font-sans font-normal text-slate-600">
                             ({t('ride.carSummaryLine', {
@@ -506,7 +506,7 @@ export default function RidePickerModal({
                       setSelectedService(app.id);
                       copyDestinationInClick();
                     }}
-                    className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold transition-[filter,transform] active:scale-95 ${style.btn}`}
+                    className={`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-xl px-3 py-2 text-xs font-semibold transition-[filter,transform] active:scale-95 ${style.btn}`}
                   >
                     <span>{t('ride.openApp', { name: app.name })}</span>
                     <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -523,10 +523,10 @@ export default function RidePickerModal({
             <div className="flex items-start gap-2.5">
               <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink-2" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="font-display text-xs font-bold text-vn-ink sm:text-sm">
+                <p className="font-display text-sm font-semibold text-vn-ink">
                   {t('ride.desktopOnlyTitle')}
                 </p>
-                <p className="mt-0.5 text-xs text-vn-ink-2">
+                <p className="mt-0.5 text-sm text-vn-ink-2">
                   {t('ride.desktopOnlyBody', { name: selectedApp.name })}
                 </p>
               </div>

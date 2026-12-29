@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import tailwindConfig from '../tailwind.config.js';
 import { _resetBodyScrollLockForTests, lockBodyScroll } from '../src/hooks/useFocusTrap.js';
 import { compactHighlights, parseRouteOverviewDays, truncateSentence } from '../src/lib/conceptFormat.js';
 import {
@@ -41,7 +42,9 @@ test('entire app uses unified Be Vietnam Pro base font without Fraunces, font-se
   assert.ok(html.includes('Be+Vietnam+Pro'));
   assert.equal(tw.includes('Fraunces'), false);
   assert.equal(tw.includes('Palatino'), false);
-  assert.match(tw, /mono:\s*\[[\s\S]*"Be Vietnam Pro"/);
+  for (const [role, stack] of Object.entries(tailwindConfig.theme.fontFamily)) {
+    assert.equal(stack[0], '"Be Vietnam Pro"', `font-${role} starts with another family`);
+  }
   assert.equal(css.includes('Fraunces'), false);
   assert.equal(css.includes('Iowan Old Style'), false);
   assert.equal(/font-family:\s*monospace/.test(css), false);

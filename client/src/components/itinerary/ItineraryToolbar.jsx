@@ -50,7 +50,7 @@ export default function ItineraryToolbar({
         className
       )}
     >
-      <span className="text-xs font-semibold text-vn-ink-2">
+      <span className="text-xs font-medium text-vn-ink-2">
         {t('itinerary.toolbar.moreTools')}
       </span>
       <OverflowMenu

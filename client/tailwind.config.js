@@ -1,7 +1,31 @@
+// One family for every role. --font-cjk is set per language in styles.css, so Japanese never
+// borrows Chinese glyph shapes.
+const family = ['"Be Vietnam Pro"', '"Be Vietnam Pro Fallback"', '"Be Vietnam Pro Fallback Android"', 'var(--font-cjk)', 'system-ui', 'sans-serif'];
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
+    // The whole type scale (roles and rules: DESIGN.md, section Typography). It replaces Tailwind's
+    // scale on purpose: a size that is not listed here does not exist. test/typography.test.js keeps
+    // it that way. Sizes are rem so they follow the reader's browser font size.
+    fontSize: {
+      xs: ['0.75rem', '1.5'], // 12  labels, metadata, badges: never a sentence
+      sm: ['0.875rem', '1.5'], // 14  reading text, buttons, form labels
+      base: ['1rem', '1.5'], // 16  inputs, card titles, lead text
+      xl: ['1.25rem', '1.35'], // 20  dialog and section titles
+      '2xl': ['1.5rem', '1.3'], // 24  page title, key figure
+      headline: ['clamp(1.5rem, 1.25rem + 0.85vw, 1.875rem)', '1.25'], // 24-30  title of a marketing page or hero
+      display: ['clamp(2rem, 1.25rem + 2.9vw, 3.25rem)', '1.2'] // 32-52  landing section title
+    },
+    // 800 is kept for the landing signboard and the map pins.
+    fontWeight: { normal: '400', medium: '500', semibold: '600', bold: '700', extrabold: '800' },
+    lineHeight: { none: '1', tight: '1.25', snug: '1.375', normal: '1.5', relaxed: '1.625' },
+    letterSpacing: { tight: 'var(--tracking-tight)', normal: '0', caps: 'var(--tracking-caps)' },
+    // Same breakpoints as Tailwind's (640, 768, 1024, 1280, 1536px), in em: someone who reads at 200%
+    // text gets the phone layout instead of a desktop header with its menu printed over the buttons.
+    screens: { sm: '40em', md: '48em', lg: '64em', xl: '80em', '2xl': '96em' },
+    fontFamily: { sans: family, display: family },
     extend: {
       colors: {
         brand: {
@@ -49,69 +73,6 @@ export default {
           'dot-food': '#C9893A',
           'dot-other': '#9E9485'
         }
-      },
-      fontFamily: {
-        sans: [
-          '"Be Vietnam Pro"',
-          'Inter',
-          'ui-sans-serif',
-          'system-ui',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"Segoe UI"',
-          '"PingFang SC"',
-          '"Hiragino Sans"',
-          '"Apple SD Gothic Neo"',
-          '"Microsoft YaHei"',
-          '"Malgun Gothic"',
-          '"Noto Sans CJK SC"',
-          'sans-serif'
-        ],
-        display: [
-          '"Be Vietnam Pro"',
-          'Inter',
-          'ui-sans-serif',
-          'system-ui',
-          '"PingFang SC"',
-          '"Hiragino Sans"',
-          '"Apple SD Gothic Neo"',
-          '"Microsoft YaHei"',
-          '"Malgun Gothic"',
-          '"Noto Sans CJK SC"',
-          'sans-serif'
-        ],
-        serif: [
-          '"Be Vietnam Pro"',
-          'Inter',
-          'ui-sans-serif',
-          'system-ui',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"Segoe UI"',
-          '"PingFang SC"',
-          '"Hiragino Sans"',
-          '"Apple SD Gothic Neo"',
-          '"Microsoft YaHei"',
-          '"Malgun Gothic"',
-          '"Noto Sans CJK SC"',
-          'sans-serif'
-        ],
-        mono: [
-          '"Be Vietnam Pro"',
-          'Inter',
-          'ui-sans-serif',
-          'system-ui',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"Segoe UI"',
-          '"PingFang SC"',
-          '"Hiragino Sans"',
-          '"Apple SD Gothic Neo"',
-          '"Microsoft YaHei"',
-          '"Malgun Gothic"',
-          '"Noto Sans CJK SC"',
-          'sans-serif'
-        ]
       },
       boxShadow: {
         soft: '0 16px 40px -24px rgba(15, 23, 42, 0.24)',

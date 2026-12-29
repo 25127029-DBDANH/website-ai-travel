@@ -86,7 +86,7 @@ function SocialLinks() {
         }
       }}
     >
-      <h2 className="text-[15px] font-semibold text-white">{t('footer.contact')}</h2>
+      <h2 className="text-base font-semibold text-white">{t('footer.contact')}</h2>
       <div className="mt-2 flex flex-wrap gap-2">
         {Object.entries(socialIcons).map(([name, icon]) => (
           <button key={name} type="button" aria-label={name}

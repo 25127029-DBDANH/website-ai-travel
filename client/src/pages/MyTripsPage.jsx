@@ -137,7 +137,7 @@ function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate
         )}
 
         {trip.is_shared ? (
-          <span className="absolute bottom-2.5 left-3 inline-flex items-center gap-1 rounded-full bg-vn-ink/85 px-2.5 py-0.5 text-[10px] font-bold text-vn-paper-hi">
+          <span className="absolute bottom-2.5 left-3 inline-flex items-center gap-1 rounded-full bg-vn-ink/85 px-2.5 py-0.5 text-xs font-semibold text-vn-paper-hi">
             <Link2 className="h-3 w-3" />
             {t('myTrips.shared')}
           </span>
@@ -229,12 +229,12 @@ function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate
       <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
         <Link
           to={`/trip/${trip.id}`}
-          className="line-clamp-2 rounded font-display text-base font-extrabold leading-snug text-vn-ink transition-colors duration-200 ease-out-strong after:absolute after:inset-0 after:z-10 after:content-[''] hover:text-vn-lacquer-deep"
+          className="line-clamp-2 rounded font-display text-base font-bold text-vn-ink transition-colors duration-200 ease-out-strong after:absolute after:inset-0 after:z-10 after:content-[''] hover:text-vn-lacquer-deep"
         >
           {trip.title || t('trip.custom')}
         </Link>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-semibold text-vn-muted">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs tabular-nums text-vn-muted">
           <span className="inline-flex items-center gap-1">
             <Wallet className="h-3.5 w-3.5 text-vn-dot-food" />
             {formatVnd(trip.total_estimated, lang)} / {formatVnd(trip.budget, lang)}
@@ -246,7 +246,7 @@ function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate
         </div>
 
         <div className="mt-auto flex items-center justify-between gap-2 border-t border-dashed border-vn-rule pt-3">
-          <span className="text-[10.5px] font-semibold text-vn-muted">
+          <span className="text-xs font-medium text-vn-muted">
             {t('myTrips.created', { when: created })}
           </span>
         </div>
@@ -384,7 +384,7 @@ export default function MyTripsPage() {
           <div className="page-hero">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <h1 className="text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-3xl">
+                <h1 className="text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-headline">
                   {t('myTrips.title')}
                 </h1>
                 <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('myTrips.subtitle')}</p>
@@ -416,7 +416,7 @@ export default function MyTripsPage() {
         <div className="page-hero">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-3xl">
+              <h1 className="text-2xl font-bold tracking-tight text-vn-paper-hi sm:text-headline">
                 {t('myTrips.title')}
               </h1>
               <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('myTrips.subtitle')}</p>
@@ -442,7 +442,7 @@ export default function MyTripsPage() {
           </div>
         ) : error ? (
           <div className="mt-6 rounded-2xl border border-rose-200 bg-vn-paper-hi p-8 text-center">
-            <p className="text-sm font-semibold text-rose-700">{error}</p>
+            <p className="text-sm font-medium text-rose-700">{error}</p>
             <button type="button" onClick={() => loadTrips()} className="btn-primary mt-4 text-xs">
               {t('common.retry')}
             </button>
@@ -507,8 +507,8 @@ export default function MyTripsPage() {
                 <Luggage className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-xs font-bold text-vn-ink">{t('myTrips.banner.title')}</p>
-                <p className="mt-0.5 text-[11.5px] font-medium leading-relaxed text-vn-ink-2">
+                <p className="text-sm font-semibold text-vn-ink">{t('myTrips.banner.title')}</p>
+                <p className="mt-0.5 text-sm font-medium leading-relaxed text-vn-ink-2">
                   {t('myTrips.banner.body')}
                 </p>
               </div>
@@ -517,7 +517,7 @@ export default function MyTripsPage() {
               <button
                 type="button"
                 onClick={() => openAuth('register')}
-                className="rounded-full bg-vn-lacquer px-3 py-1.5 text-[11px] font-bold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-lacquer-hover active:scale-[0.97]"
+                className="rounded-full bg-vn-lacquer px-3 py-1.5 text-xs font-semibold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-vn-lacquer-hover active:scale-[0.97]"
               >
                 {t('auth.signIn')}
               </button>
@@ -560,7 +560,7 @@ export default function MyTripsPage() {
         }
       >
         <form id="rename-trip-form" onSubmit={handleRename}>
-          <label htmlFor="trip-title" className="text-xs font-bold text-vn-ink-2">
+          <label htmlFor="trip-title" className="text-xs font-semibold text-vn-ink-2">
             {t('myTrips.rename.label')}
           </label>
           <input
@@ -592,7 +592,7 @@ export default function MyTripsPage() {
               type="button"
               onClick={handleDelete}
               disabled={deleting}
-              className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-xs font-bold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-rose-700 active:scale-[0.97] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-rose-700 active:scale-[0.97] disabled:opacity-60"
             >
               {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
               {deleting ? t('myTrips.delete.deleting') : t('myTrips.delete.confirm')}

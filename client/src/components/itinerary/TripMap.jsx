@@ -228,7 +228,7 @@ export default function TripMap({
   const [vehicle] = useState(readVehiclePreference);
   const activeVehicle = resolveTripVehicle(transportMode, vehicle);
   const [overviewDay, setOverviewDay] = useState(null);
-  const mobile = useMediaMatch('(width < 768px)');
+  const mobile = useMediaMatch('(width < 48em)');
   const followTrack = useMemo(() => {
     if (!mobile || !timelineRef || points.length !== stops.length) return null;
     const coordinates = points.map(point => point.latlng);
@@ -481,7 +481,7 @@ export default function TripMap({
           ? formatVnd(stop.estimated_cost, lang)
           : translateKey(lang, 'itinerary.free');
       const visitedBadge = isVisited
-        ? `<span style="background:${ROUTE_STATE_COLORS.completed};color:#fff;border-radius:4px;padding:1px 5px;font-size:9.5px;font-weight:700;margin-left:4px;">${escapeHtml(translateKey(lang, 'itinerary.card.visited'))}</span>`
+        ? `<span class="trip-map-popup-visited" style="background:${ROUTE_STATE_COLORS.completed}">${escapeHtml(translateKey(lang, 'itinerary.card.visited'))}</span>`
         : '';
       const safeName = escapeHtml(stop.place_name);
       const safeDistrict = escapeHtml(stop.district || 'TP.HCM');
@@ -489,10 +489,10 @@ export default function TripMap({
       const safeStopOrder = escapeHtml(translateKey(lang, 'itinerary.map.stopOrder', { order }));
       const safeViewDetail = escapeHtml(translateKey(lang, 'itinerary.map.viewDetail'));
       const popupHtml = `
-        <div style="font-family: inherit; min-width: 170px; padding: 2px;">
-          <div style="display:flex;align-items:center;gap:5px;font-size: 10px; font-weight: 700; color: #5C5046; text-transform: uppercase;"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${stopColor};"></span>${safeStopOrder} · ${safeSlot} ${visitedBadge}</div>
-          <div style="font-size: 13px; font-weight: 800; color: #1D1915; margin: 2px 0 4px;">${safeName}</div>
-          <div style="font-size: 11px; color: #463C34;">${safeDistrict} · <strong style="color: #8E2A20;">${escapeHtml(costStr)}</strong></div>
+        <div class="trip-map-popup">
+          <div class="trip-map-popup-meta"><span style="display:inline-block;width:8px;height:8px;border-radius:9999px;background:${stopColor};"></span>${safeStopOrder} · ${safeSlot} ${visitedBadge}</div>
+          <div class="trip-map-popup-name">${safeName}</div>
+          <div>${safeDistrict} · <strong class="trip-map-popup-cost">${escapeHtml(costStr)}</strong></div>
           <button type="button" class="trip-map-popup-detail" data-open-detail="true">${safeViewDetail}</button>
         </div>
       `;
@@ -856,10 +856,10 @@ export default function TripMap({
       {points.length + Number(Boolean(start)) > 1 && route?.source !== 'osrm' &&
         <p className="bg-vn-paper px-3 py-1 text-xs text-vn-ink-2">{t('trip.route.estimated')}</p>}
       {/* Header bản đồ */}
-      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-vn-rule bg-vn-paper px-3.5 py-2.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-vn-rule bg-vn-paper px-3.5 py-2.5 max-[19em]:flex-wrap">
         <div className="flex items-center gap-2">
           <MapIcon className="h-4 w-4 text-vn-lacquer" aria-hidden="true" />
-          <span className="text-xs font-bold text-vn-ink">
+          <span className="text-xs font-semibold text-vn-ink">
             {t('itinerary.map.dayTitle', { day: activeDay })}
           </span>
           <span className="text-xs tabular-nums text-vn-muted">
@@ -914,7 +914,7 @@ export default function TripMap({
       {!collapsed && points.length > 0 && (trafficMode || (!following && legStatuses.length > 0)) && (
         <div
           data-map-legend="true"
-          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-vn-rule bg-vn-paper-hi px-3.5 py-1.5 text-[11px] font-semibold text-vn-ink"
+          className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-vn-rule bg-vn-paper-hi px-3.5 py-1.5 text-xs font-medium text-vn-ink"
         >
           {!following && legStatuses.length > 0 && (
             <>
@@ -974,7 +974,7 @@ export default function TripMap({
           {trafficMode && (
             <span
               data-map-rush-chip="true"
-              className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-800 px-2.5 py-0.5 text-[11px] font-bold text-white"
+              className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-800 px-2.5 py-0.5 text-xs font-semibold text-white"
             >
               <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span>{t('itinerary.map.rushBadge')}</span>
@@ -1017,7 +1017,7 @@ export default function TripMap({
                 role="status"
                 className="pointer-events-none absolute right-2 top-2 z-[1000] max-w-[calc(100%-3.5rem)]"
               >
-                <div className="inline-flex items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi/95 px-2.5 py-1.5 text-[11px] font-medium text-vn-ink-2 shadow-sm backdrop-blur-sm">
+                <div className="inline-flex items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi/95 px-2.5 py-1.5 text-xs font-medium text-vn-ink-2 shadow-sm backdrop-blur-sm">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
                   <span>{t('itinerary.map.tilesUnavailable')}</span>
                 </div>

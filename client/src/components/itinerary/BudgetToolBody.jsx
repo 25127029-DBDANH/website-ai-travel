@@ -33,7 +33,7 @@ function BudgetStatus({ status, day, estimated, memberCount }) {
         over ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-vn-jade-soft bg-vn-jade-soft/25 text-vn-jade-ink'
       )}
     >
-      <p className="font-display text-base font-extrabold tabular-nums">
+      <p className="font-display text-base font-bold tabular-nums">
         {t(over ? 'itinerary.tools.budget.dayOver' : 'itinerary.tools.budget.dayLeft', { day, amount: money(status.dayLeft) })}
       </p>
       <p className="mt-0.5 text-vn-ink-2">
@@ -84,13 +84,13 @@ function BudgetStop({ plan, memberCount, busy, distanceNote, onChoose }) {
               <span className="min-w-0 truncate">{choice.alt.place_name}</span>
               <span className="shrink-0 font-semibold text-amber-800">★ {choice.alt.editorial_score}</span>
             </span>
-            <span className="mt-0.5 block truncate text-[11px] text-vn-muted">
+            <span className="mt-0.5 block truncate text-xs text-vn-muted">
               {distanceNote(choice.alt)} · {choice.alt.address}
             </span>
           </span>
           <span className="shrink-0 text-right tabular-nums">
             <span className="block font-bold text-vn-ink">{price(choice.alt.estimated_cost)}</span>
-            <span className="block text-[11px] font-semibold text-emerald-700">
+            <span className="block text-xs font-medium text-emerald-700">
               {t('itinerary.panel.budgetSavings')} {formatVnd(choice.netSavings, lang)}
             </span>
           </span>

@@ -126,7 +126,7 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
               <label className="label" htmlFor="trip-must-visit">
                 {t('form.mustVisitLabel')}
               </label>
-              <span className="text-xs font-semibold tabular-nums text-vn-muted">
+              <span className="text-xs font-medium tabular-nums text-vn-muted">
                 {t('form.mustVisitCount', { count: mustVisit.length, max: MAX_MUST_VISIT })}
               </span>
             </div>
@@ -171,15 +171,15 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
             {placeQuery.trim() && (
               <div className="mt-2 overflow-hidden rounded-xl border border-vn-rule bg-vn-paper-hi">
                 {searching ? (
-                  <p role="status" className="px-3.5 py-2.5 text-xs text-vn-ink-2">
+                  <p role="status" className="px-3.5 py-2.5 text-sm text-vn-ink-2">
                     {t('form.mustVisitSearching')}
                   </p>
                 ) : searchError ? (
-                  <p role="alert" className="px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+                  <p role="alert" className="px-3.5 py-2.5 text-sm font-medium text-rose-700">
                     {t('form.mustVisitError')}
                   </p>
                 ) : results.length === 0 ? (
-                  <p role="status" className="px-3.5 py-2.5 text-xs text-vn-ink-2">
+                  <p role="status" className="px-3.5 py-2.5 text-sm text-vn-ink-2">
                     {t('form.mustVisitEmpty')}
                   </p>
                 ) : (
@@ -195,14 +195,14 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
                             className="flex min-h-11 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-xs transition-colors hover:bg-vn-lacquer/10 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate font-semibold text-vn-ink">{place.name}</span>
+                              <span className="block truncate font-medium text-vn-ink">{place.name}</span>
                               {place.district && (
-                                <span className="block text-[11px] text-vn-muted">{place.district}</span>
+                                <span className="block text-xs text-vn-muted">{place.district}</span>
                               )}
                             </span>
                             <span
                               className={cn(
-                                'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold',
+                                'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold',
                                 alreadyAdded
                                   ? 'bg-emerald-50 text-emerald-700'
                                   : 'bg-vn-lacquer/10 text-vn-lacquer-deep'

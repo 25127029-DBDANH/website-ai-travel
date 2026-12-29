@@ -33,12 +33,12 @@ function ArrivalStatus({ target, enabled, onNotify, onToggleVisited, onRetry }) 
       <p
         role="status"
         aria-live="polite"
-        className={arrived ? 'sr-only' : blocked ? 'text-xs font-semibold text-rose-700' : 'text-xs text-vn-ink-2'}
+        className={arrived ? 'sr-only' : blocked ? 'text-xs font-medium text-rose-700' : 'text-xs text-vn-ink-2'}
       >
         {announce}
       </p>
       {showDistance ? (
-        <p className="text-xs font-semibold tabular-nums text-vn-lacquer-deep">
+        <p className="text-xs font-medium tabular-nums text-vn-lacquer-deep">
           {t('notify.geo.distance', { distance: formatDistanceMeters(distance, lang), name })}
         </p>
       ) : null}
@@ -50,7 +50,7 @@ function ArrivalStatus({ target, enabled, onNotify, onToggleVisited, onRetry }) 
       ) : null}
       {arrived ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3">
-          <p aria-hidden="true" className="min-w-0 flex-1 text-sm font-bold text-emerald-900">
+          <p aria-hidden="true" className="min-w-0 flex-1 text-sm font-semibold text-emerald-900">
             {t('notify.arrival.title', { name })}
           </p>
           <button
@@ -86,12 +86,12 @@ export default function CompanionAlerts({ dayItems, onToggleVisited }) {
   return (
     <section aria-labelledby={titleId} className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h4 id={titleId} className="flex items-center gap-1.5 text-sm font-extrabold text-vn-ink">
+        <div className="min-w-0 flex-1 max-[19em]:basis-full">
+          <h4 id={titleId} className="flex items-center gap-1.5 text-sm font-semibold text-vn-ink">
             <MapPin className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
             {t('notify.geo.title')}
           </h4>
-          <p className="mt-0.5 text-xs text-vn-ink-2">{t('notify.geo.privacy')}</p>
+          <p className="mt-0.5 text-sm text-vn-ink-2">{t('notify.geo.privacy')}</p>
         </div>
         {/* Toggle button: the name stays fixed and aria-pressed carries the on/off state. */}
         <button

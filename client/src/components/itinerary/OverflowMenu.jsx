@@ -192,7 +192,7 @@ export default function OverflowMenu({
             {item.description ? (
               <span
                 id={`${menuId}-${index}-description`}
-                className={cn('mt-0.5 block text-[11px] font-normal leading-snug', !item.disabled && 'text-vn-muted')}
+                className={cn('mt-0.5 block text-xs font-normal leading-snug', !item.disabled && 'text-vn-muted')}
               >
                 {item.description}
               </span>
@@ -203,7 +203,7 @@ export default function OverflowMenu({
           <span
             id={`${menuId}-${index}-badge`}
             className={cn(
-              'shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold',
+              'shrink-0 rounded-full px-1.5 py-0.5 text-xs font-semibold',
               item.active
                 ? 'bg-vn-lacquer text-white'
                 : 'bg-vn-paper-2 text-vn-ink-2'
@@ -318,7 +318,7 @@ export default function OverflowMenu({
                 aria-labelledby={`${menuId}-${group.heading.id}`}
                 className={cn(groupIndex > 0 && 'mt-1 border-t border-vn-rule/70 pt-1')}
               >
-                <p id={`${menuId}-${group.heading.id}`} className="px-2.5 pb-1 pt-1.5 text-[11px] font-bold text-vn-muted">
+                <p id={`${menuId}-${group.heading.id}`} className="px-2.5 pb-1 pt-1.5 text-xs font-semibold text-vn-muted">
                   {group.heading.label}
                 </p>
                 {group.entries.map(renderEntry)}

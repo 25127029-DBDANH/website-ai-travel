@@ -334,7 +334,7 @@ export default function AdminUserDetailPage() {
             </span>
           )}
           <div className="min-w-0 flex-1 basis-52">
-            <h1 className="break-words font-display text-xl font-extrabold text-vn-ink sm:text-2xl">
+            <h1 className="break-words font-display text-xl font-bold text-vn-ink sm:text-2xl">
               {user.full_name || user.username}
             </h1>
             <p className="mt-0.5 break-words text-sm text-vn-muted">
@@ -354,7 +354,7 @@ export default function AdminUserDetailPage() {
         {!user.is_active ? (
           <div className="mt-4 break-words rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/[0.07] px-4 py-3 text-sm text-vn-ink">
             <p>{ta('admin.ban.since', { time: formatAdminDateTime(user.banned_at, lang) })}</p>
-            <p className="mt-0.5 whitespace-pre-line font-semibold">
+            <p className="mt-0.5 whitespace-pre-line font-medium">
               {user.ban_reason ? ta('admin.ban.reasonGiven', { reason: user.ban_reason }) : ta('admin.ban.noReason')}
             </p>
           </div>
@@ -384,7 +384,7 @@ export default function AdminUserDetailPage() {
             }}
           />
         </div>
-        <p role="status" className="mt-3 text-sm font-semibold text-vn-jade-ink empty:sr-only">
+        <p role="status" className="mt-3 text-sm font-medium text-vn-jade-ink empty:sr-only">
           {banNote}
         </p>
       </section>
@@ -476,10 +476,10 @@ export default function AdminUserDetailPage() {
                   [ta('admin.userDetail.field.lastTrip'), formatAdminDateTime(user.last_trip_at, lang)]
                 ].map(([label, val]) => (
                   <div key={label} className="min-w-0">
-                    <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-vn-muted">
+                    <dt className="text-xs font-medium text-vn-muted">
                       {label}
                     </dt>
-                    <dd className="mt-1 break-words text-sm font-semibold text-vn-ink">
+                    <dd className="mt-1 break-words text-sm font-medium text-vn-ink">
                       {val}
                     </dd>
                   </div>
@@ -552,7 +552,7 @@ export default function AdminUserDetailPage() {
                         <div className="flex min-w-0 items-center gap-3">
                           <StatusBadge tone={timelineTone(event.kind)}>{kindLabel}</StatusBadge>
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-vn-ink">
+                            <p className="truncate text-sm font-medium text-vn-ink">
                               {event.label}
                             </p>
                             {event.ref_id ? (

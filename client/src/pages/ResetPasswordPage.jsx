@@ -285,7 +285,7 @@ export default function ResetPasswordPage() {
                   </div>
                 </div>
 
-                <ul id="reset-password-rules" className="grid gap-1 text-[11px]">
+                <ul id="reset-password-rules" className="grid gap-1 text-sm">
                   {visiblePasswordRules.map((rule) => (
                     <li
                       key={rule.id}
@@ -294,7 +294,7 @@ export default function ResetPasswordPage() {
                         rule.ok ? 'font-medium text-vn-jade-ink' : 'text-vn-muted'
                       )}
                     >
-                      <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">
+                      <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-semibold">
                         {rule.ok ? '✓' : '○'}
                       </span>
                       <span>{t(`auth.rule.${rule.id}`)}</span>
@@ -306,7 +306,7 @@ export default function ResetPasswordPage() {
                   <p
                     id="reset-form-error"
                     role="alert"
-                    className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                    className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
                   >
                     {error}
                   </p>

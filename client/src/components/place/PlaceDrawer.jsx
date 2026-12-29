@@ -55,12 +55,12 @@ const ACTION_BTN_ACTIVE =
 
 function useIsDesktop() {
   const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(min-width: 768px)').matches : true
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 48em)').matches : true
   );
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
-    const mq = window.matchMedia('(min-width: 768px)');
+    const mq = window.matchMedia('(min-width: 48em)');
     const onChange = (event) => setIsDesktop(event.matches);
     setIsDesktop(mq.matches);
     mq.addEventListener('change', onChange);
@@ -347,7 +347,7 @@ export default function PlaceDrawer({
                     </span>
                     <h2
                       id={titleId}
-                      className="mt-4 font-display text-lg font-extrabold text-vn-ink"
+                      className="mt-4 font-display text-xl font-bold text-vn-ink"
                     >
                       {t('place.notFoundTitle')}
                     </h2>
@@ -404,7 +404,7 @@ export default function PlaceDrawer({
                                 aria-hidden="true"
                                 className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-vn-ink/70 to-transparent"
                               />
-                              <span className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                              <span className="absolute bottom-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-emerald-700 px-2.5 py-0.5 text-xs font-semibold text-white">
                                 <Camera className="h-3 w-3" aria-hidden="true" />
                                 <span>{t('place.checkedIn')}</span>
                               </span>
@@ -413,7 +413,7 @@ export default function PlaceDrawer({
                         </div>
 
                         {showPhotoCredit ? (
-                          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 border-b border-vn-rule bg-vn-paper px-4 py-1.5 text-[11px] font-medium text-vn-ink-2 sm:px-5">
+                          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 border-b border-vn-rule bg-vn-paper px-4 py-1.5 text-xs font-medium text-vn-ink-2 sm:px-5">
                             {photoSourceUrl ? (
                               <a
                                 href={photoSourceUrl}
@@ -440,7 +440,7 @@ export default function PlaceDrawer({
                                     {photoLicense}
                                   </a>
                                 ) : (
-                                  <span className="font-semibold">{photoLicense}</span>
+                                  <span className="font-medium">{photoLicense}</span>
                                 )}
                               </>
                             ) : null}
@@ -454,7 +454,7 @@ export default function PlaceDrawer({
                       <div>
                         <h2
                           id={titleId}
-                          className="font-display text-xl font-extrabold leading-snug text-vn-ink"
+                          className="font-display text-xl font-bold leading-snug text-vn-ink"
                         >
                           {displayName}
                         </h2>
@@ -473,7 +473,7 @@ export default function PlaceDrawer({
                           ) : null}
 
                           {timeSlot ? (
-                            <span className="inline-flex items-center rounded-full bg-vn-ink px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+                            <span className="inline-flex items-center rounded-full bg-vn-ink px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums">
                               {timeSlot}
                             </span>
                           ) : null}
@@ -489,13 +489,13 @@ export default function PlaceDrawer({
 
                       {/* Itinerary stop status banners */}
                       {isVisited ? (
-                        <div className="flex items-start gap-2.5 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/35 p-3 text-xs text-vn-jade-ink">
+                        <div className="flex items-start gap-2.5 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/35 p-3 text-sm text-vn-jade-ink">
                           <CheckCircle2
                             className="mt-0.5 h-4 w-4 shrink-0 text-vn-jade-ink"
                             aria-hidden="true"
                           />
                           <div>
-                            <p className="font-bold">{t('place.visitedBannerTitle')}</p>
+                            <p className="font-semibold">{t('place.visitedBannerTitle')}</p>
                             <p className="mt-0.5 text-vn-ink-2">
                               {t('place.visitedBannerBody')}
                             </p>
@@ -515,7 +515,7 @@ export default function PlaceDrawer({
                       {detailError ? (
                         <p
                           role="status"
-                          className="flex items-center gap-1.5 text-xs text-vn-muted"
+                          className="flex items-center gap-1.5 text-sm text-vn-muted"
                         >
                           <AlertCircle className="h-3.5 w-3.5 shrink-0 text-vn-muted" aria-hidden="true" />
                           <span>{t('place.loadError')}</span>
@@ -533,7 +533,7 @@ export default function PlaceDrawer({
                       {/* 4. Description, stop notes, and check-in memory */}
                       {place?.description ? (
                         <div>
-                          <h3 className="font-display text-sm font-bold text-vn-ink">
+                          <h3 className="font-display text-sm font-semibold text-vn-ink">
                             {t('place.section.about')}
                           </h3>
                           <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
@@ -549,8 +549,8 @@ export default function PlaceDrawer({
                       ) : null}
 
                       {stop?.notes ? (
-                        <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-2.5 text-xs leading-relaxed text-vn-ink-2">
-                          <strong className="font-semibold text-vn-ink">
+                        <p className="rounded-xl border border-vn-rule bg-vn-paper px-3 py-2.5 text-sm leading-relaxed text-vn-ink-2">
+                          <strong className="font-medium text-vn-ink">
                             {t('place.section.note')}:{' '}
                           </strong>
                           {stop.notes}
@@ -559,7 +559,7 @@ export default function PlaceDrawer({
 
                       {stop?.checkin_photo ? (
                         <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 text-xs">
-                          <div className="flex items-center gap-2 font-bold text-emerald-900">
+                          <div className="flex items-center gap-2 font-semibold text-emerald-900">
                             <Camera className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                             <span>{t('place.checkinPhotoTitle')}</span>
                             {stop.checkin_time ? (
@@ -580,7 +580,7 @@ export default function PlaceDrawer({
                           {place.tags.map((tag) => (
                             <span
                               key={tag}
-                              className="rounded-full border border-vn-rule bg-vn-paper px-2.5 py-0.5 text-[11px] font-medium text-vn-ink-2"
+                              className="rounded-full border border-vn-rule bg-vn-paper px-2.5 py-0.5 text-xs font-medium text-vn-ink-2"
                             >
                               {tag}
                             </span>
@@ -598,10 +598,10 @@ export default function PlaceDrawer({
                                 aria-hidden="true"
                               />
                               <div className="min-w-0 flex-1">
-                                <p className="text-[11px] font-semibold text-vn-muted">
+                                <p className="text-xs font-medium text-vn-muted">
                                   {t('place.section.address')}
                                 </p>
-                                <p className="mt-0.5 break-words text-xs leading-relaxed text-vn-ink sm:text-sm">
+                                <p className="mt-0.5 break-words text-sm leading-relaxed text-vn-ink">
                                   {place.address}
                                 </p>
                               </div>
@@ -650,7 +650,7 @@ export default function PlaceDrawer({
                         >
                           <h3
                             id={actionsHeadingId}
-                            className="font-display text-sm font-bold text-vn-ink"
+                            className="font-display text-sm font-semibold text-vn-ink"
                           >
                             {t('place.section.actions')}
                           </h3>
@@ -663,7 +663,7 @@ export default function PlaceDrawer({
                             >
                               <p
                                 id={goGroupId}
-                                className="text-[11px] font-semibold text-vn-muted"
+                                className="text-xs font-medium text-vn-muted"
                               >
                                 {t('place.actions.go')}
                               </p>
@@ -735,7 +735,7 @@ export default function PlaceDrawer({
                             >
                               <p
                                 id={statusGroupId}
-                                className="text-[11px] font-semibold text-vn-muted"
+                                className="text-xs font-medium text-vn-muted"
                               >
                                 {t('place.actions.status')}
                               </p>
@@ -852,7 +852,7 @@ export default function PlaceDrawer({
                               className="space-y-2.5 rounded-2xl border border-vn-rule bg-vn-paper p-3.5"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <h4 className="font-display text-xs font-bold text-vn-ink">
+                                <h4 className="font-display text-sm font-semibold text-vn-ink">
                                   {t('place.swap.title')}
                                 </h4>
                               </div>
@@ -892,10 +892,10 @@ export default function PlaceDrawer({
                                               <Check className="h-3 w-3" strokeWidth={3} />
                                             </span>
                                             <div className="min-w-0">
-                                              <p className="truncate text-xs font-bold text-vn-ink">
+                                              <p className="truncate text-sm font-semibold text-vn-ink">
                                                 {alt.place_name}
                                               </p>
-                                              <p className="text-[11px] text-vn-muted">
+                                              <p className="text-xs text-vn-muted">
                                                 {alt.district} ·{' '}
                                                 {alt.estimated_cost > 0
                                                   ? formatVnd(alt.estimated_cost, lang)
@@ -903,7 +903,7 @@ export default function PlaceDrawer({
                                               </p>
                                             </div>
                                           </div>
-                                          <span className="shrink-0 rounded-md bg-vn-paper-2 px-2 py-0.5 text-[11px] font-semibold text-vn-ink-2">
+                                          <span className="shrink-0 rounded-md bg-vn-paper-2 px-2 py-0.5 text-xs font-medium text-vn-ink-2">
                                             {t(`category.${altCatKey}`)}
                                           </span>
                                         </button>

@@ -16,7 +16,7 @@ export default function StatTile({
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.08em] text-vn-muted">
+        <p className="text-xs font-medium text-vn-muted">
           {label}
         </p>
         {Icon ? (
@@ -36,7 +36,7 @@ export default function StatTile({
         </div>
       ) : (
         <>
-          <p className="mt-2 font-display text-2xl font-extrabold tabular-nums tracking-tight text-vn-ink sm:text-[26px]">
+          <p className="mt-2 font-display text-2xl font-bold tracking-tight text-vn-ink">
             {value}
           </p>
           {subtext ? (

@@ -78,7 +78,7 @@ export default function ConfirmDialog({
       }}
     >
       <div className="flex items-start justify-between gap-3 border-b border-vn-rule px-6 py-5">
-        <h2 id={titleId} className="font-display text-lg font-extrabold text-vn-ink">
+        <h2 id={titleId} className="font-display text-xl font-bold text-vn-ink">
           {title}
         </h2>
         <button

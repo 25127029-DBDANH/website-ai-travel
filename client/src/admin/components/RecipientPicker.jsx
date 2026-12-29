@@ -129,7 +129,7 @@ export default function RecipientPicker({ selection, onChange }) {
           value={draft}
           onChange={setDraft}
         />
-        <p role="status" className="mt-1.5 break-words text-xs text-vn-muted">
+        <p role="status" className="mt-1.5 break-words text-sm text-vn-muted">
           {status}
         </p>
         {failed ? (
@@ -161,7 +161,7 @@ export default function RecipientPicker({ selection, onChange }) {
                       className="h-[18px] w-[18px] shrink-0 accent-vn-lacquer"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-vn-ink">
+                      <span className="block truncate text-sm font-medium text-vn-ink">
                         {personName(user)}
                         {user.full_name ? <span className="font-normal text-vn-ink-2">{` · ${user.full_name}`}</span> : null}
                       </span>
@@ -179,7 +179,7 @@ export default function RecipientPicker({ selection, onChange }) {
             {groupChosen || found.total === 1 ? null : (
               <div className="border-t border-vn-rule bg-vn-paper px-3.5 py-2.5">
                 {tooMany ? (
-                  <p className="text-xs text-vn-ink-2">
+                  <p className="text-sm text-vn-ink-2">
                     {ta('admin.recipients.tooMany', { total: count(found.total), max: count(MAX_SELECTED) })}
                   </p>
                 ) : (
@@ -194,7 +194,7 @@ export default function RecipientPicker({ selection, onChange }) {
                       : ta('admin.recipients.chooseAll', { total: count(found.total) })}
                   </button>
                 )}
-                <p role="alert" className="mt-1.5 text-xs font-medium text-vn-lacquer-deep empty:hidden">
+                <p role="alert" className="mt-1.5 text-sm font-medium text-vn-lacquer-deep empty:hidden">
                   {groupFailed ? ta('admin.recipients.chooseAllError') : ''}
                 </p>
               </div>
@@ -206,7 +206,7 @@ export default function RecipientPicker({ selection, onChange }) {
       {selection.people.length ? (
         <div>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <p className="min-w-0 break-words text-sm font-semibold text-vn-ink">
+            <p className="min-w-0 break-words text-sm font-medium text-vn-ink">
               {selection.group
                 ? ta('admin.recipients.chosenGroup', { count: count(selection.people.length), q: selection.group })
                 : ta('admin.recipients.chosen', { count: count(selection.people.length) })}
@@ -244,7 +244,7 @@ export default function RecipientPicker({ selection, onChange }) {
             ))}
           </ul>
           {selection.people.length > CHIPS_SHOWN ? (
-            <p className="mt-2 text-xs text-vn-muted">
+            <p className="mt-2 text-sm text-vn-muted">
               {ta('admin.recipients.more', { count: count(selection.people.length - CHIPS_SHOWN) })}
             </p>
           ) : null}

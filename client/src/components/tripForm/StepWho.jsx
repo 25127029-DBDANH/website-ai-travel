@@ -92,8 +92,8 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
                   </span>
                 )}
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span className="text-sm font-bold">{t(`form.option.companions.${option}`)}</span>
-                <span className="text-[11px] font-medium leading-snug text-vn-ink-2">
+                <span className="text-sm font-semibold">{t(`form.option.companions.${option}`)}</span>
+                <span className="text-xs font-medium leading-snug text-vn-ink-2">
                   {t(`form.companion.${option}.desc`)}
                 </span>
               </button>
@@ -136,7 +136,7 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
           />
           <p
             id="trip-transport-hint"
-            className={`mt-1.5 text-xs leading-relaxed ${!walkDisabled && largeGroupWalk ? 'font-medium text-amber-800' : 'text-vn-ink-2'}`}
+            className={`mt-1.5 text-sm leading-relaxed ${!walkDisabled && largeGroupWalk ? 'font-medium text-amber-800' : 'text-vn-ink-2'}`}
           >
             {walkDisabled
               ? t('form.transportWalkDisabled')
