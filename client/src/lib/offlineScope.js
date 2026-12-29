@@ -1,5 +1,8 @@
 import { getSessionId, hasSessionHint } from './auth.js';
 
+export const OFFLINE_IDB_NAME = 'saigon_guide_offline_v1';
+export const TRIP_PHOTO_CACHE_NAME = 'hcmc-trip-photos-v1';
+export const FALLBACK_LS_KEY = 'saigon_guide_offline_fallback_v1';
 export const OFFLINE_SCOPE_KEY = 'hcmc_offline_scope';
 export const OFFLINE_PURGE_SIGNAL_KEY = 'hcmc_offline_purged_at';
 const LOCAL_BACKEND_CACHE_KEY = 'saigon-guide-local-data-v2';
@@ -67,6 +70,20 @@ function notifyServiceWorkerClearPhotos() {
   }
 }
 
+async function purgeWithoutStoreModule(storage) {
+  // Each storage API can be denied independently in private browsing.
+  try {
+    storage?.removeItem(FALLBACK_LS_KEY);
+  } catch { /* Storage unavailable. */ }
+  try {
+    // Queue deletion before another open; existing connections receive versionchange.
+    globalThis.indexedDB?.deleteDatabase(OFFLINE_IDB_NAME);
+  } catch { /* IndexedDB unavailable. */ }
+  try {
+    await globalThis.caches?.delete(TRIP_PHOTO_CACHE_NAME);
+  } catch { /* Cache Storage unavailable. */ }
+}
+
 function signalOtherTabsPurge(store) {
   try {
     if (!store) return;
@@ -97,17 +114,17 @@ export async function syncOfflineAuthUser(
     }
 
     const storeMod = await import('./tripOfflineStore.js').catch(() => null);
-    if (!storeMod) return nextScope;
 
     if (prevUserScope && prevUserScope !== nextScope) {
       scrubLegacyTripKeys(store, { clearLocalBackendCache });
       notifyServiceWorkerClearPhotos();
       signalOtherTabsPurge(store);
-      await storeMod.purgeOfflineTripsExceptScope(nextScope);
+      if (storeMod) await storeMod.purgeOfflineTripsExceptScope(nextScope);
+      else await purgeWithoutStoreModule(store);
       return nextScope;
     }
 
-    if (!prevUserScope) {
+    if (!prevUserScope && storeMod) {
       const guestScope = `guest:${getSessionId()}`;
       if (Number(claimedTrips) > 0) {
         await storeMod.migrateOfflineScope(guestScope, nextScope);
@@ -142,5 +159,7 @@ export async function wipeOfflineUserSession({ clearLocalBackendCache = true } =
   const storeMod = await import('./tripOfflineStore.js').catch(() => null);
   if (storeMod) {
     await storeMod.clearAllOfflineTrips();
+  } else {
+    await purgeWithoutStoreModule(store);
   }
 }

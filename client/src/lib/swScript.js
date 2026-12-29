@@ -1,3 +1,5 @@
+import { TRIP_PHOTO_CACHE_NAME } from './offlineScope.js';
+
 // Pure generator for the production/dev Service Worker script (/sw.js).
 // Emitted at build time by client/vite.config.js with the exact build hash and shell asset URLs.
 // Privacy invariants (T-269):
@@ -37,11 +39,11 @@ export function buildServiceWorkerSource({ buildId = 'dev', shellUrls = ['/'] } 
   const safeBuildId = String(buildId || 'dev').replace(/[^a-zA-Z0-9._-]/g, '_');
   const uniqueUrls = Array.from(
     new Set(
-      ['/', ...shellUrls]
+      ['/index.html', ...shellUrls]
         .map((u) => {
           if (typeof u !== 'string' || !u.trim()) return null;
           const trimmed = u.startsWith('/') ? u.trim() : `/${u.trim()}`;
-          return trimmed === '/index.html' ? '/' : trimmed;
+          return trimmed === '/' ? '/index.html' : trimmed;
         })
         .filter(Boolean)
     )
@@ -54,7 +56,7 @@ const BUILD_ID = ${JSON.stringify(safeBuildId)};
 const SHELL_CACHE = 'hcmc-shell-' + BUILD_ID;
 const STATIC_IMG_CACHE = 'hcmc-static-img-v1';
 const FONT_CACHE = 'hcmc-fonts-v1';
-const PHOTO_CACHE = 'hcmc-trip-photos-v1';
+const PHOTO_CACHE = ${JSON.stringify(TRIP_PHOTO_CACHE_NAME)};
 const SHELL_URLS = ${JSON.stringify(uniqueUrls)};
 const NAV_TIMEOUT_MS = 4500;
 const MAX_STATIC_IMG_BYTES = 180 * 1024;
@@ -91,8 +93,12 @@ async function purgeAllHcmcCaches() {
 
 async function checkRemoteKillSwitch() {
   if (isKilled) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const res = await fetch('/sw-config.json', { cache: 'no-store', credentials: 'same-origin' });
+    const res = await fetch('/sw-config.json', {
+      cache: 'no-store', credentials: 'same-origin', signal: controller.signal
+    });
     if (!res.ok) return true;
     const cfg = await res.json();
     if (cfg && cfg.enabled === false) {
@@ -103,6 +109,8 @@ async function checkRemoteKillSwitch() {
     }
   } catch (_err) {
     // Offline or transient failure: keep serving saved shell.
+  } finally {
+    clearTimeout(timer);
   }
   return true;
 }
@@ -111,24 +119,24 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL_CACHE);
-      await Promise.all(
-        SHELL_URLS.map(async (url) => {
-          try {
-            const isHtml = url === '/' || url === '/index.html';
-            const req = new Request(url, {
-              cache: isHtml ? 'no-cache' : 'default',
-              credentials: 'same-origin'
-            });
-            const rawRes = await fetch(req);
-            if (rawRes && rawRes.ok) {
-              const cleanRes = await toCleanResponse(rawRes);
-              await cache.put(isHtml ? '/index.html' : url, cleanRes);
-            }
-          } catch (_err) {
-            // Individual optional asset failed; runtime fetch will still cache on demand.
-          }
-        })
+      const downloads = await Promise.allSettled(SHELL_URLS.map(async (url) => {
+        const isHtml = url === '/index.html';
+        const res = await fetch(new Request(url, {
+          cache: isHtml ? 'no-cache' : 'default',
+          credentials: 'same-origin'
+        }));
+        if (!res.ok || (url.startsWith('/assets/') && (res.headers.get('content-type') || '').includes('text/html'))) {
+          throw new Error('Offline install failed: ' + url + ' (' + res.status + ')');
+        }
+        await cache.put(url, await toCleanResponse(res));
+      }));
+      const failed = downloads.find((result, i) =>
+        result.status === 'rejected' && !SHELL_URLS[i].startsWith('/favicon') && !SHELL_URLS[i].startsWith('/brand/')
       );
+      if (failed) {
+        await caches.delete(SHELL_CACHE);
+        throw failed.reason;
+      }
       await self.skipWaiting();
     })()
   );
@@ -176,15 +184,6 @@ async function matchCachedIndexHtml() {
     const hit = (await current.match('/index.html')) || (await current.match('/'));
     if (hit) return toCleanResponse(hit);
   }
-  const names = await caches.keys().catch(() => []);
-  for (let i = 0; i < names.length; i += 1) {
-    const name = names[i];
-    if (name.startsWith('hcmc-shell-')) {
-      const c = await caches.open(name).catch(() => null);
-      const fallback = c ? (await c.match('/index.html')) || (await c.match('/')) : null;
-      if (fallback) return toCleanResponse(fallback);
-    }
-  }
   return null;
 }
 
@@ -201,21 +200,9 @@ async function handleNavigationRequest(request) {
     });
     if (timerId !== null) clearTimeout(timerId);
 
-    const allowed = await checkRemoteKillSwitch();
-    if (!allowed || isKilled) {
-      return toCleanResponse(res);
-    }
-
     if (res && res.status >= 500) {
       const cached = await matchCachedIndexHtml();
       if (cached) return cached;
-    }
-    if (res && res.ok && (res.headers.get('content-type') || '').includes('text/html')) {
-      const cleanCopy = await toCleanResponse(res.clone());
-      caches
-        .open(SHELL_CACHE)
-        .then((cache) => cache.put('/index.html', cleanCopy))
-        .catch(() => {});
     }
     return toCleanResponse(res);
   } catch (_err) {
@@ -316,6 +303,7 @@ self.addEventListener('fetch', (event) => {
     if (isForbiddenPath(url.pathname)) return;
 
     if (request.mode === 'navigate') {
+      event.waitUntil(checkRemoteKillSwitch());
       event.respondWith(handleNavigationRequest(request));
       return;
     }

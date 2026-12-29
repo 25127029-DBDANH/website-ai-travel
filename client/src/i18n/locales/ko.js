@@ -1271,7 +1271,6 @@ const ko = {
   "billing.pricing.eyebrow": "Sài Gòn Guide 요금제",
   "billing.pricing.title": "여행에 맞는 요금제를 선택하세요",
   "billing.pricing.subtitle": "무료로 최대 7일 여행과 PDF·오프라인 보기를 이용하세요. 고품질로 업그레이드하면 최대 14일 여행을 계획할 수 있습니다.",
-  "billing.pricing.popular": "인기",
   "billing.pricing.cycleLabel": "고품질 결제 주기",
   "billing.pricing.upgradeCta": "{plan}(으)로 업그레이드",
   "billing.pricing.checkoutDisabledCta": "결제 준비 중",

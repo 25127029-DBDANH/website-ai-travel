@@ -1927,7 +1927,10 @@ export function _setOfflineReadTimeoutForTests(ms) {
 let offlineStorePromise = null;
 function loadOfflineStore() {
   if (!offlineStorePromise) {
-    offlineStorePromise = import('./tripOfflineStore.js').catch(() => null);
+    offlineStorePromise = import('./tripOfflineStore.js').catch(() => {
+      offlineStorePromise = null;
+      return null;
+    });
   }
   return offlineStorePromise;
 }

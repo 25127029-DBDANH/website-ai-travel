@@ -1434,7 +1434,6 @@ export const zh = {
   'billing.pricing.eyebrow': 'Sài Gòn Guide 套餐',
   'billing.pricing.title': '选择适合您旅程的套餐',
   'billing.pricing.subtitle': '大众版即可规划最长 7 天行程并支持 PDF 与离线查看；升级高品质版解锁 14 天长途。',
-  'billing.pricing.popular': '热门',
   'billing.pricing.currentPlan': '当前套餐',
   'billing.pricing.cycleLabel': '高品质版计费周期',
   'billing.pricing.upgradeCta': '升级至 {plan}',

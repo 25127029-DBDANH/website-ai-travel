@@ -1,17 +1,16 @@
+import { OFFLINE_IDB_NAME, TRIP_PHOTO_CACHE_NAME, FALLBACK_LS_KEY } from './offlineScope.js';
 import { sizedPhotoUrl } from './itineraryPhoto.js';
 
+export { OFFLINE_IDB_NAME, TRIP_PHOTO_CACHE_NAME, FALLBACK_LS_KEY };
 export const MAX_OFFLINE_TRIPS = 20;
 export const MAX_OFFLINE_PHOTO_BYTES = 12 * 1024 * 1024; // 12 MB total thumbnail budget
 export const MAX_SINGLE_PHOTO_BYTES = 250 * 1024; // 250 KB max per cached thumbnail
 export const MAX_FALLBACK_LS_TRIPS = 5;
 export const MAX_FALLBACK_LS_CHARS = 380_000;
 
-export const OFFLINE_IDB_NAME = 'saigon_guide_offline_v1';
 export const OFFLINE_IDB_VERSION = 1;
 export const TRIP_STORE_NAME = 'trips';
 export const PHOTO_STORE_NAME = 'photos';
-export const TRIP_PHOTO_CACHE_NAME = 'hcmc-trip-photos-v1';
-export const FALLBACK_LS_KEY = 'saigon_guide_offline_fallback_v1';
 
 /**
  * Decide whether a failed trip read should use the saved offline copy.
@@ -85,22 +84,31 @@ function env() {
   return activeEnvOverride ? { ...getDefaultEnv(), ...activeEnvOverride } : getDefaultEnv();
 }
 
+const IDB_TIMEOUT_MS = 1500;
 let cachedDbPromise = null;
 
 function openOfflineDb(idbFactory) {
   if (!idbFactory || typeof idbFactory.open !== 'function') {
     return Promise.resolve(null);
   }
-  if (!activeEnvOverride && cachedDbPromise) return cachedDbPromise;
+  if (cachedDbPromise) return cachedDbPromise;
 
+  let timedOut = false;
   const promise = new Promise((resolve) => {
     let settled = false;
     const finish = (db) => {
-      if (settled) return;
+      if (settled) {
+        db?.close();
+        return;
+      }
+      clearTimeout(timer);
       settled = true;
-      if (!db && !activeEnvOverride) cachedDbPromise = null;
       resolve(db);
     };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      finish(null);
+    }, IDB_TIMEOUT_MS);
     try {
       const req = idbFactory.open(OFFLINE_IDB_NAME, OFFLINE_IDB_VERSION);
       req.onupgradeneeded = () => {
@@ -120,7 +128,7 @@ function openOfflineDb(idbFactory) {
           } catch {
             // Ignore close failure.
           }
-          if (!activeEnvOverride) cachedDbPromise = null;
+          if (cachedDbPromise === promise) cachedDbPromise = null;
         };
         finish(db);
       };
@@ -131,58 +139,58 @@ function openOfflineDb(idbFactory) {
     }
   });
 
-  if (!activeEnvOverride) cachedDbPromise = promise;
+  cachedDbPromise = promise;
+  promise.then(db => {
+    if (!db && !timedOut && cachedDbPromise === promise) cachedDbPromise = null;
+  });
   return promise;
 }
 
-function idbGetAll(db, storeName) {
-  if (!db) return Promise.resolve(null);
-  return new Promise((resolve) => {
+function runIdbTransaction(db, storeName, mode, fallback, start) {
+  if (!db) return Promise.resolve(fallback);
+  return new Promise(resolve => {
+    let tx;
+    const finish = value => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => {
+      finish(fallback);
+      try { tx?.abort(); } catch { /* Transaction already inactive. */ }
+    }, IDB_TIMEOUT_MS);
+    const fail = error => finish(mode === 'readwrite'
+      ? { ok: false, quota: error?.name === 'QuotaExceededError' }
+      : fallback);
     try {
-      const tx = db.transaction(storeName, 'readonly');
-      const store = tx.objectStore(storeName);
-      const req = store.getAll();
-      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-      req.onerror = () => resolve(null);
-    } catch {
-      resolve(null);
+      tx = db.transaction(storeName, mode);
+      tx.onerror = tx.onabort = () => fail(tx.error);
+      start(tx.objectStore(storeName), tx, finish);
+    } catch (error) {
+      fail(error);
     }
+  });
+}
+
+function idbGetAll(db, storeName) {
+  return runIdbTransaction(db, storeName, 'readonly', null, (store, tx, finish) => {
+    const req = store.getAll();
+    req.onsuccess = () => finish(Array.isArray(req.result) ? req.result : []);
+    req.onerror = () => finish(null);
   });
 }
 
 function idbGet(db, storeName, key) {
-  if (!db) return Promise.resolve(undefined);
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(storeName, 'readonly');
-      const req = tx.objectStore(storeName).get(key);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(undefined);
-    } catch {
-      resolve(undefined);
-    }
+  return runIdbTransaction(db, storeName, 'readonly', undefined, (store, tx, finish) => {
+    const req = store.get(key);
+    req.onsuccess = () => finish(req.result || null);
+    req.onerror = () => finish(undefined);
   });
 }
 
 function idbWrite(db, storeName, fn) {
-  if (!db) return Promise.resolve({ ok: false, quota: false });
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(storeName, 'readwrite');
-      const store = tx.objectStore(storeName);
-      fn(store);
-      tx.oncomplete = () => resolve({ ok: true, quota: false });
-      tx.onerror = () => {
-        const errName = tx.error?.name || '';
-        resolve({ ok: false, quota: errName === 'QuotaExceededError' });
-      };
-      tx.onabort = () => {
-        const errName = tx.error?.name || '';
-        resolve({ ok: false, quota: errName === 'QuotaExceededError' });
-      };
-    } catch (err) {
-      resolve({ ok: false, quota: err?.name === 'QuotaExceededError' });
-    }
+  return runIdbTransaction(db, storeName, 'readwrite', { ok: false, quota: false }, (store, tx, finish) => {
+    tx.oncomplete = () => finish({ ok: true, quota: false });
+    fn(store);
   });
 }
 

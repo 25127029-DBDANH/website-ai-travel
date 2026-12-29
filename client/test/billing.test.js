@@ -819,3 +819,11 @@ test('plan data and billing copy advertise no group planning in all five locales
     }
   }
 });
+
+test('paid pricing card omits the popularity claim in all five languages', async () => {
+  for (const locale of ['vi', 'en', 'zh', 'ja', 'ko']) {
+    const dict = translations[locale] ?? (await import(`../src/i18n/locales/${locale}.js`)).default;
+    assert.equal(Object.hasOwn(dict, 'billing.pricing.popular'), false, locale);
+  }
+  assert.doesNotMatch(readSrc('pages/PricingPage.jsx'), /billing\.pricing\.popular/);
+});

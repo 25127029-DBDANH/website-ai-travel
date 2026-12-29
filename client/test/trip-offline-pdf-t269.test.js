@@ -3,6 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { registerHooks } from 'node:module';
+import { runInNewContext } from 'node:vm';
 
 import { loadLocaleDictionary } from '../src/i18n/localeTag.js';
 import {
@@ -773,4 +775,206 @@ test('CI guard: print CSS forces light A4 layout without splitting stops, and Pl
   assert.match(nginx, /location = \/sw\.js/);
   assert.match(nginx, /location = \/sw-config\.json/);
   assert.match(pwConfig, /serviceWorkers:\s*'block'/);
+});
+
+function workerFixture(fetch, caches = createFakeCaches()) {
+  const events = {};
+  const origin = 'https://test.invalid';
+  const self = {
+    location: { origin },
+    addEventListener: (name, fn) => { events[name] = fn; },
+    skipWaiting: test.mock.fn(),
+    registration: { unregister: test.mock.fn(async () => true) }
+  };
+  const source = buildServiceWorkerSource({
+    buildId: 'new',
+    shellUrls: ['/index.html', '/assets/trip.js', '/favicon.svg']
+  });
+  class WorkerRequest extends Request {
+    constructor(path, options) { super(new URL(path, origin), options); }
+  }
+  runInNewContext(source, {
+    self, caches, fetch, URL, Request: WorkerRequest, Response, AbortController, setTimeout, clearTimeout
+  });
+  return {
+    self, caches,
+    install() {
+      let job;
+      events.install({ waitUntil(promise) { job = promise; } });
+      return job;
+    },
+    navigate() {
+      const jobs = [];
+      let response;
+      events.fetch({
+        request: { url: origin + '/trips', mode: 'navigate', method: 'GET' },
+        waitUntil(promise) { jobs.push(promise); },
+        respondWith(promise) { response = promise; }
+      });
+      return { response, jobs };
+    }
+  };
+}
+
+test('T-271 navigation returns HTML while a stalled config fetch is aborted in background', async () => {
+  let signal;
+  const worker = workerFixture(async (req, opts) => {
+    if (req !== '/sw-config.json') return new Response('online');
+    signal = opts.signal;
+    return new Promise((_, reject) => signal?.addEventListener('abort', () => reject(Error('abort'))));
+  });
+  const { response, jobs } = worker.navigate();
+  assert.equal(jobs.length, 1, 'kill switch must be attached to navigation lifetime');
+  assert.equal(await (await response).text(), 'online');
+  assert.equal(signal.aborted, false);
+  await Promise.all(jobs);
+  assert.equal(signal.aborted, true);
+});
+
+for (const failed of ['/index.html', '/assets/trip.js']) {
+  test('T-271 failed install preserves old shell and can retry: ' + failed, async () => {
+    let fail = true;
+    const worker = workerFixture(async req => {
+      const path = new URL(req.url).pathname;
+      if (path === '/favicon.svg') throw Error('optional image unavailable');
+      return new Response(path, { status: fail && path === failed ? 503 : 200 });
+    });
+    const old = await worker.caches.open('hcmc-shell-old');
+    await old.put('/index.html', new Response('prior shell'));
+    await assert.rejects(worker.install());
+    assert.deepEqual(await worker.caches.keys(), ['hcmc-shell-old']);
+    assert.equal(await (await old.match('/index.html')).text(), 'prior shell');
+    assert.equal(worker.self.skipWaiting.mock.callCount(), 0);
+    fail = false;
+    await worker.install();
+    assert.equal(worker.self.skipWaiting.mock.callCount(), 1);
+  });
+}
+
+test('T-271 rejects an asset rewritten to the deployment HTML', async () => {
+  const worker = workerFixture(async () => new Response('<html>', {
+    headers: { 'Content-Type': 'text/html' }
+  }));
+  await assert.rejects(worker.install(), /trip\.js/);
+  assert.deepEqual(await worker.caches.keys(), []);
+});
+
+test('T-271 disabled config purges the shell and unregisters on the same visit', async () => {
+  const worker = workerFixture(async req => req === '/sw-config.json'
+    ? Response.json({ enabled: false })
+    : new Response('live page'));
+  await worker.install();
+  const visit = worker.navigate();
+  assert.equal(await (await visit.response).text(), 'live page');
+  await Promise.all(visit.jobs);
+  assert.deepEqual(await worker.caches.keys(), []);
+  assert.equal(worker.self.registration.unregister.mock.callCount(), 1);
+  assert.equal(worker.navigate().response, undefined);
+});
+
+test('T-271 online navigation never replaces installed offline HTML', async () => {
+  let offline = false;
+  const worker = workerFixture(async req => {
+    if (offline) throw Error('offline');
+    if (req === '/sw-config.json') return Response.json({ enabled: true });
+    return new Response(req.mode === 'navigate' ? 'new deploy' : 'installed', {
+      headers: { 'Content-Type': req.url.endsWith('.js') ? 'text/javascript' : 'text/html' }
+    });
+  });
+  await worker.install();
+  const visit = worker.navigate();
+  assert.equal(await (await visit.response).text(), 'new deploy');
+  await Promise.all(visit.jobs);
+  offline = true;
+  assert.equal(await (await worker.navigate().response).text(), 'installed');
+});
+
+test('T-271 silent IndexedDB open falls back once and closes late success', { timeout: 3000 }, async t => {
+  const request = {};
+  const open = t.mock.fn(() => request);
+  _setOfflineStoreEnvForTests({ indexedDB: { open }, localStorage: createMemoryStorage() });
+  t.after(() => _setOfflineStoreEnvForTests(null));
+  const scope = { scope: 'guest:test' };
+  await readOfflineTrip('x', scope);
+  request.result = { close: t.mock.fn() };
+  request.onsuccess();
+  assert.equal(request.result.close.mock.callCount(), 1);
+  await listOfflineTrips(scope);
+  assert.equal(open.mock.callCount(), 1);
+});
+
+for (const method of ['get', 'getAll', 'put']) {
+  test('T-271 silent IndexedDB transaction falls back: ' + method, { timeout: 3000 }, async t => {
+    const factory = createFakeIndexedDb();
+    const request = factory.open();
+    const db = request.result;
+    const transaction = db.transaction.bind(db);
+    db.transaction = (name, mode) => {
+      if (method === 'put' && mode === 'readonly') return transaction(name, mode);
+      return { objectStore: () => ({ [method]: () => ({}) }), abort() {} };
+    };
+    _setOfflineStoreEnvForTests({ indexedDB: factory, localStorage: createMemoryStorage() });
+    t.after(() => _setOfflineStoreEnvForTests(null));
+    const opts = { scope: 'guest:test', cachePhotos: false };
+    if (method === 'get') assert.equal(await readOfflineTrip('x', opts), null);
+    if (method === 'getAll') assert.equal(await listOfflineTrips(opts), null);
+    if (method === 'put') {
+      await saveOfflineTrip(makeSampleTrip('x'), opts);
+      assert.equal((await readOfflineTrip('x', opts))?.trip.id, 'x');
+    }
+  });
+}
+
+for (const action of ['logout', 'switch', 'retry']) {
+  test('T-271 missing offline module: ' + action, async t => {
+    const storage = createMemoryStorage();
+    const caches = createFakeCaches();
+    const deleteDatabase = t.mock.fn();
+    for (const [key, value] of Object.entries({ window: { localStorage: storage }, localStorage: storage,
+      indexedDB: { deleteDatabase }, caches })) {
+      const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+      Object.defineProperty(globalThis, key, { configurable: true, value });
+      t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+    }
+    let attempts = 0;
+    const hook = registerHooks({
+      resolve(specifier, context, nextResolve) {
+        if (specifier.endsWith('/tripOfflineStore.js') && context.parentURL?.endsWith('?t271=' + action)) {
+          attempts++;
+          if (attempts === 1) throw Error('offline chunk unavailable');
+        }
+        return nextResolve(specifier, context);
+      }
+    });
+    t.after(() => hook.deregister());
+    if (action === 'retry') {
+      t.mock.method(globalThis, 'fetch', async () => Response.json({ trips: [] }));
+      const { api } = await import('../src/lib/api.js?t271=retry');
+      await api.listTrips();
+      await api.listTrips();
+      assert.equal(attempts, 2, 'loadOfflineStore must retry after import failure');
+      return;
+    }
+    storage.setItem(OFFLINE_SCOPE_KEY, 'user:alice');
+    storage.setItem('saigon_guide_offline_fallback_v1', 'private data');
+    await caches.open(TRIP_PHOTO_CACHE_NAME);
+    const scope = await import('../src/lib/offlineScope.js?t271=' + action);
+    if (action === 'logout') await scope.wipeOfflineUserSession();
+    else await scope.syncOfflineAuthUser({ id: 'bob' });
+    assert.equal(attempts, 1);
+    assert.equal(storage.getItem('saigon_guide_offline_fallback_v1'), null);
+    assert.deepEqual(deleteDatabase.mock.calls.map(call => call.arguments), [['saigon_guide_offline_v1']]);
+    assert.deepEqual(await caches.keys(), []);
+    assert.equal(storage.getItem(OFFLINE_SCOPE_KEY), action === 'logout' ? null : 'user:bob');
+  });
+}
+
+test('T-271 service worker photo and font origins are allowed by connect-src', () => {
+  const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url)));
+  const policy = config.headers.flatMap(rule => rule.headers)
+    .find(header => header.key === 'Content-Security-Policy-Report-Only').value;
+  const connect = policy.split(';').map(part => part.trim().split(/\s+/)).find(([name]) => name === 'connect-src');
+  for (const url of ['https://*.googleusercontent.com', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']) {
+    assert.ok(connect.includes(url), url);
+  }
 });

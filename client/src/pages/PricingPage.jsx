@@ -7,8 +7,7 @@ import {
   Info,
   Loader2,
   Minus,
-  ShieldCheck,
-  Sparkles
+  ShieldCheck
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -481,12 +480,6 @@ export default function PricingPage() {
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h2 className="editorial-h3 text-2xl font-bold text-vn-ink">{name}</h2>
-                      {isPlus ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-vn-lacquer px-2.5 py-1 text-xs font-semibold text-white">
-                          <Sparkles className="h-3 w-3" aria-hidden="true" />
-                          <span>{t('billing.pricing.popular')}</span>
-                        </span>
-                      ) : null}
                     </div>
                     {isCurrent ? (
                       <span className="shrink-0 rounded-full border border-vn-jade/50 bg-vn-jade-soft/50 px-2.5 py-1 text-xs font-semibold text-vn-jade-ink">

@@ -1271,7 +1271,6 @@ const ja = {
   "billing.pricing.eyebrow": "Sài Gòn Guideの料金プラン",
   "billing.pricing.title": "旅に合うプランを選びましょう",
   "billing.pricing.subtitle": "無料で最大7日間の旅行、PDF出力、オフライン表示を利用できます。ハイクオリティなら最大14日間の旅行に対応します。",
-  "billing.pricing.popular": "人気",
   "billing.pricing.cycleLabel": "ハイクオリティの支払いサイクル",
   "billing.pricing.upgradeCta": "{plan}にアップグレード",
   "billing.pricing.checkoutDisabledCta": "決済は準備中",
