@@ -166,14 +166,14 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Mail className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
-          <h3 id="settings-email-heading" className="text-sm font-bold text-vn-ink">
+          <h3 id="settings-email-heading" className="text-sm font-semibold text-vn-ink">
             {t('settings.security.email.title')}
           </h3>
         </div>
         {user.email ? (
           <span
             className={cn(
-              'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold',
+              'inline-flex items-center gap-1 rounded-xl px-2.5 py-0.5 text-xs font-semibold',
               user.email_verified ? 'bg-vn-lacquer/15 text-vn-ink-2' : 'bg-amber-100 text-amber-800'
             )}
           >
@@ -186,7 +186,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
       </div>
 
       <div className="mt-2.5 grid min-w-0 gap-3">
-        <p className="text-xs font-medium text-vn-ink-2 [overflow-wrap:anywhere]">
+        <p className="text-sm text-vn-ink-2 [overflow-wrap:anywhere]">
           {user.email ? user.email : t('settings.security.email.none')}
         </p>
 
@@ -194,13 +194,13 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
           <p
             role="status"
             aria-live="polite"
-            className="rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 [overflow-wrap:anywhere]"
+            className="rounded-xl border border-amber-300/80 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900 [overflow-wrap:anywhere]"
           >
             {t('settings.security.email.pending', { email: activePendingEmail })}
           </p>
         ) : null}
 
-        <p id="settings-email-hint" className="text-xs leading-relaxed text-vn-ink-2">
+        <p id="settings-email-hint" className="text-sm leading-relaxed text-vn-ink-2">
           {user.has_password
             ? t('settings.security.email.passwordPrompt')
             : t('settings.security.email.googleHint')}
@@ -308,7 +308,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
 
         {!user.has_password && googleReauthEmail ? (
           <div className="grid gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5">
-            <p className="text-xs font-medium text-vn-ink-2 [overflow-wrap:anywhere]">
+            <p className="text-sm font-medium text-vn-ink-2 [overflow-wrap:anywhere]">
               {t('settings.security.email.googlePrompt', { email: googleReauthEmail })}
             </p>
             {hasGoogleSignIn ? (
@@ -322,7 +322,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
             ) : (
               <p
                 role="alert"
-                className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
               >
                 {t('auth.googleUnavailable')}
               </p>
@@ -348,7 +348,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
           <p
             id="settings-email-error"
             role="alert"
-            className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+            className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
           >
             {emailError}
           </p>
@@ -358,7 +358,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
           <p
             role="status"
             aria-live="polite"
-            className="rounded-xl bg-vn-lacquer/10 px-3 py-2 text-xs font-medium text-vn-ink [overflow-wrap:anywhere]"
+            className="rounded-xl bg-vn-lacquer/10 px-3 py-2 text-sm font-medium text-vn-ink [overflow-wrap:anywhere]"
           >
             {emailNotice}
           </p>
@@ -388,7 +388,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
                 autoCapitalize="none"
                 spellCheck={false}
                 enterKeyHint="done"
-                className="input font-semibold tabular-nums tracking-[0.2em]"
+                className="input font-semibold tabular-nums tracking-caps"
                 value={verifyCode}
                 onChange={(event) => {
                   setVerifyCode(sanitizeVerifyCode(event.target.value));
@@ -417,7 +417,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
               <p
                 id="settings-verify-error"
                 role="alert"
-                className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 sm:col-span-2"
+                className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700 sm:col-span-2"
               >
                 {verifyError}
               </p>

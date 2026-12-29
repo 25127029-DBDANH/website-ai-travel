@@ -10,9 +10,9 @@ export default function RushLegHint({ item, moves, legCount, busy, onApply }) {
 
   return (
     <div className="mb-2 sm:pl-10">
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
         <p className="min-w-0 flex-1 basis-48 leading-relaxed">
-          <span className="font-semibold">{t('itinerary.panel.trafficDelayHint')}</span>{' '}
+          <span className="font-medium">{t('itinerary.panel.trafficDelayHint')}</span>{' '}
           {own ? <span className="tabular-nums">{t('itinerary.tools.rush.move', { from: own.from, to: own.to })} </span> : null}
           {others > 0 ? t('itinerary.tools.rush.moveOthers', { count: others }) : null}
           {moves.length === 0 ? t('itinerary.tools.rush.noMove') : null}

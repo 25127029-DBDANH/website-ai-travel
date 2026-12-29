@@ -41,7 +41,7 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
             : 'border-vn-rule/80 bg-vn-paper text-vn-ink-2'
         )}
       >
-        <span className="inline-flex items-center gap-1 font-semibold text-vn-ink">
+        <span className="inline-flex items-center gap-1 font-medium text-vn-ink">
           <Icon
             className={cn(
               'h-3.5 w-3.5 shrink-0',
@@ -62,20 +62,20 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
         <span className="text-vn-rule" aria-hidden="true">·</span>
 
         {baseFare === 0 || isWalk ? (
-          <span className="font-semibold text-vn-jade-ink">
+          <span className="font-medium text-vn-jade-ink">
             {t('itinerary.free')}
           </span>
         ) : transit.mode === 'grab_bike' && memberCount > 1 ? (
-          <span className="font-semibold text-vn-ink tabular-nums">
+          <span className="font-medium text-vn-ink tabular-nums">
             {formatVnd(baseFare * memberCount, lang)} ({t('itinerary.transit.bikesCount', { count: memberCount })})
           </span>
         ) : isCar ? (
-          <span className="font-semibold text-vn-ink tabular-nums">
+          <span className="font-medium text-vn-ink tabular-nums">
             {formatVnd(displayCarFare, lang)}/{t('itinerary.transit.perRide')}
             {carsNeeded > 1 ? ` (${t('ride.carsCount', { cars: carsNeeded })})` : ''}
           </span>
         ) : (
-          <span className="font-semibold text-vn-ink tabular-nums">
+          <span className="font-medium text-vn-ink tabular-nums">
             {formatVnd(baseFare, lang)}
           </span>
         )}
@@ -83,21 +83,21 @@ export default function TransitConnector({ transit, memberCount = 1 }) {
         {isMinFare ? (
           <span
             title={isRain ? t('ride.minFareRainNote') : t('ride.minFareNote')}
-            className="inline-flex items-center rounded-md bg-slate-200/75 px-1.5 py-0.5 text-[10px] font-medium text-slate-700"
+            className="inline-flex items-center rounded-md bg-slate-200/75 px-1.5 py-0.5 text-xs font-medium text-slate-700"
           >
             {t('ride.minFareShort')}
           </span>
         ) : null}
 
         {transit.is_rush_hour ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">
+          <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">
             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
             {t('itinerary.transit.rushTag')}
           </span>
         ) : null}
 
         {isRain ? (
-          <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900">
+          <span className="inline-flex items-center gap-1 rounded-md bg-sky-100 px-1.5 py-0.5 text-xs font-medium text-sky-900">
             <CloudRain className="h-3 w-3" aria-hidden="true" />
             {t('itinerary.transit.rainTag')}
           </span>

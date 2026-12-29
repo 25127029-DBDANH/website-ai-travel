@@ -48,8 +48,8 @@ export default function PackingList({ trip, items, checked, rainDate, onToggle }
                 className="h-4 w-4 shrink-0 rounded accent-vn-lacquer"
               />
               <span className="min-w-0">
-                <span className={cn('block font-semibold', isChecked && 'line-through')}>{t(`itinerary.packing.${id}`)}</span>
-                <span className="mt-0.5 line-clamp-2 break-words text-[11px] text-vn-muted">{reasonText(reason)}</span>
+                <span className={cn('block font-medium', isChecked && 'line-through')}>{t(`itinerary.packing.${id}`)}</span>
+                <span className="mt-0.5 line-clamp-2 break-words text-xs text-vn-muted">{reasonText(reason)}</span>
               </span>
             </label>
           );

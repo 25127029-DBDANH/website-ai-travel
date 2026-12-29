@@ -152,7 +152,7 @@ export default function AdminFeedbackPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-vn-ink">{ta('admin.feedback.title')}</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-vn-ink">{ta('admin.feedback.title')}</h1>
         <p className="mt-1 max-w-[70ch] text-sm text-vn-muted">{ta('admin.feedback.subtitle')}</p>
       </div>
 
@@ -242,7 +242,7 @@ export default function AdminFeedbackPage() {
         <FilterDateInput label={ta('admin.feedback.filter.to')} value={filters.to} onChange={(to) => setFilters({ to })} />
       </FilterBar>
 
-      <p role="status" className="text-sm font-semibold text-vn-jade-ink empty:sr-only">
+      <p role="status" className="text-sm font-medium text-vn-jade-ink empty:sr-only">
         {saved ? ta('admin.feedback.detail.saved') : ''}
       </p>
 

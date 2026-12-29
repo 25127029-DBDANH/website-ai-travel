@@ -95,7 +95,7 @@
 .fb-dialog .fb-head {
   padding: 0.75rem 0.5rem 0.25rem 1rem;
 }
-@media (min-width: 641px) {
+@media (min-width: 40.0625em) {
   .fb-dialog {
     inset: 0;
     width: min(520px, calc(100vw - 32px));
@@ -135,7 +135,7 @@
   flex: 1;
   margin: 0;
   min-width: 0;
-  font-size: 1.0625rem;
+  font-size: 1rem;
   font-weight: 700;
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -183,12 +183,12 @@
   display: block;
   margin-bottom: 0.5rem;
   padding: 0;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.4;
 }
 .fb-hint {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 400;
   color: var(--fb-text-2);
 }
@@ -235,7 +235,7 @@
 }
 .fb-star-word {
   min-height: 1.5rem;
-  font-size: 0.9375rem;
+  font-size: 0.875rem;
   font-weight: 600;
 }
 
@@ -304,7 +304,7 @@
 .fb-privacy {
   margin: 0;
   max-width: 65ch;
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   line-height: 1.55;
   color: var(--fb-text-2);
 }
@@ -334,8 +334,8 @@
   border-radius: 0.75rem;
   background: var(--fb-accent);
   color: var(--fb-on-accent);
-  font-size: 0.9375rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .fb-submit[aria-disabled='true'] {
@@ -447,7 +447,7 @@
 .fb-letter-page {
   --letter-side: 1.5rem;
   padding: 1.75rem var(--letter-side) 2rem;
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.75;
 }
 .fb-letter-page > p {
@@ -571,7 +571,7 @@
 }
 
 /* Smallest phones: the button drops below the title instead of squeezing it into four lines. */
-@media (max-width: 345px) {
+@media (max-width: 21.5625em) {
   .fb-head {
     flex-wrap: wrap;
   }
@@ -583,7 +583,7 @@
   }
 }
 
-@media (min-width: 641px) {
+@media (min-width: 40.0625em) {
   .fb-letter-page {
     --letter-side: 3.25rem;
     padding: 2.75rem var(--letter-side) 3rem;
@@ -609,12 +609,12 @@
     stroke: var(--fb-accent);
   }
 }
-@media (max-width: 640px) {
+@media (max-width: 40em) {
   .fb-submit {
     width: 100%;
   }
 }
-@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+@media (max-width: 40em) and (prefers-reduced-motion: no-preference) {
   .fb-dialog[open] {
     animation: fb-sheet-in 220ms var(--ease-out-strong, ease-out);
   }

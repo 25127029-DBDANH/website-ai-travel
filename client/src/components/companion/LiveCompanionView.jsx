@@ -171,10 +171,10 @@ export default function LiveCompanionView({
         <div className="flex items-center gap-3">
           <span aria-hidden="true" className="inline-flex h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
           <div>
-            <h3 className="font-display text-sm font-extrabold text-emerald-950 sm:text-base">
+            <h3 className="font-display text-base font-bold text-emerald-950">
               {t('companion.live.bannerTitle')}
             </h3>
-            <p className="text-xs text-emerald-800">
+            <p className="text-sm text-emerald-800">
               {t('companion.live.bannerBody')}
             </p>
           </div>
@@ -190,7 +190,7 @@ export default function LiveCompanionView({
                 aria-pressed={activeDay === day}
                 onClick={() => onSelectDay(day)}
                 className={cn(
-                  'min-h-11 sm:min-h-8 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors',
+                  'min-h-11 sm:min-h-8 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors',
                   activeDay === day
                     ? 'bg-emerald-700 text-white'
                     : 'border border-emerald-200 bg-vn-paper-hi text-vn-ink-2 hover:bg-emerald-100/60'
@@ -205,7 +205,7 @@ export default function LiveCompanionView({
 
       {/* TIẾN TRÌNH TRONG NGÀY */}
       <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-4">
-        <div className="flex items-center justify-between text-xs font-bold text-vn-ink-2">
+        <div className="flex items-center justify-between text-xs font-semibold text-vn-ink-2">
           <span className="flex items-center gap-1.5">
             <Compass className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
             <span>{t('companion.live.dayProgressLabel', { day: activeDay })}</span>
@@ -213,7 +213,7 @@ export default function LiveCompanionView({
               {t('companion.live.stopsVisitedCount', { visited: visitedCount, total: dayItems.length })}
             </span>
           </span>
-          <span className="tabular-nums font-bold text-emerald-700">{progressPercent}%</span>
+          <span className="tabular-nums font-semibold text-emerald-700">{progressPercent}%</span>
         </div>
         <div
           role="progressbar"
@@ -237,11 +237,11 @@ export default function LiveCompanionView({
         <div className="overflow-hidden rounded-2xl border border-vn-rule bg-vn-paper-hi">
           <div className="bg-vn-lacquer px-5 py-3 text-white">
             <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('companion.live.nextStop')}
               </span>
-              <span className="text-xs font-bold tabular-nums text-[#D8CFC0]">
+              <span className="text-xs font-semibold tabular-nums text-[#D8CFC0]">
                 {nextStop.time_slot}
               </span>
             </div>
@@ -268,11 +268,11 @@ export default function LiveCompanionView({
                   className="h-full w-full"
                 />
               )}
-              <span className="absolute bottom-2 left-2 rounded-lg bg-vn-ink/85 px-2 py-0.5 text-[10px] font-bold text-white">
+              <span className="absolute bottom-2 left-2 rounded-lg bg-vn-ink/85 px-2 py-0.5 text-xs font-semibold text-white">
                 {nextStop.district}
               </span>
               {checkinPhoto && (
-                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">
                   <Camera className="h-3 w-3" aria-hidden="true" />
                   {t('companion.checkin.photoBadge')}
                 </span>
@@ -282,11 +282,11 @@ export default function LiveCompanionView({
             <div className="flex min-w-0 flex-col justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="min-w-0 break-words font-display text-xl font-extrabold text-vn-ink">
+                  <h4 className="min-w-0 break-words font-display text-xl font-bold text-vn-ink">
                     {nextStop.place_name}
                   </h4>
                   {itineraryMeal(nextStop) && (
-                    <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    <span className="shrink-0 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
                       {t(`itinerary.meal.${itineraryMeal(nextStop)}`)}
                     </span>
                   )}
@@ -297,17 +297,17 @@ export default function LiveCompanionView({
                   <span className="min-w-0 break-words">{nextStop.address}</span>
                 </p>
 
-                <p className="mt-3 text-xs leading-relaxed text-vn-ink-2">
+                <p className="mt-3 text-sm leading-relaxed text-vn-ink-2">
                   {nextStop.description}
                 </p>
 
                 {nextStop.checkin_note && (
-                  <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-900">
+                  <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900">
                     <strong>{t('companion.live.notePrefix')}</strong> “{nextStop.checkin_note}”
                   </div>
                 )}
 
-                <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-semibold text-vn-ink-2">
+                <div className="mt-3 flex flex-wrap items-center gap-3 text-sm tabular-nums text-vn-ink-2">
                   <span>
                     {t('companion.live.estimatedCostPrefix')}{' '}
                     <strong className="text-vn-lacquer-deep">
@@ -330,7 +330,7 @@ export default function LiveCompanionView({
                   href={getStopDirectionsUrl(nextStop) || 'https://www.google.com/maps'}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 text-xs font-bold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
+                  className="inline-flex min-h-11 sm:min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 py-2.5 text-xs font-semibold text-[#1A73E8] shadow-sm transition-colors hover:border-[#1A73E8]/50 hover:bg-[#1A73E8]/5 active:scale-[0.98]"
                 >
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-vn-paper-hi p-0.5">
                     <img
@@ -344,10 +344,10 @@ export default function LiveCompanionView({
                 </a>
 
                 {/* NÚT ĐẶT XE DI CHUYỂN (GRAB / XANH SM / BE) */}
-                {nextStop.visited ? null : (trip?.transport_mode || nextStop.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
+                {nextStop.visited ? null : (trip?.transport_mode || nextStop.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-medium">{t('trip.route.self')}</span> : (<button
                   type="button"
                   onClick={() => setRidePickerStop(nextStop)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 active:scale-[0.98]"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 active:scale-[0.98]"
                   title={t('companion.live.chooseRideTitle')}
                 >
                   <Bike className="h-4 w-4" aria-hidden="true" />
@@ -355,7 +355,7 @@ export default function LiveCompanionView({
                 </button>)}
 
                 {nextStop?.visited && !nextStop?.checkin_photo ? (
-                  <span className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-800">
+                  <span className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-800">
                     <Check className="h-4 w-4 text-emerald-700" aria-hidden="true" />
                     <span>{t('itinerary.card.visitedLocked')}</span>
                   </span>
@@ -363,7 +363,7 @@ export default function LiveCompanionView({
                   <button
                     type="button"
                     onClick={() => setCheckinModalStop(nextStop)}
-                    className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-bold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
+                    className="inline-flex min-h-11 sm:min-h-10 items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-xs font-semibold text-brand-800 hover:bg-brand-100 active:scale-[0.98]"
                   >
                     <Camera className="h-4 w-4 text-brand-600" aria-hidden="true" />
                     <span>
@@ -382,14 +382,14 @@ export default function LiveCompanionView({
       {/* DANH SÁCH LỘ TRÌNH CHI TIẾT TRONG NGÀY */}
       <div className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="font-display text-sm font-extrabold text-vn-ink">
+          <h4 className="font-display text-sm font-semibold text-vn-ink">
             {t('companion.live.dayScheduleTitle', { day: activeDay })}
           </h4>
           {onSetDayStart ? (
             <button
               type="button"
               onClick={() => setAnchorModalMode('start')}
-              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper px-2.5 py-1 text-[11px] font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
+              className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper px-2.5 py-1 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
             >
               <Edit2 className="h-3 w-3" aria-hidden="true" />
               <span>{t('trip.anchor.startTitle', { day: activeDay })}</span>
@@ -398,11 +398,11 @@ export default function LiveCompanionView({
         </div>
 
         {activeStart ? (
-          <div className="mt-3 flex items-center gap-2 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-2 text-xs text-vn-ink-2">
-            <span className="shrink-0 font-bold text-vn-lacquer-deep">◆ {t('companion.live.departFrom')}:</span>
+          <div className="mt-3 flex items-center gap-2 rounded-xl border border-vn-rule/80 bg-vn-paper px-3 py-2 text-xs text-vn-ink-2 max-[19em]:block">
+            <span className="shrink-0 font-semibold text-vn-lacquer-deep">◆ {t('companion.live.departFrom')}:</span>
             <span
               title={activeStart.label || t('trip.anchor.pinnedOnMap')}
-              className="min-w-0 flex-1 truncate font-medium text-vn-ink"
+              className="min-w-0 flex-1 truncate font-medium text-vn-ink max-[19em]:whitespace-normal"
             >
               {activeStart.label || t('trip.anchor.pinnedOnMap')}
             </span>
@@ -418,7 +418,7 @@ export default function LiveCompanionView({
               <div
                 key={item.place_id || item.order_index}
                 className={cn(
-                  'flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-colors',
+                  'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl border p-3.5 transition-colors',
                   isDone
                     ? 'border-emerald-200 bg-emerald-50/50'
                     : isNext
@@ -426,7 +426,7 @@ export default function LiveCompanionView({
                     : 'border-vn-rule bg-vn-paper-hi'
                 )}
               >
-                <div className="flex min-w-0 flex-1 items-center gap-3">
+                <div className="flex min-w-0 flex-[1_1_15rem] items-center gap-3">
                   <button
                     type="button"
                     disabled={isDone}
@@ -440,7 +440,7 @@ export default function LiveCompanionView({
                       if (!isDone && onToggleVisited) onToggleVisited(item);
                     }}
                     className={cn(
-                      'grid h-11 w-11 sm:h-8 sm:w-8 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors',
+                      'grid h-11 w-11 sm:h-8 sm:w-8 shrink-0 place-items-center rounded-xl text-xs font-semibold transition-colors',
                       isDone
                         ? 'cursor-default bg-emerald-700 text-white'
                         : isNext
@@ -458,20 +458,20 @@ export default function LiveCompanionView({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold tabular-nums text-vn-ink-2">
+                      <span className="text-xs font-semibold tabular-nums text-vn-ink-2">
                         {item.time_slot}
                       </span>
                       {isDone ? (
-                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                           {t('itinerary.card.visited')}
                         </span>
                       ) : isNext ? (
-                        <span className="rounded-full bg-vn-lacquer px-2 py-0.5 text-[10px] font-bold text-white">
+                        <span className="rounded-full bg-vn-lacquer px-2 py-0.5 text-xs font-semibold text-white">
                           {t('companion.live.nextBadge')}
                         </span>
                       ) : null}
                       {item.checkin_photo && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 px-1.5 py-0.5 text-xs font-semibold text-emerald-800">
                           <Camera className="h-2.5 w-2.5" aria-hidden="true" />
                           {t('companion.live.hasPhotoBadge')}
                         </span>
@@ -479,17 +479,17 @@ export default function LiveCompanionView({
                     </div>
                     <p
                       title={item.place_name}
-                      className={cn('truncate font-display text-sm font-bold', isDone ? 'text-emerald-950' : 'text-vn-ink')}
+                      className={cn('truncate font-display text-sm font-semibold max-[19em]:whitespace-normal', isDone ? 'text-emerald-950' : 'text-vn-ink')}
                     >
                       {item.place_name}
                     </p>
-                    <p title={item.address} className="line-clamp-1 text-[11px] text-vn-ink-2">
+                    <p title={item.address} className="line-clamp-1 text-xs text-vn-ink-2">
                       {item.address}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                <div className="ml-auto flex flex-wrap items-center gap-1.5 sm:gap-2">
                   <a
                     href={getStopDirectionsUrl(item) || 'https://www.google.com/maps'}
                     target="_blank"
@@ -507,7 +507,7 @@ export default function LiveCompanionView({
                   </a>
 
                   {/* Nút đặt xe mở modal 3 app */}
-                  {isDone ? null : (trip?.transport_mode || item.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-semibold">{t('trip.route.self')}</span> : (<button
+                  {isDone ? null : (trip?.transport_mode || item.transit_info?.mode) === 'self_drive' ? <span className="text-xs font-medium">{t('trip.route.self')}</span> : (<button
                     type="button"
                     onClick={() => setRidePickerStop(item)}
                     className="grid h-8 w-8 place-items-center rounded-lg border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
@@ -518,7 +518,7 @@ export default function LiveCompanionView({
                   </button>)}
 
                 {isDone && !item.checkin_photo ? (
-                    <span className="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-100 px-2.5 py-1.5 text-xs font-bold text-emerald-800 sm:px-3">
+                    <span className="inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-100 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 sm:px-3">
                       <Check className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{t('itinerary.card.visited')}</span>
                     </span>
@@ -527,7 +527,7 @@ export default function LiveCompanionView({
                       type="button"
                       onClick={() => setCheckinModalStop(item)}
                       className={cn(
-                        'inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition-colors sm:px-3',
+                        'inline-flex min-h-11 sm:min-h-8 items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition-colors sm:px-3',
                         item.checkin_photo
                           ? 'border border-emerald-300 bg-emerald-100 text-emerald-800'
                           : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
@@ -564,7 +564,7 @@ export default function LiveCompanionView({
                   })}
                   onClick={() => onToggleReturnVisited?.(activeDay)}
                   className={cn(
-                    'grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xs font-bold transition-colors sm:h-8 sm:w-8',
+                    'grid h-11 w-11 shrink-0 place-items-center rounded-xl text-xs font-semibold transition-colors sm:h-8 sm:w-8',
                     activeReturnLeg.visited
                       ? 'bg-emerald-700 text-white'
                       : 'bg-vn-jade-ink text-white hover:brightness-110'
@@ -574,19 +574,19 @@ export default function LiveCompanionView({
                 </button>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-vn-jade-ink/10 px-2 py-0.5 text-[10px] font-bold text-vn-jade-ink">
+                    <span className="rounded-full bg-vn-jade-ink/10 px-2 py-0.5 text-xs font-semibold text-vn-jade-ink">
                       {t('companion.live.returnLegTitle')}
                     </span>
                     {activeReturnLeg.visited ? (
-                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
                         {t('companion.live.returnArrived')}
                       </span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 truncate font-display text-sm font-bold text-vn-ink">
+                  <p className="mt-0.5 truncate font-display text-sm font-semibold text-vn-ink">
                     {activeEnd.label || t('trip.route.end')}
                   </p>
-                  <p className="text-[11px] tabular-nums text-vn-ink-2">
+                  <p className="text-xs tabular-nums text-vn-ink-2">
                     {formatDistance(activeReturnLeg.transit_info?.distance_km || 0)} ·{' '}
                     {t('itinerary.transit.durationMin', { min: activeReturnLeg.transit_info?.duration_min || 0 })} ·{' '}
                     {(trip?.transport_mode || activeReturnLeg.transit_info?.mode) === 'self_drive' || activeReturnLeg.transit_info?.mode === 'walk'
@@ -643,7 +643,7 @@ export default function LiveCompanionView({
                   <button
                     type="button"
                     onClick={() => setAnchorModalMode('end')}
-                    className="inline-flex min-h-8 items-center rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-[11px] font-semibold text-vn-ink-2 hover:text-vn-ink"
+                    className="inline-flex min-h-8 items-center rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
                   >
                     {t('trip.anchor.editBtn')}
                   </button>
@@ -651,14 +651,14 @@ export default function LiveCompanionView({
               </div>
             </div>
           ) : dayItems.length > 0 && onSetDayEnd ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-vn-rule bg-vn-paper p-3 text-xs">
-              <span className="font-semibold text-vn-ink-2">{t('companion.live.addReturnHint')}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed border-vn-rule bg-vn-paper p-3 text-sm">
+              <span className="font-medium text-vn-ink-2">{t('companion.live.addReturnHint')}</span>
               <div className="flex flex-wrap gap-1.5">
                 {activeStart ? (
                   <button
                     type="button"
                     onClick={() => onSetDayEnd(activeDay, { mode: 'return_start', visited: false })}
-                    className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-vn-jade-ink px-2.5 py-1 text-[11px] font-bold text-white hover:brightness-110"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-vn-jade-ink px-2.5 py-1 text-xs font-semibold text-white hover:brightness-110"
                   >
                     <RotateCcw className="h-3 w-3" aria-hidden="true" />
                     <span>{t('trip.anchor.returnToStartBtn')}</span>
@@ -667,7 +667,7 @@ export default function LiveCompanionView({
                 <button
                   type="button"
                   onClick={() => setAnchorModalMode('end')}
-                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 py-1 text-[11px] font-semibold text-vn-ink-2 hover:text-vn-ink"
+                  className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-vn-rule bg-vn-paper-hi px-2.5 py-1 text-xs font-semibold text-vn-ink-2 hover:text-vn-ink"
                 >
                   <MapPin className="h-3 w-3 text-vn-lacquer" aria-hidden="true" />
                   <span>{t('trip.anchor.customDestinationBtn')}</span>
@@ -681,10 +681,10 @@ export default function LiveCompanionView({
       {/* BANNER HOÀN THÀNH CHUYẾN ĐI */}
       <div className="flex flex-col gap-4 rounded-2xl bg-vn-ink p-6 text-white sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h4 className="font-display text-lg font-extrabold sm:text-xl">
+          <h4 className="font-display text-xl font-bold">
             {t('companion.live.finishBannerTitle')}
           </h4>
-          <p className="mt-1 max-w-xl text-xs leading-relaxed text-vn-rule">
+          <p className="mt-1 max-w-xl text-sm leading-relaxed text-vn-rule">
             {t('companion.live.finishBannerBody')}
           </p>
         </div>
@@ -693,7 +693,7 @@ export default function LiveCompanionView({
           <button
             type="button"
             onClick={onFinishTrip}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-vn-paper-hi px-5 py-3 text-xs font-bold text-vn-ink hover:bg-vn-paper-2 active:scale-[0.97] sm:text-sm"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-vn-paper-hi px-5 py-3 text-sm font-semibold text-vn-ink hover:bg-vn-paper-2 active:scale-[0.97]"
           >
             <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
             <span>{t('companion.live.finishTrip')}</span>

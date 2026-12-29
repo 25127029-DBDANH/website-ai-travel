@@ -67,18 +67,18 @@ export default function PlaceFacts({
     <dl className="grid grid-cols-2 gap-2.5">
       {hasHours ? (
         <div className="col-span-2 rounded-xl border border-vn-rule bg-vn-paper p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-vn-muted">
             <Clock className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.hours')}</span>
           </dt>
           <dd className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-vn-ink tabular-nums">
+            <span className="text-xs font-semibold text-vn-ink tabular-nums">
               {is24h ? '24/7' : `${place.openTime} – ${place.closeTime}`}
             </span>
             {statusLabel ? (
               <span
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold',
+                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold',
                   status.state === 'open'
                     ? 'bg-emerald-50 text-emerald-700'
                     : 'bg-vn-paper-2 text-vn-ink-2'
@@ -100,11 +100,11 @@ export default function PlaceFacts({
 
       {hasPrice ? (
         <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-vn-muted">
             <Wallet className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.cost')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-vn-ink tabular-nums">
+          <dd className="mt-1 text-xs font-semibold text-vn-ink tabular-nums">
             {effectivePrice > 0 ? (
               <>
                 <span>
@@ -112,7 +112,7 @@ export default function PlaceFacts({
                   {memberCount > 1 ? `/${t('place.fact.perPersonShort')}` : ''}
                 </span>
                 {memberCount > 1 ? (
-                  <span className="mt-0.5 block text-[11px] font-medium text-vn-muted">
+                  <span className="mt-0.5 block text-xs font-medium text-vn-muted">
                     {t('place.fact.groupCost', {
                       count: memberCount,
                       amount: formatVnd(effectivePrice * memberCount, lang)
@@ -129,11 +129,11 @@ export default function PlaceFacts({
 
       {hasDuration ? (
         <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-vn-muted">
             <Hourglass className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.duration')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-vn-ink">
+          <dd className="mt-1 text-xs font-semibold text-vn-ink">
             {formatVisitDuration(place.durationMin, t)}
           </dd>
         </div>
@@ -141,11 +141,11 @@ export default function PlaceFacts({
 
       {hasSetting ? (
         <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-vn-muted">
             <Compass className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
             <span>{t('place.fact.setting')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-vn-ink">
+          <dd className="mt-1 text-xs font-semibold text-vn-ink">
             {place.isIndoor ? t('place.fact.indoor') : t('place.fact.outdoor')}
           </dd>
         </div>
@@ -153,11 +153,11 @@ export default function PlaceFacts({
 
       {hasRating ? (
         <div className="rounded-xl border border-vn-rule bg-vn-paper p-3">
-          <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-vn-muted">
+          <dt className="flex items-center gap-1.5 text-xs font-medium text-vn-muted">
             <Star className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
             <span>{t('place.fact.rating')}</span>
           </dt>
-          <dd className="mt-1 text-xs font-bold text-vn-ink tabular-nums">
+          <dd className="mt-1 text-xs font-semibold text-vn-ink tabular-nums">
             {place.rating.toFixed(1)} / 5
           </dd>
         </div>

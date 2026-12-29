@@ -208,7 +208,7 @@ export default function StepVibe({
             id="trip-budget-approx"
             role="status"
             aria-live="polite"
-            className="text-xs font-semibold tabular-nums text-vn-lacquer-deep"
+            className="text-sm font-medium tabular-nums text-vn-lacquer-deep"
           >
             {fxData?.source === 'live' && formattedFxDate
               ? t('form.budget.approxLive', { vnd: formatVnd(effectiveVnd, lang), date: formattedFxDate })
@@ -216,7 +216,7 @@ export default function StepVibe({
           </p>
         ) : null}
 
-        <p id="trip-budget-summary" className="text-xs font-medium tabular-nums text-vn-ink-2">
+        <p id="trip-budget-summary" className="text-sm font-medium tabular-nums text-vn-ink-2">
           {t('form.budgetBreakdown', {
             perPerson: compactVnd(perPersonPerDay, lang),
             total: formatVnd(effectiveVnd, lang),
@@ -226,7 +226,7 @@ export default function StepVibe({
         </p>
 
         <div className="pt-1">
-          <p className="mb-1.5 text-xs font-semibold text-vn-ink-2">
+          <p className="mb-1.5 text-xs font-medium text-vn-ink-2">
             {t('form.budget.quickPickLabel')}
           </p>
           <div className="flex flex-wrap gap-1.5">

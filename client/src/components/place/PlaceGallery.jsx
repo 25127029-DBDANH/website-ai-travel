@@ -327,7 +327,7 @@ export default function PlaceGallery({
 
               <span
                 aria-hidden="true"
-                className="justify-self-end rounded-full bg-vn-ink/80 px-2.5 py-0.5 text-[11px] font-semibold text-white tabular-nums"
+                className="justify-self-end rounded-full bg-vn-ink/80 px-2.5 py-0.5 text-xs font-semibold text-white tabular-nums"
               >
                 {currentMeta.counter}
               </span>
@@ -342,7 +342,7 @@ export default function PlaceGallery({
       </div>
 
       {showCreditBar ? (
-        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 border-b border-vn-rule bg-vn-paper px-4 py-1.5 text-[11px] font-medium text-vn-ink-2 sm:px-5">
+        <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 border-b border-vn-rule bg-vn-paper px-4 py-1.5 text-xs font-medium text-vn-ink-2 sm:px-5">
           {creditUrl ? (
             <a
               href={creditUrl}
@@ -369,7 +369,7 @@ export default function PlaceGallery({
                   {licenseText}
                 </a>
               ) : (
-                <span className="font-semibold">{licenseText}</span>
+                <span className="font-medium">{licenseText}</span>
               )}
             </>
           ) : null}

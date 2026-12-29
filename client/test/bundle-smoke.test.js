@@ -14,7 +14,7 @@ test('client bundles with esbuild without errors', async () => {
     format: 'esm',
     // Static files are Vite's job: /images/* lives in public/, leaflet images are copied.
     external: ['/images/*'],
-    loader: { '.js': 'jsx', '.png': 'file', '.jpg': 'file', '.jpeg': 'file', '.svg': 'file', '.webp': 'file' },
+    loader: { '.js': 'jsx', '.png': 'file', '.jpg': 'file', '.jpeg': 'file', '.svg': 'file', '.webp': 'file', '.woff': 'file' },
     jsx: 'automatic',
     logLevel: 'silent'
   });

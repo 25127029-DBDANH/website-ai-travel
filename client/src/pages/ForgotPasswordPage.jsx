@@ -356,7 +356,7 @@ export default function ForgotPasswordPage() {
                         id="forgot-recovery-code"
                         name="recovery_code"
                         ref={recoveryCodeRef}
-                        className="input font-semibold uppercase tabular-nums tracking-[0.12em]"
+                        className="input font-semibold uppercase tabular-nums tracking-caps"
                         value={recoveryCode}
                         onChange={(event) => {
                           setRecoveryCode(formatRecoveryCode(event.target.value));
@@ -373,7 +373,7 @@ export default function ForgotPasswordPage() {
                         aria-describedby={recoveryDescribedBy('recoveryCode', 'forgot-code-hint')}
                         required
                       />
-                      <span id="forgot-code-hint" className="text-[11px] text-vn-muted">
+                      <span id="forgot-code-hint" className="text-xs text-vn-muted">
                         {t('forgot.recoveryCodeHint')}
                       </span>
                     </div>
@@ -465,7 +465,7 @@ export default function ForgotPasswordPage() {
                       </div>
                     </div>
 
-                    <ul id="forgot-password-rules" className="grid gap-1 text-[11px]">
+                    <ul id="forgot-password-rules" className="grid gap-1 text-sm">
                       {visiblePasswordRules.map((rule) => (
                         <li
                           key={rule.id}
@@ -474,7 +474,7 @@ export default function ForgotPasswordPage() {
                             rule.ok ? 'font-medium text-vn-jade-ink' : 'text-vn-muted'
                           )}
                         >
-                          <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">
+                          <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-semibold">
                             {rule.ok ? '✓' : '○'}
                           </span>
                           <span>{t(`auth.rule.${rule.id}`)}</span>
@@ -486,7 +486,7 @@ export default function ForgotPasswordPage() {
                       <p
                         id="forgot-recovery-error"
                         role="alert"
-                        className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                        className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
                       >
                         {recoveryError}
                       </p>
@@ -545,7 +545,7 @@ export default function ForgotPasswordPage() {
                       <div
                         role="status"
                         aria-live="polite"
-                        className="flex items-start gap-2.5 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/30 px-3.5 py-3 text-xs font-medium leading-relaxed text-vn-ink"
+                        className="flex items-start gap-2.5 rounded-xl border border-vn-jade-soft bg-vn-jade-soft/30 px-3.5 py-3 text-sm font-medium leading-relaxed text-vn-ink"
                       >
                         <Mail className="mt-0.5 h-4 w-4 shrink-0 text-vn-jade-ink" aria-hidden="true" />
                         <span>{t('forgot.emailSent')}</span>
@@ -556,7 +556,7 @@ export default function ForgotPasswordPage() {
                       <p
                         id="forgot-email-error"
                         role="alert"
-                        className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                        className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
                       >
                         {emailError}
                       </p>
@@ -576,13 +576,13 @@ export default function ForgotPasswordPage() {
                 </div>
               )}
 
-              <div className="mt-6 grid gap-1.5 border-t border-vn-rule/70 pt-4 text-center text-xs text-vn-ink-2">
+              <div className="mt-6 grid gap-1.5 border-t border-vn-rule/70 pt-4 text-center text-sm text-vn-ink-2">
                 <p>
                   {t('forgot.googleHint')}{' '}
                   <button
                     type="button"
                     onClick={() => openAuth('login')}
-                    className="inline-flex min-h-[24px] items-center py-0.5 font-bold text-vn-lacquer-deep hover:underline"
+                    className="inline-flex min-h-[24px] items-center py-0.5 font-semibold text-vn-lacquer-deep hover:underline"
                   >
                     {t('forgot.googleAction')}
                   </button>

@@ -220,7 +220,7 @@ export default function AuthModal() {
             >
               <p>{t('auth.banned.body')}</p>
               {banReason ? (
-                <p className="whitespace-pre-line break-words font-semibold">
+                <p className="whitespace-pre-line break-words font-medium">
                   {t('auth.banned.reason', { reason: banReason })}
                 </p>
               ) : null}
@@ -286,11 +286,11 @@ export default function AuthModal() {
                 pattern="[A-Za-z0-9_]+"
                 required
               />
-              {!isLogin && <span id="auth-username-hint" className="text-[11px] text-vn-muted">{t('auth.usernameHint')}</span>}
+              {!isLogin && <span id="auth-username-hint" className="text-sm text-vn-muted">{t('auth.usernameHint')}</span>}
             </div>
 
             {!isLogin && (
-              <p className="rounded-xl border border-vn-lacquer-soft/70 bg-vn-lacquer/[0.07] px-3 py-2 text-[11px] font-medium leading-relaxed text-vn-ink">
+              <p className="rounded-xl border border-vn-lacquer-soft/70 bg-vn-lacquer/[0.07] px-3 py-2 text-sm font-medium leading-relaxed text-vn-ink">
                 {t('auth.recoveryHint')}
               </p>
             )}
@@ -345,7 +345,7 @@ export default function AuthModal() {
               {!isLogin && passwordCheck && (
                 <ul
                   id="auth-password-hint"
-                  className="grid gap-1 text-[11px]"
+                  className="grid gap-1 text-sm"
                 >
                   {passwordCheck.rules.map((rule) => (
                     <li
@@ -355,7 +355,7 @@ export default function AuthModal() {
                         rule.ok ? 'font-medium text-vn-jade-ink' : 'text-vn-muted'
                       )}
                     >
-                      <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">
+                      <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-semibold">
                         {rule.ok ? '✓' : '○'}
                       </span>
                       <span>{t(`auth.rule.${rule.id}`)}</span>
@@ -366,18 +366,18 @@ export default function AuthModal() {
             </div>
 
             {error ? (
-              <p id="auth-form-error" role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+              <p id="auth-form-error" role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">
                 {error}
               </p>
             ) : null}
           </form>
 
-          <p className="mt-4 text-center text-xs leading-relaxed text-vn-ink-2">
+          <p className="mt-4 text-center text-sm leading-relaxed text-vn-ink-2">
             {isLogin ? t('auth.footer.login') : t('auth.footer.register')}{' '}
             <button
               type="button"
               onClick={() => switchMode(isLogin ? 'register' : 'login')}
-              className="rounded font-bold text-vn-lacquer-deep transition-colors duration-200 ease-out-strong hover:underline"
+              className="rounded font-semibold text-vn-lacquer-deep transition-colors duration-200 ease-out-strong hover:underline"
             >
               {isLogin ? t('auth.switch.register') : t('auth.switch.login')}
             </button>

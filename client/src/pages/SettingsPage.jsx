@@ -289,7 +289,7 @@ export default function SettingsPage() {
         <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
           <div className="page-hero !p-5">
             <div>
-              <h1 className="font-display text-2xl font-extrabold tracking-tight text-white">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-white">
                 {t('settings.title')}
               </h1>
               <p className="mt-1 text-sm font-medium text-[#D8CFC0]">{t('settings.subtitle', { model: aiModel })}</p>
@@ -298,7 +298,7 @@ export default function SettingsPage() {
 
           <div className="mt-4 grid gap-4">
             <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
-              <h2 className="font-display text-sm font-extrabold text-vn-ink">
+              <h2 className="font-display text-sm font-semibold text-vn-ink">
                 {t('settings.account.title')}
               </h2>
               <div className="mt-3 grid gap-2.5">
@@ -328,10 +328,10 @@ export default function SettingsPage() {
             </section>
 
             <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
-              <h2 className="font-display text-sm font-extrabold text-vn-ink">
+              <h2 className="font-display text-sm font-semibold text-vn-ink">
                 {t('settings.password.title')}
               </h2>
-              <p className="mt-1 text-[11px] text-vn-muted">{t('settings.password.body')}</p>
+              <p className="mt-1 text-sm text-vn-muted">{t('settings.password.body')}</p>
               <div className="mt-3 grid gap-3">
                 {[
                   t('settings.password.current'),
@@ -350,10 +350,10 @@ export default function SettingsPage() {
             </section>
 
             <section className="rounded-2xl border border-rose-200 bg-vn-paper-hi p-5">
-              <h2 className="font-display text-sm font-extrabold text-rose-700">
+              <h2 className="font-display text-sm font-semibold text-rose-700">
                 {t('settings.danger.title')}
               </h2>
-              <p className="mt-1 text-[11px] leading-relaxed text-vn-muted">
+              <p className="mt-1 text-sm leading-relaxed text-vn-muted">
                 {t('settings.danger.body')}
               </p>
               <input disabled className="input mt-3" placeholder={t('settings.danger.confirmLabel')} />
@@ -369,7 +369,7 @@ export default function SettingsPage() {
       <SiteHeader />
       <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
         {authLoading || (user && loading) ? (
-          <div className="mt-16 flex items-center justify-center gap-2 text-sm font-semibold text-vn-muted">
+          <div className="mt-16 flex items-center justify-center gap-2 text-sm font-medium text-vn-muted">
             <Loader2 className="h-5 w-5 animate-spin text-vn-lacquer-deep" />
             {t('common.loading')}
           </div>
@@ -387,17 +387,17 @@ export default function SettingsPage() {
             </div>
 
             <div className="mt-4 flex items-center gap-3 rounded-2xl border border-vn-rule bg-vn-paper-hi px-4 py-3">
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-vn-lacquer font-display text-base font-extrabold text-white">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-vn-lacquer font-display text-base font-bold text-white">
                 {(user.display_name || user.username).charAt(0).toUpperCase()}
               </span>
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-wide text-vn-muted">
+                <p className="text-xs font-semibold text-vn-muted">
                   {t('settings.account.title')}
                 </p>
-                <p className="truncate text-sm font-bold text-vn-ink">
+                <p className="truncate text-sm font-semibold text-vn-ink">
                   {user.display_name || user.username}
                 </p>
-                <p className="truncate text-[11px] font-medium text-vn-muted">
+                <p className="truncate text-xs font-medium text-vn-muted">
                   {user.email ? `${user.email} · ` : ''}
                   {user.has_password
                     ? t('settings.account.password')
@@ -419,13 +419,13 @@ export default function SettingsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <h2
                         id="settings-billing-heading"
-                        className="text-lg font-bold text-vn-ink"
+                        className="text-xl font-bold text-vn-ink"
                       >
                         {t('billing.settings.title')}
                       </h2>
                       <span
                         className={cn(
-                          'rounded-full px-2.5 py-0.5 text-xs font-extrabold',
+                          'rounded-full px-2.5 py-0.5 text-xs font-semibold',
                           normalizePlanCode(plan) === 'plus'
                             ? 'bg-vn-lacquer text-white'
                             : 'bg-vn-paper-2 text-vn-ink'
@@ -481,9 +481,9 @@ export default function SettingsPage() {
                       key={meter.key}
                       className="rounded-xl border border-vn-rule bg-vn-paper p-3.5"
                     >
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-xs font-bold text-vn-ink-2">{meter.label}</span>
-                        <span className="shrink-0 text-xs font-extrabold tabular-nums text-vn-ink">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                        <span className="text-xs font-semibold text-vn-ink-2">{meter.label}</span>
+                        <span className="text-xs font-semibold tabular-nums text-vn-ink">
                           {ratioText}
                         </span>
                       </div>
@@ -520,7 +520,7 @@ export default function SettingsPage() {
               <div className="mt-5 border-t border-vn-rule pt-4">
                 <div className="flex items-center gap-2">
                   <Receipt className="h-4 w-4 text-vn-muted" aria-hidden="true" />
-                  <h3 className="text-sm font-bold text-vn-ink">
+                  <h3 className="text-sm font-semibold text-vn-ink">
                     {t('billing.settings.historyTitle')}
                   </h3>
                 </div>
@@ -549,7 +549,7 @@ export default function SettingsPage() {
                           className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-bold text-vn-ink">
+                            <p className="font-semibold text-vn-ink">
                               {getPlanDisplayName(item.plan_code, lang)}
                               {cycleText ? (
                                 <span className="ml-1.5 font-medium text-vn-ink-2">
@@ -562,12 +562,12 @@ export default function SettingsPage() {
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-extrabold tabular-nums text-vn-ink">
+                            <span className="font-semibold tabular-nums text-vn-ink">
                               {formatPlanPriceVnd(item.amount_vnd, lang)}
                             </span>
                             <span
                               className={cn(
-                                'rounded-full border px-2 py-0.5 text-[11px] font-bold',
+                                'rounded-full border px-2 py-0.5 text-xs font-semibold',
                                 item.status === 'paid'
                                   ? 'border-vn-jade/40 bg-vn-jade-soft/50 text-vn-jade-ink'
                                   : item.status === 'failed'
@@ -580,7 +580,7 @@ export default function SettingsPage() {
                             {item.status === 'pending' ? (
                               <Link
                                 to={`/billing/checkout/${item.id}`}
-                                className="font-bold text-vn-lacquer-deep underline underline-offset-2 hover:text-vn-lacquer"
+                                className="font-semibold text-vn-lacquer-deep underline underline-offset-2 hover:text-vn-lacquer"
                               >
                                 {t('billing.settings.continuePayment')}
                               </Link>
@@ -636,14 +636,14 @@ export default function SettingsPage() {
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
-                <h2 className="font-display text-base font-extrabold text-vn-ink">
+                <h2 className="font-display text-base font-bold text-vn-ink">
                   {t('settings.privacy.title')}
                 </h2>
               </div>
-              <p className="mt-2 text-xs leading-relaxed text-vn-ink-2">
+              <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">
                 {t('settings.privacy.body')}
               </p>
-              <p className="mt-2 text-xs leading-relaxed text-vn-ink-2">
+              <p className="mt-2 text-sm leading-relaxed text-vn-ink-2">
                 {t('settings.privacy.cookies')}
               </p>
             </section>
@@ -653,7 +653,7 @@ export default function SettingsPage() {
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <KeyRound className="h-4 w-4" />
                 </span>
-                <h2 className="font-display text-base font-extrabold text-vn-ink">
+                <h2 className="font-display text-base font-bold text-vn-ink">
                   {t('settings.password.title')}
                 </h2>
               </div>
@@ -771,7 +771,7 @@ export default function SettingsPage() {
                   </div>
                   <ul
                     id="settings-password-rules"
-                    className="grid gap-1 text-[11px]"
+                    className="grid gap-1 text-sm"
                   >
                     {visiblePasswordRules.map((rule) => (
                       <li
@@ -781,7 +781,7 @@ export default function SettingsPage() {
                           rule.ok ? 'font-medium text-vn-lacquer-deep' : 'text-vn-ink-2'
                         )}
                       >
-                        <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-bold">
+                        <span aria-hidden="true" className="w-3.5 shrink-0 text-center font-semibold">
                           {rule.ok ? '✓' : '○'}
                         </span>
                         <span>{t(`auth.rule.${rule.id}`)}</span>
@@ -791,7 +791,7 @@ export default function SettingsPage() {
                   {passwordError ? (
                     <p
                       role="alert"
-                      className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                      className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
                     >
                       {passwordError}
                     </p>
@@ -818,10 +818,10 @@ export default function SettingsPage() {
                   <Lock className="h-4 w-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
-                  <h2 className="font-display text-base font-extrabold text-vn-ink">
+                  <h2 className="font-display text-base font-bold text-vn-ink">
                     {t('settings.security.title')}
                   </h2>
-                  <p className="text-xs text-vn-ink-2">{t('settings.security.subtitle')}</p>
+                  <p className="text-sm text-vn-ink-2">{t('settings.security.subtitle')}</p>
                 </div>
               </div>
 
@@ -832,14 +832,14 @@ export default function SettingsPage() {
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h3
                         id="settings-recovery-heading"
-                        className="text-sm font-bold text-vn-ink"
+                        className="text-sm font-semibold text-vn-ink"
                       >
                         {t('settings.security.recovery.title')}
                       </h3>
                       {user.has_password && typeof user.has_recovery_code === 'boolean' ? (
                         <span
                           className={cn(
-                            'shrink-0 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-bold',
+                            'rounded-xl px-2.5 py-0.5 text-xs font-semibold',
                             user.has_recovery_code
                               ? 'bg-vn-lacquer/15 text-vn-ink-2'
                               : 'bg-amber-100 text-amber-800'
@@ -860,7 +860,7 @@ export default function SettingsPage() {
                           setRegenError('');
                           setRegenPassword('');
                         }}
-                        className="control-pill inline-flex shrink-0 items-center gap-1.5 !px-3.5 !py-1.5 text-xs font-bold"
+                        className="control-pill inline-flex shrink-0 items-center gap-1.5 !px-3.5 !py-1.5 text-xs font-semibold"
                       >
                         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                         {t('settings.security.recovery.regenerate')}
@@ -870,7 +870,7 @@ export default function SettingsPage() {
 
                   {user.has_password ? (
                     <>
-                      <p className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
+                      <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
                         {typeof user.has_recovery_code === 'boolean'
                           ? t('settings.security.recovery.hint')
                           : t('settings.security.recovery.unknown')}
@@ -883,7 +883,7 @@ export default function SettingsPage() {
                           onKeyDown={blockImeEnter}
                           className="mt-3 grid gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5"
                         >
-                          <p className="text-xs font-medium text-vn-ink-2">
+                          <p className="text-sm text-vn-ink-2">
                             {t('settings.security.recovery.passwordPrompt')}
                           </p>
                           <div className="grid gap-1.5">
@@ -933,7 +933,7 @@ export default function SettingsPage() {
                             <p
                               id="settings-regen-error"
                               role="alert"
-                              className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                              className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
                             >
                               {regenError}
                             </p>
@@ -970,7 +970,7 @@ export default function SettingsPage() {
                       ) : null}
                     </>
                   ) : (
-                    <p className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
+                    <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
                       {t('settings.security.recovery.google')}
                     </p>
                   )}
@@ -994,7 +994,7 @@ export default function SettingsPage() {
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-rose-50 text-rose-600">
                   <Trash2 className="h-4 w-4" />
                 </span>
-                <h2 className="font-display text-base font-extrabold text-rose-700">
+                <h2 className="font-display text-base font-bold text-rose-700">
                   {t('settings.danger.title')}
                 </h2>
               </div>
@@ -1030,7 +1030,7 @@ export default function SettingsPage() {
                     {deleteError ? (
                       <p
                         role="alert"
-                        className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                        className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
                       >
                         {deleteError}
                       </p>
@@ -1039,7 +1039,7 @@ export default function SettingsPage() {
                       <button
                         type="submit"
                         disabled={deleting || !deletePassword}
-                        className="inline-flex items-center justify-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-xs font-bold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-rose-700 active:scale-[0.97] disabled:opacity-60"
+                        className="inline-flex items-center justify-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white transition-[transform,background-color] duration-200 ease-out-strong hover:bg-rose-700 active:scale-[0.97] disabled:opacity-60"
                       >
                         {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                         {deleting
@@ -1050,7 +1050,7 @@ export default function SettingsPage() {
                   </form>
                 ) : (
                   <div className="mt-3 grid gap-2">
-                    <p className="text-xs font-semibold text-rose-700">
+                    <p className="text-sm text-rose-700">
                       {t('settings.danger.google')}
                     </p>
                     <GoogleSignInButton
@@ -1061,7 +1061,7 @@ export default function SettingsPage() {
                     {deleteError ? (
                       <p
                         role="alert"
-                        className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"
+                        className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700"
                       >
                         {deleteError}
                       </p>

@@ -223,16 +223,19 @@ test('formatting helpers use localeTag and avoid leaking Vietnamese in zh/ko/ja'
   }
 });
 
-test('tailwind config includes CJK system fallback fonts without external webfont fetches', () => {
+test('each East Asian language starts from its own system fonts, without webfont fetches', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
   const tailwindSrc = readFileSync(new URL('../tailwind.config.js', import.meta.url), 'utf8');
-  for (const font of [
-    'PingFang SC',
-    'Hiragino Sans',
-    'Apple SD Gothic Neo',
-    'Microsoft YaHei',
-    'Malgun Gothic',
-    'Noto Sans CJK SC'
-  ]) {
-    assert.ok(tailwindSrc.includes(font), `Missing CJK fallback font "${font}" in tailwind.config.js`);
+  assert.ok(tailwindSrc.includes('var(--font-cjk)'));
+  const fontsFor = (lang) => css.match(new RegExp(`:lang\\(${lang}\\) \\{\\s*--font-cjk: ([^;]+);`))?.[1] || '';
+  // One font per system: macOS/iOS, Windows, Android/Linux.
+  for (const [lang, fonts] of Object.entries({
+    ja: ['Hiragino Sans', 'Yu Gothic', 'Noto Sans CJK JP'],
+    ko: ['Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR'],
+    'zh-Hans': ['PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC']
+  })) {
+    for (const font of fonts) assert.ok(fontsFor(lang).includes(font), `${lang} is missing "${font}"`);
   }
+  // Chinese shapes in Japanese text was the bug: 直, 骨, 角 are drawn differently.
+  assert.equal(/PingFang|YaHei|CJK SC/.test(fontsFor('ja')), false);
 });

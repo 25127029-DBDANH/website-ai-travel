@@ -129,7 +129,7 @@ export default function AdminSubscriptionsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-vn-ink">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-vn-ink">
           {ta('admin.subscriptions.title')}
         </h1>
         <p className="mt-1 text-sm text-vn-muted">{ta('admin.subscriptions.subtitle')}</p>

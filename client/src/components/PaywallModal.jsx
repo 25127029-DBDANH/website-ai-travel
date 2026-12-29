@@ -112,19 +112,19 @@ export default function PaywallModal() {
               </span>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full border border-vn-rule bg-vn-paper-hi px-2.5 py-0.5 text-[11px] font-bold text-vn-ink">
+                  <span className="rounded-full border border-vn-rule bg-vn-paper-hi px-2.5 py-0.5 text-xs font-semibold text-vn-ink">
                     {currentPlanName}
                   </span>
                   {hasUsageRatio ? (
-                    <span className="rounded-full bg-vn-ink px-2.5 py-0.5 text-xs font-extrabold tabular-nums text-vn-paper-hi">
+                    <span className="rounded-full bg-vn-ink px-2.5 py-0.5 text-xs font-semibold tabular-nums text-vn-paper-hi">
                       {paywall.used}/{paywall.limit}
                     </span>
                   ) : null}
                 </div>
-                <p className="mt-2 break-words text-sm font-bold leading-snug text-vn-ink">
+                <p className="mt-2 break-words text-sm font-semibold leading-snug text-vn-ink">
                   {summaryText}
                 </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-vn-ink-2">
+                <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
                   {t('billing.paywall.keepDraftHint')}
                 </p>
               </div>
@@ -140,9 +140,9 @@ export default function PaywallModal() {
                     {t('billing.paywall.recommended', { plan: upgradeName })}
                   </p>
                 </div>
-                <p className="text-sm font-extrabold tabular-nums text-vn-lacquer-deep">
+                <p className="text-sm font-semibold tabular-nums text-vn-lacquer-deep">
                   {monthlyPrice}
-                  <span className="ml-1 text-xs font-semibold text-vn-ink-2">
+                  <span className="ml-1 text-xs font-medium text-vn-ink-2">
                     / {monthlyShort}
                   </span>
                 </p>

@@ -12,16 +12,16 @@ export function StepHeader({ headingRef, title, hint, badge }) {
       <h3
         ref={headingRef}
         tabIndex={-1}
-        className="flex flex-wrap items-center gap-2 font-display text-lg font-extrabold tracking-tight text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2 sm:text-xl"
+        className="flex flex-wrap items-center gap-2 font-display text-xl font-bold tracking-tight text-vn-ink outline-none focus-visible:ring-2 focus-visible:ring-vn-lacquer focus-visible:ring-offset-2"
       >
         {title}
         {badge && (
-          <span className="rounded-full border border-vn-rule bg-vn-paper px-2 py-0.5 font-sans text-[11px] font-bold tracking-normal text-vn-ink-2">
+          <span className="rounded-full border border-vn-rule bg-vn-paper px-2 py-0.5 font-sans text-xs font-semibold tracking-normal text-vn-ink-2">
             {badge}
           </span>
         )}
       </h3>
-      {hint && <p className="text-xs leading-relaxed text-vn-ink-2 sm:text-sm">{hint}</p>}
+      {hint && <p className="text-sm leading-relaxed text-vn-ink-2">{hint}</p>}
     </header>
   );
 }
@@ -61,7 +61,7 @@ export function Stepper({
       >
         <Minus className="h-4 w-4" aria-hidden="true" />
       </button>
-      <output aria-live="polite" className="font-display text-base font-extrabold tabular-nums text-vn-ink">
+      <output aria-live="polite" className="font-display text-base font-bold tabular-nums text-vn-ink">
         {label}
       </output>
       <button
@@ -137,7 +137,7 @@ export function ToggleOption({ id, label, hint, checked, onChange, highlighted =
       )}
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold text-vn-ink">{label}</span>
+        <span className="block text-sm font-medium text-vn-ink">{label}</span>
         {hint && <span className="mt-0.5 block text-xs text-vn-ink-2">{hint}</span>}
       </span>
       <span
@@ -157,7 +157,7 @@ export function ToggleOption({ id, label, hint, checked, onChange, highlighted =
 
 export function FieldError({ id, message }) {
   return message ? (
-    <p id={id} role="alert" className="mt-1.5 text-xs font-semibold text-rose-700">
+    <p id={id} role="alert" className="mt-1.5 text-sm font-medium text-rose-700">
       {message}
     </p>
   ) : null;
@@ -173,7 +173,7 @@ export function WizardBanners({ parseSummary, notices, onDismissParse, onDismiss
           className="mb-4 flex items-start justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 p-3 text-xs text-emerald-900"
         >
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 font-bold text-emerald-800">
+            <p className="flex items-center gap-1.5 font-semibold text-emerald-800">
               <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {t('form.sentence.parsed', { count: parseSummary.count })}
             </p>
@@ -238,7 +238,7 @@ export function Accordion({ id, title, summary, open, onToggle, children }) {
           className="flex min-h-14 w-full items-center justify-between gap-3 px-1 py-3 text-left"
         >
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold text-vn-ink">{title}</span>
+            <span className="block text-sm font-semibold text-vn-ink">{title}</span>
             <span className="mt-0.5 block truncate text-xs text-vn-ink-2">{summary}</span>
           </span>
           <ChevronDown
@@ -288,6 +288,7 @@ export function WizardFooterBar({ alwaysSticky = false, className, children }) {
         alwaysSticky
           ? 'mt-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_20px_-16px_rgba(24,20,17,0.18)] sm:pt-3.5 sm:pb-[max(0.875rem,env(safe-area-inset-bottom))]'
           : 'mt-5 safe-bottom lg:static lg:mx-0 lg:rounded-none lg:bg-transparent lg:px-0 lg:pb-0 lg:pt-4',
+        'max-[19em]:static',
         className
       )}
     >
@@ -323,7 +324,7 @@ export function WizardFooter({
               key="wizard-submit"
               type="submit"
               disabled={submitting}
-              className="btn-primary min-h-12 px-5 text-sm font-bold"
+              className="btn-primary min-h-12 px-5 text-sm font-semibold"
             >
               <SubmitLabel submitting={submitting} submissionStage={submissionStage} t={t} />
             </button>
@@ -332,7 +333,7 @@ export function WizardFooter({
               key="wizard-next"
               type="button"
               onClick={onNext}
-              className="btn-primary min-h-11 px-5 text-sm font-bold"
+              className="btn-primary min-h-11 px-5 text-sm font-semibold"
             >
               <span>{t('form.wizard.next')}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />

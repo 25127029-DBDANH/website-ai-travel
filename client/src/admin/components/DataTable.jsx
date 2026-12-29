@@ -98,7 +98,7 @@ export default function DataTable({
               <caption id={captionId} className="sr-only">
                 {caption}
               </caption>
-              <thead className="border-b border-vn-rule bg-vn-paper text-xs font-bold uppercase tracking-[0.06em] text-vn-ink-2">
+              <thead className="border-b border-vn-rule bg-vn-paper text-xs font-semibold text-vn-ink-2">
                 <tr>
                   {columns.map((col) => {
                     const sortable = Boolean(col.sortKey && onSortChange);
@@ -121,7 +121,7 @@ export default function DataTable({
                             aria-description={ta('admin.table.sortable')}
                             onClick={() => onSortChange(nextSortValue(sort, col.sortKey))}
                             className={cn(
-                              'inline-flex min-h-[44px] w-full items-center gap-1.5 px-4 py-2 text-xs font-bold uppercase tracking-[0.06em] text-vn-ink-2 transition-colors duration-150 hover:bg-vn-paper-2/70 hover:text-vn-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vn-lacquer',
+                              'inline-flex min-h-[44px] w-full items-center gap-1.5 px-4 py-2 text-xs font-semibold text-vn-ink-2 transition-colors duration-150 hover:bg-vn-paper-2/70 hover:text-vn-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-vn-lacquer',
                               col.align === 'right' && 'justify-end'
                             )}
                           >
@@ -157,10 +157,10 @@ export default function DataTable({
                         <span className="grid h-11 w-11 place-items-center rounded-xl bg-vn-paper text-vn-muted">
                           <Inbox className="h-5 w-5" aria-hidden="true" />
                         </span>
-                        <p className="text-sm font-bold text-vn-ink">
+                        <p className="text-sm font-semibold text-vn-ink">
                           {emptyTitle || ta('admin.table.emptyTitle')}
                         </p>
-                        <p className="text-xs leading-relaxed text-vn-muted">
+                        <p className="text-sm leading-relaxed text-vn-muted">
                           {emptyBody || ta('admin.table.emptyBody')}
                         </p>
                         {onResetFilters ? (
@@ -221,7 +221,7 @@ export default function DataTable({
                       aria-label={ta('admin.table.perPage')}
                       value={meta.pageSize}
                       onChange={(event) => onPageSizeChange(Number(event.target.value))}
-                      className="min-h-[36px] rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-xs font-semibold text-vn-ink focus:border-vn-lacquer focus:outline-none"
+                      className="min-h-[36px] rounded-lg border border-vn-rule bg-vn-paper-hi px-2 py-1 text-base sm:text-sm font-semibold text-vn-ink focus:border-vn-lacquer focus:outline-none"
                     >
                       {PAGE_SIZE_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
@@ -244,7 +244,7 @@ export default function DataTable({
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                       <span className="hidden sm:inline">{ta('admin.table.prev')}</span>
                     </button>
-                    <span className="px-2 tabular-nums font-semibold text-vn-ink">
+                    <span className="px-2 tabular-nums font-medium text-vn-ink">
                       {ta('admin.table.pageOf', {
                         page: formatAdminNumber(meta.page, lang),
                         totalPages: formatAdminNumber(meta.totalPages, lang)

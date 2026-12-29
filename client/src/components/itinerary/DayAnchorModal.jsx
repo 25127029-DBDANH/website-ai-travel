@@ -134,7 +134,7 @@ export default function DayAnchorModal({
     >
       <div className="space-y-4">
         <div className="space-y-2 rounded-2xl border border-vn-rule bg-vn-paper p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-vn-muted">
+          <p className="text-xs font-semibold text-vn-muted">
             {t('trip.anchor.presetsLabel')}
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -145,7 +145,7 @@ export default function DayAnchorModal({
                   onSelectReturnStart();
                   onClose?.();
                 }}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-jade bg-vn-jade-ink px-3 py-1.5 text-xs font-bold text-white transition-colors hover:brightness-110"
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-jade bg-vn-jade-ink px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:brightness-110"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{t('trip.anchor.presetReturnDayStart', { day: dayNumber })}</span>
@@ -194,7 +194,7 @@ export default function DayAnchorModal({
           </div>
 
           <div className="pt-1">
-            <p className="mb-1 text-[11px] font-medium text-vn-muted">
+            <p className="mb-1 text-xs font-medium text-vn-muted">
               {t('trip.anchor.presetQuickHubs')}
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -203,7 +203,7 @@ export default function DayAnchorModal({
                   key={hub.id}
                   type="button"
                   onClick={() => applyPreset(hub)}
-                  className="rounded-lg border border-vn-rule/80 bg-vn-paper-hi px-2 py-1 text-[11px] font-medium text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
+                  className="rounded-lg border border-vn-rule/80 bg-vn-paper-hi px-2 py-1 text-xs font-medium text-vn-ink-2 transition-colors hover:border-vn-lacquer-soft hover:text-vn-ink"
                 >
                   {hub.shortLabel}
                 </button>

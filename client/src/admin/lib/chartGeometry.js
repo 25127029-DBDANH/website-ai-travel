@@ -82,7 +82,7 @@ export function buildLineSeriesGeometry(
     y: Math.round(yScale(value) * 100) / 100
   }));
 
-  const xTickIndices = pickAxisTickIndices(items.length, 6);
+  const xTickIndices = pickAxisTickIndices(items.length, Math.max(2, Math.min(6, Math.floor(plotW / 52))));
   const xTicks = xTickIndices.map((idx) => ({
     index: idx,
     date: String(items[idx]?.date || ''),
@@ -145,7 +145,7 @@ export function buildBarChartGeometry(
     y: Math.round(yScale(value) * 100) / 100
   }));
 
-  const xTickIndices = pickAxisTickIndices(items.length, 6);
+  const xTickIndices = pickAxisTickIndices(items.length, Math.max(2, Math.min(6, Math.floor(plotW / 52))));
   const xTicks = xTickIndices.map((idx) => ({
     index: idx,
     date: String(items[idx]?.date || ''),

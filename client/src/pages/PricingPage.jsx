@@ -199,7 +199,7 @@ function CompareCell({ cell, highlight = false }) {
     return (
       <span
         className={cn(
-          'inline-flex items-center gap-1 text-xs font-semibold sm:gap-1.5 sm:text-sm',
+          'inline-flex items-center gap-1 text-xs font-medium sm:gap-1.5 sm:text-sm',
           cell.included ? 'text-vn-jade-ink' : 'text-vn-muted'
         )}
       >
@@ -216,7 +216,7 @@ function CompareCell({ cell, highlight = false }) {
     <span
       className={cn(
         'text-xs tabular-nums sm:text-sm',
-        highlight ? 'font-bold text-vn-ink' : 'font-medium text-vn-ink-2'
+        highlight ? 'font-semibold text-vn-ink' : 'font-medium text-vn-ink-2'
       )}
     >
       {cell.text}
@@ -330,7 +330,7 @@ export default function PricingPage() {
           {user ? (
             <Link
               to="/settings"
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-vn-rule bg-vn-paper-hi px-4 text-xs font-bold text-vn-ink transition-colors hover:border-vn-ink-2"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-vn-rule bg-vn-paper-hi px-4 text-xs font-semibold text-vn-ink transition-colors hover:border-vn-ink-2"
             >
               {t('billing.pricing.manageInSettings')}
             </Link>
@@ -338,10 +338,10 @@ export default function PricingPage() {
         </div>
 
         <header className="border-b border-vn-rule pb-8">
-          <h1 className="editorial-h2 max-w-[20ch] text-[clamp(32px,4.8vw,54px)] text-vn-ink">
+          <h1 className="editorial-h2 max-w-[20ch] text-display text-vn-ink">
             {t('billing.pricing.title')}
           </h1>
-          <p className="editorial-deck mt-3 max-w-[54ch] text-[clamp(18px,2.2vw,23px)] text-vn-ink-2">
+          <p className="editorial-deck mt-3 max-w-[54ch] text-xl text-vn-ink-2">
             {t('billing.pricing.subtitle')}
           </p>
 
@@ -353,10 +353,10 @@ export default function PricingPage() {
             >
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink-2" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="font-bold text-vn-ink">
+                <p className="font-semibold text-vn-ink">
                   {t('billing.pricing.checkoutDisabledTitle')}
                 </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-vn-ink-2">
+                <p className="mt-0.5 text-sm leading-relaxed text-vn-ink-2">
                   {t('billing.pricing.checkoutDisabledBody')}
                 </p>
               </div>
@@ -368,8 +368,8 @@ export default function PricingPage() {
             >
               <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-vn-ink" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="font-bold text-vn-ink">{t('billing.mockBanner.title')}</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-vn-ink-2">
+                <p className="font-semibold text-vn-ink">{t('billing.mockBanner.title')}</p>
+                <p className="mt-0.5 text-sm leading-relaxed text-vn-ink-2">
                   {t('billing.mockBanner.body')}
                 </p>
               </div>
@@ -381,7 +381,7 @@ export default function PricingPage() {
           <div
             role="status"
             aria-live="polite"
-            className="mt-6 rounded-2xl border border-vn-lacquer-soft bg-vn-paper-hi px-4 py-3.5 text-sm font-semibold text-vn-ink"
+            className="mt-6 rounded-2xl border border-vn-lacquer-soft bg-vn-paper-hi px-4 py-3.5 text-sm font-medium text-vn-ink"
           >
             {t('billing.pricing.signUpHint')}
           </div>
@@ -390,7 +390,7 @@ export default function PricingPage() {
         {checkoutError ? (
           <div
             role="alert"
-            className="mt-6 flex items-start gap-2.5 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-4 py-3.5 text-sm font-semibold text-vn-lacquer-deep"
+            className="mt-6 flex items-start gap-2.5 rounded-2xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-4 py-3.5 text-sm font-medium text-vn-lacquer-deep"
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 break-words">{checkoutError}</span>
@@ -432,7 +432,7 @@ export default function PricingPage() {
                 {yearlySavings.percent > 0 ? (
                   <span
                     className={cn(
-                      'rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums',
+                      'rounded-full px-2 py-0.5 text-xs font-semibold',
                       plusCycle === 'yearly'
                         ? 'bg-vn-lacquer text-white'
                         : 'bg-vn-lacquer/15 text-vn-lacquer-deep'
@@ -445,7 +445,7 @@ export default function PricingPage() {
             </div>
 
             {yearlySavings.savedVnd > 0 ? (
-              <p className="text-xs font-semibold tabular-nums text-vn-ink-2">
+              <p className="text-sm font-medium text-vn-ink-2">
                 {plusCycle === 'yearly'
                   ? t('billing.cycle.yearlySavingsNote', {
                       amount: formatPlanPriceVnd(yearlySavings.savedVnd, lang),
@@ -472,14 +472,14 @@ export default function PricingPage() {
           </div>
         ) : loadError ? (
           <div className="mt-8 rounded-2xl border border-vn-lacquer-soft bg-vn-paper-hi p-8 text-center">
-            <p className="text-sm font-semibold text-vn-lacquer-deep">{loadError}</p>
+            <p className="text-sm font-medium text-vn-lacquer-deep">{loadError}</p>
             <button type="button" onClick={loadPlans} className="btn-lacquer mt-5 !text-sm">
               {t('common.retry')}
             </button>
           </div>
         ) : plans.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-vn-rule bg-vn-paper-hi p-8 text-center">
-            <p className="text-sm font-semibold text-vn-ink-2">{t('billing.pricing.empty')}</p>
+            <p className="text-sm font-medium text-vn-ink-2">{t('billing.pricing.empty')}</p>
             <button type="button" onClick={loadPlans} className="btn-lacquer mt-5 !text-sm">
               {t('common.retry')}
             </button>
@@ -535,15 +535,15 @@ export default function PricingPage() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
-                      <h2 className="editorial-h3 text-[28px] font-bold text-vn-ink">{name}</h2>
+                      <h2 className="editorial-h3 text-2xl font-bold text-vn-ink">{name}</h2>
                       {isPlus ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-vn-lacquer px-2.5 py-1 text-[11px] font-bold text-white">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-vn-lacquer px-2.5 py-1 text-xs font-semibold text-white">
                           <Sparkles className="h-3 w-3" aria-hidden="true" />
                           <span>{t('billing.pricing.popular')}</span>
                         </span>
                       ) : null}
                       {plan.max_members > 1 ? (
-                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-vn-paper-2 px-2.5 py-1 text-[11px] font-bold text-vn-ink">
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-vn-paper-2 px-2.5 py-1 text-xs font-semibold text-vn-ink">
                           <Users className="h-3 w-3" aria-hidden="true" />
                           <span>
                             {t('billing.pricing.maxMembersBadge', { count: plan.max_members })}
@@ -552,7 +552,7 @@ export default function PricingPage() {
                       ) : null}
                     </div>
                     {isCurrent ? (
-                      <span className="shrink-0 rounded-full border border-vn-jade/50 bg-vn-jade-soft/50 px-2.5 py-1 text-[11px] font-bold text-vn-jade-ink">
+                      <span className="shrink-0 rounded-full border border-vn-jade/50 bg-vn-jade-soft/50 px-2.5 py-1 text-xs font-semibold text-vn-jade-ink">
                         {t('billing.pricing.currentPlan')}
                       </span>
                     ) : null}
@@ -564,14 +564,14 @@ export default function PricingPage() {
 
                   <div className="mt-5 border-y border-vn-rule py-5">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                      <p className="break-words font-display text-3xl font-extrabold tracking-tight tabular-nums text-vn-ink sm:text-4xl">
+                      <p className="break-words font-display text-headline font-bold tracking-tight text-vn-ink">
                         {amountLabel}
                       </p>
                       <p className="text-sm font-medium text-vn-ink-2">/ {periodLabel}</p>
                     </div>
 
                     {isPlus && plusCycle === 'yearly' && yearlySavings.savedVnd > 0 ? (
-                      <p className="mt-3 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-vn-jade/40 bg-vn-jade-soft/35 px-3 py-1.5 text-xs font-bold tabular-nums text-vn-jade-ink">
+                      <p className="mt-3 inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-xl border border-vn-jade/40 bg-vn-jade-soft/35 px-3 py-1.5 text-sm font-semibold text-vn-jade-ink">
                         {t('billing.cycle.yearlySavingsNote', {
                           amount: formatPlanPriceVnd(yearlySavings.savedVnd, lang),
                           percent: yearlySavings.percent,
@@ -618,7 +618,7 @@ export default function PricingPage() {
                       <button
                         type="button"
                         disabled
-                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-vn-jade/50 bg-vn-jade-soft/45 px-5 py-3 text-sm font-bold text-vn-jade-ink disabled:cursor-default"
+                        className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full border border-vn-jade/50 bg-vn-jade-soft/45 px-5 py-3 text-sm font-semibold text-vn-jade-ink disabled:cursor-default"
                       >
                         <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{t('billing.pricing.currentPlan')}</span>
@@ -667,7 +667,7 @@ export default function PricingPage() {
           <section aria-labelledby="pricing-compare-heading" className="mt-14">
             <h2
               id="pricing-compare-heading"
-              className="editorial-h3 text-[clamp(26px,3.2vw,36px)] text-vn-ink"
+              className="editorial-h3 text-headline text-vn-ink"
             >
               {t('billing.pricing.compareTitle')}
             </h2>
@@ -684,13 +684,13 @@ export default function PricingPage() {
                   <tr className="border-b border-vn-rule bg-vn-paper-2/60">
                     <th
                       scope="col"
-                      className="w-[44%] px-3 py-3 text-[11px] font-bold uppercase tracking-wider text-vn-ink-2 sm:w-[46%] sm:px-6 sm:py-3.5 sm:text-xs"
+                      className="w-[44%] px-3 py-3 text-xs font-semibold text-vn-ink-2 sm:w-[46%] sm:px-6 sm:py-3.5"
                     >
                       {t('billing.pricing.compareFeatureCol')}
                     </th>
                     <th
                       scope="col"
-                      className="w-[28%] px-2.5 py-3 text-xs font-bold text-vn-ink sm:w-[27%] sm:px-6 sm:py-3.5 sm:text-sm"
+                      className="w-[28%] px-2.5 py-3 text-xs font-semibold text-vn-ink sm:w-[27%] sm:px-6 sm:py-3.5 sm:text-sm"
                     >
                       {getPlanDisplayName(plans[0]?.code || 'free', lang, {
                         plan_name_vi: plans[0]?.name_vi,
@@ -699,7 +699,7 @@ export default function PricingPage() {
                     </th>
                     <th
                       scope="col"
-                      className="w-[28%] px-2.5 py-3 text-xs font-bold text-vn-lacquer-deep sm:w-[27%] sm:px-6 sm:py-3.5 sm:text-sm"
+                      className="w-[28%] px-2.5 py-3 text-xs font-semibold text-vn-lacquer-deep sm:w-[27%] sm:px-6 sm:py-3.5 sm:text-sm"
                     >
                       {getPlanDisplayName('plus', lang, {
                         plan_name_vi: plusPlan?.name_vi,
@@ -737,7 +737,7 @@ export default function PricingPage() {
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-lg font-bold text-vn-ink">
+              <h2 className="text-xl font-bold text-vn-ink">
                 {t('billing.pricing.trustTitle')}
               </h2>
               <p className="mt-1 max-w-[65ch] text-sm leading-relaxed text-vn-ink-2">

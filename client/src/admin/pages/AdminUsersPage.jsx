@@ -126,7 +126,7 @@ export default function AdminUsersPage() {
               {row.email || ta('admin.none')}
             </p>
             {row.email ? (
-              <p className="mt-0.5 text-[11px] font-medium text-vn-muted">
+              <p className="mt-0.5 text-xs font-medium text-vn-muted">
                 {row.email_verified ? ta('admin.users.verified') : ta('admin.users.unverified')}
               </p>
             ) : null}
@@ -202,7 +202,7 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-vn-ink">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-vn-ink">
           {ta('admin.users.title')}
         </h1>
         <p className="mt-1 text-sm text-vn-muted">{ta('admin.users.subtitle')}</p>
@@ -262,7 +262,7 @@ export default function AdminUsersPage() {
         />
       </FilterBar>
 
-      <p role="status" className="text-sm font-semibold text-vn-jade-ink empty:sr-only">
+      <p role="status" className="text-sm font-medium text-vn-jade-ink empty:sr-only">
         {banNote}
       </p>
 

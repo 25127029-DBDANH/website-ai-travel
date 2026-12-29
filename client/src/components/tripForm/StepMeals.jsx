@@ -23,7 +23,7 @@ export function MealDetails({ meal, form, onPatch, districts, mealDistricts, mea
   const update = (patch) => patchMeal(form, onPatch, pref, patch);
   return (
     <fieldset className="min-w-0 max-w-md space-y-2">
-      <legend className="text-sm font-bold text-vn-ink">{t(`itinerary.meal.${meal}`)}</legend>
+      <legend className="text-sm font-semibold text-vn-ink">{t(`itinerary.meal.${meal}`)}</legend>
       <p className="text-xs text-vn-ink-2">{t('form.meals.days', { days: mealDays.join(', ') })}</p>
       <label className="block text-sm font-semibold">{t('form.meals.what')}
         <select className="input mt-1 w-full" value={pref.cuisine}
@@ -49,7 +49,7 @@ export function MealDetails({ meal, form, onPatch, districts, mealDistricts, mea
             {mealDistricts.map((d) => <option key={d} value={d}>{formatDistrictLabel(d, lang)}</option>)}
           </select>
         </label>
-        <p id={`meal-district-hint-${meal}`} className="mt-1 text-xs text-vn-ink-2">{t('form.meals.districtHint')}</p></>}
+        <p id={`meal-district-hint-${meal}`} className="mt-1 text-sm text-vn-ink-2">{t('form.meals.districtHint')}</p></>}
       </fieldset>
     </fieldset>
   );

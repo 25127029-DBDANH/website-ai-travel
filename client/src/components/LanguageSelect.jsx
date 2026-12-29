@@ -243,7 +243,7 @@ export default function LanguageSelect({
                 className={cn(
                   'flex min-h-[44px] cursor-pointer select-none items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors duration-100',
                   isSelected
-                    ? 'bg-vn-lacquer/10 font-bold text-vn-lacquer-deep'
+                    ? 'bg-vn-lacquer/10 font-semibold text-vn-lacquer-deep'
                     : 'text-vn-ink',
                   isActive && !isSelected && 'bg-vn-paper-2/80',
                   isActive && isSelected && 'ring-1 ring-vn-lacquer-soft'

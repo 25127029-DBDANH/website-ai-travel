@@ -63,11 +63,11 @@ function RotatingBadgeCopy({ keys, step, reduced }) {
         aria-hidden="true"
         style={width != null ? { width: `${width}px` } : undefined}
         className={cn(
-          'relative inline-block max-w-full overflow-hidden align-middle leading-5',
+          'relative inline-block max-w-full overflow-hidden align-middle leading-normal max-[19em]:!w-full',
           !reduced && 'motion-safe:transition-[width] motion-safe:duration-300 motion-safe:ease-out-strong'
         )}
       >
-        <span className="invisible block h-5 select-none">{'\u00A0'}</span>
+        <span className="invisible block h-5 select-none max-[19em]:h-[3em]">{'\u00A0'}</span>
         {keys.map((key, index) => (
           <span
             key={key}
@@ -75,7 +75,7 @@ function RotatingBadgeCopy({ keys, step, reduced }) {
               itemRefs.current[index] = el;
             }}
             className={cn(
-              'whitespace-nowrap leading-5',
+              'whitespace-nowrap leading-normal max-[19em]:whitespace-normal',
               width != null || index !== frame ? 'absolute left-0 top-0' : 'relative inline-block',
               !reduced && 'motion-safe:transition-opacity motion-safe:duration-200',
               index === frame ? 'opacity-100' : 'pointer-events-none select-none opacity-0'
@@ -428,8 +428,8 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
       <div aria-hidden="true" className="landing-backdrop landing-backdrop--hero" />
       <div className="mx-auto grid max-w-[1240px] items-center gap-6 px-4 sm:gap-8 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-14 lg:px-10">
         <div className="min-w-0">
-          <div className="mb-3 inline-flex max-w-full items-center rounded-full border border-vn-rule/90 bg-vn-paper-hi/[0.95] px-3.5 py-1.5 shadow-[0_8px_20px_-12px_rgba(29,25,21,0.45)]">
-            <p className="m-0 max-w-full text-[13.5px] font-semibold leading-5 text-vn-ink sm:text-[14px]">
+          <div className="mb-3 inline-flex max-w-full items-center rounded-full border max-[19em]:flex max-[19em]:rounded-2xl border-vn-rule/90 bg-vn-paper-hi/[0.95] px-3.5 py-1.5 shadow-[0_8px_20px_-12px_rgba(29,25,21,0.45)]">
+            <p className="m-0 max-w-full text-sm font-semibold leading-normal max-[19em]:w-full text-vn-ink">
               <RotatingBadgeCopy keys={badgeKeys} step={step} reduced={autoRotateOff} />
             </p>
           </div>
@@ -437,11 +437,11 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
             <span
               onPointerEnter={replaySheen}
               className={cn(
-                'saigon-sign block max-w-full px-4 pb-2.5 pt-3.5 sm:inline-block sm:px-7 sm:pb-3.5 sm:pt-5',
+                'saigon-sign block max-w-full px-4 max-[19em]:px-2 pb-2.5 pt-3.5 sm:inline-block sm:px-7 sm:pb-3.5 sm:pt-5',
                 lit && !reduced && 'is-lit'
               )}
             >
-              <span className="saigon-sign-word relative block pb-1 pt-[0.16em] text-[clamp(54px,17.5vw,92px)] sm:text-[clamp(72px,8.5vw,122px)]">
+              <span className="saigon-sign-word relative block pb-1 pt-[0.16em]">
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 pt-[0.16em] translate-x-[0.035em] translate-y-[0.04em] text-vn-ink select-none"
@@ -452,17 +452,17 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
               </span>
             </span>
           </h1>
-          <div className="relative z-10 mt-2 flex w-fit max-w-full items-center gap-4 rounded-md bg-vn-paper-hi px-3 text-sm font-semibold uppercase text-vn-lacquer-deep tabular-nums">
+          <div className="relative z-10 mt-2 flex w-fit max-w-full items-center gap-4 rounded-md bg-vn-paper-hi px-3 text-sm font-semibold uppercase text-vn-lacquer-deep">
             <DistrictPopover summary={catalogSummary} />
             <span>{t('hero.placesCount', { count: formattedTotal })}</span>
           </div>
 
           <div className="mt-4 max-w-[540px] rounded-2xl border border-vn-rule/90 bg-vn-paper-hi/[0.94] p-5 shadow-[0_20px_44px_-22px_rgba(29,25,21,0.5)] sm:mt-5 sm:p-6">
-            <p className="editorial-deck m-0 text-[clamp(23px,4vw,30px)] text-vn-ink">
+            <p className="editorial-deck m-0 text-headline text-vn-ink">
               <RotatingCopy keys={deckKeys} step={step} reduced={autoRotateOff} />
             </p>
 
-            <p className="mt-3 max-w-[46ch] text-[16px] leading-[1.6] text-vn-ink-2 sm:text-[17px]">
+            <p className="mt-3 max-w-[46ch] text-base leading-relaxed text-vn-ink-2">
               {t('hero.subtitle')}
             </p>
 
@@ -474,7 +474,7 @@ export default function HeroSignboard({ catalogSummary, onJumpPlan }) {
                     →
                   </span>
                 </Link>
-                <span className="w-full text-center text-[14.5px] font-medium text-vn-ink">
+                <span className="w-full text-center text-sm font-medium text-vn-ink">
                   {t('hero.noAccount')}
                 </span>
               </div>

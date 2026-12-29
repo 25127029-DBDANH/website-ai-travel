@@ -195,7 +195,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
       ctx.textAlign = 'center';
 
       ctx.fillStyle = '#2563eb';
-      ctx.font = 'bold 18px "Be Vietnam Pro", sans-serif';
+      ctx.font = 'bold 20px "Be Vietnam Pro", sans-serif';
       ctx.fillText('SÀI GÒN GUIDE · TP.HCM', 540, 95);
 
       ctx.fillStyle = '#0f172a';
@@ -203,7 +203,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
       ctx.fillText('TỔNG KẾT CHUYẾN ĐI TP.HCM', 540, 155);
 
       ctx.fillStyle = '#475569';
-      ctx.font = '20px "Be Vietnam Pro", sans-serif';
+      ctx.font = '24px "Be Vietnam Pro", sans-serif';
       const tripSub = `${trip?.title || 'Lịch trình TP.HCM'} · ${dayCount} ngày · ${memberCount} người`;
       ctx.fillText(tripSub, 540, 195);
 
@@ -258,11 +258,11 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
 
           ctx.textAlign = 'left';
           ctx.fillStyle = '#0f172a';
-          ctx.font = 'bold 20px "Be Vietnam Pro", sans-serif';
+          ctx.font = 'bold 24px "Be Vietnam Pro", sans-serif';
           ctx.fillText(photo.place_name, 16, pos.h - 44);
 
           ctx.fillStyle = '#64748b';
-          ctx.font = '15px "Be Vietnam Pro", sans-serif';
+          ctx.font = '20px "Be Vietnam Pro", sans-serif';
           ctx.fillText(`${photo.district}`, 16, pos.h - 18);
 
           ctx.restore();
@@ -285,12 +285,12 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
         ctx.fillText(statsText, 540, statsY + 54);
 
         ctx.fillStyle = '#475569';
-        ctx.font = '17px "Be Vietnam Pro", sans-serif';
+        ctx.font = '20px "Be Vietnam Pro", sans-serif';
         ctx.fillText(`Đã check-in ${visitedCount}/${placeCount} điểm trong lịch trình`, 540, statsY + 92);
 
         // 5. Footer
         ctx.fillStyle = '#64748b';
-        ctx.font = '14px "Be Vietnam Pro", sans-serif';
+        ctx.font = '20px "Be Vietnam Pro", sans-serif';
         ctx.fillText(`Sài Gòn Guide © ${new Date().getFullYear()} · TP. Hồ Chí Minh`, 540, 1370);
 
         // Download PNG
@@ -313,7 +313,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
         <div className="flex items-center justify-between border-b border-vn-rule bg-vn-paper px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Camera className="h-4 w-4 text-vn-lacquer-deep" />
-            <h3 className="font-display text-sm font-extrabold text-vn-ink">
+            <h3 className="font-display text-sm font-semibold text-vn-ink">
               {t('companion.recap.title')}
             </h3>
           </div>
@@ -323,7 +323,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
               <button
                 type="button"
                 onClick={handleShufflePhotos}
-                className="inline-flex items-center gap-1 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1 text-xs font-bold text-vn-ink-2 hover:bg-vn-paper-2 active:scale-95 transition-colors"
+                className="inline-flex items-center gap-1 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1 text-xs font-semibold text-vn-ink-2 hover:bg-vn-paper-2 active:scale-95 transition-colors"
                 title={t('companion.recap.swapPhotosAria')}
               >
                 <RefreshCw className="h-3.5 w-3.5 text-vn-lacquer-deep" />
@@ -349,10 +349,10 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
             className="mx-auto rounded-2xl border border-vn-rule bg-vn-paper p-5 sm:p-6"
           >
             <div className="text-center">
-              <h2 className="font-display text-xl font-extrabold tracking-tight text-vn-ink sm:text-2xl">
+              <h2 className="font-display text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
                 {trip?.title || t('companion.recap.defaultTripTitle')}
               </h2>
-              <p className="mt-1 text-xs font-medium text-vn-ink-2 sm:text-sm">
+              <p className="mt-1 text-sm text-vn-ink-2">
                 {t('common.days', { count: dayCount })} · {t('companion.recap.travelers', { count: memberCount })}
               </p>
             </div>
@@ -381,7 +381,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
                     )}
 
                     {photo.isUserPhoto && (
-                      <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                      <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-md bg-emerald-700 px-2 py-0.5 text-xs font-semibold text-white">
                         <Camera className="h-3 w-3" />
                         <span>{t('companion.checkin.photoBadge')}</span>
                       </span>
@@ -389,10 +389,10 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
                   </div>
 
                   <div className="mt-2.5">
-                    <h4 className="line-clamp-1 font-display text-xs font-bold text-vn-ink sm:text-sm">
+                    <h4 className="line-clamp-1 font-display text-sm font-semibold text-vn-ink">
                       {photo.place_name}
                     </h4>
-                    <p className="mt-0.5 text-[11px] font-medium text-vn-muted">
+                    <p className="mt-0.5 text-xs font-medium text-vn-muted">
                       {photo.district}
                       {photo.time ? ` · ${photo.time}` : ''}
                     </p>
@@ -404,42 +404,42 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
             {/* Thống kê thực tế */}
             <div className="mt-5 grid grid-cols-2 gap-2.5 text-center sm:grid-cols-4">
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
-                <span className="block text-[10px] font-bold uppercase text-vn-muted">
+                <span className="block text-xs font-semibold text-vn-muted">
                   {t('companion.recap.stopsLabel')}
                 </span>
-                <span className="font-display text-sm font-extrabold text-vn-ink">
+                <span className="font-display text-sm font-semibold text-vn-ink">
                   {t('itinerary.stops', { count: placeCount })}
                 </span>
               </div>
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
-                <span className="block text-[10px] font-bold uppercase text-vn-muted">
+                <span className="block text-xs font-semibold text-vn-muted">
                   {t('companion.recap.foodLabel')}
                 </span>
-                <span className="font-display text-sm font-extrabold text-vn-ink">
+                <span className="font-display text-sm font-semibold text-vn-ink">
                   {t('companion.recap.spotsCount', { count: foodCount })}
                 </span>
               </div>
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
-                <span className="block text-[10px] font-bold uppercase text-vn-muted">
+                <span className="block text-xs font-semibold text-vn-muted">
                   {t('companion.recap.costForGroup', { count: memberCount })}
                 </span>
-                <span className="block truncate font-display text-xs font-extrabold text-vn-lacquer-deep sm:text-sm">
+                <span className="block truncate font-display text-sm font-semibold tabular-nums text-vn-lacquer-deep">
                   {formatVnd(totalCost, lang)}
                 </span>
               </div>
               <div className="rounded-xl border border-vn-rule bg-vn-paper-hi p-2.5">
-                <span className="block text-[10px] font-bold uppercase text-vn-muted">
+                <span className="block text-xs font-semibold text-vn-muted">
                   {t('companion.recap.checkedInLabel')}
                 </span>
-                <span className="font-display text-sm font-extrabold text-emerald-700">
+                <span className="font-display text-sm font-semibold text-emerald-700">
                   {visitedCount}/{placeCount}
                 </span>
               </div>
             </div>
 
             {/* Footer */}
-            <div className="mt-5 flex items-center justify-between border-t border-vn-rule pt-3 text-[11px] text-vn-muted">
-              <span className="font-semibold text-vn-ink-2">Sài Gòn Guide · TP.HCM</span>
+            <div className="mt-5 flex items-center justify-between border-t border-vn-rule pt-3 text-xs text-vn-muted">
+              <span className="font-medium text-vn-ink-2">Sài Gòn Guide · TP.HCM</span>
               <span>{new Date().toLocaleDateString(localeTag(lang))}</span>
             </div>
           </div>
@@ -465,7 +465,7 @@ export default function TripRecapModal({ trip, items = [], onClose }) {
               type="button"
               onClick={handleDownloadPhotobook}
               disabled={downloading}
-              className="btn-primary !px-5 !py-2.5 text-xs font-bold"
+              className="btn-primary !px-5 !py-2.5 text-xs font-semibold"
             >
               <Download className="h-4 w-4" />
               <span>

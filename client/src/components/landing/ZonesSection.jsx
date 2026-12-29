@@ -26,7 +26,7 @@ export default function ZonesSection({ catalogSummary }) {
       <div aria-hidden="true" className="landing-backdrop landing-backdrop--zones" />
       <div className="mx-auto max-w-[1240px] px-4 sm:px-6 lg:px-10">
         <div className="rounded-2xl border border-vn-rule/90 bg-vn-paper-hi/95 p-6 text-vn-ink shadow-[0_22px_48px_-24px_rgba(29,25,21,0.55)] sm:p-10">
-          <h2 ref={headingRef} id="zones-heading" className="saigon-sign editorial-h2 p-5 text-[clamp(26px,4vw,52px)] leading-tight text-vn-ink sm:p-8">
+          <h2 ref={headingRef} id="zones-heading" className="saigon-sign editorial-h2 p-5 text-display text-vn-ink sm:p-8">
             <span className="sr-only">{heading}</span>
             <span aria-hidden="true" className={visible && !reduced ? 'catalog-board-flipping' : undefined}>
               {heading.split(/(\d+)/).map((part, index) => {

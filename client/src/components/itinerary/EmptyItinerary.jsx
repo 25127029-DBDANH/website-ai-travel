@@ -12,10 +12,10 @@ export default function EmptyItinerary({ status }) {
         <Map className="h-7 w-7" strokeWidth={1.8} aria-hidden="true" />
       </div>
 
-      <h3 className="mt-4 font-display text-lg font-extrabold text-vn-ink">
+      <h3 className="mt-4 font-display text-xl font-bold text-vn-ink">
         {t('itinerary.empty.title')}
       </h3>
-      <p className="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-vn-ink-2">
+      <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-vn-ink-2">
         {t('itinerary.empty.body')}
       </p>
 

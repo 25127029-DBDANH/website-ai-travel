@@ -276,7 +276,7 @@ export default function PlacePhotoFallback({
         </span>
         <span
           className={cn(
-            'relative inline-flex max-w-full items-center truncate rounded-full border px-2.5 py-0.5 text-[11px] font-bold tracking-wide',
+            'relative inline-flex max-w-full items-center truncate rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-caps',
             tone.pill
           )}
         >
@@ -318,7 +318,7 @@ export default function PlacePhotoFallback({
       </span>
       <span
         className={cn(
-          'relative max-w-[92%] truncate rounded-full border px-2 py-0.5 text-[10px] font-bold leading-tight',
+          'relative max-w-[92%] truncate rounded-full border px-2 py-0.5 text-xs font-semibold leading-tight',
           tone.pill
         )}
       >
@@ -326,9 +326,9 @@ export default function PlacePhotoFallback({
       </span>
       {title ? (
         <div className="relative min-w-0 max-w-[92%]">
-          <p className="truncate font-display text-xs font-bold text-vn-ink">{title}</p>
+          <p className="truncate font-display text-sm font-semibold text-vn-ink">{title}</p>
           {subtitle ? (
-            <p className="truncate text-[10px] font-semibold text-vn-muted">{subtitle}</p>
+            <p className="truncate text-xs font-medium text-vn-muted">{subtitle}</p>
           ) : null}
         </div>
       ) : null}

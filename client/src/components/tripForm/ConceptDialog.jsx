@@ -82,7 +82,7 @@ export default function ConceptDialog({
       >
         <header className="flex shrink-0 items-start justify-between gap-3 border-b border-vn-rule/80 bg-vn-paper px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-paper-hi px-2.5 py-0.5 text-[11px] font-bold text-vn-lacquer-deep">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-paper-hi px-2.5 py-0.5 text-xs font-semibold text-vn-lacquer-deep">
               <Sparkles className="h-3 w-3 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {concept.source === 'fallback'
@@ -90,7 +90,7 @@ export default function ConceptDialog({
                   : t('form.concept.badgeAi', { model })}
               </span>
             </span>
-            <h2 id="trip-concept-title" className="mt-1.5 font-sans text-lg font-bold text-vn-ink sm:text-xl">
+            <h2 id="trip-concept-title" className="mt-1.5 font-sans text-xl font-bold text-vn-ink">
               {t('form.concept.title')}
             </h2>
           </div>
@@ -122,7 +122,7 @@ export default function ConceptDialog({
               {concept.source === 'fallback' && (
                 <p
                   role="status"
-                  className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900"
+                  className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
                 >
                   {concept.fallback_reason
                     ? t('form.concept.fallbackUnreachable', { model })
@@ -131,7 +131,7 @@ export default function ConceptDialog({
               )}
 
               {showFactsStrip && (
-                <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-vn-ink">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-vn-ink">
                   {tripDaysCount > 0 && (
                     <span className="rounded-lg border border-vn-rule bg-vn-paper px-2.5 py-1">
                       {t('common.days', { count: tripDaysCount })}
@@ -152,13 +152,13 @@ export default function ConceptDialog({
 
               {concept.recommended_districts?.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 text-[11px] font-bold uppercase tracking-wide text-vn-muted">
+                  <span className="mr-1 text-xs font-semibold text-vn-muted">
                     {t('form.concept.recommendedDistricts')}:
                   </span>
                   {concept.recommended_districts.map((district) => (
                     <span
                       key={district}
-                      className="rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-0.5 text-xs font-bold text-vn-lacquer-deep"
+                      className="rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-0.5 text-xs font-semibold text-vn-lacquer-deep"
                     >
                       {district}
                     </span>
@@ -174,14 +174,14 @@ export default function ConceptDialog({
 
               {visibleHighlights.length > 0 && (
                 <section>
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-vn-muted">
+                  <h3 className="text-xs font-semibold text-vn-muted">
                     {t('form.concept.highlights')}
                   </h3>
                   <ul className="mt-1.5 space-y-1.5">
                     {visibleHighlights.map((highlight, index) => {
                       const hlInfo = truncateSentence(highlight, 90);
                       return (
-                        <li key={`${highlight}-${index}`} className="flex items-start gap-2 text-[13px] leading-snug text-vn-ink">
+                        <li key={`${highlight}-${index}`} className="flex items-start gap-2 text-sm leading-snug text-vn-ink">
                           <span className="mt-0.5 text-vn-lacquer" aria-hidden="true">•</span>
                           <span>{showDetails ? hlInfo.full : hlInfo.preview}</span>
                         </li>
@@ -193,7 +193,7 @@ export default function ConceptDialog({
 
               {(dayRoutes.length > 0 || routeTextInfo.preview) && (
                 <section>
-                  <h3 className="text-[11px] font-bold uppercase tracking-wider text-vn-muted">
+                  <h3 className="text-xs font-semibold text-vn-muted">
                     {t('form.concept.routeOverview')}
                   </h3>
                   {dayRoutes.length > 0 ? (
@@ -204,9 +204,9 @@ export default function ConceptDialog({
                         return (
                           <li
                             key={`${day.label}-${idx}`}
-                            className="flex items-start gap-2.5 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2.5 text-xs leading-relaxed text-vn-ink-2"
+                            className="flex items-start gap-2.5 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2.5 text-sm leading-relaxed text-vn-ink-2"
                           >
-                            <span className="mt-0.5 shrink-0 rounded-md bg-vn-lacquer/10 px-2 py-0.5 text-[11px] font-bold text-vn-lacquer-deep">
+                            <span className="mt-0.5 shrink-0 rounded-md bg-vn-lacquer/10 px-2 py-0.5 text-xs font-semibold text-vn-lacquer-deep">
                               {day.label}
                             </span>
                             {hasMultiSteps ? (
@@ -230,9 +230,9 @@ export default function ConceptDialog({
                       {(showDetails ? fallbackSteps : fallbackSteps.slice(0, MAX_PREVIEW_DAYS)).map((stepText, idx) => (
                         <li
                           key={`${idx}-${stepText.slice(0, 12)}`}
-                          className="flex items-start gap-2 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2 text-xs leading-relaxed text-vn-ink-2"
+                          className="flex items-start gap-2 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2 text-sm leading-relaxed text-vn-ink-2"
                         >
-                          <span className="mt-0.5 shrink-0 font-bold tabular-nums text-vn-lacquer-deep">
+                          <span className="mt-0.5 shrink-0 font-semibold tabular-nums text-vn-lacquer-deep">
                             {idx + 1}.
                           </span>
                           <span className="min-w-0 flex-1">{stepText}</span>
@@ -240,7 +240,7 @@ export default function ConceptDialog({
                       ))}
                     </ol>
                   ) : (
-                    <p className="mt-1.5 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2 text-xs leading-relaxed text-vn-ink-2">
+                    <p className="mt-1.5 rounded-xl border border-vn-rule/70 bg-vn-paper px-3 py-2 text-sm leading-relaxed text-vn-ink-2">
                       {showDetails ? routeTextInfo.full : routeTextInfo.preview}
                     </p>
                   )}
@@ -251,7 +251,7 @@ export default function ConceptDialog({
                 <button
                   type="button"
                   onClick={() => setShowDetails((cur) => !cur)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-vn-lacquer-deep hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-vn-lacquer-deep hover:underline"
                 >
                   {showDetails ? (
                     <>
@@ -271,7 +271,7 @@ export default function ConceptDialog({
           {error && (
             <p
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700"
             >
               {error}
             </p>

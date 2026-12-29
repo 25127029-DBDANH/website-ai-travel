@@ -27,7 +27,7 @@ export default function PlanLoading() {
       aria-live="polite"
       className="mt-4 rounded-2xl border border-vn-rule bg-vn-paper-hi px-4 py-5"
     >
-      <p className="text-center font-display text-sm font-extrabold text-vn-ink">
+      <p className="text-center font-display text-sm font-semibold text-vn-ink">
         {t('itinerary.generating.title')}
       </p>
 

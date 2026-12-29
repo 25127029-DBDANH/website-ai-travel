@@ -11,7 +11,7 @@ export default function Logo({ compact = false, className }) {
         alt={t('brand.name')}
         width="320"
         height="82"
-        className={cn('h-auto', compact ? 'w-[88px] min-[380px]:w-28' : 'w-32 sm:w-40')}
+        className={cn('h-auto', compact ? 'w-[88px] min-[23.75em]:w-28' : 'w-32 sm:w-40')}
       />
     </span>
   );

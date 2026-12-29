@@ -104,7 +104,7 @@ export default function AdminTripsPage() {
             <p className="truncate font-semibold text-vn-ink" title={row.title || ''}>
               {row.title || ta('admin.none')}
             </p>
-            <p className="text-[11px] tabular-nums text-vn-muted">{row.id}</p>
+            <p className="text-xs tabular-nums text-vn-muted">{row.id}</p>
           </div>
         )
       },
@@ -141,10 +141,10 @@ export default function AdminTripsPage() {
         align: 'right',
         header: ta('admin.trips.col.budget'),
         render: (row) => (
-          <div className="whitespace-nowrap">
+          <div className="whitespace-nowrap tabular-nums">
             <p className="font-semibold text-vn-ink">{formatAdminCurrency(row.budget, lang)}</p>
             {row.total_estimated != null ? (
-              <p className="text-[11px] text-vn-muted">
+              <p className="text-xs text-vn-muted">
                 {formatAdminCurrency(row.total_estimated, lang)}
               </p>
             ) : null}
@@ -184,7 +184,7 @@ export default function AdminTripsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-vn-ink">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-vn-ink">
           {ta('admin.trips.title')}
         </h1>
         <p className="mt-1 text-sm text-vn-muted">{ta('admin.trips.subtitle')}</p>

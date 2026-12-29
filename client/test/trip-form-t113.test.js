@@ -277,8 +277,7 @@ test('T-113: OptionSelect keyboard state machine skips disabled options and styl
   );
 
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  assert.match(css, /:lang\(zh-Hans\)\s+\.italic/);
-  assert.match(css, /:lang\(ko\)\s+\.italic/);
-  assert.match(css, /:lang\(ja\)\s+\.italic/);
-  assert.match(css, /:lang\(ja\)\s+\.editorial-deck/);
+  // No italic is loaded, so no language may get slanted upright letters.
+  assert.match(css, /html \{[^}]*font-synthesis: weight;/);
+  assert.equal(/font-style:\s*(italic|oblique)/.test(css), false);
 });

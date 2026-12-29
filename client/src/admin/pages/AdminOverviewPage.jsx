@@ -90,7 +90,7 @@ export default function AdminOverviewPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-extrabold tracking-tight text-vn-ink">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-vn-ink">
             {ta('admin.overview.title')}
           </h1>
           <p className="mt-1 text-sm text-vn-muted">{ta('admin.overview.subtitle')}</p>
@@ -110,7 +110,7 @@ export default function AdminOverviewPage() {
                 aria-pressed={active}
                 onClick={() => handleRangeChange(opt)}
                 className={cn(
-                  'min-h-[38px] rounded-lg px-3.5 text-xs font-bold transition-colors duration-150',
+                  'min-h-[38px] rounded-lg px-3.5 text-xs max-[19em]:px-2.5 font-semibold transition-colors duration-150',
                   active
                     ? 'bg-vn-lacquer text-white'
                     : 'text-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink'
@@ -135,7 +135,7 @@ export default function AdminOverviewPage() {
           <button
             type="button"
             onClick={() => setReloadSeq((prev) => prev + 1)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-paper-hi px-3.5 text-xs font-bold text-vn-lacquer-deep hover:bg-vn-paper"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-paper-hi px-3.5 text-xs font-semibold text-vn-lacquer-deep hover:bg-vn-paper"
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{ta('admin.retry')}</span>

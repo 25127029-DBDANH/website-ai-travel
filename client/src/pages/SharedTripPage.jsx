@@ -98,7 +98,7 @@ export default function SharedTripPage() {
         <main className="mx-auto w-full max-w-5xl px-4 pb-10 pt-5 sm:px-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0 space-y-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-1 text-[10.5px] font-bold text-vn-lacquer-deep">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-1 text-xs font-semibold text-vn-lacquer-deep">
                 <Share2 className="h-3 w-3" />
                 {t('shared.badge')}
               </span>
@@ -164,14 +164,14 @@ export default function SharedTripPage() {
       <main className="mx-auto w-full max-w-5xl px-4 pb-10 pt-5 sm:px-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-1 text-[10.5px] font-bold text-vn-lacquer-deep">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-vn-lacquer-soft bg-vn-lacquer/10 px-2.5 py-1 text-xs font-semibold text-vn-lacquer-deep">
               <Share2 className="h-3 w-3" />
               {t('shared.badge')}
             </span>
             <h1 className="mt-2 text-xl font-bold tracking-tight text-vn-ink sm:text-2xl">
               {trip.title || t('trip.custom')}
             </h1>
-            <p className="mt-1 text-xs font-semibold text-vn-muted">
+            <p className="mt-1 text-xs font-medium text-vn-muted">
               {t('common.days', { count: Number(trip.days) || 1 })} · {t('shared.viewOnly')}
             </p>
           </div>

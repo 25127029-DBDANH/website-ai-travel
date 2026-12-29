@@ -228,19 +228,19 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
             <span>{t(dayPlanHintKey)}</span>
             <Link
               to="/pricing"
-              className="ml-auto font-bold text-vn-lacquer-deep underline underline-offset-2 hover:text-vn-lacquer"
+              className="ml-auto font-semibold text-vn-lacquer-deep underline underline-offset-2 hover:text-vn-lacquer"
             >
               {t('billing.paywall.viewPlans')}
             </Link>
           </p>
         )}
         {!errors?.days && form.days > LONG_TRIP_DAYS && (
-          <p id="trip-days-hint" className="mt-1.5 text-xs text-amber-700">
+          <p id="trip-days-hint" className="mt-1.5 text-sm text-amber-700">
             {t('form.daysLongHint')}
           </p>
         )}
         {activeHoursSummary && (
-          <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+          <div className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
             <span className="flex min-w-0 items-center gap-1.5 font-medium">
               <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
               <span>{t('form.dayHoursActiveNotice', { summary: activeHoursSummary })}</span>
@@ -291,7 +291,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
             <p id="trip-travel-date-hint" className="mt-1.5 text-xs text-vn-ink-2">
               {formattedTravelDate ? (
                 <>
-                  <span className="font-semibold text-vn-ink">{formattedTravelDate}</span>
+                  <span className="font-medium text-vn-ink">{formattedTravelDate}</span>
                   {' · '}
                   {t('form.travelDateHint')}
                 </>
@@ -378,7 +378,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
           </div>
           <FieldError id="trip-day-hours-error" message={dayHoursError} />
           {!dayHoursError && (
-            <p id="trip-day-hours-hint" className="mt-1.5 text-xs text-vn-ink-2">
+            <p id="trip-day-hours-hint" className="mt-1.5 text-sm text-vn-ink-2">
               {t('form.dayHoursHint')}
             </p>
           )}
@@ -390,7 +390,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                 {t('form.dayHoursByDayTitle')} <span aria-hidden="true">{showSchedules || daySchedulesError ? '▴' : '▾'}</span>
               </button>
               <div id="trip-day-schedules" hidden={!showSchedules && !daySchedulesError}>
-                <p id="trip-day-schedules-hint" className="mb-2 text-xs text-vn-muted">{t('form.dayHoursByDayHint')}</p>
+                <p id="trip-day-schedules-hint" className="mb-2 text-sm text-vn-muted">{t('form.dayHoursByDayHint')}</p>
                 <div className="space-y-2">
                   {Array.from({ length: form.days }, (_, idx) => idx + 1).map((dayNum) => {
                     const entry = daySchedules.find((item) => item.day_number === dayNum);
@@ -409,7 +409,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                         key={dayNum}
                         className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2"
                       >
-                        <span className="min-w-16 text-xs font-bold text-slate-800">
+                        <span className="min-w-16 text-xs font-semibold text-slate-800">
                           {t('form.dayHoursDayItem', { day: dayNum })}
                         </span>
                         <TypedDateTimeInput
@@ -457,13 +457,13 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
                           <button
                             type="button"
                             onClick={() => clearDayWindow(dayNum)}
-                            className="inline-flex min-h-11 sm:min-h-8 items-center gap-0.5 rounded-lg px-2 text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
+                            className="inline-flex min-h-11 sm:min-h-8 items-center gap-0.5 rounded-lg px-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
                           >
                             <X className="h-3 w-3" aria-hidden="true" />
                             <span>{t('form.dayHoursFlexibleDay')}</span>
                           </button>
                         ) : (
-                          <span className="text-[11px] font-medium text-slate-500">
+                          <span className="text-xs font-medium text-slate-500">
                             {t('form.dayHoursFlexibleDay')}
                           </span>
                         )}

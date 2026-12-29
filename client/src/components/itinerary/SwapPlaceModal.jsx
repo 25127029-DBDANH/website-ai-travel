@@ -60,10 +60,10 @@ export default function SwapPlaceModal({
             <RefreshCw className="h-4 w-4" />
           </span>
           <div>
-            <span className="text-xs font-bold uppercase tracking-wider text-vn-lacquer-deep">
+            <span className="text-xs font-semibold text-vn-lacquer-deep">
               Gợi ý đổi điểm
             </span>
-            <h3 className="font-display text-sm font-extrabold text-vn-ink line-clamp-1">
+            <h3 className="font-display text-sm font-semibold text-vn-ink line-clamp-1">
               Đổi điểm: {targetItem.place_name}
             </h3>
           </div>
@@ -75,11 +75,11 @@ export default function SwapPlaceModal({
         {/* Điểm hiện tại đang xét */}
         <div className="flex items-center justify-between rounded-xl border border-vn-rule bg-vn-paper p-3 text-xs">
           <div className="min-w-0 flex-1">
-            <span className="text-[10px] font-bold text-vn-muted uppercase">Điểm đang chọn:</span>
-            <p className="font-bold text-vn-ink truncate">{targetItem.place_name}</p>
-            <p className="text-[11px] text-vn-muted truncate">{targetItem.address}</p>
+            <span className="text-xs font-semibold text-vn-muted">Điểm đang chọn:</span>
+            <p className="font-semibold text-vn-ink truncate">{targetItem.place_name}</p>
+            <p className="text-xs text-vn-muted truncate">{targetItem.address}</p>
           </div>
-          <span className="font-extrabold text-vn-ink-2 shrink-0 ml-3">
+          <span className="font-semibold text-vn-ink-2 shrink-0 ml-3 tabular-nums">
             {formatVnd(targetItem.estimated_cost || 0, lang)}
           </span>
         </div>
@@ -90,7 +90,7 @@ export default function SwapPlaceModal({
             type="button"
             onClick={() => setActiveTab('catalog')}
             className={cn(
-              'flex-1 rounded-lg py-1.5 font-bold transition-colors',
+              'flex-1 rounded-lg py-1.5 font-semibold transition-colors',
               activeTab === 'catalog'
                 ? 'bg-vn-paper-hi text-vn-ink shadow-sm'
                 : 'text-vn-muted hover:text-vn-ink'
@@ -102,7 +102,7 @@ export default function SwapPlaceModal({
             type="button"
             onClick={() => setActiveTab('ai')}
             className={cn(
-              'flex items-center justify-center gap-1 flex-1 rounded-lg py-1.5 font-bold transition-colors',
+              'flex items-center justify-center gap-1 flex-1 rounded-lg py-1.5 font-semibold transition-colors',
               activeTab === 'ai'
                 ? 'bg-vn-paper-hi text-vn-lacquer-deep shadow-sm'
                 : 'text-vn-muted hover:text-vn-ink'
@@ -116,7 +116,7 @@ export default function SwapPlaceModal({
         {activeTab === 'catalog' ? (
           <div className="space-y-2.5">
             {alternatives.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-vn-rule p-6 text-center text-xs text-vn-muted">
+              <div className="rounded-xl border border-dashed border-vn-rule p-6 text-center text-sm text-vn-muted">
                 Chưa có điểm tương tự trong danh mục. Hãy thử nhập yêu cầu ở tab bên cạnh.
               </div>
             ) : (
@@ -149,29 +149,29 @@ export default function SwapPlaceModal({
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="rounded-md bg-vn-lacquer/10 px-2 py-0.5 text-[9.5px] font-extrabold text-vn-lacquer-deep">
+                        <span className="rounded-md bg-vn-lacquer/10 px-2 py-0.5 text-xs font-semibold text-vn-lacquer-deep">
                           {alt.swap_reason || alt.district}
                         </span>
                         {alt.rating && (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-800">
+                          <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-amber-800">
                             <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
                             {alt.rating.toFixed(1)}
                           </span>
                         )}
                         {alt.is_indoor && (
-                          <span className="rounded bg-vn-jade-soft/40 px-1.5 py-0.5 text-[9px] font-bold text-vn-jade-ink">
+                          <span className="rounded bg-vn-jade-soft/40 px-1.5 py-0.5 text-xs font-semibold text-vn-jade-ink">
                             Máy lạnh
                           </span>
                         )}
                       </div>
-                      <h4 className="mt-1 font-display text-sm font-bold text-vn-ink group-hover:text-vn-lacquer-deep transition-colors">
+                      <h4 className="mt-1 font-display text-sm font-semibold text-vn-ink group-hover:text-vn-lacquer-deep transition-colors">
                         {alt.place_name}
                       </h4>
-                      <p className="mt-0.5 line-clamp-1 text-[11px] text-vn-muted flex items-center gap-1">
+                      <p className="mt-0.5 line-clamp-1 text-xs text-vn-muted flex items-center gap-1">
                         <MapPin className="h-3 w-3 shrink-0 text-vn-muted" />
                         {alt.address}
                       </p>
-                      <p className="mt-1 text-xs font-extrabold text-vn-ink">
+                      <p className="mt-1 text-sm font-semibold tabular-nums text-vn-ink">
                         {formatVnd(alt.estimated_cost, lang)}
                       </p>
                     </div>
@@ -180,7 +180,7 @@ export default function SwapPlaceModal({
                   <button
                     type="button"
                     onClick={() => handleSelect(alt)}
-                    className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-vn-lacquer px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-vn-lacquer-hover active:scale-[0.98] transition-[transform,background-color]"
+                    className="w-full sm:w-auto shrink-0 inline-flex items-center justify-center gap-1.5 rounded-xl bg-vn-lacquer px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-vn-lacquer-hover active:scale-[0.98] transition-[transform,background-color]"
                   >
                     <Check className="h-3.5 w-3.5" />
                     Chọn điểm này
@@ -193,7 +193,7 @@ export default function SwapPlaceModal({
         ) : (
           <form onSubmit={handleAiSubmit} className="space-y-3">
             <div>
-              <label className="text-xs font-bold text-vn-ink-2 block mb-1">
+              <label className="text-xs font-semibold text-vn-ink-2 block mb-1">
                 Mô tả mong muốn thay thế của bạn:
               </label>
               <textarea
@@ -201,7 +201,7 @@ export default function SwapPlaceModal({
                 value={customPrompt}
                 onChange={(e) => setCustomPrompt(e.target.value)}
                 placeholder="Ví dụ: Tìm một quán cafe rooftop ngắm hoàng hôn gần đây, hoặc quán ăn chay thanh tịnh..."
-                className="input text-xs w-full resize-none p-3"
+                className="input text-base sm:text-sm w-full resize-none p-3"
                 maxLength={200}
               />
             </div>
