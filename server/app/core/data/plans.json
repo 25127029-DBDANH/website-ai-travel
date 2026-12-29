@@ -7,30 +7,25 @@
       "tagline_vi": "Lập lịch cá nhân đến 7 ngày, có PDF và chế độ ngoại tuyến",
       "tagline_en": "Plan personal trips up to 7 days with PDF export and offline access",
       "prices": {},
-      "max_members": 1,
       "limits": {
-        "ai_trips_per_month": 10,
+        "ai_trips_per_month": 30,
         "max_days": 7,
         "swaps_per_trip": null,
         "saved_trips": null,
-        "guest_ip_ai_trips_per_month": 30
+        "guest_ip_ai_trips_per_month": 90
       },
       "features": {
         "adaptive_rain_budget": true,
         "pdf_export": true,
-        "offline": true,
-        "group_trips": false,
-        "ai_chat_quota": 20,
-        "no_ads": true,
-        "share_without_badge": true
+        "offline": true
       }
     },
     {
       "code": "plus",
       "name_vi": "Chất lượng cao",
       "name_en": "High Quality",
-      "tagline_vi": "Lập lịch nhóm tối đa 6 người, không giới hạn lưu và đổi điểm",
-      "tagline_en": "Group planning up to 6 members with unlimited saves and swaps",
+      "tagline_vi": "Tối đa 100 lịch trình AI/tháng, chuyến đến 14 ngày, đổi điểm và lưu không giới hạn",
+      "tagline_en": "Up to 100 AI trips/month, 14-day routes, unlimited swaps and saved trips",
       "prices": {
         "monthly": {
           "amount_vnd": 99000,
@@ -41,7 +36,6 @@
           "duration_days": 365
         }
       },
-      "max_members": 6,
       "limits": {
         "ai_trips_per_month": 100,
         "max_days": 14,
@@ -51,11 +45,7 @@
       "features": {
         "adaptive_rain_budget": true,
         "pdf_export": true,
-        "offline": true,
-        "group_trips": true,
-        "ai_chat_quota": null,
-        "no_ads": true,
-        "share_without_badge": true
+        "offline": true
       }
     }
   ]

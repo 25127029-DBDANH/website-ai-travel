@@ -423,7 +423,7 @@ async def _enforce_guest_trip_limit(owner: TripOwner, db: AsyncSession) -> None:
     guest_trip_count = await db.scalar(
         select(func.count()).select_from(Trip).where(_owner_filter(owner))
     )
-    if guest_trip_count >= 10:
+    if guest_trip_count >= 30:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="TRIP_SESSION_LIMIT_REACHED",

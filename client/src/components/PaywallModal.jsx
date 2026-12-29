@@ -38,7 +38,6 @@ export default function PaywallModal() {
   const perks = [
     t('billing.perk.aiTrips', { count: plusPlan.limits.ai_trips_per_month }),
     t('billing.perk.maxDays', { count: plusPlan.limits.max_days }),
-    t('billing.perk.groupMembers', { count: plusPlan.max_members }),
     t('billing.perk.unlimitedSavesSwaps')
   ];
 
