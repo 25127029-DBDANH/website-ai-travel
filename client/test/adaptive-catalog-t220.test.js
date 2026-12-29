@@ -9,7 +9,7 @@ import {
   applyRushSchedule,
   formatAltDistance,
   legArrivesInRush,
-  rankBudgetOptions,
+  listBudgetOptions,
   routeLegTransit,
   toAlternativeRequestItem,
   toCatalogReplacement,
@@ -40,7 +40,7 @@ test('no hard-coded replacement places or fixed -20% label remain (T-215 #6, #7,
   }
 });
 
-test('rankBudgetOptions keeps only swaps that lower ticket + rides and reports that real saving', () => {
+test('listBudgetOptions keeps only swaps that lower ticket + rides and reports that real saving', () => {
   const day = [
     { day_number: 1, order_index: 0, place_id: 'a', latitude: 10.7769, longitude: 106.7009, estimated_cost: 0, start_time: '09:00', end_time: '10:00' },
     { day_number: 1, order_index: 1, place_id: 'dinner', latitude: 10.7775, longitude: 106.7015, estimated_cost: 300000, start_time: '18:00', end_time: '19:00', transit_info: leg(0.5) },
@@ -56,14 +56,14 @@ test('rankBudgetOptions keeps only swaps that lower ticket + rides and reports t
       ]
     }
   ];
-  const plan = rankBudgetOptions(targets, day, { memberCount: 2, defaultTransportMode: 'grab_bike' });
+  const [plan] = listBudgetOptions(targets, day, { memberCount: 2, defaultTransportMode: 'grab_bike' });
   assert.equal(plan.stop.place_id, 'dinner');
   assert.deepEqual(plan.choices.map((c) => c.alt.place_id), ['near']);
   assert.ok(plan.choices[0].netSavings > 0);
   // The new place is a short walk from both neighbours, so the two 15k GrabBike legs (x2 bikes)
   // become free: saving = ticket gap x members + the rides no longer needed.
   assert.equal(plan.choices[0].netSavings, (300000 - 120000) * 2 + 2 * 15000 * 2);
-  assert.equal(rankBudgetOptions([{ order_index: 1, alternatives: [targets[0].alternatives[0]] }], day, { memberCount: 2 }), null);
+  assert.deepEqual(listBudgetOptions([{ order_index: 1, alternatives: [targets[0].alternatives[0]] }], day, { memberCount: 2 }), []);
 });
 
 test('rush hour moves the rush stop and later stops, and turning it off restores them (T-215 #7)', () => {

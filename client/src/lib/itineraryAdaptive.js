@@ -222,12 +222,13 @@ export function estimateBudgetSwapImpact(
 }
 
 /**
- * T-220: the first catalog option (server order: biggest ticket saving first) whose swap
- * really lowers the day total (ticket + rides). Each choice keeps its net saving, so the
- * modal never shows a negative or made-up number.
+ * T-220, T-264: every stop with a catalog swap that really lowers the day total (ticket +
+ * rides), biggest saving first. Each choice keeps its net saving, so the modal never shows a
+ * negative or made-up number.
  */
-export function rankBudgetOptions(targets, dayItems, options = {}) {
+export function listBudgetOptions(targets, dayItems, options = {}) {
   const sorted = sortDayStops(dayItems);
+  const plans = [];
   for (const target of Array.isArray(targets) ? targets : []) {
     const idx = sorted.findIndex((it) => Number(it.order_index) === Number(target?.order_index));
     if (idx === -1 || sorted[idx].visited) continue;
@@ -242,9 +243,9 @@ export function rankBudgetOptions(targets, dayItems, options = {}) {
       })
       .filter((choice) => choice.netSavings > 0)
       .sort((x, y) => y.netSavings - x.netSavings);
-    if (choices.length > 0) return { stop: sorted[idx], choices };
+    if (choices.length > 0) plans.push({ stop: sorted[idx], choices });
   }
-  return null;
+  return plans.sort((a, b) => b.choices[0].netSavings - a.choices[0].netSavings);
 }
 
 const REQUEST_FIELDS = [
@@ -347,12 +348,25 @@ function shiftStopTimes(stop, delta) {
   return next;
 }
 
-/** Undo the rush-hour delay stored on a day's unvisited stops (`rush_shift_min`). */
+const TIME_FIELDS = ['start_time', 'end_time', 'time_slot'];
+
+function pickTexts(source, keys) {
+  return Object.fromEntries(keys.filter((key) => typeof source?.[key] === 'string').map((key) => [key, source[key]]));
+}
+
+/**
+ * Undo the rush-hour delay stored on a day's unvisited stops. `rush_planned` holds the exact
+ * times from before (T-264); trips saved by older builds only have `rush_shift_min`.
+ */
 export function unshiftRushSchedule(items, dayNumber) {
   return (items || []).map((it) => {
     if (Number(it?.day_number) !== Number(dayNumber) || it.visited) return it;
     const shift = Number(it.rush_shift_min) || 0;
-    const { rush_shift_min: _drop, ...rest } = it;
+    const { rush_shift_min: _drop, rush_planned: planned, ...rest } = it;
+    if (planned) {
+      const { leg, ...times } = planned;
+      return { ...rest, ...times, ...(rest.transit_info ? { transit_info: { ...rest.transit_info, ...leg } } : {}) };
+    }
     return shift ? shiftStopTimes(rest, -shift) : rest === it ? it : rest;
   });
 }
@@ -360,7 +374,7 @@ export function unshiftRushSchedule(items, dayNumber) {
 /**
  * T-215 #7: after a rush-hour leg (+20 min), move the stop and every later unvisited stop of
  * the day by the delay the schedule cannot absorb (free time between stops counts). Each
- * moved stop remembers its delay in `rush_shift_min` so turning the mode off restores it.
+ * moved stop remembers its planned times in `rush_planned` so turning the mode off restores them.
  */
 export function applyRushSchedule(items, dayNumber) {
   const day = sortDayStops(items, dayNumber);
@@ -401,6 +415,7 @@ export function applyRushSchedule(items, dayNumber) {
         moved.transit_info.start_time = clockText(prevEndMin + (shifts.get(prev) || 0));
       }
     }
-    return { ...moved, rush_shift_min: shift };
+    const planned = { ...pickTexts(it, TIME_FIELDS), leg: pickTexts(it.transit_info, ['start_time', 'end_time']) };
+    return { ...moved, rush_shift_min: shift, rush_planned: planned };
   });
 }

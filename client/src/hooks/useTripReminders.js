@@ -90,6 +90,7 @@ export function startTripReminders(
     dayItems,
     travelDate,
     dayNumber = 1,
+    tripId,
     now = Date,
     enabled,
     rainMode,
@@ -115,7 +116,7 @@ export function startTripReminders(
   function notifyOnce(type, item, nowMs) {
     const name = item.place_name || item.name || copy['notify.stop'];
     const stopId = item.id ?? item.place_id ?? item.place_name ?? item.name ?? item.order_index ?? item.start_time;
-    const key = JSON.stringify([item.trip_id, item.day_number, stopId]);
+    const key = JSON.stringify([item.trip_id ?? tripId, item.day_number, stopId]);
     const id = `local-${type}-${key}`;
     if (sent.has(id)) return;
     sent.add(id);
@@ -154,20 +155,48 @@ export function startTripReminders(
   return () => clearTimeout(timer);
 }
 
+// One entry per itinerary day, in order. Rain mode is stored on the legs of its day.
+export function groupReminderDays(items = []) {
+  const days = new Map();
+  for (const item of items) {
+    const day = Number(item?.day_number);
+    if (!Number.isInteger(day) || day < 1) continue;
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(item);
+  }
+  return [...days].map(([dayNumber, list]) => ({
+    dayNumber,
+    dayItems: list.sort((a, b) => Number(a.order_index) - Number(b.order_index)),
+    rainMode: list.some((item) => item.transit_info?.is_rain_mode)
+  }));
+}
+
+/**
+ * T-264: every day of the trip is armed, so the reminder follows the real calendar and not the
+ * day or tab on screen. All days share `sent`: one stop is announced once.
+ */
+export function startAllDayReminders({ items, ...options }, sent) {
+  const stops = groupReminderDays(items).map((day) => startTripReminders({ ...options, ...day }, sent));
+  return () => stops.forEach((stop) => stop?.());
+}
+
 export function useTripReminders({
-  dayItems,
+  items,
+  tripId,
   travelDate,
-  dayNumber,
-  now = Date,
   enabled,
-  rainMode,
   onNotify,
   lang,
   leadMinutes = 15,
   timeFormat = '24h'
 }) {
   const sent = useRef(new Set());
-  useEffect(() => startTripReminders(
-    { dayItems, travelDate, dayNumber, now, enabled, rainMode, onNotify, lang, leadMinutes, timeFormat }, sent.current
-  ), [dayItems, travelDate, dayNumber, now, enabled, rainMode, onNotify, lang, leadMinutes, timeFormat]);
+  useEffect(
+    () =>
+      startAllDayReminders(
+        { items, tripId, travelDate, enabled, onNotify, lang, leadMinutes, timeFormat },
+        sent.current
+      ),
+    [items, tripId, travelDate, enabled, onNotify, lang, leadMinutes, timeFormat]
+  );
 }

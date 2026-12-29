@@ -3,7 +3,6 @@ import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useNotifications } from '../../context/NotificationContext.jsx';
 import { useArrivalCheck } from '../../hooks/useArrivalCheck.js';
-import { useTripReminders } from '../../hooks/useTripReminders.js';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { formatDistanceMeters, hasCoordinates } from '../../lib/geo.js';
 
@@ -69,10 +68,10 @@ function ArrivalStatus({ target, enabled, onNotify, onToggleVisited, onRetry }) 
   );
 }
 
-// T-069d: on-trip reminders + opt-in arrival check for "Đi thực tế".
+// T-069d: opt-in arrival check for "Đi thực tế". Timed reminders: see TripReminders.jsx.
 // Coordinates stay inside useArrivalCheck: no API call, no log.
-export default function CompanionAlerts({ dayItems, travelDate, dayNumber, onToggleVisited }) {
-  const { lang, t } = useI18n();
+export default function CompanionAlerts({ dayItems, onToggleVisited }) {
+  const { t } = useI18n();
   const { pushLocal } = useNotifications();
   const { prefs } = usePreferences();
   const [geoOn, setGeoOn] = useState(prefs.arrivalCheckDefault);
@@ -81,13 +80,6 @@ export default function CompanionAlerts({ dayItems, travelDate, dayNumber, onTog
   const titleId = useId();
 
   const target = useMemo(() => dayItems.find((it) => !it.visited) ?? null, [dayItems]);
-  // Rain mode is toggled in the itinerary panel; its effect is stored on the items.
-  const rainMode = dayItems.some((it) => it.transit_info?.is_rain_mode);
-  // Reminders follow the trip's own calendar: travel_date + (dayNumber − 1), HCMC time.
-  useTripReminders({
-    dayItems, travelDate, dayNumber, enabled: Boolean(travelDate) && prefs.tripReminders,
-    rainMode, onNotify: pushLocal, lang, leadMinutes: prefs.reminderLeadMinutes, timeFormat: prefs.timeFormat
-  });
 
   if (!target || !hasCoordinates(target)) return null;
 

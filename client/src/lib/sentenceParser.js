@@ -1,4 +1,5 @@
 import { preferenceOptions } from '../i18n/translations.js';
+import { mentionsChildren } from './childrenMention.js';
 import {
   addDateDays,
   AI_TRANSPORT_MODE,
@@ -354,10 +355,6 @@ const COMPANION_PATTERNS = {
   friends: /\b(friends?|squad|ban be|nhom ban|hoi ban|ban than)\b/
 };
 
-const HAS_CHILDREN_PATTERN =
-  /\b(co con nho|con nho|em be|tre em|tre nho|be nho|with kids?|with children|young kids?|toddler|baby|babies)\b/;
-const NO_CHILDREN_PATTERN =
-  /\b(khong co|khong|no|without)\s+(con nho|em be|tre em|tre nho|kids?|children)\b/;
 const HAS_ELDERLY_PATTERN =
   /\b(ong ba|bo me lon tuoi|ba me lon tuoi|cha me lon tuoi|nguoi gia|nguoi lon tuoi|elderly|senior citizens?|grandparents?)\b/;
 const NO_ELDERLY_PATTERN =
@@ -717,7 +714,7 @@ export function parseTripSentence(sentence, now = new Date()) {
   const companions = rawCompanion ? COMPANION_ALIAS[rawCompanion] || 'friends' : null;
   const rawTransport = firstMatching(normalized, TRANSPORT_PATTERNS);
   const transportation = rawTransport ? AI_TRANSPORT_MODE[rawTransport] || rawTransport : null;
-  const has_children = HAS_CHILDREN_PATTERN.test(normalized) && !NO_CHILDREN_PATTERN.test(normalized);
+  const has_children = mentionsChildren(normalized);
   const has_elderly = HAS_ELDERLY_PATTERN.test(normalized) && !NO_ELDERLY_PATTERN.test(normalized);
 
   const budgetInfo = parseBudgetWithMeta(normalized);

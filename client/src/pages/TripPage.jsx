@@ -13,6 +13,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ExpenseTrackerView from '../components/companion/ExpenseTrackerView.jsx';
 import LiveCompanionView from '../components/companion/LiveCompanionView.jsx';
+import TripReminders from '../components/companion/TripReminders.jsx';
 import TripRecapModal from '../components/companion/TripRecapModal.jsx';
 import ItineraryPanel from '../components/itinerary/ItineraryPanel.jsx';
 import OverflowMenu from '../components/itinerary/OverflowMenu.jsx';
@@ -424,7 +425,7 @@ export default function TripPage() {
         message: [
           replacementSwap?.replacement && t('trip.toast.swapped', { name: replacementSwap.replacement.place_name }),
           enable && trip?.transport_mode === 'self_drive'
-            ? t('itinerary.panel.selfDriveRain')
+            ? t('trip.toast.rainOnSelfDrive')
             : t(enable ? 'trip.toast.rainOn' : 'trip.toast.rainOff')
         ].filter(Boolean).join(' '),
         tone: 'success'
@@ -624,6 +625,7 @@ export default function TripPage() {
     <SwapOptionsProvider key={trip.id || id} tripId={trip.id || id} items={items}>
       <div data-lenis-prevent className="flex min-h-screen flex-col bg-vn-paper pb-10">
         <SiteHeader />
+        <TripReminders tripId={trip.id || id} items={effectiveItems} travelDate={trip.travel_date} />
         <main className="mx-auto flex w-full max-w-[1360px] flex-1 flex-col px-3 pt-3 sm:px-6 lg:px-8 lg:pt-5">
           <SaveTripPrompt hasItinerary={items.length > 0} />
 
@@ -724,7 +726,6 @@ export default function TripPage() {
                 onOpenExpenseTracker={() => setViewMode('expense')}
                 onOpenRecap={() => setShowRecapModal(true)}
                 onShare={() => setShareOpen(true)}
-                onDuplicate={handleDuplicate}
                 resolvedAnchors={resolvedAnchors}
                 returnLegs={returnLegs}
                 onSetDayStart={handleSetDayStart}
@@ -734,7 +735,6 @@ export default function TripPage() {
                 onToggleReturnVisited={handleToggleReturnVisited}
                 packedItems={companion.packing}
                 onTogglePacked={handleTogglePacked}
-                duplicating={duplicating}
                 swappingKey={swappingKey}
                 loading={false}
                 timelineEnd={
