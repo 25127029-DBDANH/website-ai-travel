@@ -452,12 +452,15 @@ test('Broadcast validation and AdminNotificationsPage confirmation dialog contra
   assert.equal(valid.valid, true);
   assert.deepEqual(valid.payload, { title: 'Update', body: 'Details', link: '/plan' });
 
-  // Verify the page wires a two-step ConfirmDialog before calling sendBroadcast
+  // Verify the page wires a two-step ConfirmDialog before either send route is called
   const pageSrc = readSrc('admin/pages/AdminNotificationsPage.jsx');
   assert.ok(pageSrc.includes('<ConfirmDialog'), 'broadcast page must use ConfirmDialog');
-  assert.ok(pageSrc.includes('setPendingPayload(result.payload)'), 'form submit must open confirm preview first');
-  assert.ok(pageSrc.includes('onConfirm={handleConfirmSend}'), 'sendBroadcast runs only on confirm');
-  assert.match(pageSrc, /handleConfirmSend[\s\S]*adminApi\.sendBroadcast/);
+  const [review, confirm] = pageSrc.split('const handleConfirmSend');
+  assert.match(review, /handleReviewSubmit[\s\S]*setPendingPayload\(\{/, 'form submit must open confirm preview first');
+  assert.doesNotMatch(review, /adminApi\.(sendBroadcast|sendNotification)/, 'nothing is sent before confirming');
+  assert.ok(pageSrc.includes('onConfirm={handleConfirmSend}'), 'sending runs only on confirm');
+  assert.match(confirm, /adminApi\.sendBroadcast/);
+  assert.match(confirm, /adminApi\.sendNotification/);
   assert.ok(readSrc('admin/components/ConfirmDialog.jsx').includes('<dialog'), 'ConfirmDialog uses native <dialog>');
 
   const { AdminNotificationsPage, I18nProvider } = await getAdminUiBundle();

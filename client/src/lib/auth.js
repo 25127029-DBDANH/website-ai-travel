@@ -3,7 +3,7 @@ const SESSION_KEY = 'saigon_guide_session_id';
 
 let memorySessionId = null;
 
-function generateUuidV4() {
+export function generateUuidV4() {
   const cryptoObj = globalThis.crypto;
   if (typeof cryptoObj?.randomUUID === 'function') {
     return cryptoObj.randomUUID();

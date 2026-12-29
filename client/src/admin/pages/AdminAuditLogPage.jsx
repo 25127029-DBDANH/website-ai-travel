@@ -12,7 +12,8 @@ import { formatAdminDateTime } from '../lib/adminFormat.js';
 const AUDIT_FILTER_KEYS = ['action'];
 
 function actionTone(action) {
-  if (action === 'broadcast') return 'accent';
+  if (action === 'broadcast' || action === 'notification.send') return 'accent';
+  if (action === 'user.ban' || action === 'notification.delete') return 'danger';
   if (action === 'export') return 'warning';
   return 'neutral';
 }
@@ -165,6 +166,10 @@ export default function AdminAuditLogPage() {
             { value: '', label: ta('admin.all') },
             { value: 'view_user', label: ta('admin.audit.action.view_user') },
             { value: 'broadcast', label: ta('admin.audit.action.broadcast') },
+            { value: 'notification.send', label: ta('admin.audit.action.notification.send') },
+            { value: 'notification.delete', label: ta('admin.audit.action.notification.delete') },
+            { value: 'user.ban', label: ta('admin.audit.action.user.ban') },
+            { value: 'user.unban', label: ta('admin.audit.action.user.unban') },
             { value: 'export', label: ta('admin.audit.action.export') },
             { value: 'feedback.update', label: ta('admin.audit.action.feedback.update') }
           ]}

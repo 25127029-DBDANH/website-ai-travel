@@ -9,6 +9,7 @@ import {
   ISSUE_CODES,
   isEmptyDraft,
   normalizeDraft,
+  OTHER_MAX,
   readDraft,
   REUSE_CODES,
   saveDraft,
@@ -120,6 +121,7 @@ export default function FeedbackForm({ kind = 'general', tripId = null, onSent }
   const isTrip = kind === 'trip';
   const showDetails = !isTrip || Boolean(draft.rating);
   const left = COMMENT_MAX - draft.comment.length;
+  const otherLeft = OTHER_MAX - draft.other.length;
   const retry = error && error.reason !== 'empty';
 
   return (
@@ -169,6 +171,24 @@ export default function FeedbackForm({ kind = 'general', tripId = null, onSent }
                 );
               })}
             </div>
+            {draft.issues.includes('other') ? (
+              <div className="fb-other">
+                <label className="fb-label" htmlFor={`${id}-other`}>
+                  {tf('other.label')} <span className="fb-hint">{tf('optional')}</span>
+                </label>
+                <textarea
+                  id={`${id}-other`}
+                  className="fb-text"
+                  rows={2}
+                  maxLength={OTHER_MAX}
+                  readOnly={sending}
+                  value={draft.other}
+                  placeholder={tf('other.placeholder')}
+                  onChange={(event) => update({ other: event.target.value })}
+                />
+                {otherLeft <= 100 ? <p className="fb-hint">{tf('comment.left', { count: otherLeft })}</p> : null}
+              </div>
+            ) : null}
           </fieldset>
 
           {isTrip ? (

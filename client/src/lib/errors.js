@@ -1,5 +1,8 @@
 export function translateApiError(t, error) {
   const code = error?.code || 'default';
+  if (code === 'AUTH_ACCOUNT_BANNED' && error.banReason) {
+    return t('error.AUTH_ACCOUNT_BANNED_REASON', { reason: error.banReason });
+  }
   const key = `error.${code}`;
   const translated = t(key);
   if (translated !== key) return translated;

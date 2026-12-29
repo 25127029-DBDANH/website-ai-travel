@@ -2,6 +2,7 @@ import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { warmBackend } from '../../lib/api.js';
 import FeedbackForm, { FeedbackThanks } from './FeedbackForm.jsx';
+import ThankYouLetter from './ThankYouLetter.jsx';
 import { useFeedbackText } from './useFeedbackText.js';
 
 export default function FeedbackDialog({ returnFocus = null, onClose }) {
@@ -36,6 +37,7 @@ export default function FeedbackDialog({ returnFocus = null, onClose }) {
     >
       <div className="fb-head">
         <h2 id={`${id}-title`} className="fb-title">{tf('dialog.title')}</h2>
+        <ThankYouLetter />
         <button type="button" className="fb-close" onClick={close} aria-label={tf('close')}>
           <X aria-hidden="true" />
         </button>

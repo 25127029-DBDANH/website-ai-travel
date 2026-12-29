@@ -132,6 +132,7 @@
   gap: 0.5rem;
 }
 .fb-title {
+  flex: 1;
   margin: 0;
   min-width: 0;
   font-size: 1.0625rem;
@@ -293,6 +294,13 @@
   opacity: 1;
 }
 
+.fb-other {
+  margin-top: 0.875rem;
+}
+.fb-other .fb-text {
+  min-height: 4rem;
+}
+
 .fb-privacy {
   margin: 0;
   max-width: 65ch;
@@ -343,7 +351,253 @@
   margin-top: 0.75rem;
 }
 
+/* T-263: the thank-you letter */
+.fb-letter-open {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-self: start;
+  gap: 0.4375rem;
+  min-height: 44px;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 0.75rem;
+  background: var(--fb-control);
+  color: var(--fb-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.fb-letter-open svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--fb-accent);
+}
+.fb-thanks .fb-letter-open {
+  margin-top: 0.75rem;
+}
+
+.fb-letter {
+  color-scheme: light;
+  --letter-paper: #fffdf7;
+  --letter-ink: #2a231d;
+  --letter-ink-2: #5c5046;
+  --letter-crease: #efe7d8;
+  --letter-focus: #8e2a20;
+  --env-paper: #ecdcc0;
+  --env-inside: #cbb48f;
+  --env-line: #b79c74;
+  --stamp-paper: #f4eee2;
+  --stamp-ink: #8e2a20;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--letter-ink);
+}
+@media (prefers-color-scheme: dark) {
+  .fb-letter {
+    color-scheme: dark;
+    --letter-paper: #2e2720;
+    --letter-ink: #efe6d6;
+    --letter-ink-2: #d6cbb8;
+    --letter-crease: #3a3229;
+    --letter-focus: #e8a79f;
+    --env-paper: #6a563e;
+    --env-inside: #40342a;
+    --env-line: #8a7253;
+    --stamp-paper: #d6cbb8;
+  }
+}
+.fb-letter::backdrop {
+  background: rgb(29 25 21 / 0.78);
+}
+.fb-letter-stage {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom));
+  overflow: hidden;
+  perspective: 1100px;
+}
+.fb-letter-stage > * {
+  grid-area: 1 / 1;
+}
+.fb-letter-sheet {
+  position: relative;
+  z-index: 4;
+  width: min(34rem, 100%);
+  max-height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 3px;
+  outline: none;
+  background: var(--letter-paper);
+  box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.45);
+}
+.fb-letter-page {
+  --letter-side: 1.5rem;
+  padding: 1.75rem var(--letter-side) 2rem;
+  font-size: 1.0625rem;
+  line-height: 1.75;
+}
+.fb-letter-page > p {
+  position: relative;
+  margin: 0 0 1.1em;
+}
+/* Two creases, where the sheet was folded. They sit between paragraphs so no word is struck out. */
+.fb-letter-page > .fb-letter-crease::before {
+  content: '';
+  position: absolute;
+  top: -0.6em;
+  right: calc(-1 * var(--letter-side));
+  left: calc(-1 * var(--letter-side));
+  border-top: 1px solid var(--letter-crease);
+  pointer-events: none;
+}
+.fb-letter-page > .fb-letter-greeting {
+  margin-top: 1.5rem;
+  font-weight: 600;
+}
+.fb-letter-page > .fb-letter-sign {
+  margin: 1.75rem 0 0;
+  font-weight: 600;
+  text-align: right;
+}
+.fb-letter-close {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  float: right;
+  width: 44px;
+  height: 44px;
+  margin: 0.5rem 0.5rem 0 0;
+  border-radius: 999px;
+  background: var(--letter-paper);
+  color: var(--letter-ink-2);
+}
+.fb-letter-close svg {
+  width: 20px;
+  height: 20px;
+}
+.fb-letter-close:focus-visible {
+  outline: 2px solid var(--letter-focus);
+  outline-offset: -2px;
+}
+.fb-letter-stamp {
+  display: block;
+  width: 56px;
+  height: 66px;
+  transform: rotate(-3deg);
+}
+.fb-stamp-paper {
+  fill: var(--stamp-paper);
+  stroke: var(--letter-paper);
+  stroke-dasharray: 0 5.300;
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+.fb-stamp-frame {
+  fill: none;
+  stroke: var(--stamp-ink);
+  stroke-width: 1;
+}
+.fb-stamp-ink {
+  fill: none;
+  stroke: var(--stamp-ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+/* The envelope only exists while it opens (ThankYouLetter.jsx animates it). */
+.fb-env {
+  position: relative;
+  width: min(320px, 82vw);
+  aspect-ratio: 320 / 204;
+  opacity: 0;
+  pointer-events: none;
+}
+.fb-env svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.fb-env-back {
+  z-index: 0;
+}
+.fb-env-front {
+  z-index: 3;
+}
+.fb-env-flap {
+  z-index: 5;
+  transform-origin: 50% 0;
+  transform-style: preserve-3d;
+}
+.fb-env-paper {
+  fill: var(--env-paper);
+  stroke: var(--env-line);
+}
+.fb-env-inside {
+  fill: var(--env-inside);
+  stroke: var(--env-line);
+}
+.fb-env-fold {
+  fill: none;
+  stroke: var(--env-line);
+}
+.fb-env-seal {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  border: 3px solid #8e2a20;
+  border-radius: 999px;
+  background: #a93224;
+  backface-visibility: hidden;
+}
+
+/* Smallest phones: the button drops below the title instead of squeezing it into four lines. */
+@media (max-width: 345px) {
+  .fb-head {
+    flex-wrap: wrap;
+  }
+  .fb-head .fb-title {
+    flex-basis: calc(100% - 3.5rem);
+  }
+  .fb-head .fb-letter-open {
+    order: 1;
+  }
+}
+
+@media (min-width: 641px) {
+  .fb-letter-page {
+    --letter-side: 3.25rem;
+    padding: 2.75rem var(--letter-side) 3rem;
+  }
+}
+
 @media (hover: hover) and (pointer: fine) {
+  .fb-letter-open:hover {
+    border-color: var(--fb-accent);
+  }
+  .fb-letter-close:hover {
+    color: var(--letter-ink);
+    background: var(--letter-crease);
+  }
   .fb-close:hover {
     background: var(--fb-rule);
     color: var(--fb-text);
