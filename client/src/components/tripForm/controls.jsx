@@ -3,9 +3,6 @@ import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { toggleListValue } from '../../lib/tripFormLogic.js';
 
-export const HIGHLIGHT_RING =
-  'rounded-2xl ring-2 ring-emerald-300 ring-offset-2 ring-offset-white transition-shadow';
-
 export function StepHeader({ headingRef, title, hint, badge }) {
   return (
     <header className="space-y-1">
@@ -83,7 +80,6 @@ export function OptionChips({
   value,
   onChange,
   multiple = false,
-  highlighted = false,
   disabledValues = [],
   t: tProp
 }) {
@@ -91,7 +87,7 @@ export function OptionChips({
   const t = tProp || i18n.t;
 
   return (
-    <fieldset className={cn('min-w-0', highlighted && HIGHLIGHT_RING)}>
+    <fieldset className="min-w-0">
       <legend className="label">{t(`form.options.${name}`)}</legend>
       <div className="flex flex-wrap gap-1.5">
         {values.map((option) => {
@@ -120,7 +116,7 @@ export function OptionChips({
   );
 }
 
-export function ToggleOption({ id, label, hint, checked, onChange, highlighted = false }) {
+export function ToggleOption({ id, label, hint, checked, onChange }) {
   return (
     <button
       id={id}
@@ -132,8 +128,7 @@ export function ToggleOption({ id, label, hint, checked, onChange, highlighted =
         'flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors',
         checked
           ? 'border-vn-lacquer bg-vn-lacquer/10 text-vn-ink'
-          : 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft',
-        highlighted && HIGHLIGHT_RING
+          : 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft'
       )}
     >
       <span className="min-w-0 flex-1">

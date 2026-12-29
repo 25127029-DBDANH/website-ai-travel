@@ -5,7 +5,7 @@ import { companionsPatch, groupSizeDropdownPatch } from '../../lib/tripFormLogic
 import { suggestTransport, TRIP_OPTION_VALUES } from '../../lib/tripOptions.js';
 import { isGroupCompanion, isLargeGroupWalk } from '../../lib/tripWizardLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
-import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
+import { FieldError, StepHeader } from './controls.jsx';
 
 const COMPANION_ICONS = { solo: User, couple: Heart, friends: Users, family: UsersRound };
 const TRANSPORT_ICONS = {
@@ -17,8 +17,7 @@ const TRANSPORT_ICONS = {
 };
 const GROUP_SIZES = Array.from({ length: 20 }, (_, i) => i + 1);
 
-export default function StepWho({ form, onPatch, errors, t, highlighted, headingRef }) {
-  const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
+export default function StepWho({ form, onPatch, errors, t, headingRef }) {
   const errorText = (field) => (errors?.[field] ? t(`form.validation.${errors[field]}`) : '');
   const suggested = suggestTransport(form);
   const walkDisabled = form.mobility === 'limited';
@@ -61,7 +60,7 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
         tabIndex={-1}
         aria-invalid={Boolean(errors?.companions) || undefined}
         aria-describedby={errors?.companions ? 'trip-companions-error' : undefined}
-        className={cn('min-w-0 outline-none', hl('companions'))}
+        className="min-w-0 outline-none"
       >
         <legend className="label">
           {t('form.options.companions')} <span aria-hidden="true" className="text-rose-600">*</span>
@@ -104,7 +103,7 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
       </fieldset>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <div className={cn('min-w-0', hl('group_size'))}>
+        <div className="min-w-0">
           <span id="trip-group-size-label" className="label">
             {t('form.options.group_size')} <span aria-hidden="true" className="text-rose-600">*</span>
           </span>
@@ -121,7 +120,7 @@ export default function StepWho({ form, onPatch, errors, t, highlighted, heading
           <FieldError id="trip-group-size-error" message={errorText('group_size')} />
         </div>
 
-        <div className={cn('min-w-0', hl('transport_mode'))}>
+        <div className="min-w-0">
           <span id="trip-transport-label" className="label">
             {t('form.options.transport_mode')}
           </span>

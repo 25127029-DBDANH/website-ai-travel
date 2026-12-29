@@ -15,7 +15,7 @@ import {
 import { compactVnd } from '../../lib/tripFormLogic.js';
 import { resolveBudgetDraftState } from '../../lib/tripWizardLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
-import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
+import { FieldError, StepHeader } from './controls.jsx';
 
 const QUICK_BUDGET_VND = [1_000_000, 2_000_000, 3_000_000, 5_000_000, 10_000_000];
 
@@ -25,7 +25,6 @@ export default function StepVibe({
   errors,
   t,
   lang,
-  highlighted,
   headingRef,
   budgetDraft,
   onBudgetDraftChange,
@@ -33,7 +32,6 @@ export default function StepVibe({
   onCurrencyChange,
   fxData
 }) {
-  const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
 
   const rates = fxData?.rates || FALLBACK_FX_RATES;
   const currencyMeta = CURRENCY_META[currency] || CURRENCY_META.VND;
@@ -147,7 +145,7 @@ export default function StepVibe({
         hint={t('form.step.budget.hint')}
       />
 
-      <div className={cn('min-w-0 max-w-md space-y-2', hl('budget'))}>
+      <div className="min-w-0 max-w-md space-y-2">
         <label className="label" htmlFor="trip-budget">
           {t('form.budget.label')} <span aria-hidden="true" className="text-rose-600">*</span>
         </label>

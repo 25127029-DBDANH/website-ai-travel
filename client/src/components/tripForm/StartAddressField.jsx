@@ -4,7 +4,7 @@ import { cn } from '../../lib/cn.js';
 import { geoApi, isValidSouthVnCoord } from '../../lib/geoApi.js';
 import { knownStartCoords } from '../../lib/startLocation.js';
 import { deriveAddressPopupState, isImeComposing } from '../../lib/tripWizardLogic.js';
-import { FieldError, HIGHLIGHT_RING } from './controls.jsx';
+import { FieldError } from './controls.jsx';
 
 const StartAddressMap = lazy(() => import('./StartAddressMap.jsx'));
 
@@ -16,7 +16,6 @@ export default function StartAddressField({
   lng,
   lang = 'vi',
   error,
-  highlighted = false,
   inputId = 'trip-start',
   label = null,
   hint = null,
@@ -294,7 +293,7 @@ export default function StartAddressField({
   const showPopup = popupState !== 'closed';
 
   return (
-    <div ref={rootRef} className={cn('min-w-0', highlighted && HIGHLIGHT_RING)}>
+    <div ref={rootRef} className="min-w-0">
       <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={inputId} className="label mb-0">
           {label || t('form.address.label')}{' '}
