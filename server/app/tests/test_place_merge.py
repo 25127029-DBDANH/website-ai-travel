@@ -220,3 +220,12 @@ def test_snapshot_only_without_csv(batch):
     )
     assert json.loads(snapshot.read_text()) == merge.snapshot_for(json.loads(original), prior)
     assert catalog.read_bytes() == original
+
+
+def test_snapshot_photo_is_never_an_expiring_google_link():
+    """The sample day is bundled into the client, so a dead link there cannot be refreshed."""
+    google = "https://lh3.googleusercontent.com/p/x"
+    own = "/images/places/x.webp"
+    assert merge._snapshot_value({"photo_urls": [google, own]}, "photo_url") == own
+    assert merge._snapshot_value({"photo_urls": [google]}, "photo_url") is None
+    assert merge._snapshot_value({"photo_urls": []}, "photo_url") is None
