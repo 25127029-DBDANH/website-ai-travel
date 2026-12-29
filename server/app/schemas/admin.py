@@ -4,9 +4,10 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from urllib.parse import urlsplit
+from uuid import UUID
 
 from fastapi import Query
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 def _utc(value: datetime) -> datetime:
@@ -102,6 +103,8 @@ class AdminUser(BaseModel):
     email: str | None
     full_name: str | None
     email_verified: bool
+    ban_reason: str | None
+    banned_at: UTCDateTime | None
     is_active: bool
     created_at: UTCDateTime
     plan_code: str | None
@@ -199,7 +202,45 @@ class AdminBroadcast(BaseModel):
         raise ValueError("Expected a local path or HTTPS URL")
 
 
+class Recipients(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["all", "selected", "search"]
+    user_ids: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(
+        default_factory=list, max_length=10000
+    )
+    q: str | None = Field(None, max_length=254)
+
+    @model_validator(mode="after")
+    def validate_target(self):
+        if self.mode == "search":
+            if not self.q or not self.q.strip():
+                raise ValueError("Search requires a keyword")
+        elif self.q is not None:
+            raise ValueError("Keyword is only valid for search")
+        if self.mode != "selected" and self.user_ids:
+            raise ValueError("User IDs are only valid for selected recipients")
+        self.user_ids = sorted(set(self.user_ids))
+        return self
+
+
+class AdminSend(AdminBroadcast):
+    recipients: Recipients
+    request_key: UUID
+    expected_count: int | None = Field(None, ge=0)
+
+
+class BanChange(BaseModel):
+    banned: bool
+    reason: str | None = Field(None, max_length=300)
+
+
 class AdminNotification(BaseModel):
+    mode: Literal["all", "selected", "search"]
+    keyword: str | None
+    recipient_count: int | None
+    read_count: int
+    sender_id: str | None
     id: str
     type: str
     title: str

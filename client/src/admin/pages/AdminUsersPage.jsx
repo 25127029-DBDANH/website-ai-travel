@@ -4,12 +4,14 @@ import { adminApi } from '../../lib/adminApi.js';
 import { isAbortError } from '../../lib/api.js';
 import { getPlanDisplayName } from '../../lib/billing.js';
 import { useAdminI18n } from '../hooks/useAdminI18n.js';
+import BanDialog, { BanButton } from '../components/BanDialog.jsx';
 import CsvExportButton from '../components/CsvExportButton.jsx';
 import DataTable from '../components/DataTable.jsx';
 import FilterBar, { FilterSearchInput, FilterSelect } from '../components/FilterBar.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import { useUrlTableState } from '../hooks/useUrlTableState.js';
 import { formatAdminDate, formatAdminDateTime, formatAdminNumber } from '../lib/adminFormat.js';
+import { personName } from '../lib/recipients.js';
 
 const USER_FILTER_KEYS = ['q', 'plan', 'active'];
 const DEFAULT_SORT = '-created_at';
@@ -34,6 +36,8 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [reloadSeq, setReloadSeq] = useState(0);
+  const [banTarget, setBanTarget] = useState(null);
+  const [banNote, setBanNote] = useState('');
 
   useEffect(() => {
     setSearchDraft(filters.q);
@@ -101,6 +105,12 @@ export default function AdminUsersPage() {
             >
               {row.username || row.id}
             </Link>
+            {/* On a phone the status column is off screen. */}
+            {!row.is_active ? (
+              <div className="my-1 sm:hidden">
+                <StatusBadge tone="danger">{ta('admin.users.statusInactive')}</StatusBadge>
+              </div>
+            ) : null}
             {row.full_name ? (
               <p className="truncate text-xs text-vn-muted">{row.full_name}</p>
             ) : null}
@@ -139,9 +149,16 @@ export default function AdminUsersPage() {
         key: 'is_active',
         header: ta('admin.users.col.status'),
         render: (row) => (
-          <StatusBadge tone={row.is_active ? 'positive' : 'danger'}>
-            {row.is_active ? ta('admin.users.statusActive') : ta('admin.users.statusInactive')}
-          </StatusBadge>
+          <div className="max-w-[220px]">
+            <StatusBadge tone={row.is_active ? 'positive' : 'danger'}>
+              {row.is_active ? ta('admin.users.statusActive') : ta('admin.users.statusInactive')}
+            </StatusBadge>
+            {!row.is_active && row.ban_reason ? (
+              <p className="mt-1 line-clamp-2 break-words text-xs text-vn-ink-2" title={row.ban_reason}>
+                {row.ban_reason}
+              </p>
+            ) : null}
+          </div>
         )
       },
       {
@@ -163,6 +180,20 @@ export default function AdminUsersPage() {
         header: ta('admin.users.col.createdAt'),
         cellClassName: 'whitespace-nowrap text-xs text-vn-ink-2 tabular-nums',
         render: (row) => formatAdminDate(row.created_at, lang)
+      },
+      {
+        key: 'ban',
+        header: <span className="sr-only">{ta('admin.ban.column')}</span>,
+        render: (row) => (
+          <BanButton
+            user={row}
+            icon={false}
+            onOpen={(user) => {
+              setBanNote('');
+              setBanTarget(user);
+            }}
+          />
+        )
       }
     ],
     [ta, lang]
@@ -231,6 +262,10 @@ export default function AdminUsersPage() {
         />
       </FilterBar>
 
+      <p role="status" className="text-sm font-semibold text-vn-jade-ink empty:sr-only">
+        {banNote}
+      </p>
+
       <DataTable
         caption={ta('admin.users.title')}
         columns={columns}
@@ -246,6 +281,18 @@ export default function AdminUsersPage() {
         onPageSizeChange={setPageSize}
         sort={sort || DEFAULT_SORT}
         onSortChange={setSort}
+        minWidthClass="min-w-[1020px]"
+      />
+
+      <BanDialog
+        user={banTarget}
+        onClose={() => setBanTarget(null)}
+        onDone={(updated, { banned }) => {
+          // The row stays even when it no longer matches the filter, so a slip can be undone here.
+          setResult((prev) => ({ ...prev, items: prev.items.map((row) => (row.id === updated.id ? updated : row)) }));
+          setBanTarget(null);
+          setBanNote(ta(banned ? 'admin.ban.banned' : 'admin.ban.unbanned', { name: personName(updated) }));
+        }}
       />
     </div>
   );

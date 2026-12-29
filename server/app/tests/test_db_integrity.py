@@ -48,8 +48,8 @@ def test_schema_sql_matches_orm_metadata() -> None:
     assert first_line == EXPECTED_HEADER
 
     expected_tables = set(Base.metadata.tables.keys())
-    assert len(expected_tables) == 18
-    assert "feedback" in expected_tables
+    assert len(expected_tables) == 19
+    assert {"feedback", "notification_sends"} <= expected_tables
     for table_name in expected_tables:
         assert f"CREATE TABLE {table_name} (" in rendered
 

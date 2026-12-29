@@ -76,9 +76,16 @@ export default function AdminFeedbackPage() {
         header: ta('admin.feedback.col.content'),
         render: (row) => (
           <div className="min-w-[200px] max-w-[420px] space-y-1.5">
-            <p className={row.comment ? 'line-clamp-2 break-words text-vn-ink' : 'text-vn-muted'}>
-              {row.comment || ta('admin.feedback.noComment')}
-            </p>
+            {row.comment || !row.other_detail ? (
+              <p className={row.comment ? 'line-clamp-2 break-words text-vn-ink' : 'text-vn-muted'}>
+                {row.comment || ta('admin.feedback.noComment')}
+              </p>
+            ) : null}
+            {row.other_detail ? (
+              <p className="line-clamp-2 break-words text-vn-ink">
+                <span className="font-semibold">{tf('issue.other')}:</span> {row.other_detail}
+              </p>
+            ) : null}
             {row.issues?.length ? (
               <div className="flex flex-wrap gap-1">
                 {row.issues.map((code) => <StatusBadge key={code}>{tf(`issue.${code}`)}</StatusBadge>)}

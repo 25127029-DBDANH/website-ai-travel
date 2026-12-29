@@ -56,7 +56,10 @@ async def test_admin_access_and_auth_me(
         {"is_admin": True, "email": email} if allowed else {"detail": "NOT_FOUND"}
     )
     me = await client.get("/api/v1/auth/me", headers=headers)
-    assert me.json()["user"]["is_admin"] is allowed
+    if active:
+        assert me.json()["user"]["is_admin"] is allowed
+    else:
+        assert (me.status_code, me.json()["detail"]) == (403, "AUTH_ACCOUNT_BANNED")
 
 
 NOW = datetime(2026, 12, 12, 12)
@@ -484,3 +487,242 @@ async def test_feedback_new_session_ids_cannot_bypass_the_limit(client):
     ]
     assert set(codes[:-1]) == {200}
     assert codes[-1] == 429
+
+
+@pytest.mark.parametrize(
+    "target,count",
+    [
+        ({"mode": "all"}, 3),
+        ({"mode": "selected", "user_ids": ["member", "member", "unknown"]}, 1),
+        ({"mode": "search", "q": "GUEST@"}, 1),
+    ],
+)
+async def test_send_history_and_recall(crm, target, count):
+    from uuid import uuid4
+
+    path = ROOT + "/notifications"
+    bell = "/api/v1/notifications"
+    member = {"Authorization": f"Bearer {create_access_token({'sub': 'member'})}"}
+    before = (await crm.get(bell, headers=member)).json()["unread_count"]
+    preview = await crm.post(path + "/preview", json=target)
+    assert preview.json() == {"recipient_count": count}
+    if target["mode"] == "search":
+        assert (await crm.get(ROOT + "/users", params={"q": target["q"]})).json()["total"] == count
+    payload = {**PAYLOAD, "recipients": target, "request_key": str(uuid4())}
+    first = await crm.post(path, json=payload)
+    assert first.status_code == 201, first.text
+    batch = first.json()
+    assert (batch["recipient_count"], batch["sender_id"], batch["mode"]) == (
+        count,
+        "admin",
+        target["mode"],
+    )
+    assert (await crm.post(path, json=payload)).json() == batch
+    assert (await crm.post(path, json={**payload, "body": "changed"})).status_code == 409
+    inbox = (await crm.get(bell, headers=member)).json()
+    assert inbox["unread_count"] == before + 1
+    delivered = next(item for item in inbox["items"] if item["type"] == "admin_message")
+    # Leave this first message unread to measure the badge after recall.
+    second = (await crm.post(path, json={**payload, "request_key": str(uuid4())})).json()
+    inbox = (await crm.get(bell, headers=member)).json()
+    other = next(
+        item
+        for item in inbox["items"]
+        if item["type"] == "admin_message" and item["id"] != delivered["id"]
+    )
+    assert (await crm.post(f"{bell}/{other['id']}/read", headers=member)).json()["is_read"]
+    history = (await crm.get(path)).json()
+    assert history["total"] == 2
+    assert {r["id"]: r["read_count"] for r in history["items"]} == {batch["id"]: 0, second["id"]: 1}
+    for _ in range(2):
+        assert (await crm.delete(f"{path}/{batch['id']}")).status_code == 204
+    assert (await crm.post(path, json=payload)).status_code == 409
+    inbox = (await crm.get(bell, headers=member)).json()
+    assert inbox["unread_count"] == before
+    assert delivered["id"] not in {i["id"] for i in inbox["items"]}
+    events = (await crm.get(ROOT + "/audit-log")).json()["items"]
+    assert sorted(e["action"] for e in events) == [
+        "notification.delete",
+        "notification.send",
+        "notification.send",
+    ]
+    assert PAYLOAD["title"] not in str(events)
+
+
+async def test_bulk_and_empty_selection(crm, test_database):
+    from uuid import uuid4
+
+    from sqlalchemy import event
+
+    path = ROOT + "/notifications"
+    target = {"mode": "search", "q": "bulk_"}
+    payload = {**PAYLOAD, "recipients": target, "request_key": str(uuid4())}
+    assert (await crm.post(path, json=payload)).json() == {"detail": "ADMIN_NO_RECIPIENTS"}
+    async with test_database[1]() as db:
+        await db.execute(
+            insert(User), [{"username": f"bulk_{i}", "hashed_password": "!"} for i in range(2400)]
+        )
+        await db.commit()
+    calls = []
+
+    def track(conn, cursor, statement, parameters, context, executemany):
+        calls.append(statement.split()[0])
+
+    engine = test_database[0].sync_engine
+    event.listen(engine, "before_cursor_execute", track)
+    try:
+        stale = await crm.post(path, json={**payload, "expected_count": 0})
+        assert stale.json() == {"detail": "ADMIN_RECIPIENT_COUNT_CHANGED"}
+        calls.clear()
+        response = await crm.post(path, json={**payload, "expected_count": 2400})
+    finally:
+        event.remove(engine, "before_cursor_execute", track)
+    assert response.json()["recipient_count"] == 2400
+    assert len(calls) < 30
+
+
+async def test_ban_blocks_proven_owner_and_preserves_trips(crm, test_database, monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from app.api.v1.endpoints import auth
+    from app.core.security import generate_recovery_code, hash_password
+    from app.db.models import PasswordResetToken
+    from app.utils.time import utc_now
+
+    api = "/api/v1/auth"
+    password = "Traveler!2026"
+    proof = "test-only-reset-link"
+    path = ROOT + "/users/member/ban"
+    member = {"Authorization": f"Bearer {create_access_token({'sub': 'member'})}"}
+    monkeypatch.setattr(settings, "ADMIN_EMAILS", "admin@example.test,guest@example.test")
+    monkeypatch.setattr(settings, "GOOGLE_CLIENT_ID", "test-client")
+    monkeypatch.setattr(
+        auth,
+        "_verify_google_id_token",
+        AsyncMock(return_value={"sub": "hidden-google", "email": "guest@example.test"}),
+    )
+    async with test_database[1]() as db:
+        user = await db.get(User, "member")
+        user.email_verified = True
+        user.hashed_password = hash_password(password)
+        code, user.recovery_code_hash = generate_recovery_code()
+        db.add(
+            PasswordResetToken(
+                user_id=user.id,
+                purpose="reset",
+                token_hash=auth._token_hash(proof),
+                expires_at=utc_now() + timedelta(minutes=10),
+            )
+        )
+        await db.commit()
+    assert (await crm.get(ROOT + "/me", headers=member)).status_code == 200
+    assert (await crm.patch(ROOT + "/users/admin/ban", json={"banned": True})).json() == {
+        "detail": "ADMIN_SELF_BAN"
+    }
+    locked = (await crm.patch(path, json={"banned": True, "reason": "private reason"})).json()
+    assert not locked["is_active"] and locked["banned_at"]
+    assert (await crm.get(ROOT + "/users/member")).json()["user"]["ban_reason"] == "private reason"
+    assert (await crm.get(ROOT + "/me", headers=member)).status_code == 404
+    blocked = [
+        await crm.get(api + "/me", headers=member),
+        await crm.get("/api/v1/billing/me", headers=member),
+    ]
+    credentials = {"username": "member", "password": password}
+    wrong = await crm.post(api + "/login", json={**credentials, "password": "Incorrect!2026"})
+    assert wrong.json()["detail"] == "AUTH_INVALID_CREDENTIALS"
+    for endpoint, data in [
+        ("/login", credentials),
+        ("/google", {"id_token": "test-credential"}),
+        ("/reset-password", {"token": proof, "new_password": "NewSaigon!2026"}),
+        (
+            "/reset-password/recovery-code",
+            {"username": "member", "new_password": "NewSaigon!2026", "recovery_code": code},
+        ),
+    ]:
+        blocked.append(await crm.post(api + endpoint, json=data))
+    for response in blocked:
+        assert (response.status_code, response.json()) == (
+            403,
+            {"detail": "AUTH_ACCOUNT_BANNED", "ban_reason": "private reason"},
+        )
+    unlocked = (await crm.patch(path, json={"banned": False})).json()
+    assert (
+        unlocked["is_active"] and unlocked["ban_reason"] is None and unlocked["banned_at"] is None
+    )
+    assert (await crm.get(api + "/me", headers=member)).json()["user"]["id"] == "member"
+    assert (await crm.post(api + "/login", json=credentials)).status_code == 200
+    assert unlocked["trip_count"] == 1
+    events = (await crm.get(ROOT + "/audit-log")).json()["items"]
+    assert {"user.ban", "user.unban"} <= {e["action"] for e in events}
+    assert "private reason" not in str(events)
+
+
+async def test_other_feedback_detail(crm):
+    data = {"kind": "general", "other_detail": "Lỗi hiển thị"}
+    path = "/api/v1/feedback"
+    assert (await crm.post(path, json=data)).status_code == 422
+    data["issues"] = ["other"]
+    assert (await crm.post(path, json={**data, "other_detail": "x" * 301})).status_code == 422
+    assert (await crm.post(path, json=data)).status_code == 200
+    assert (await crm.get(ROOT + "/feedback")).json()["items"][0]["other_detail"] == data[
+        "other_detail"
+    ]
+    assert (
+        csv_rows(await crm.get(ROOT + "/export/feedback.csv"))[0]["other_detail"]
+        == data["other_detail"]
+    )
+
+
+async def test_admin_additive_migration_keeps_old_rows():
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.db.migrations import ensure_schema
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as conn:
+            for table in ("users", "feedback", "notifications"):
+                await conn.exec_driver_sql(f"CREATE TABLE {table}(id VARCHAR(32) PRIMARY KEY)")
+                await conn.exec_driver_sql(f"INSERT INTO {table} VALUES ('existing')")
+            await ensure_schema(conn)
+            await ensure_schema(conn)
+            for table, field in [
+                ("users", "banned_at"),
+                ("users", "ban_reason"),
+                ("feedback", "other_detail"),
+                ("notifications", "send_id"),
+            ]:
+                assert (await conn.exec_driver_sql(f"SELECT id,{field} FROM {table}")).one() == (
+                    "existing",
+                    None,
+                )
+            assert (
+                await conn.exec_driver_sql("SELECT count(*) FROM notification_sends")
+            ).scalar_one() == 0
+    finally:
+        await engine.dispose()
+
+
+async def test_recall_legacy_broadcast_and_hidden_admin_writes(crm):
+    from uuid import uuid4
+
+    path = ROOT + "/notifications"
+    member = {"Authorization": f"Bearer {create_access_token({'sub': 'member'})}"}
+    legacy = (await crm.post(path + "/broadcast", json=PAYLOAD)).json()
+    assert legacy["mode"] == "all" and legacy["recipient_count"] is None
+    bell = "/api/v1/notifications"
+    read = await crm.post(f"{bell}/{legacy['id']}/read", headers=member)
+    assert read.json()["is_read"]
+    assert (await crm.get(path)).json()["items"][0]["read_count"] == 1
+    for method, route, body in [
+        ("POST", path + "/preview", {"mode": "all"}),
+        ("POST", path, {**PAYLOAD, "recipients": {"mode": "all"}, "request_key": str(uuid4())}),
+        ("DELETE", path + "/" + legacy["id"], None),
+        ("PATCH", ROOT + "/users/admin/ban", {"banned": True}),
+    ]:
+        denied = await crm.request(method, route, json=body, headers=member)
+        assert (denied.status_code, denied.json()) == (404, {"detail": "NOT_FOUND"})
+    assert (await crm.delete(path + "/" + legacy["id"])).status_code == 204
+    assert legacy["id"] not in {
+        r["id"] for r in (await crm.get(bell, headers=member)).json()["items"]
+    }

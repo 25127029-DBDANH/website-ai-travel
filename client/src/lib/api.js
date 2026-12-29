@@ -99,6 +99,105 @@ export class ApiError extends Error {
   }
 }
 
+// ---------------------------------------------------------------------------
+// T-263: a banned account. While its cookie exists, every endpoint that reads the session
+// (public ones included) answers 403 AUTH_ACCOUNT_BANNED. The cookie is httpOnly, so only
+// POST /auth/logout can end that; afterwards the same visitor continues as a guest.
+// ---------------------------------------------------------------------------
+export const ACCOUNT_BANNED_EVENT = 'hcmc-account-banned';
+// Written and removed at once: the storage event tells other open tabs.
+export const ACCOUNT_BANNED_KEY = 'hcmc_account_banned';
+const ACCOUNT_BANNED_CODE = 'AUTH_ACCOUNT_BANNED';
+const BANNED_LOGOUT_TIMEOUT_MS = 15_000;
+// These check the credentials in the request, not the cookie: a ban here is a refused sign-in.
+const CREDENTIAL_PATHS = new Set([
+  '/api/v1/auth/login',
+  '/api/v1/auth/google',
+  '/api/v1/auth/reset-password',
+  '/api/v1/auth/reset-password/recovery-code'
+]);
+
+let bannedCleanup = null;
+let bannedAnnounced = false;
+// Counts cleared cookies, so a late 403 sent with the old cookie cannot sign out a newer session.
+let bannedEpoch = 0;
+
+function announceBan(reason) {
+  if (bannedAnnounced) return;
+  bannedAnnounced = true;
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return;
+  if (typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent(ACCOUNT_BANNED_EVENT, { detail: { reason } }));
+  }
+  try {
+    window.localStorage.setItem(ACCOUNT_BANNED_KEY, JSON.stringify({ reason }));
+    window.localStorage.removeItem(ACCOUNT_BANNED_KEY);
+  } catch {
+    // Storage blocked: other tabs find out with their next request.
+  }
+}
+
+async function clearBannedCookie() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), BANNED_LOGOUT_TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_BASE}/api/v1/auth/logout`, {
+      method: 'POST',
+      headers: withCsrfHeader('POST'),
+      credentials: API_CREDENTIALS,
+      signal: controller.signal
+    });
+    if (!res.ok) return false;
+    bannedEpoch += 1;
+    bannedAnnounced = false;
+    setSessionHint(false);
+    return true;
+  } catch {
+    // Offline: the session hint stays, so the next request or visit tries again.
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Tells the UI once and clears the cookie once, however many requests failed together. Never rejects. */
+export function endBannedSession(reason = null) {
+  announceBan(reason);
+  if (!bannedCleanup) {
+    bannedCleanup = clearBannedCookie().finally(() => {
+      bannedCleanup = null;
+    });
+  }
+  return bannedCleanup;
+}
+
+/** Resolves { reason } when this response says the account is banned, without consuming its body. */
+export async function readAccountBan(res) {
+  if (res?.status !== 403) return null;
+  try {
+    const data = await (typeof res.clone === 'function' ? res.clone() : res).json();
+    if (data?.detail !== ACCOUNT_BANNED_CODE) return null;
+    return { reason: typeof data.ban_reason === 'string' && data.ban_reason.trim() ? data.ban_reason.trim() : null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Runs a request that carries the session cookie. When the account turns out to be banned, ends
+ * the session and, for reads, asks once more as a guest. Writes are not repeated: the visitor
+ * should first learn that they are no longer signed in.
+ */
+async function fetchWithSession(send, { retryAsGuest = false } = {}) {
+  if (bannedCleanup) await bannedCleanup;
+  const epoch = bannedEpoch;
+  const res = await send();
+  const ban = await readAccountBan(res);
+  if (!ban) return res;
+  const cleared = epoch !== bannedEpoch || (await endBannedSession(ban.reason));
+  return cleared && retryAsGuest ? send() : res;
+}
+
 export function parseErrorDetail(detail, fallbackMessage = 'Request failed', fallbackCode = 'default') {
   if (typeof detail === 'string' && detail.trim()) {
     return { message: detail, code: detail };
@@ -172,7 +271,7 @@ async function postAiRequest(path, payload, { signal } = {}) {
       body: JSON.stringify({ ...payload, language })
     };
     if (signal) fetchOptions.signal = signal;
-    response = await fetch(`${AI_API_BASE}${path}`, fetchOptions);
+    response = await fetchWithSession(() => fetch(`${AI_API_BASE}${path}`, fetchOptions));
   } catch (err) {
     if (signal?.aborted || err?.name === 'AbortError') {
       throw createAbortError();
@@ -204,6 +303,7 @@ async function postAiRequest(path, payload, { signal } = {}) {
     else if (response.status === 502 || response.status === 503) code = 'AI_UNAVAILABLE';
     // T-216: giữ mã nghiệp vụ của 404 (SWAP_NO_ALTERNATIVES, NOT_FOUND) để giao diện báo đúng.
     else if (response.status === 404 && /^[A-Z][A-Z0-9_]{2,63}$/.test(parsed.code)) code = parsed.code;
+    else if (parsed.code === ACCOUNT_BANNED_CODE) code = parsed.code;
     throw new ApiError(parsed.message, code, response.status);
   }
   return result;
@@ -260,7 +360,14 @@ export async function request(method, path, body, optionsOrHeaders = null) {
       body: body != null ? JSON.stringify(body) : undefined,
     };
     if (signal) fetchOptions.signal = signal;
-    res = await fetch(`${API_BASE}${path}`, fetchOptions);
+    const send = () => fetch(`${API_BASE}${path}`, fetchOptions);
+    if (CREDENTIAL_PATHS.has(path)) {
+      if (bannedCleanup) await bannedCleanup;
+      res = await send();
+      if (res.ok) bannedAnnounced = false;
+    } else {
+      res = await fetchWithSession(send, { retryAsGuest: method === 'GET' });
+    }
   } catch (err) {
     if (signal?.aborted || err?.name === 'AbortError') {
       throw createAbortError();
@@ -292,7 +399,9 @@ export async function request(method, path, body, optionsOrHeaders = null) {
       if (planErr) throw planErr;
     }
     const parsed = parseErrorDetail(data.detail, 'Request failed', 'default');
-    throw new ApiError(parsed.message, parsed.code, res.status);
+    const failure = new ApiError(parsed.message, parsed.code, res.status);
+    if (parsed.code === ACCOUNT_BANNED_CODE) failure.banReason = data.ban_reason || null;
+    throw failure;
   }
 
   if (res.status === 204) return null;
@@ -2297,7 +2406,7 @@ export async function downloadIcsFile(trip, items) {
       if (safeItems.length > 0) {
         headers['Content-Type'] = 'application/json';
         withCsrfHeader('POST', headers);
-        res = await fetch(`${API_BASE}/api/v1/calendar/export-ics`, {
+        const exportOptions = {
           method: 'POST',
           headers,
           credentials: API_CREDENTIALS,
@@ -2316,16 +2425,22 @@ export async function downloadIcsFile(trip, items) {
               is_indoor: Boolean(it.is_indoor)
             }))
           })
-        });
+        };
+        // Builds a file and stores nothing, so repeating it as a guest is safe.
+        res = await fetchWithSession(
+          () => fetch(`${API_BASE}/api/v1/calendar/export-ics`, exportOptions),
+          { retryAsGuest: true }
+        );
       } else if (trip?.id) {
         const query = startDate ? `?start_date=${encodeURIComponent(startDate)}` : '';
-        res = await fetch(
-          `${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}${query}`,
-          {
-            method: 'GET',
-            headers,
-            credentials: API_CREDENTIALS
-          }
+        res = await fetchWithSession(
+          () =>
+            fetch(`${API_BASE}/api/v1/calendar/ics/${encodeURIComponent(safeTripId)}${query}`, {
+              method: 'GET',
+              headers,
+              credentials: API_CREDENTIALS
+            }),
+          { retryAsGuest: true }
         );
       }
 

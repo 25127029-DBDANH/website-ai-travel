@@ -124,7 +124,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
         '403':
-          $ref: '#/components/responses/CsrfRejected'
+          description: AUTH_ACCOUNT_BANNED after valid proof of ownership, or CSRF_REJECTED
+            for an unsafe cookie request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    enum:
+                    - AUTH_ACCOUNT_BANNED
+                    - CSRF_REJECTED
+                  ban_reason:
+                    type: [string, 'null']
+                required:
+                - detail
   /api/v1/auth/email/verify:
     post:
       tags:
@@ -176,7 +190,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/AuthResponse'
         '403':
-          $ref: '#/components/responses/CsrfRejected'
+          description: AUTH_ACCOUNT_BANNED after valid proof of ownership, or CSRF_REJECTED
+            for an unsafe cookie request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    enum:
+                    - AUTH_ACCOUNT_BANNED
+                    - CSRF_REJECTED
+                  ban_reason:
+                    type: [string, 'null']
+                required:
+                - detail
         '422':
           description: Validation Error
           content:
@@ -230,6 +258,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SessionResponse'
+        '403':
+          description: AUTH_ACCOUNT_BANNED after valid proof of ownership, or CSRF_REJECTED
+            for an unsafe cookie request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    enum:
+                    - AUTH_ACCOUNT_BANNED
+                    - CSRF_REJECTED
+                  ban_reason:
+                    type: [string, 'null']
+                required:
+                - detail
       security:
       - cookieAuth: []
       - OAuth2PasswordBearer: []
@@ -2188,6 +2232,167 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+    post:
+      tags:
+      - admin
+      summary: Send
+      operationId: send_api_v1_admin_notifications_post
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminSend'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotification'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation error or ADMIN_NO_RECIPIENTS
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/HTTPValidationError'
+                - type: object
+                  properties:
+                    detail:
+                      const: ADMIN_NO_RECIPIENTS
+                  required:
+                  - detail
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+        '409':
+          description: ADMIN_REQUEST_KEY_CONFLICT or ADMIN_RECIPIENT_COUNT_CHANGED
+  /api/v1/admin/notifications/preview:
+    post:
+      tags:
+      - admin
+      summary: Preview
+      operationId: preview_api_v1_admin_notifications_preview_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Recipients'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                additionalProperties:
+                  type: integer
+                type: object
+                title: Response Preview Api V1 Admin Notifications Preview Post
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+  /api/v1/admin/notifications/{id}:
+    delete:
+      tags:
+      - admin
+      summary: Remove
+      operationId: remove_api_v1_admin_notifications__id__delete
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Id
+      responses:
+        '204':
+          description: Successful Response
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+  /api/v1/admin/users/{id}/ban:
+    patch:
+      tags:
+      - admin
+      summary: Change Ban
+      operationId: change_ban_api_v1_admin_users__id__ban_patch
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BanChange'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminUser'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+        '403':
+          $ref: '#/components/responses/CsrfRejected'
+        '409':
+          description: ADMIN_SELF_BAN
   /api/v1/admin/notifications/broadcast:
     post:
       tags:
@@ -2596,6 +2801,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '403':
+          description: AUTH_ACCOUNT_BANNED after valid proof of ownership, or CSRF_REJECTED
+            for an unsafe cookie request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    enum:
+                    - AUTH_ACCOUNT_BANNED
+                    - CSRF_REJECTED
+                  ban_reason:
+                    type: [string, 'null']
+                required:
+                - detail
   /api/v1/auth/email:
     post:
       tags:
@@ -2671,6 +2892,22 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HTTPValidationError'
+        '403':
+          description: AUTH_ACCOUNT_BANNED after valid proof of ownership, or CSRF_REJECTED
+            for an unsafe cookie request
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  detail:
+                    enum:
+                    - AUTH_ACCOUNT_BANNED
+                    - CSRF_REJECTED
+                  ban_reason:
+                    type: [string, 'null']
+                required:
+                - detail
   /api/v1/places/stats:
     get:
       tags:
@@ -3651,6 +3888,12 @@ components:
             - 'no'
           - type: 'null'
           title: Would Reuse
+        other_detail:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Other Detail
         comment:
           type: string
           maxLength: 1000
@@ -3741,6 +3984,12 @@ components:
             - 'no'
           - type: 'null'
           title: Would Reuse
+        other_detail:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Other Detail
         comment:
           type: string
           maxLength: 1000
@@ -6024,6 +6273,86 @@ components:
       - meta
       - created_at
       title: AdminAuditEntry
+    BanChange:
+      properties:
+        banned:
+          type: boolean
+          title: Banned
+        reason:
+          anyOf:
+          - type: string
+            maxLength: 300
+          - type: 'null'
+          title: Reason
+      type: object
+      required:
+      - banned
+      title: BanChange
+    AdminSend:
+      properties:
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Title
+        body:
+          type: string
+          maxLength: 2000
+          minLength: 1
+          title: Body
+        link:
+          anyOf:
+          - type: string
+            maxLength: 500
+          - type: 'null'
+          title: Link
+        recipients:
+          $ref: '#/components/schemas/Recipients'
+        request_key:
+          type: string
+          format: uuid
+          title: Request Key
+        expected_count:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Expected Count
+      type: object
+      required:
+      - title
+      - body
+      - recipients
+      - request_key
+      title: AdminSend
+    Recipients:
+      properties:
+        mode:
+          type: string
+          enum:
+          - all
+          - selected
+          - search
+          title: Mode
+        user_ids:
+          items:
+            type: string
+            maxLength: 32
+            minLength: 1
+          type: array
+          maxItems: 10000
+          title: User Ids
+        q:
+          anyOf:
+          - type: string
+            maxLength: 254
+          - type: 'null'
+          title: Q
+      additionalProperties: false
+      type: object
+      required:
+      - mode
+      title: Recipients
     AdminBroadcast:
       properties:
         title:
@@ -6124,6 +6453,31 @@ components:
       title: AdminNotFound
     AdminNotification:
       properties:
+        mode:
+          type: string
+          enum:
+          - all
+          - selected
+          - search
+          title: Mode
+        keyword:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Keyword
+        recipient_count:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Recipient Count
+        read_count:
+          type: integer
+          title: Read Count
+        sender_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Sender Id
         id:
           type: string
           title: Id
@@ -6147,6 +6501,11 @@ components:
           title: Created At
       type: object
       required:
+      - mode
+      - keyword
+      - recipient_count
+      - read_count
+      - sender_id
       - id
       - type
       - title
@@ -6564,6 +6923,17 @@ components:
         email_verified:
           type: boolean
           title: Email Verified
+        ban_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ban Reason
+        banned_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Banned At
         is_active:
           type: boolean
           title: Is Active
@@ -6596,6 +6966,8 @@ components:
       - email
       - full_name
       - email_verified
+      - ban_reason
+      - banned_at
       - is_active
       - created_at
       - plan_code
@@ -6661,6 +7033,17 @@ components:
         email_verified:
           type: boolean
           title: Email Verified
+        ban_reason:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Ban Reason
+        banned_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Banned At
         is_active:
           type: boolean
           title: Is Active
@@ -6704,6 +7087,8 @@ components:
       - email
       - full_name
       - email_verified
+      - ban_reason
+      - banned_at
       - is_active
       - created_at
       - plan_code

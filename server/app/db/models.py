@@ -68,6 +68,8 @@ class User(Base):
     recovery_code_hash = Column(Text)
     full_name = Column(String(120), nullable=True)
     avatar_url = Column(Text, nullable=True)
+    ban_reason = Column(String(300))
+    banned_at = Column(DateTime)
     is_active = Column(Boolean, nullable=False, default=True)
     created_at = Column(DateTime, nullable=False, default=utc_now)
     updated_at = Column(DateTime, nullable=False, default=utc_now)
@@ -414,6 +416,24 @@ class PlaceCache(Base):
 # ---------------------------------------------------------------------------
 # TABLE: notifications & notification_reads
 # ---------------------------------------------------------------------------
+class NotificationSend(Base):
+    __tablename__ = "notification_sends"
+    __table_args__ = (UniqueConstraint("sender_id", "request_key"),)
+
+    id = Column(String(32), primary_key=True, default=_new_id)
+    sender_id = Column(String(32), nullable=False)
+    request_key = Column(String(36), nullable=False)
+    fingerprint = Column(String(64), nullable=False)
+    mode = Column(String(10), nullable=False)
+    keyword = Column(String(254))
+    title = Column(String(200), nullable=False)
+    body = Column(Text, nullable=False)
+    link = Column(String(500))
+    recipient_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
+    deleted_at = Column(DateTime)
+
+
 class Notification(Base):
     __tablename__ = "notifications"
     __table_args__ = (
@@ -426,6 +446,7 @@ class Notification(Base):
     id = Column(String(32), primary_key=True, default=_new_id)
     user_id = Column(String(32), nullable=True, index=True)
     session_id = Column(String(36), nullable=True, index=True)
+    send_id = Column(String(32), ForeignKey("notification_sends.id"), index=True)
     recipient_key = Column(String(80), nullable=False, index=True)
     audience = Column(String(16), nullable=False, default="user")
     type = Column(String(48), nullable=False, index=True)
@@ -593,6 +614,7 @@ class Feedback(Base):
     created_at = Column(DateTime, nullable=False, default=utc_now)
     kind = Column(String(10), nullable=False)
     rating = Column(Integer)
+    other_detail = Column(String(300))
     issues = Column(Text, nullable=False)
     would_reuse = Column(String(5))
     comment = Column(String(1000), nullable=False)

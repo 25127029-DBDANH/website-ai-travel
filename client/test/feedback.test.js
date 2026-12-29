@@ -20,6 +20,7 @@ import {
   feedbackPagePath,
   ISSUE_CODES,
   normalizeDraft,
+  OTHER_MAX,
   readDraft,
   saveDraft,
   submitFeedback
@@ -100,13 +101,14 @@ test('drafts survive a reload, drop junk and disappear with the other device dat
   const storage = memoryStorage();
   const key = draftKey('trip', 'trip-1');
   assert.notEqual(key, draftKey('trip', 'trip-2'));
-  const draft = { rating: 2, issues: ['slow'], reuse: 'no', comment: 'Chậm' };
+  const draft = { rating: 2, issues: ['slow', 'other'], other: 'Nút chia sẻ hỏng', reuse: 'no', comment: 'Chậm' };
   saveDraft(key, draft, storage);
   assert.deepEqual(readDraft(key, storage), draft);
 
-  assert.deepEqual(normalizeDraft({ rating: 9, issues: ['nope', 'other'], reuse: 'x', comment: 'a'.repeat(5000) }), {
+  assert.deepEqual(normalizeDraft({ rating: 9, issues: ['nope', 'other'], other: 'b'.repeat(400), reuse: 'x', comment: 'a'.repeat(5000) }), {
     rating: null,
     issues: ['other'],
+    other: 'b'.repeat(OTHER_MAX),
     reuse: null,
     comment: 'a'.repeat(COMMENT_MAX)
   });

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Toast from '../components/Toast.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
-import { api } from '../lib/api.js';
+import { ACCOUNT_BANNED_EVENT, ACCOUNT_BANNED_KEY, api } from '../lib/api.js';
 import { clearLegacyAuthToken, hasSessionHint, readLegacyAuthToken, setSessionHint } from '../lib/auth.js';
 import { restoreSession } from '../lib/session.js';
 
@@ -17,9 +17,12 @@ export function AuthProvider({ children }) {
   const [isAuthOpen, setAuthOpen] = useState(false);
   const [authVariant, setAuthVariant] = useState('default');
   const [authMode, setAuthMode] = useState('login');
+  const [banReason, setBanReason] = useState(null);
   const [notice, setNotice] = useState(null);
   // Bumped by every sign-in/sign-out so a slow start-up check cannot overwrite it.
   const authVersion = useRef(0);
+  const signedIn = useRef(false);
+  signedIn.current = Boolean(user);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +57,38 @@ export function AuthProvider({ children }) {
     window.addEventListener('hcmc-auth-expired', onExpired);
     return () => window.removeEventListener('hcmc-auth-expired', onExpired);
   }, [t]);
+
+  // T-263: an admin banned this account. api.js clears the cookie; here the person becomes a
+  // guest and the sign-in dialog explains why, with a way to carry on without an account.
+  useEffect(() => {
+    const showBan = (reason) => {
+      authVersion.current += 1;
+      clearLegacyAuthToken();
+      setUser(null);
+      setLoading(false);
+      setBanReason(reason || null);
+      setAuthVariant('banned');
+      setAuthMode('login');
+      setAuthOpen(true);
+    };
+    const onBanned = (event) => showBan(event.detail?.reason);
+    const onOtherTab = (event) => {
+      if (event.key !== ACCOUNT_BANNED_KEY || !event.newValue || !signedIn.current) return;
+      let reason = null;
+      try {
+        reason = JSON.parse(event.newValue)?.reason;
+      } catch {
+        // The ban still counts without its reason.
+      }
+      showBan(reason);
+    };
+    window.addEventListener(ACCOUNT_BANNED_EVENT, onBanned);
+    window.addEventListener('storage', onOtherTab);
+    return () => {
+      window.removeEventListener(ACCOUNT_BANNED_EVENT, onBanned);
+      window.removeEventListener('storage', onOtherTab);
+    };
+  }, []);
 
   const openAuth = useCallback((mode = 'login', { variant = 'default' } = {}) => {
     setAuthVariant(variant);
@@ -137,6 +172,7 @@ export function AuthProvider({ children }) {
       isAuthOpen,
       authMode,
       authVariant,
+      banReason,
       openAuth,
       closeAuth,
       login,
@@ -153,6 +189,7 @@ export function AuthProvider({ children }) {
       isAuthOpen,
       authMode,
       authVariant,
+      banReason,
       openAuth,
       closeAuth,
       login,

@@ -15,9 +15,10 @@ import RecoveryCodePanel from './RecoveryCodePanel.jsx';
 
 export default function AuthModal() {
   const { t } = useI18n();
-  const { isAuthOpen, authMode, authVariant, closeAuth, login, register, loginWithGoogle } = useAuth();
+  const { isAuthOpen, authMode, authVariant, banReason, closeAuth, login, register, loginWithGoogle } = useAuth();
 
   const welcome = authVariant === 'welcome';
+  const banned = authVariant === 'banned';
   const dismiss = () => dismissAuth(authVariant, closeAuth);
   const [mode, setMode] = useState(authMode);
   const [username, setUsername] = useState('');
@@ -44,10 +45,11 @@ export default function AuthModal() {
     setRegisteredUsername('');
     submittingRef.current = false;
     setSubmitting(false);
-    if (welcome) return undefined;
+    // Focusing the field opens the phone keyboard over the explanation.
+    if (welcome || banned) return undefined;
     const rafId = requestAnimationFrame(() => usernameRef.current?.focus());
     return () => cancelAnimationFrame(rafId);
-  }, [isAuthOpen, authMode, welcome]);
+  }, [isAuthOpen, authMode, welcome, banned]);
 
   const clearError = () => {
     setError('');
@@ -163,7 +165,9 @@ export default function AuthModal() {
           ? t('recovery.panel.title')
           : welcome
             ? t('auth.welcome.title')
-            : isLogin
+            : banned
+              ? t('auth.banned.title')
+              : isLogin
               ? t('auth.title.login')
               : t('auth.title.register')
       }
@@ -176,7 +180,7 @@ export default function AuthModal() {
               disabled={submitting}
               className="control-pill min-h-[44px] !px-4 !py-2"
             >
-              {welcome ? t('auth.welcome.later') : t('common.cancel')}
+              {welcome ? t('auth.welcome.later') : banned ? t('auth.banned.guest') : t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -209,6 +213,19 @@ export default function AuthModal() {
                 <li key={benefit}>{t(`auth.welcome.${benefit}`)}</li>
               ))}
             </ul>
+          ) : banned ? (
+            <div
+              role="alert"
+              className="mb-4 space-y-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/[0.07] px-4 py-3 text-sm leading-relaxed text-vn-ink"
+            >
+              <p>{t('auth.banned.body')}</p>
+              {banReason ? (
+                <p className="whitespace-pre-line break-words font-semibold">
+                  {t('auth.banned.reason', { reason: banReason })}
+                </p>
+              ) : null}
+              <p>{t('auth.banned.next')}</p>
+            </div>
           ) : (
             <span className="mx-auto mb-4 grid h-11 w-11 place-items-center rounded-xl bg-vn-lacquer/10 text-vn-lacquer-deep">
               <UserRound className="h-5 w-5" aria-hidden="true" />
