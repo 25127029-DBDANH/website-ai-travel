@@ -611,3 +611,44 @@ def test_openapi_doc_matches_runtime_swap_contract() -> None:
         assert spec["components"]["schemas"][name] == runtime["components"]["schemas"][name], name
     swap = spec["paths"]["/api/v1/ai/swap"]["post"]["responses"]
     assert swap["404"]["description"] == "SWAP_NO_ALTERNATIVES"
+
+
+async def test_prefetch_ownership_changes_during_ai(swap_client, test_database, monkeypatch):
+    from sqlalchemy import event, update
+
+    from app.db.models import Trip
+
+    client, catalog = swap_client
+    original_session = str(uuid4())
+    headers = {"x-session-id": original_session}
+    trip_id = await _new_trip(client, headers, _trip_items(catalog))
+    engine, sessions = test_database
+    checked_out = 0
+
+    def checkout(*args):
+        nonlocal checked_out
+        checked_out += 1
+
+    def checkin(*args):
+        nonlocal checked_out
+        checked_out -= 1
+
+    event.listen(engine.sync_engine, "checkout", checkout)
+    event.listen(engine.sync_engine, "checkin", checkin)
+    generate = _fake_ai(lambda stop, codes: codes[:2])
+
+    async def transfer_while_waiting(self, *args, **kwargs):
+        assert checked_out == 0
+        async with sessions.begin() as other:
+            await other.execute(
+                update(Trip).where(Trip.id == trip_id).values(session_id=str(uuid4()))
+            )
+        return await generate(*args, **kwargs)
+
+    monkeypatch.setattr(GeminiService, "_generate", transfer_while_waiting)
+    response = await client.post(
+        "/api/v1/ai/swap-prefetch", json={"trip_id": trip_id}, headers=headers
+    )
+    assert response.status_code == 404
+    async with sessions() as check:
+        assert not (await check.get(Trip, trip_id)).swap_options_json

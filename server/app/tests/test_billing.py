@@ -1063,3 +1063,51 @@ def test_mock_payment_warning_in_production(monkeypatch, caplog):
         == "mock payments enabled in production — users can upgrade without paying"
         for record in caplog.records
     )
+
+
+@pytest.mark.parametrize("consume,billing", [(False, True), (True, False), (True, True)])
+async def test_ai_wait_releases_only_pool_connection(tmp_path, consume, billing):
+    from types import SimpleNamespace
+
+    from fastapi import Request
+    from sqlalchemy import text
+    from sqlalchemy.pool import AsyncAdaptedQueuePool
+
+    from app.api.v1.endpoints.ai import _run_with_quota
+    from app.services.billing_service import get_entitlements
+
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'ai_pool.db'}",
+        poolclass=AsyncAdaptedQueuePool,
+        pool_size=1,
+        max_overflow=0,
+    )
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        async with sessions() as db:
+            session_id = str(uuid4())
+            await db.execute(text("SELECT 1"))  # catalog read in every AI route
+            entitlements = await get_entitlements(db, None, session_id) if billing else None
+
+            async def ai_call():
+                assert engine.pool.checkedout() == 0
+                async with sessions() as other_request:
+                    assert await other_request.scalar(text("SELECT 1")) == 1
+                return SimpleNamespace(source="gemini")
+
+            result = await _run_with_quota(
+                db,
+                None,
+                session_id,
+                Request({"type": "http", "headers": []}),
+                entitlements,
+                "ai_trips_per_month",
+                "2026-12",
+                ai_call,
+                consume=consume,
+            )
+            assert result.source == "gemini"
+    finally:
+        await engine.dispose()
