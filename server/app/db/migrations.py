@@ -27,10 +27,20 @@ from sqlalchemy.schema import CreateIndex, CreateTable
 logger = logging.getLogger(__name__)
 
 # New tables created on databases that only run ensure_schema() (CREATE TABLE IF NOT EXISTS).
-TABLE_MIGRATIONS: tuple[str, ...] = ("place_exposures", "app_meta", "admin_audit_log", "feedback")
+TABLE_MIGRATIONS: tuple[str, ...] = (
+    "place_exposures",
+    "app_meta",
+    "admin_audit_log",
+    "feedback",
+    "notification_sends",
+)
 
 # Declarative list of additive columns: (table, column, sql_ddl_type)
 COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
+    ("users", "ban_reason", "VARCHAR(300)"),
+    ("users", "banned_at", "TIMESTAMP"),
+    ("notifications", "send_id", "VARCHAR(32) REFERENCES notification_sends(id)"),
+    ("feedback", "other_detail", "VARCHAR(300)"),
     ("users", "email", "VARCHAR(254)"),
     ("users", "pending_email", "VARCHAR(254)"),
     ("users", "google_sub", "VARCHAR(64)"),
@@ -63,6 +73,7 @@ COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
 
 # Declarative list of indexes: (index_name, table, column_or_columns, is_unique)
 INDEX_MIGRATIONS: tuple[tuple[str, str, str, bool], ...] = (
+    ("ix_notifications_send_id", "notifications", "send_id", False),
     ("ix_users_email", "users", "email", False),
     ("ix_users_google_sub", "users", "google_sub", True),
     ("ix_trips_travel_date", "trips", "travel_date", False),

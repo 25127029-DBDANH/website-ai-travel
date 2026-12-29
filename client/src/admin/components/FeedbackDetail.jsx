@@ -104,12 +104,22 @@ export default function FeedbackDetail({ row, edits, onEdit, onClose, onSaved })
     >
       {row ? (
         <div className="space-y-5">
-          <p className="whitespace-pre-wrap break-words rounded-xl bg-vn-paper px-4 py-3 text-base text-vn-ink">
-            {row.comment || <span className="text-vn-muted">{ta('admin.feedback.noComment')}</span>}
-          </p>
+          {row.comment || !row.other_detail ? (
+            <p className="whitespace-pre-wrap break-words rounded-xl bg-vn-paper px-4 py-3 text-base text-vn-ink">
+              {row.comment || <span className="text-vn-muted">{ta('admin.feedback.noComment')}</span>}
+            </p>
+          ) : null}
           {row.issues?.length ? (
             <div className="flex flex-wrap gap-1.5">
               {row.issues.map((code) => <StatusBadge key={code} tone="warning">{tf(`issue.${code}`)}</StatusBadge>)}
+            </div>
+          ) : null}
+          {row.other_detail ? (
+            <div>
+              <p className="mb-1 text-xs font-semibold text-vn-ink-2">{ta('admin.feedback.detail.other')}</p>
+              <p className="whitespace-pre-wrap break-words rounded-xl bg-vn-paper px-4 py-3 text-base text-vn-ink">
+                {row.other_detail}
+              </p>
             </div>
           ) : null}
           <dl className="m-0 grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-x-4 gap-y-2">

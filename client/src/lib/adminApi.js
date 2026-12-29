@@ -118,6 +118,12 @@ export const adminApi = {
   getUserDetail: (id, { signal } = {}) =>
     request('GET', `${ADMIN_BASE}/users/${encodeURIComponent(String(id || ''))}`, null, signal ? { signal } : null),
 
+  setUserBan: (id, { banned, reason = '' }) =>
+    request('PATCH', `${ADMIN_BASE}/users/${encodeURIComponent(String(id))}/ban`, {
+      banned: Boolean(banned),
+      ...(banned && String(reason).trim() ? { reason: String(reason).trim() } : {})
+    }),
+
   listTrips: (params = {}, { signal } = {}) => {
     const query = buildAdminQuery(params);
     return request('GET', `${ADMIN_BASE}/trips${query}`, null, signal ? { signal } : null);
@@ -164,6 +170,23 @@ export const adminApi = {
       signal ? { signal } : null
     );
   },
+
+  previewRecipients: (recipients, { signal } = {}) =>
+    request('POST', `${ADMIN_BASE}/notifications/preview`, recipients, signal ? { signal } : null),
+
+  /** Safe to repeat with the same `requestKey` and content: the server sends only once. */
+  sendNotification: ({ recipients, title, body, link = null, requestKey, expectedCount }) =>
+    request('POST', `${ADMIN_BASE}/notifications`, {
+      recipients,
+      title,
+      body,
+      link,
+      request_key: requestKey,
+      expected_count: expectedCount
+    }),
+
+  deleteNotification: (id) =>
+    request('DELETE', `${ADMIN_BASE}/notifications/${encodeURIComponent(String(id))}`),
 
   listAuditLog: (params = {}, { signal } = {}) => {
     const query = buildAdminQuery(params);

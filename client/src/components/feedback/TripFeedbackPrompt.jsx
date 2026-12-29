@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { draftKey, isEmptyDraft, readDraft } from '../../lib/feedback.js';
 import { isSkipped, skipForever } from '../../lib/skip.js';
 import FeedbackForm, { FeedbackThanks } from './FeedbackForm.jsx';
+import ThankYouLetter from './ThankYouLetter.jsx';
 import { useFeedbackText } from './useFeedbackText.js';
 
 // Long enough to have looked at the plan, short enough to still be on the page.
@@ -51,6 +52,7 @@ export default function TripFeedbackPrompt({ tripId }) {
         <section className="fb-surface fb-card" aria-labelledby={`${id}-title`}>
           <div className="fb-head">
             <h2 id={`${id}-title`} className="fb-title">{tf('trip.title')}</h2>
+            <ThankYouLetter />
             <button type="button" className="fb-close" onClick={dismiss} aria-label={tf('trip.dismiss')}>
               <X aria-hidden="true" />
             </button>
@@ -67,7 +69,9 @@ export default function TripFeedbackPrompt({ tripId }) {
       ) : null}
       {phase === 'sent' ? (
         <section className="fb-surface fb-card">
-          <FeedbackThanks />
+          <FeedbackThanks>
+            <ThankYouLetter />
+          </FeedbackThanks>
         </section>
       ) : null}
     </div>

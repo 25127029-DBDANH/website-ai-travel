@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, RefreshCw, UserRound } from 'lucide-react';
+import { AlertCircle, ArrowLeft, RefreshCw, Send, UserRound } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { adminApi } from '../../lib/adminApi.js';
@@ -6,6 +6,7 @@ import { isAbortError } from '../../lib/api.js';
 import { getPlanDisplayName } from '../../lib/billing.js';
 import { cn } from '../../lib/cn.js';
 import { useAdminI18n } from '../hooks/useAdminI18n.js';
+import BanDialog, { BanButton } from '../components/BanDialog.jsx';
 import DataTable from '../components/DataTable.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import {
@@ -14,6 +15,7 @@ import {
   formatAdminDateTime,
   formatAdminNumber
 } from '../lib/adminFormat.js';
+import { personName } from '../lib/recipients.js';
 
 const USER_TABS = ['profile', 'subscriptions', 'payments', 'trips', 'timeline'];
 
@@ -52,6 +54,8 @@ export default function AdminUserDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [reloadSeq, setReloadSeq] = useState(0);
+  const [banOpen, setBanOpen] = useState(false);
+  const [banNote, setBanNote] = useState('');
 
   const selectTab = (nextTab) => {
     setSearchParams(
@@ -71,6 +75,7 @@ export default function AdminUserDetailPage() {
     let active = true;
     setLoading(true);
     setError(null);
+    setBanNote('');
 
     adminApi
       .getUserDetail(id, { signal: controller.signal })
@@ -328,11 +333,11 @@ export default function AdminUserDetailPage() {
               <UserRound className="h-7 w-7" />
             </span>
           )}
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate font-display text-xl font-extrabold text-vn-ink sm:text-2xl">
+          <div className="min-w-0 flex-1 basis-52">
+            <h1 className="break-words font-display text-xl font-extrabold text-vn-ink sm:text-2xl">
               {user.full_name || user.username}
             </h1>
-            <p className="mt-0.5 truncate text-sm text-vn-muted">
+            <p className="mt-0.5 break-words text-sm text-vn-muted">
               {`@${user.username}`}
               {user.email ? ` · ${user.email}` : ''}
             </p>
@@ -346,7 +351,53 @@ export default function AdminUserDetailPage() {
             </StatusBadge>
           </div>
         </div>
+        {!user.is_active ? (
+          <div className="mt-4 break-words rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/[0.07] px-4 py-3 text-sm text-vn-ink">
+            <p>{ta('admin.ban.since', { time: formatAdminDateTime(user.banned_at, lang) })}</p>
+            <p className="mt-0.5 whitespace-pre-line font-semibold">
+              {user.ban_reason ? ta('admin.ban.reasonGiven', { reason: user.ban_reason }) : ta('admin.ban.noReason')}
+            </p>
+          </div>
+        ) : null}
+        <div className="mt-5 flex flex-wrap items-start gap-2.5 border-t border-vn-rule pt-4">
+          <Link
+            to={`/admin/notifications?to=${encodeURIComponent(user.id)}`}
+            state={{
+              recipient: {
+                id: user.id,
+                username: user.username,
+                full_name: user.full_name,
+                email: user.email,
+                is_active: user.is_active
+              }
+            }}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-vn-rule bg-vn-paper-hi px-3.5 text-sm font-semibold text-vn-ink transition-colors duration-150 hover:border-vn-ink-2"
+          >
+            <Send className="h-4 w-4" aria-hidden="true" />
+            {ta('admin.userDetail.message')}
+          </Link>
+          <BanButton
+            user={user}
+            onOpen={() => {
+              setBanNote('');
+              setBanOpen(true);
+            }}
+          />
+        </div>
+        <p role="status" className="mt-3 text-sm font-semibold text-vn-jade-ink empty:sr-only">
+          {banNote}
+        </p>
       </section>
+
+      <BanDialog
+        user={banOpen ? user : null}
+        onClose={() => setBanOpen(false)}
+        onDone={(updated, { banned }) => {
+          setData((prev) => ({ ...prev, user: { ...prev.user, ...updated } }));
+          setBanOpen(false);
+          setBanNote(ta(banned ? 'admin.ban.banned' : 'admin.ban.unbanned', { name: personName(updated) }));
+        }}
+      />
 
       <div>
         <div

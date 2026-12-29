@@ -38,7 +38,7 @@ export function FilterSearchInput({
           value={value}
           placeholder={placeholder}
           onChange={(event) => onChange(event.target.value)}
-          className="min-h-[44px] w-full rounded-xl border border-vn-rule bg-vn-paper-hi py-2 pl-9 pr-9 text-base text-vn-ink placeholder:text-vn-muted transition-[border-color,box-shadow] duration-150 focus:border-vn-lacquer focus:outline-none focus:ring-2 focus:ring-vn-lacquer/20 sm:text-sm"
+          className="[&::-webkit-search-cancel-button]:hidden min-h-[44px] w-full rounded-xl border border-vn-rule bg-vn-paper-hi py-2 pl-9 pr-9 text-base text-vn-ink placeholder:text-vn-muted transition-[border-color,box-shadow] duration-150 focus:border-vn-lacquer focus:outline-none focus:ring-2 focus:ring-vn-lacquer/20 sm:text-sm"
         />
         {value ? (
           <button

@@ -72,6 +72,18 @@ async def lock_user(db: AsyncSession, *criteria) -> User | None:
     )
 
 
+class AccountBanned(HTTPException):
+    def __init__(self, reason: str | None):
+        super().__init__(403, "AUTH_ACCOUNT_BANNED")
+        self.reason = reason
+
+
+def require_active(user: User) -> User:
+    if not user.is_active:
+        raise AccountBanned(user.ban_reason)
+    return user
+
+
 async def _authenticate(token: str | None, db: AsyncSession, *, for_update: bool) -> User:
     if token is None:
         raise HTTPException(
@@ -92,13 +104,13 @@ async def _authenticate(token: str | None, db: AsyncSession, *, for_update: bool
     if user is not None:
         changed = user.password_changed_at
         if changed is None:
-            return user
+            return require_active(user)
         changed_second = int(changed.replace(tzinfo=timezone.utc).timestamp())
         # The credential stamp distinguishes sessions issued in the same UTC second.
         if int(payload["iat"]) >= changed_second and (
             "pwd_at" not in payload or payload["pwd_at"] == changed.isoformat()
         ):
-            return user
+            return require_active(user)
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="AUTH_TOKEN_EXPIRED",
@@ -109,17 +121,25 @@ async def get_optional_user(
     token: str | None = Depends(get_request_token),
     db: AsyncSession = Depends(get_db),
 ) -> User | None:
-    """Return the authenticated user or None (no error)."""
+    """Allow anonymous requests while enforcing bans on authenticated sessions."""
     if token is None:
         return None
     try:
         return await get_current_user(token=token, db=db)
+    except AccountBanned:
+        raise
     except HTTPException:
         return None
 
 
-async def require_admin(user: User | None = Depends(get_optional_user)) -> User:
-    if user is None or not is_admin(user):
+async def require_admin(
+    token: str | None = Depends(get_request_token), db: AsyncSession = Depends(get_db)
+) -> User:
+    try:
+        user = await get_current_user(token, db)
+    except HTTPException:
+        raise HTTPException(status_code=404, detail="NOT_FOUND") from None
+    if not is_admin(user):
         raise HTTPException(status_code=404, detail="NOT_FOUND")
     return user
 
