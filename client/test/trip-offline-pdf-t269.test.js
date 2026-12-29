@@ -978,3 +978,17 @@ test('T-271 service worker photo and font origins are allowed by connect-src', (
     assert.ok(connect.includes(url), url);
   }
 });
+
+test('the PDF total equals the trip page total, with the private home legs on one row', async () => {
+  const { pdfGrandTotal } = await import('../src/lib/tripPdf.js');
+  assert.deepEqual(pdfGrandTotal({ totalEstimated: 3_979_936 }, 4_135_600), {
+    homeLegsCost: 155_664,
+    totalEstimated: 4_135_600
+  });
+  // No app total yet: fall back to what the sheet lists, never a negative row.
+  for (const missing of [undefined, null, 0]) {
+    assert.deepEqual(pdfGrandTotal({ totalEstimated: 500 }, missing), { homeLegsCost: 0, totalEstimated: 500 });
+  }
+  const page = readFileSync(new URL('../src/pages/TripPage.jsx', import.meta.url), 'utf8');
+  assert.match(page, /appTotal=\{effectiveBudget\?\.total_estimated\}/);
+});

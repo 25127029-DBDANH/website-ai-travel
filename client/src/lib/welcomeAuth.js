@@ -8,7 +8,8 @@ export function excludesWelcome(pathname) {
 }
 
 export function shouldWelcome({ pathname, user, loading, isAuthOpen }, options) {
-  return !loading && !user && !isAuthOpen && !excludesWelcome(pathname)
+  // Nobody can sign in without a network, and the prompt would cover the saved trip (T-269).
+  return globalThis.navigator?.onLine !== false && !loading && !user && !isAuthOpen && !excludesWelcome(pathname)
     && !isSkipped(WELCOME_AUTH_SKIP_KEY, options);
 }
 

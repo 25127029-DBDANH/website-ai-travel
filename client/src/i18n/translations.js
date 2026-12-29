@@ -1738,6 +1738,7 @@ export const translations = {
     'pdf.doc.summaryTitle': 'Estimated Cost Summary',
     'pdf.doc.activitiesTotal': 'Activities & dining',
     'pdf.doc.transitTotal': 'Transit between stops',
+    'pdf.doc.homeLegsTotal': 'Rides from and back to your stay',
     'pdf.doc.grandTotal': 'Total estimated cost',
   },
   vi: {
@@ -3483,6 +3484,7 @@ export const translations = {
     'pdf.doc.summaryTitle': 'Tổng kết chi phí dự kiến',
     'pdf.doc.activitiesTotal': 'Vé tham quan & ăn uống',
     'pdf.doc.transitTotal': 'Di chuyển giữa các điểm',
+    'pdf.doc.homeLegsTotal': 'Di chuyển từ nơi ở và quay về',
     'pdf.doc.grandTotal': 'Tổng cộng dự kiến',
   }
 };

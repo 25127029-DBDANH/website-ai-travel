@@ -6,7 +6,7 @@ import { htmlLangTag } from '../../i18n/localeTag.js';
 import { formatVnd } from '../../lib/format.js';
 import { displayPhotoSrc, sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
 import { formatClockTime } from '../../lib/preferences.js';
-import { groupPdfDays } from '../../lib/tripPdf.js';
+import { groupPdfDays, pdfGrandTotal } from '../../lib/tripPdf.js';
 import { useStopPhoto } from '../itinerary/useStopPhoto.js';
 
 function PrintStopThumb({ stop, eager }) {
@@ -31,7 +31,7 @@ function PrintStopThumb({ stop, eager }) {
 }
 
 const TripPrintSheet = forwardRef(function TripPrintSheet(
-  { trip, items = [], displayTitle = '', eagerImages = false },
+  { trip, items = [], displayTitle = '', appTotal = 0, eagerImages = false },
   ref
 ) {
   const { lang, t } = useI18n();
@@ -64,7 +64,7 @@ const TripPrintSheet = forwardRef(function TripPrintSheet(
 
   const activitiesCost = model.totals.activitiesCost;
   const transitCost = model.totals.transitCost;
-  const totalEstimated = model.totals.totalEstimated;
+  const { homeLegsCost, totalEstimated } = pdfGrandTotal(model.totals, appTotal);
   const plannedBudget = model.totals.plannedBudget;
 
   return createPortal(
@@ -271,6 +271,14 @@ const TripPrintSheet = forwardRef(function TripPrintSheet(
                 {formatVnd(transitCost, lang)}
               </dd>
             </div>
+            {homeLegsCost > 0 ? (
+              <div className="trip-print-totals-row text-xs text-[#475569]">
+                <dt>{t('pdf.doc.homeLegsTotal')}</dt>
+                <dd className="font-semibold text-[#0f172a] tabular-nums">
+                  {formatVnd(homeLegsCost, lang)}
+                </dd>
+              </div>
+            ) : null}
             <div className="trip-print-totals-row trip-print-totals-row--grand text-sm font-bold text-[#0f172a]">
               <dt>{t('pdf.doc.grandTotal')}</dt>
               <dd className="tabular-nums">{formatVnd(totalEstimated, lang)}</dd>

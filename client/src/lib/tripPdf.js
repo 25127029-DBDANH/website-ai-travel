@@ -225,6 +225,16 @@ export function stopMapsLinkForPdf(stop) {
   });
 }
 
+/**
+ * Same total as the trip page. The legs from home and back are not itemised (their address is
+ * private), so their cost gets one row of its own instead of silently disappearing.
+ */
+export function pdfGrandTotal(totals, appTotal) {
+  const listed = Number(totals?.totalEstimated) || 0;
+  const homeLegsCost = Math.max(0, Math.round((Number(appTotal) || 0) - listed));
+  return { homeLegsCost, totalEstimated: listed + homeLegsCost };
+}
+
 export function groupPdfDays(trip, items = [], lang = 'vi') {
   const { trip: safeTrip, items: safeItems } = sanitizeTripForPdf(trip, items);
   const maxItemDay = safeItems.reduce(

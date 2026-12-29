@@ -1625,6 +1625,7 @@ export const zh = {
   'pdf.doc.summaryTitle': '预计费用汇总',
   'pdf.doc.activitiesTotal': '门票与餐饮',
   'pdf.doc.transitTotal': '景点间交通',
+  'pdf.doc.homeLegsTotal': '往返住处的交通',
   'pdf.doc.grandTotal': '预计总计',
 };
 

@@ -1625,6 +1625,7 @@ const ja = {
   "pdf.doc.summaryTitle": "概算費用の内訳",
   "pdf.doc.activitiesTotal": "観光・飲食",
   "pdf.doc.transitTotal": "スポット間の移動",
+  "pdf.doc.homeLegsTotal": "滞在先との往復の移動",
   "pdf.doc.grandTotal": "概算合計金額",
 };
 export default ja;

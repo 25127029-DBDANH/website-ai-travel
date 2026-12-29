@@ -1152,6 +1152,7 @@ export default function TripPage() {
             trip={trip}
             items={items}
             displayTitle={displayTitle}
+            appTotal={effectiveBudget?.total_estimated}
             eagerImages={printEagerImages}
           />
         ) : null}

@@ -1625,6 +1625,7 @@ const ko = {
   "pdf.doc.summaryTitle": "예상 비용 요약",
   "pdf.doc.activitiesTotal": "관광 및 식음료",
   "pdf.doc.transitTotal": "장소 간 이동비",
+  "pdf.doc.homeLegsTotal": "숙소 왕복 이동비",
   "pdf.doc.grandTotal": "총 예상 비용",
 };
 export default ko;
