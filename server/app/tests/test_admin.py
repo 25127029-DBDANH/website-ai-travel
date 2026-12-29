@@ -389,3 +389,98 @@ async def test_all_admin_responses_exclude_secret_fields(crm):
     for response in [broadcast, *[await crm.get(ROOT + path) for path in GET_PATHS]]:
         assert response.is_success, response.text
         assert all(field not in response.text for field in FORBIDDEN), response.request.url
+
+
+async def test_feedback_crm(crm):
+    payload = {
+        "kind": "general",
+        "comment": "=<b>abc</b>",
+        "issues": ["slow"],
+        "would_reuse": "yes",
+        "rating": 4,
+    }
+    created = await crm.post("/api/v1/feedback", json=payload)
+    assert created.status_code == 200, created.text
+    path = ROOT + "/feedback"
+    record = (await crm.get(path, params={"issue": "slow", "q": "ABC"})).json()["items"][0]
+    assert record["comment"] == payload["comment"]
+    assert record["user_id"] == "admin"
+    assert (await crm.get(path + "/summary")).json()["average_rating"] == 4
+    assert (
+        await crm.patch(
+            path + "/" + created.json()["id"], json={"status": "reviewed", "admin_note": "ok"}
+        )
+    ).json()["status"] == "reviewed"
+    assert "'=<b>abc</b>" in (await crm.get(ROOT + "/export/feedback.csv")).text
+    crm.headers.pop("Authorization")
+    assert (await crm.get(path)).status_code == 404
+
+
+async def test_feedback_guest_trip(client, trip_payload):
+    from uuid import uuid4
+
+    guest = {"x-session-id": str(uuid4())}
+    trip = (await client.post("/api/v1/trips/", headers=guest, json=trip_payload)).json()
+    payload = {"kind": "trip", "trip_id": trip["id"]}
+    path = "/api/v1/feedback"
+    assert (await client.post(path, json=payload, headers=guest)).status_code == 422
+    payload["rating"] = 5
+    first = await client.post(path, json=payload, headers=guest)
+    assert first.status_code == 200
+    assert (
+        await client.post(path, json={**payload, "rating": 2}, headers=guest)
+    ).json() == first.json()
+    other = {"x-session-id": str(uuid4())}
+    denied = await client.post(path, json=payload, headers=other)
+    missing = await client.post(path, json={**payload, "trip_id": "missing"}, headers=other)
+    assert denied.status_code == missing.status_code == 404
+    assert denied.json() == missing.json()
+
+
+async def test_feedback_rate_limit_and_account_deletion(client, trip_payload, test_database):
+    from app.db.models import Feedback
+
+    password = "SaigonTrip!2026"
+    registered = await client.post(
+        "/api/v1/auth/register", json={"username": "feedback_tester", "password": password}
+    )
+    headers = {
+        "Authorization": "Bearer " + registered.json()["token"],
+        "X-Requested-With": "saigonguide",
+    }
+    trip = (await client.post("/api/v1/trips/", headers=headers, json=trip_payload)).json()
+    path = "/api/v1/feedback"
+    payload = {"kind": "trip", "trip_id": trip["id"], "rating": 3}
+    for _ in range(10):
+        response = await client.post(path, json=payload, headers=headers)
+        assert response.status_code == 200
+    denied = await client.post(path, json=payload, headers=headers)
+    assert denied.status_code == 429
+    assert int(denied.headers["Retry-After"]) > 0
+    deleted = await client.request(
+        "DELETE", "/api/v1/auth/me", headers=headers, json={"password": password}
+    )
+    assert deleted.status_code == 200
+    async with test_database[1]() as db:
+        feedback = await db.get(Feedback, response.json()["id"])
+        assert feedback.rating == 3
+        assert feedback.user_id is None and feedback.trip_id is None
+
+
+async def test_feedback_new_session_ids_cannot_bypass_the_limit(client):
+    from uuid import uuid4
+
+    from app.core.rate_limit import FEEDBACK_IP_MAX_REQUESTS
+
+    codes = [
+        (
+            await client.post(
+                "/api/v1/feedback",
+                json={"kind": "general", "comment": "spam"},
+                headers={"x-session-id": str(uuid4())},
+            )
+        ).status_code
+        for _ in range(FEEDBACK_IP_MAX_REQUESTS + 1)
+    ]
+    assert set(codes[:-1]) == {200}
+    assert codes[-1] == 429

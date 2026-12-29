@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Map,
   Megaphone,
+  MessageSquareText,
   ScrollText,
   Users
 } from 'lucide-react';
@@ -13,6 +14,7 @@ const AdminOverviewPage = lazy(() => import('./pages/AdminOverviewPage.jsx'));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage.jsx'));
 const AdminUserDetailPage = lazy(() => import('./pages/AdminUserDetailPage.jsx'));
 const AdminTripsPage = lazy(() => import('./pages/AdminTripsPage.jsx'));
+const AdminFeedbackPage = lazy(() => import('./pages/AdminFeedbackPage.jsx'));
 const AdminPaymentsPage = lazy(() => import('./pages/AdminPaymentsPage.jsx'));
 const AdminSubscriptionsPage = lazy(() => import('./pages/AdminSubscriptionsPage.jsx'));
 const AdminNotificationsPage = lazy(() => import('./pages/AdminNotificationsPage.jsx'));
@@ -50,6 +52,14 @@ export const ADMIN_MODULES = Object.freeze([
     i18nKey: 'admin.nav.trips',
     icon: Map,
     component: AdminTripsPage
+  },
+  {
+    id: 'feedback',
+    path: 'feedback',
+    to: '/admin/feedback',
+    i18nKey: 'admin.nav.feedback',
+    icon: MessageSquareText,
+    component: AdminFeedbackPage
   },
   {
     id: 'payments',

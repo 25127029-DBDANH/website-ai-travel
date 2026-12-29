@@ -5,6 +5,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import LocationPermissionToast from './components/LocationPermissionToast.jsx';
 import AuthModal from './components/AuthModal.jsx';
+import FeedbackHost from './components/feedback/FeedbackHost.jsx';
 import PaywallModal from './components/PaywallModal.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { EntitlementsProvider } from './context/EntitlementsContext.jsx';
@@ -149,6 +150,7 @@ function Application() {
                 <WelcomeAuthPrompt />
                 <AuthModal />
                 <PaywallModal />
+                <FeedbackHost />
               </PlaceDrawerProvider>
             </EntitlementsProvider>
           </BrowserRouter>

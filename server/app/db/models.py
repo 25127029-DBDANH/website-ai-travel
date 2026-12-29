@@ -577,3 +577,29 @@ class AdminAuditLog(Base):
     target: Mapped[str | None] = mapped_column(String(200))
     meta: Mapped[str] = mapped_column(Text, default="{}", server_default="{}")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
+
+
+class Feedback(Base):
+    __tablename__ = "feedback"
+    __table_args__ = (
+        CheckConstraint("kind IN ('general','trip')"),
+        CheckConstraint("kind <> 'trip' OR rating IS NOT NULL"),
+        CheckConstraint("rating BETWEEN 1 AND 5"),
+        CheckConstraint("would_reuse IN ('yes','maybe','no')"),
+        CheckConstraint("status IN ('new','reviewed','resolved')"),
+        CheckConstraint("length(comment) <= 1000"),
+    )
+    id = Column(String(32), primary_key=True, default=_new_id)
+    created_at = Column(DateTime, nullable=False, default=utc_now)
+    kind = Column(String(10), nullable=False)
+    rating = Column(Integer)
+    issues = Column(Text, nullable=False)
+    would_reuse = Column(String(5))
+    comment = Column(String(1000), nullable=False)
+    trip_id = Column(ForeignKey("trips.id", ondelete="SET NULL"), unique=True)
+    page = Column(String(200))
+    lang = Column(String(16))
+    app_commit = Column(String(64))
+    user_id = Column(ForeignKey("users.id", ondelete="SET NULL"))
+    status = Column(String(10), nullable=False, default="new")
+    admin_note = Column(Text)

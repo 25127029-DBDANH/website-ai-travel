@@ -21,7 +21,7 @@ const SOURCE_PALETTE = [
   '#5C5046'  // vn-muted
 ];
 
-function ChartCard({ title, description, legend = null, readout = null, loading = false, children }) {
+export function ChartCard({ title, description, legend = null, readout = null, loading = false, children }) {
   return (
     <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">

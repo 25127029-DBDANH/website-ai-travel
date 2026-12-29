@@ -3046,8 +3046,692 @@ paths:
           content:
             application/json:
               schema: {}
+  /api/v1/admin/feedback:
+    get:
+      tags:
+      - admin
+      summary: List Feedback
+      operationId: list_feedback_api_v1_admin_feedback_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: rating
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 5
+            minimum: 1
+          - type: 'null'
+          title: Rating
+      - name: issue
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - closed_place
+            - wrong_price
+            - too_far
+            - bad_match
+            - slow
+            - other
+            type: string
+          - type: 'null'
+          title: Issue
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - new
+            - reviewed
+            - resolved
+            type: string
+          - type: 'null'
+          title: Status
+      - name: kind
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - general
+            - trip
+            type: string
+          - type: 'null'
+          title: Kind
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+          title: Page
+      - name: page_size
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          default: 20
+          title: Page Size
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminPage_FeedbackRecord_'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/feedback/summary:
+    get:
+      tags:
+      - admin
+      summary: Feedback Summary
+      operationId: feedback_summary_api_v1_admin_feedback_summary_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: rating
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 5
+            minimum: 1
+          - type: 'null'
+          title: Rating
+      - name: issue
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - closed_place
+            - wrong_price
+            - too_far
+            - bad_match
+            - slow
+            - other
+            type: string
+          - type: 'null'
+          title: Issue
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - new
+            - reviewed
+            - resolved
+            type: string
+          - type: 'null'
+          title: Status
+      - name: kind
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - general
+            - trip
+            type: string
+          - type: 'null'
+          title: Kind
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackSummary'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/feedback/{feedback_id}:
+    patch:
+      tags:
+      - admin
+      summary: Patch Feedback
+      operationId: patch_feedback_api_v1_admin_feedback__feedback_id__patch
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: feedback_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Feedback Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackPatch'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackUpdateResult'
+        '404':
+          description: NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/admin/export/feedback.csv:
+    get:
+      tags:
+      - admin
+      summary: Feedback Csv
+      operationId: feedback_csv_api_v1_admin_export_feedback_csv_get
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: rating
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: integer
+            maximum: 5
+            minimum: 1
+          - type: 'null'
+          title: Rating
+      - name: issue
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - closed_place
+            - wrong_price
+            - too_far
+            - bad_match
+            - slow
+            - other
+            type: string
+          - type: 'null'
+          title: Issue
+      - name: status
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - new
+            - reviewed
+            - resolved
+            type: string
+          - type: 'null'
+          title: Status
+      - name: kind
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum:
+            - general
+            - trip
+            type: string
+          - type: 'null'
+          title: Kind
+      - name: from
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: From
+      - name: to
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: date
+          - type: 'null'
+          title: To
+      - name: q
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      responses:
+        '200':
+          description: UTF-8 CSV with BOM, limited to 10,000 data rows. Formula prefixes
+            are escaped.
+          content:
+            text/csv:
+              schema:
+                type: string
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: attachment
+        '404':
+          description: NOT_FOUND
+          content:
+            text/csv:
+              schema:
+                $ref: '#/components/schemas/AdminNotFound'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/feedback:
+    post:
+      tags:
+      - feedback
+      summary: Submit Feedback
+      operationId: submit_feedback_api_v1_feedback_post
+      security:
+      - cookieAuth: []
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: x-session-id
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+          - type: 'null'
+          title: X-Session-Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackInput'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: string
+                title: Response Submit Feedback Api V1 Feedback Post
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
 components:
   schemas:
+    AdminPage_FeedbackRecord_:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/FeedbackRecord'
+          type: array
+          title: Items
+        total:
+          type: integer
+          title: Total
+        page:
+          type: integer
+          title: Page
+        page_size:
+          type: integer
+          title: Page Size
+      type: object
+      required:
+      - items
+      - total
+      - page
+      - page_size
+      title: AdminPage[FeedbackRecord]
+    FeedbackInput:
+      properties:
+        kind:
+          type: string
+          enum:
+          - general
+          - trip
+          title: Kind
+        rating:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Rating
+        issues:
+          items:
+            type: string
+            enum:
+            - closed_place
+            - wrong_price
+            - too_far
+            - bad_match
+            - slow
+            - other
+          type: array
+          maxItems: 6
+          title: Issues
+        would_reuse:
+          anyOf:
+          - type: string
+            enum:
+            - 'yes'
+            - maybe
+            - 'no'
+          - type: 'null'
+          title: Would Reuse
+        comment:
+          type: string
+          maxLength: 1000
+          title: Comment
+          default: ''
+        trip_id:
+          anyOf:
+          - type: string
+            maxLength: 32
+            minLength: 1
+          - type: 'null'
+          title: Trip Id
+        page:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Page
+        lang:
+          anyOf:
+          - type: string
+            maxLength: 16
+          - type: 'null'
+          title: Lang
+        app_commit:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: App Commit
+      type: object
+      required:
+      - kind
+      title: FeedbackInput
+    FeedbackPatch:
+      properties:
+        status:
+          anyOf:
+          - type: string
+            enum:
+            - new
+            - reviewed
+            - resolved
+          - type: 'null'
+          title: Status
+        admin_note:
+          anyOf:
+          - type: string
+            maxLength: 4000
+          - type: 'null'
+          title: Admin Note
+      type: object
+      title: FeedbackPatch
+    FeedbackRecord:
+      properties:
+        kind:
+          type: string
+          enum:
+          - general
+          - trip
+          title: Kind
+        rating:
+          anyOf:
+          - type: integer
+            maximum: 5.0
+            minimum: 1.0
+          - type: 'null'
+          title: Rating
+        issues:
+          items:
+            type: string
+            enum:
+            - closed_place
+            - wrong_price
+            - too_far
+            - bad_match
+            - slow
+            - other
+          type: array
+          maxItems: 6
+          title: Issues
+        would_reuse:
+          anyOf:
+          - type: string
+            enum:
+            - 'yes'
+            - maybe
+            - 'no'
+          - type: 'null'
+          title: Would Reuse
+        comment:
+          type: string
+          maxLength: 1000
+          title: Comment
+          default: ''
+        trip_id:
+          anyOf:
+          - type: string
+            maxLength: 32
+            minLength: 1
+          - type: 'null'
+          title: Trip Id
+        page:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Page
+        lang:
+          anyOf:
+          - type: string
+            maxLength: 16
+          - type: 'null'
+          title: Lang
+        app_commit:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: App Commit
+        id:
+          type: string
+          title: Id
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+        user_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: User Id
+        status:
+          type: string
+          enum:
+          - new
+          - reviewed
+          - resolved
+          title: Status
+        admin_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Admin Note
+      type: object
+      required:
+      - kind
+      - id
+      - created_at
+      - user_id
+      - status
+      - admin_note
+      title: FeedbackRecord
+    FeedbackSummary:
+      properties:
+        total:
+          type: integer
+          title: Total
+        average_rating:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Average Rating
+        distribution:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Distribution
+        reuse_rate:
+          anyOf:
+          - type: number
+          - type: 'null'
+          title: Reuse Rate
+          description: Yes responses divided by all non-empty reuse responses.
+        issues:
+          additionalProperties:
+            type: integer
+          type: object
+          title: Issues
+      type: object
+      required:
+      - total
+      - average_rating
+      - distribution
+      - reuse_rate
+      - issues
+      title: FeedbackSummary
+    FeedbackUpdateResult:
+      properties:
+        id:
+          type: string
+          title: Id
+        status:
+          type: string
+          enum:
+          - new
+          - reviewed
+          - resolved
+          title: Status
+        admin_note:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Admin Note
+      type: object
+      required:
+      - id
+      - status
+      - admin_note
+      title: FeedbackUpdateResult
     ActivitySlot:
       properties:
         day:

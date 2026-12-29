@@ -8,6 +8,7 @@ import {
   LogIn,
   LogOut,
   Map as MapIcon,
+  MessageSquareText,
   RotateCcw,
   Settings,
   ShieldCheck,
@@ -28,6 +29,7 @@ import {
   normalizePlanCode
 } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
+import { openFeedback } from '../lib/feedbackEntry.js';
 import {
   formatClockTime,
   MAP_TILE_PROVIDER_OPTIONS,
@@ -676,6 +678,21 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
             </div>
           </div>
         )}
+        <div className="quick-dialog-footer">
+          <button
+            type="button"
+            className="quick-action-btn"
+            aria-haspopup="dialog"
+            onClick={() => {
+              const target = returnFocus.current || trigger.current;
+              close();
+              openFeedback(target);
+            }}
+          >
+            <MessageSquareText size={16} aria-hidden="true" />
+            <span>{t('feedback.open')}</span>
+          </button>
+        </div>
       </dialog>
     </>
   );

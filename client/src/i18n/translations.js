@@ -341,6 +341,8 @@ export const translations = {
       'Ho Chi Minh City trip planner combining a local place catalog, AI route outlines, daily maps, and estimated ride fares.',
     'footer.rights': 'Web programming course project · HCMC',
     'footer.contact': 'Contact',
+    'feedback.open': 'Send feedback',
+    'feedback.loadError': 'Could not open the feedback form. Check your connection and try again.',
 
     'form.title': 'How many days are you in Saigon?',
     'form.subtitle':
@@ -1941,6 +1943,8 @@ export const translations = {
       'Ứng dụng lập lịch trình du lịch TP.HCM kết hợp danh mục địa điểm địa phương, gợi ý hướng đi từ AI, bản đồ từng ngày và ước tính cước xe.',
     'footer.rights': 'Đồ án lập trình web · TP.HCM',
     'footer.contact': 'Liên hệ',
+    'feedback.open': 'Góp ý',
+    'feedback.loadError': 'Chưa mở được form góp ý. Bạn kiểm tra mạng rồi bấm lại nhé.',
 
     'form.title': 'Bạn ở Sài Gòn mấy ngày?',
     'form.subtitle':

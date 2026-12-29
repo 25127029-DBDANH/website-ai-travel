@@ -399,6 +399,8 @@ export const zh = {
   'footer.note': '融合本地地点库、AI 路线构想、每日地图与预估车费的胡志明市智能行程助手。',
   'footer.rights': '网页编程课程项目 · 胡志明市',
   'footer.contact': '联系我们',
+  'feedback.open': '提意见',
+  'feedback.loadError': '无法打开意见表单，请检查网络后重试。',
   'form.title': '您打算在西贡玩几天？',
   'form.subtitle': '完成六个步骤，即刻生成逐日行程：时间安排、门票参考与每段预估车费。',
   'form.tab.form': '快捷表单',

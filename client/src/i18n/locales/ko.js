@@ -370,6 +370,8 @@ const ko = {
   "footer.note": "현지 장소 목록, AI 추천 경로, 일자별 지도와 예상 교통비를 한곳에서 확인하는 호찌민시 여행 플래너입니다.",
   "footer.rights": "웹 프로그래밍 과제 · 호찌민시",
   "footer.contact": "문의",
+  "feedback.open": "의견 보내기",
+  "feedback.loadError": "의견 양식을 열지 못했습니다. 연결을 확인하고 다시 시도해 주세요.",
   "form.title": "사이공에 며칠 머무르시나요?",
   "form.subtitle": "6단계 질문에 답하면 시간, 입장료, 구간별 예상 교통비를 담은 일정을 날짜별로 받아볼 수 있습니다.",
   "form.tab.form": "간편 입력",

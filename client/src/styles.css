@@ -909,6 +909,10 @@ details[open] .faq-pm::after {
 .quick-dialog-header {
   @apply flex shrink-0 items-center justify-between gap-3 border-b border-vn-rule bg-vn-paper-hi px-4 py-3;
 }
+.quick-dialog-footer {
+  @apply shrink-0 border-t border-vn-rule bg-vn-paper-hi px-4 py-3;
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
 .quick-dialog-heading {
   min-width: 0;
   flex: 1;
