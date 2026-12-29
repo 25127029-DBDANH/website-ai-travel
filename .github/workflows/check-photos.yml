@@ -2,13 +2,13 @@ name: Check catalog photos
 
 on:
   schedule:
-    - cron: "17 2 * * 1"
+    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       max_broken_places:
         description: "Maximum broken places allowed before failing"
         required: false
-        default: "200"
+        default: "40"
         type: string
 
 permissions:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   check-photos:
-    name: Weekly catalog photo rot scan
+    name: Daily catalog photo rot scan
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -32,13 +32,13 @@ jobs:
           cache-dependency-path: server/requirements.txt
       - name: Install HTTP client
         run: python -m pip install "httpx>=0.27,<1"
-      # Google links expire a few at a time and the UI already falls back, so alert on a
-      # mass failure only. Self-hosted files are checked on every PR by test_catalog_photo_rot.py.
+      # Google links are proactively refreshed daily; alert independently when broken
+      # places exceed 40 (e.g. if the local refresh host is powered off).
       - name: Scan catalog photo URLs
         env:
-          MAX_BROKEN_PLACES: ${{ inputs.max_broken_places || '200' }}
+          MAX_BROKEN_PLACES: ${{ inputs.max_broken_places || '40' }}
         run: |
-          threshold="${MAX_BROKEN_PLACES:-200}"
+          threshold="${MAX_BROKEN_PLACES:-40}"
           if [[ ! "$threshold" =~ ^[0-9]+$ ]]; then
             echo "Invalid max_broken_places: $threshold" >&2
             exit 2
