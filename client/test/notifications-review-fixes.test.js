@@ -171,8 +171,11 @@ test('repro [2]: local notifications are scoped per owner and cleared for the pr
 
 test('NotificationProvider swaps inbox + local list on owner change and wipes the old owner', () => {
   const provider = readSrc('context/NotificationContext.jsx');
-  assert.match(provider, /readLocalNotifications\(sessionStore\(\), ownerKey\)/);
+  assert.match(provider, /readCombinedLocalNotifications\(ownerKey\)/);
+  assert.match(provider, /clearLocalNotifications\(localStore\(\), previousOwner\.current\)/);
   assert.match(provider, /clearLocalNotifications\(sessionStore\(\), previousOwner\.current\)/);
+  // Only trip notes may outlive the tab; arrivals and reminders say where the person is.
+  assert.match(provider, /writeLocalNotifications\(localStore\(\), persistentLocalNotifications\(local\.items\), local\.owner\)/);
   assert.match(provider, /writeLocalNotifications\(sessionStore\(\), local\.items, local\.owner\)/);
   assert.match(provider, /previousStore\.current\.close\(\)/);
 });
