@@ -1,5 +1,6 @@
 import { cleanAnchorLabel, resolveCoords } from './externalApps.js';
 import { isValidSouthVnCoord } from './geoApi.js';
+import { legArrivesInRush } from './itineraryAdaptive.js';
 import { carsNeededForGroup, computeLegTransit } from './transitPricing.js';
 
 export const DAY_ANCHORS_STORAGE_PREFIX = 'saigon-guide-day-anchors-v1:';
@@ -382,7 +383,8 @@ export function applyDayAnchorsToItems(trip, items = [], resolvedAnchors = null)
       defaultMode,
       memberCount,
       isRaining,
-      isRushHour,
+      // T-264: only a leg inside 17:00-19:00 is slowed, like the legs between stops.
+      isRushHour: isRushHour && legArrivesInRush(firstStop),
       existingTransit: firstStop.transit_info
     });
     if (transitInfo) {
@@ -425,7 +427,7 @@ export function computeReturnLegs(trip, effectiveItems = [], resolvedAnchors = n
       defaultMode,
       memberCount,
       isRaining,
-      isRushHour
+      isRushHour: isRushHour && legArrivesInRush({ start_time: lastStop.end_time })
     });
     if (!transitInfo) continue;
     legs.push({

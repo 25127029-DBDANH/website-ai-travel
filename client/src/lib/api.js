@@ -3312,6 +3312,12 @@ export const api = {
     });
   },
 
+  // T-264: rain forecast for trip dates (T-266, max 31 days). No backend → no forecast.
+  getWeather: async ({ startDate, endDate }) => {
+    if (!isBackendEnabled()) return null;
+    return request('GET', `/api/v1/weather?start_date=${startDate}&end_date=${endDate}`);
+  },
+
   // Tối ưu chi phí: thay 1 điểm bằng điểm catalog cùng loại, rẻ hơn (tổng vé + di chuyển phải giảm)
   optimizeBudget: async (tripId, dayNumber, targetOrderIndex, replacement) => {
     const data = await getBackendTrip(tripId);

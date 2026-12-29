@@ -23,7 +23,8 @@ export default function TimelineItem({
   onOpenDetail,
   swapping = false,
   disabled = false,
-  priority = false
+  priority = false,
+  notice = null
 }) {
   const { lang, t } = useI18n();
   const prefCtx = usePreferences();
@@ -175,6 +176,7 @@ export default function TimelineItem({
             ) : null}
           </div>
         </div>
+        {notice}
       </article>
 
       <StopSwapModal item={item} swap={swap} swapping={swapping} />
