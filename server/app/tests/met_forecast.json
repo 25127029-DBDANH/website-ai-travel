@@ -1,0 +1,44 @@
+{
+  "properties": {
+    "meta": {
+      "updated_at": "2026-12-29T08:22:41Z"
+    },
+    "timeseries": [
+      {
+        "time": "2026-12-29T23:00:00Z",
+        "data": {
+          "next_1_hours": {
+            "details": {
+              "precipitation_amount": 0.0
+            }
+          },
+          "next_6_hours": {
+            "details": {
+              "precipitation_amount": 0.0
+            }
+          },
+          "instant": {
+            "details": {
+              "air_temperature": 24.2
+            }
+          }
+        }
+      },
+      {
+        "time": "2027-01-01T00:00:00Z",
+        "data": {
+          "next_6_hours": {
+            "details": {
+              "precipitation_amount": 0.0
+            }
+          },
+          "instant": {
+            "details": {
+              "air_temperature": 26.1
+            }
+          }
+        }
+      }
+    ]
+  }
+}
