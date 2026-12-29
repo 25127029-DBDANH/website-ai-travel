@@ -91,7 +91,8 @@ test('guest sees the bell, gets a trip notification, reads one and then all', as
     await expect(bell).toHaveAttribute('aria-label', /^Notifications, \d+\+? unread$/, {
       timeout: 30_000,
     });
-    expect(await unreadCount(bell)).toBeGreaterThanOrEqual(2);
+    // The on-device reminder shows first; the inbox count joins it when the request returns.
+    await expect.poll(() => unreadCount(bell), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   });
 
   await test.step('Open the panel and read one notification', async () => {
