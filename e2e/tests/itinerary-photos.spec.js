@@ -76,7 +76,8 @@ test('my trips replaces a dead saved cover with the current catalog photo', asyn
   await page.route(/lh3\.googleusercontent\.com\//, (route) =>
     route.request().url().includes('dead-cover')
       ? route.fulfill({ status: 403, body: '' })
-      : route.fulfill({ contentType: 'image/png', body: PNG }));
+      : route.fulfill({ contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600"/>' }));
   const card = (id, title, place, url) => ({ ...trip, id, title, cover_place_name: place, cover_photo: url,
     place_count: 3, total_estimated: 0, created_at: '2026-12-20T08:00:00Z' });
   await page.route('**/api/v1/trips/me', (route) => route.request().method() === 'OPTIONS'

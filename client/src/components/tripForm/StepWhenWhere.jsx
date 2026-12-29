@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn.js';
 import { formatTravelDate, joinDescribedBy } from '../../lib/dateTimeInput.js';
 import { dayHoursSummaryText, daysPatch, getInvalidScheduleDays, isValidTravelDate, LONG_TRIP_DAYS } from '../../lib/tripFormLogic.js';
 import { addDateDays, DAY_PRESETS, hcmcDate } from '../../lib/tripOptions.js';
-import { FieldError, HIGHLIGHT_RING, StepHeader, Stepper } from './controls.jsx';
+import { FieldError, StepHeader, Stepper } from './controls.jsx';
 import DistrictPicker from './DistrictPicker.jsx';
 import StartAddressField from './StartAddressField.jsx';
 import TypedDateTimeInput from './TypedDateTimeInput.jsx';
@@ -17,10 +17,9 @@ const CARD_BASE =
 const CARD_ON = 'border-vn-lacquer bg-vn-lacquer/10 text-vn-ink';
 const CARD_OFF = 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft';
 
-export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, lang = 'vi', highlighted, headingRef }) {
+export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, lang = 'vi', headingRef }) {
   const { limits } = useEntitlements();
   const maxDays = limits?.max_days ?? null;
-  const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
   const errorText = (field) => {
     const code = errors?.[field];
     if (!code) return '';
@@ -139,7 +138,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
         hint={t('form.step.when_where.hint')}
       />
 
-      <div className={cn('min-w-0', hl('days'))}>
+      <div className="min-w-0">
         <span id="trip-days-presets-label" className="label">
           {t('form.days.presetsLabel')} <span aria-hidden="true" className="text-rose-600">*</span>
         </span>
@@ -250,7 +249,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
       </div>
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <div className={cn('min-w-0', hl('travel_date'))}>
+        <div className="min-w-0">
           <div className="flex items-baseline justify-between gap-2">
             <label className="label" htmlFor="trip-travel-date">
               {t('form.travelDateLabel')} <span className="font-normal text-vn-muted">({t('common.optional')})</span>
@@ -302,7 +301,7 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
           )}
         </div>
 
-        <fieldset className={cn('min-w-0', (highlighted?.has('day_start') || highlighted?.has('day_end')) && HIGHLIGHT_RING)}>
+        <fieldset className="min-w-0">
           <div className="flex items-baseline justify-between gap-2">
             <legend className="label flex items-center gap-1.5">
               <Clock className="h-3.5 w-3.5 text-vn-muted" aria-hidden="true" />
@@ -490,12 +489,11 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
           lng={form.start_lng}
           lang={lang}
           error={errorText('start_location')}
-          highlighted={Boolean(highlighted?.has('start_location'))}
           onChange={onPatch}
           t={t}
         />
       </div>
-      <DistrictPicker rows={districtRows} highlighted={Boolean(highlighted?.has('districts'))} {...{ form, onPatch, errors, t, lang }} />
+      <DistrictPicker rows={districtRows} {...{ form, onPatch, errors, t, lang }} />
     </div>
   );
 }

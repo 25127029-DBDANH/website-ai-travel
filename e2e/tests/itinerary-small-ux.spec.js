@@ -45,11 +45,11 @@ test('quick-fill sentence only pre-fills: the wizard opens page 1 and Next walks
   await plan.locator('#trip-quickfill').fill('2 ngày ở Quận 1 với gia đình 4 người, 3 triệu, thích ăn uống và cà phê');
   await plan.getByRole('button', { name: 'Tự điền từ mô tả', exact: true }).click();
 
-  // Trang đầu của wizard (không nhảy tới "Ngân sách"): banner đã điền + ô điền sẵn được tô viền.
+  // Trang đầu của wizard (không nhảy tới "Ngân sách"): banner đã điền, ô điền sẵn không bị đóng khung xanh (GĐ 29/12).
   await expect(plan.getByRole('heading', { level: 3, name: 'Thời gian & điểm xuất phát', exact: true })).toBeVisible();
   await expect(plan.getByText(/đã nắm được và điền \d+ mục/)).toBeVisible();
   await expect(plan.getByRole('button', { name: '2N1Đ', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(plan.locator('.ring-emerald-300').first()).toBeVisible();
+  await expect(plan.locator('[class*="ring-emerald"]')).toHaveCount(0);
 
   const next = plan.getByRole('button', { name: 'Tiếp', exact: true });
   await next.click();

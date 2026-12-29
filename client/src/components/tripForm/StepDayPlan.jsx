@@ -42,7 +42,7 @@ import { countedDistrictsLabel, formatDistrictLabel } from '../../lib/landingDat
 import { applicableMealDays, isMealCustomized, mealPreference } from '../../lib/mealPlanning.js';
 import { dayLoad, selectedDistricts } from '../../lib/tripFormLogic.js';
 import OptionSelect from '../form/OptionSelect.jsx';
-import { FieldError, HIGHLIGHT_RING, StepHeader } from './controls.jsx';
+import { FieldError, StepHeader } from './controls.jsx';
 import { MealDetails, MealSwitch, mealSummaryText } from './StepMeals.jsx';
 
 // T-209: mỗi ô hoạt động là 1 nút mở danh sách (OptionSelect = listbox dùng chung của wizard).
@@ -293,7 +293,7 @@ function SessionRow({
   );
 }
 
-export default function StepDayPlan({ form, onPatch, errors, districtRows, t, lang, headingRef, availability, districtAvailability, highlighted }) {
+export default function StepDayPlan({ form, onPatch, errors, districtRows, t, lang, headingRef, availability, districtAvailability }) {
   const days = tripDays(form);
   const slots = formActivitySlots(form);
   const districts = selectedDistricts(form);
@@ -336,7 +336,7 @@ export default function StepDayPlan({ form, onPatch, errors, districtRows, t, la
       id="trip-day-plan"
       tabIndex={-1}
       aria-describedby={errorMessage ? 'trip-day-plan-error' : undefined}
-      className={cn('space-y-4 outline-none', highlighted?.has('activity_slots') && HIGHLIGHT_RING)}
+      className="space-y-4 outline-none"
     >
       <StepHeader headingRef={headingRef} title={t('form.step.day_plan.title')} hint={t('form.step.day_plan.hint')} />
 

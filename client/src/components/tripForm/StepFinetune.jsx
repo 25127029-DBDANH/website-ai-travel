@@ -6,7 +6,7 @@ import {
   MAX_MUST_VISIT
 } from '../../lib/tripFormLogic.js';
 import { isImeComposing, normalizePlaceResult } from '../../lib/tripWizardLogic.js';
-import { Accordion, FieldError, HIGHLIGHT_RING, OptionChips, StepHeader, ToggleOption } from './controls.jsx';
+import { Accordion, FieldError, OptionChips, StepHeader, ToggleOption } from './controls.jsx';
 
 // Nhóm nào chứa field lỗi thì tự mở, để focusFirstErrorField tìm được ô cần sửa.
 const SECTION_FIELDS = {
@@ -22,7 +22,6 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
   const [searchError, setSearchError] = useState(false);
   const [userToggled, setUserToggled] = useState({});
 
-  const hl = (key) => (highlighted?.has(key) ? HIGHLIGHT_RING : '');
   const errorText = (field) => (errors?.[field] ? t(`form.validation.${errors[field]}`) : '');
   const mustVisit = form.must_visit || [];
   const atLimit = mustVisit.length >= MAX_MUST_VISIT;
@@ -265,7 +264,6 @@ export default function StepFinetune({ form, onPatch, errors, t, highlighted, he
             values={FORM_DIETARY}
             value={form.dietary}
             multiple
-            highlighted={highlighted?.has('dietary')}
             onChange={(dietary) => onPatch({ dietary })}
             t={t}
           />
