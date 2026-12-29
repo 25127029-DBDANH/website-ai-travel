@@ -38,6 +38,7 @@ import {
   resolveAllDayAnchors,
   sanitizeDayAnchors
 } from '../lib/dayAnchors.js';
+import { useAddressedDayAnchors } from '../lib/anchorLabels.js';
 import { formatVnd } from '../lib/format.js';
 import {
   clampAnchorTransit,
@@ -282,10 +283,11 @@ export default function TripPage() {
   );
   const effectiveDayCount = Math.max(Number(trip?.days) || 1, maxItemDay);
 
-  const resolvedAnchors = useMemo(
+  const rawResolvedAnchors = useMemo(
     () => resolveAllDayAnchors(trip, dayAnchors, effectiveDayCount),
     [trip, dayAnchors, effectiveDayCount]
   );
+  const resolvedAnchors = useAddressedDayAnchors(rawResolvedAnchors);
 
   const effectiveItems = useMemo(
     () => applyDayAnchorsToItems(trip, items, resolvedAnchors),

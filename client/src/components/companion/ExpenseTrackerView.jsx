@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { cleanAnchorLabel } from '../../lib/anchorLabels.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
 import {
@@ -139,7 +140,7 @@ function buildPlannedExpenseRows(
         modeLabel = `${memberCount} × GrabBike`;
       }
 
-      const destName = leg.anchor?.label || t('trip.route.end');
+      const destName = cleanAnchorLabel(leg.anchor?.label) || t('trip.route.end');
       const transitName = isBike && memberCount > 1
         ? t('companion.expense.returnLegBikeGroup', {
             day: leg.day_number,

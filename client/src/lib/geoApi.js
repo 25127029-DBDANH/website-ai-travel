@@ -1,5 +1,6 @@
 import { localeTag } from '../i18n/localeTag.js';
 import { API_BASE } from './api.js';
+import { isCoordinateLabel } from './externalApps.js';
 
 export const SUPPORTED_CURRENCIES = Object.freeze([
   'VND',
@@ -175,7 +176,9 @@ export async function reverseAddress(
   }
 
   const data = await res.json();
-  if (!data || typeof data !== 'object' || !String(data.label || '').trim()) {
+  // When the server finds no address it answers 200 with the coordinates as the label.
+  // Travellers must never see those numbers, so that counts as "no address".
+  if (!data || typeof data !== 'object' || !String(data.label || '').trim() || isCoordinateLabel(data.label)) {
     return null;
   }
   return {

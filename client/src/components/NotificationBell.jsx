@@ -28,7 +28,13 @@ import { useFocusTrap } from '../hooks/useFocusTrap.js';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { cn } from '../lib/cn.js';
 import { translateApiError } from '../lib/errors.js';
-import { PAGE_SIZE, formatBadge, formatRelativeTime, groupNotifications } from '../lib/notifications.js';
+import {
+  PAGE_SIZE,
+  formatBadge,
+  formatRelativeTime,
+  groupNotifications,
+  localizeNotificationItem
+} from '../lib/notifications.js';
 
 const MOBILE_QUERY = '(max-width: 640px)';
 const PANEL_WIDTH = 380;
@@ -37,6 +43,7 @@ const EDGE_GAP = 12;
 const TYPE_ICONS = {
   trip_created: Sparkles,
   trip_fallback: AlertTriangle,
+  trip_warning: AlertTriangle,
   trip_upcoming: CalendarClock,
   trip_cloned: Copy,
   trip_claimed: Briefcase,
@@ -108,6 +115,8 @@ function AiStatusRow({ aiStatus, now, lang, t }) {
 function NotificationItem({ item, now, lang, t, onSelect }) {
   const Icon = TYPE_ICONS[item.type] || Bell;
   const time = formatRelativeTime(item.createdAt, now, lang, t('notifications.justNow'));
+  const { title, body } = localizeNotificationItem(item, lang);
+  const isWarning = item.type === 'trip_fallback' || item.type === 'trip_warning';
   return (
     <li>
       <button
@@ -122,17 +131,24 @@ function NotificationItem({ item, now, lang, t, onSelect }) {
           aria-hidden="true"
           className={cn(
             'mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full',
-            item.type === 'trip_fallback' ? 'bg-amber-100 text-amber-800' : 'bg-vn-paper-2 text-vn-ink-2'
+            isWarning ? 'bg-amber-100 text-amber-800' : 'bg-vn-paper-2 text-vn-ink-2'
           )}
         >
           <Icon className="h-4 w-4" />
         </span>
         <span className="min-w-0 flex-1">
           <span className={cn('block break-words text-sm text-vn-ink', item.read ? 'font-medium' : 'font-bold')}>
-            {item.title}
+            {title}
           </span>
-          {item.body ? (
-            <span className="mt-0.5 line-clamp-2 block break-words text-sm text-vn-ink-2">{item.body}</span>
+          {body ? (
+            <span
+              className={cn(
+                'mt-0.5 block break-words text-sm text-vn-ink-2',
+                item.type === 'trip_warning' ? 'whitespace-pre-line' : 'line-clamp-2'
+              )}
+            >
+              {body}
+            </span>
           ) : null}
           {time ? (
             <time dateTime={item.createdAt || undefined} className="mt-1 block text-xs text-vn-muted">

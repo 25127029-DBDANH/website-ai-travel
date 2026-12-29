@@ -1,6 +1,7 @@
 import { Compass, MapPin, RotateCcw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
+import { cleanAnchorLabel, useAddressedPoint } from '../../lib/anchorLabels.js';
 import { HCMC_QUICK_ANCHORS, isSameAnchorCoords } from '../../lib/dayAnchors.js';
 import { isValidSouthVnCoord } from '../../lib/geoApi.js';
 import Modal from '../Modal.jsx';
@@ -25,11 +26,23 @@ export default function DayAnchorModal({
   const [lat, setLat] = useState(null);
   const [lng, setLng] = useState(null);
   const [error, setError] = useState('');
+  const seededFor = useRef(null);
+  // A point without a name shows its street address as soon as the lookup answers.
+  const point = useMemo(() => ({ label, lat, lng }), [label, lat, lng]);
+  const address = useAddressedPoint(point).label;
 
+  // Seed once per opening: the anchors get a new identity whenever an address arrives, and
+  // that must not overwrite what the traveller is typing.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      seededFor.current = null;
+      return;
+    }
+    const key = `${mode}:${dayNumber}`;
+    if (seededFor.current === key) return;
+    seededFor.current = key;
     const seed = currentAnchor || (mode === 'start' ? dayStart : null);
-    setLabel(seed?.label ? String(seed.label) : '');
+    setLabel(cleanAnchorLabel(seed?.label));
     setLat(seed?.lat ?? null);
     setLng(seed?.lng ?? null);
     setError('');
@@ -37,7 +50,7 @@ export default function DayAnchorModal({
 
   const applyPreset = (preset) => {
     if (!preset) return;
-    setLabel(preset.label || '');
+    setLabel(cleanAnchorLabel(preset.label));
     setLat(preset.lat ?? null);
     setLng(preset.lng ?? null);
     setError('');
@@ -56,13 +69,9 @@ export default function DayAnchorModal({
       lat: 10.7769,
       lng: 106.7009
     };
-    const nextLat = isValidSouthVnCoord(lat, lng) ? Number(lat) : fallback.lat;
-    const nextLng = isValidSouthVnCoord(lat, lng) ? Number(lng) : fallback.lng;
-    setLat(nextLat);
-    setLng(nextLng);
-    if (!String(label || '').trim()) {
-      setLabel(fallback.label || `${nextLat.toFixed(4)}, ${nextLng.toFixed(4)}`);
-    }
+    setLat(isValidSouthVnCoord(lat, lng) ? Number(lat) : fallback.lat);
+    setLng(isValidSouthVnCoord(lat, lng) ? Number(lng) : fallback.lng);
+    if (!String(label || '').trim()) setLabel(cleanAnchorLabel(fallback.label));
     setError('');
   };
 
@@ -71,10 +80,8 @@ export default function DayAnchorModal({
       setError(t('trip.anchor.coordsRequired'));
       return;
     }
-    const nLat = Number(lat);
-    const nLng = Number(lng);
-    const trimmed = String(label || '').trim() || `${nLat.toFixed(4)}, ${nLng.toFixed(4)}`;
-    onSave?.({ label: trimmed, lat: nLat, lng: nLng });
+    // An empty label is fine: every screen looks the address up, or says "pinned spot".
+    onSave?.({ label: address, lat: Number(lat), lng: Number(lng) });
     onClose?.();
   };
 
@@ -207,7 +214,7 @@ export default function DayAnchorModal({
 
         <StartAddressField
           inputId={`day-anchor-${mode}-${dayNumber}`}
-          value={label}
+          value={address || (hasValidCoords ? t('trip.anchor.pinnedOnMap') : label)}
           lat={lat}
           lng={lng}
           lang={lang}

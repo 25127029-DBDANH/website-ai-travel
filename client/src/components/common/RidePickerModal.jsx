@@ -189,10 +189,20 @@ export default function RidePickerModal({
   const isDesktop = selectedPlan.kind === 'desktop';
 
   const directionsUrl = googleMapsDirectionsUrl({
+    origin: originStop
+      ? {
+          lat: originStop.latitude ?? originStop.lat,
+          lng: originStop.longitude ?? originStop.lng,
+          name: originStop.place_name || originStop.name,
+          address: originStop.address,
+          label: originStop.label
+        }
+      : undefined,
     lat: stop.latitude ?? stop.lat,
     lng: stop.longitude ?? stop.lng,
     name: stop.place_name || stop.name,
     address: stop.address,
+    label: stop.label,
     transportMode: effectiveMode
   });
 

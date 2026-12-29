@@ -122,7 +122,9 @@ export function clearDeviceData(local, session) {
         key === VEHICLE_KEY ||
         key === USER_TILE_PROVIDER_STORAGE_KEY ||
         key?.startsWith('hcmc_skip:') ||
-        key?.startsWith('hcmc_feedback:')
+        key?.startsWith('hcmc_feedback:') ||
+        key?.startsWith('hcmc_local_notifications_v1:') ||
+        key === 'hcmc_seen_trip_warnings_v1'
       ) {
         store.removeItem(key);
       }
