@@ -5073,10 +5073,6 @@ components:
             - yearly
           type: object
           title: Prices
-        max_members:
-          type: integer
-          minimum: 1.0
-          title: Max Members
         limits:
           $ref: '#/components/schemas/PlanLimits'
         features:
@@ -5088,7 +5084,6 @@ components:
       - name_en
       - tagline_vi
       - tagline_en
-      - max_members
       - limits
       - features
       title: PlanDefinition
@@ -5104,15 +5099,11 @@ components:
         offline:
           type: boolean
           title: Offline
-        group_trips:
-          type: boolean
-          title: Group Trips
       type: object
       required:
       - adaptive_rain_budget
       - pdf_export
       - offline
-      - group_trips
       title: PlanFeatures
       description: Boolean and quota feature flags enabled by a plan.
     PlanLimitErrorOut:

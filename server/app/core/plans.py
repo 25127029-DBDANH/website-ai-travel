@@ -39,7 +39,6 @@ class PlanFeatures(BaseModel):
     adaptive_rain_budget: bool
     pdf_export: bool
     offline: bool
-    group_trips: bool
 
 
 class PlanDefinition(BaseModel):
@@ -51,7 +50,6 @@ class PlanDefinition(BaseModel):
     tagline_vi: str = Field(min_length=1, max_length=240)
     tagline_en: str = Field(min_length=1, max_length=240)
     prices: dict[BillingCycle, PlanPrice] = Field(default_factory=dict)
-    max_members: int = Field(ge=1)
     limits: PlanLimits
     features: PlanFeatures
 

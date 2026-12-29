@@ -83,7 +83,7 @@
 - **Menu mở rộng (`⋯`):** Mở **Kỷ niệm ảnh (Photobook & Story Card)** xuất ảnh kỷ niệm từ album check-in, tạo/huỷ link **Chia sẻ `/s/:token`** ẩn thông tin riêng tư, và **Nhân bản** chuyến đi.
 
 ### 4.5. Gói cước, Thông báo & Admin CRM (`/admin/*`)
-- **Hạn mức & Gói cước:** Theo dõi quota tháng (`ai_trips_per_month`) ở server; gói **Đại Trà (Free)** miễn phí 30 chuyến/tháng cho mỗi tài khoản hoặc phiên khách, tối đa 90 chuyến/tháng cho mỗi IP khách, tối đa 7 ngày; gói **Chất lượng cao (Plus)** mở rộng tới 100 chuyến/tháng, 14 ngày và nhóm 6 người.
+- **Hạn mức & Gói cước:** Theo dõi quota tháng (`ai_trips_per_month`) ở server; gói **Đại Trà (Free)** miễn phí 30 chuyến/tháng cho mỗi tài khoản hoặc phiên khách, tối đa 90 chuyến/tháng cho mỗi IP khách, tối đa 7 ngày; gói **Chất lượng cao (Plus)** mở rộng tới 100 chuyến/tháng, tối đa 14 ngày mỗi chuyến.
 - **Cổng Admin CRM:** Tài khoản có email đã xác minh trong `ADMIN_EMAILS` được mở `/admin/*` gồm 8 màn hình theo dõi chỉ số tăng trưởng, người dùng, chuyến đi, đăng ký, thanh toán, lịch sử audit, phát thông báo broadcast và tải CSV (đã xử lý chống chèn công thức Excel).
 
 ---

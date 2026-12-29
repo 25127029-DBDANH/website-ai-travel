@@ -87,7 +87,6 @@ test('DEFAULT_PLANS defines exactly 2 plans (free, plus) synced with backend pla
   );
 
   const [free, plus] = DEFAULT_PLANS;
-  assert.equal(free.max_members, 1);
   assert.deepEqual(free.limits, {
     ai_trips_per_month: 30,
     max_days: 7,
@@ -97,9 +96,7 @@ test('DEFAULT_PLANS defines exactly 2 plans (free, plus) synced with backend pla
   });
   assert.equal(free.features.pdf_export, true);
   assert.equal(free.features.offline, true);
-  assert.equal(free.features.group_trips, false);
 
-  assert.equal(plus.max_members, 6);
   assert.deepEqual(plus.prices, {
     monthly: { amount_vnd: 99000, duration_days: 30 },
     yearly: { amount_vnd: 799000, duration_days: 365 }
@@ -110,7 +107,6 @@ test('DEFAULT_PLANS defines exactly 2 plans (free, plus) synced with backend pla
     swaps_per_trip: null,
     saved_trips: null
   });
-  assert.equal(plus.features.group_trips, true);
 });
 
 test('calcYearlySavings derives savings dynamically from plan prices', () => {
@@ -805,4 +801,21 @@ test('T-150: HTTP 403 MOCK_PAYMENT_DISABLED parses cleanly, translates in all 5 
   assert.ok(checkoutSrc.includes('to="/pricing"'));
   assert.ok(checkoutSrc.includes('setLoading(false)'));
   assert.ok(checkoutSrc.includes('setSubmitting(null)'));
+});
+
+test('plan data and billing copy advertise no group planning in all five locales', async () => {
+  const groupClaim = /group|members?|nhóm|thành viên|团队|团体|グループ|団体|공동|단체|그룹/i;
+  const catalog = JSON.parse(readFileSync(
+    new URL('../../server/app/core/data/plans.json', import.meta.url), 'utf8'
+  ));
+  for (const plans of [catalog.plans, DEFAULT_PLANS]) {
+    assert.doesNotMatch(JSON.stringify(plans), groupClaim);
+  }
+  for (const locale of ['vi', 'en', 'zh', 'ja', 'ko']) {
+    const dict = translations[locale] ?? (await import(`../src/i18n/locales/${locale}.js`)).default;
+    assert.ok(dict['billing.plan.plus.tagline'], locale);
+    for (const [key, value] of Object.entries(dict)) {
+      if (key.startsWith('billing.')) assert.doesNotMatch(value, groupClaim, `${locale} ${key}`);
+    }
+  }
 });

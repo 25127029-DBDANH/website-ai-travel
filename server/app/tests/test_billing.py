@@ -234,7 +234,6 @@ def test_default_plans_json_is_valid_and_contains_two_tiers() -> None:
     assert cfg.get("plus").prices["monthly"].amount_vnd == 99000
     assert cfg.get("plus").prices["yearly"].amount_vnd == 799000
     assert cfg.get("plus").prices["yearly"].duration_days == 365
-    assert cfg.get("plus").max_members == 6
     assert cfg.get("free").limits.ai_trips_per_month == 30
     assert cfg.get("free").limits.max_days == 7
     assert cfg.get("free").limits.swaps_per_trip is None
@@ -650,7 +649,6 @@ async def test_subscription_renewal_and_legacy_plan_compatibility(
     assert me.json()["plan"] == "plus"
     assert me.json()["subscription"]["expires_at"] == renewed["subscription"]["expires_at"]
     assert me.json()["limits"]["max_days"] == 14
-    assert me.json()["features"]["group_trips"] is True
 
 
 @pytest.mark.integration

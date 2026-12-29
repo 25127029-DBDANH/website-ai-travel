@@ -12,7 +12,6 @@ export const DEFAULT_PLANS = [
     tagline_vi: 'Lập lịch cá nhân đến 7 ngày, có PDF và chế độ ngoại tuyến',
     tagline_en: 'Plan personal trips up to 7 days with PDF export and offline access',
     prices: {},
-    max_members: 1,
     limits: {
       ai_trips_per_month: 30,
       max_days: 7,
@@ -23,16 +22,15 @@ export const DEFAULT_PLANS = [
     features: {
       adaptive_rain_budget: true,
       pdf_export: true,
-      offline: true,
-      group_trips: false
+      offline: true
     }
   },
   {
     code: 'plus',
     name_vi: 'Chất lượng cao',
     name_en: 'High Quality',
-    tagline_vi: 'Lập lịch nhóm tối đa 6 người, không giới hạn lưu và đổi điểm',
-    tagline_en: 'Group planning up to 6 members with unlimited saves and swaps',
+    tagline_vi: 'Tối đa 100 lịch trình AI/tháng, chuyến đến 14 ngày, đổi điểm và lưu không giới hạn',
+    tagline_en: 'Up to 100 AI trips/month, 14-day routes, unlimited swaps and saved trips',
     prices: {
       monthly: {
         amount_vnd: 99000,
@@ -43,7 +41,6 @@ export const DEFAULT_PLANS = [
         duration_days: 365
       }
     },
-    max_members: 6,
     limits: {
       ai_trips_per_month: 100,
       max_days: 14,
@@ -53,8 +50,7 @@ export const DEFAULT_PLANS = [
     features: {
       adaptive_rain_budget: true,
       pdf_export: true,
-      offline: true,
-      group_trips: true
+      offline: true
     }
   }
 ];
