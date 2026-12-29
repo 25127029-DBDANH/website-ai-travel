@@ -12,11 +12,12 @@ import {
   Wallet,
   X
 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import Modal from '../components/Modal.jsx';
+import { useStopPhoto } from '../components/itinerary/useStopPhoto.js';
 import PlacePhotoFallback from '../components/place/PlacePhotoFallback.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
@@ -25,7 +26,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { DEMO, Black } from '../demo.jsx';
-import { api, assetUrl } from '../lib/api.js';
+import { api } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatRelativeTime, formatVnd } from '../lib/format.js';
@@ -35,16 +36,17 @@ const BANNER_KEY = 'trips-guest-banner';
 
 function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate, onShare, onDelete, busy }) {
   const created = formatRelativeTime(lang, trip.created_at);
-  const cover = trip.cover_photo ? assetUrl(trip.cover_photo) : null;
-  const [coverFailed, setCoverFailed] = useState(false);
+  // Google photo links expire: a dead saved cover is replaced by the place's current catalog photo.
+  const cover = useStopPhoto(
+    useMemo(
+      () => ({ place_name: trip.cover_place_name, photo_url: trip.cover_photo }),
+      [trip.cover_place_name, trip.cover_photo]
+    )
+  );
   const menuButtonRef = useRef(null);
   const menuRef = useRef(null);
   const menuTabCloseRef = useRef(false);
   const [menuPosition, setMenuPosition] = useState(null);
-
-  useEffect(() => {
-    setCoverFailed(false);
-  }, [cover]);
 
   useEffect(() => {
     if (!menuOpen) return undefined;
@@ -113,15 +115,17 @@ function TripCard({ trip, lang, t, menuOpen, onToggleMenu, onRename, onDuplicate
   return (
     <article className="group relative flex h-full flex-col rounded-2xl border border-vn-rule bg-vn-paper-hi transition-[border-color,box-shadow] duration-200 ease-out-strong hover:border-vn-ink-2/60 hover:shadow-lift">
       <div className="relative h-32 shrink-0 overflow-hidden rounded-t-2xl bg-vn-paper-2 sm:h-36">
-        {cover && !coverFailed ? (
+        {cover.src ? (
           <img
-            src={cover}
+            src={cover.src}
+            srcSet={cover.srcSet || undefined}
+            sizes={cover.srcSet ? '(min-width: 640px) 400px, 100vw' : undefined}
             alt={trip.cover_place_name || ''}
             width="360"
             height="144"
             loading="lazy"
             decoding="async"
-            onError={() => setCoverFailed(true)}
+            onError={cover.onError}
             className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out-strong group-hover:scale-[1.03]"
           />
         ) : trip.cover_place_name ? (

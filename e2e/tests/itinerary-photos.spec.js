@@ -70,3 +70,42 @@ test('timeline keeps a photo when the saved snapshot is dead or empty', async ({
   // Only stops without a working photo hit the catalog; the healthy one costs no request.
   expect(detailRequests.sort()).toEqual(['dead', 'empty']);
 });
+
+test('my trips replaces a dead saved cover with the current catalog photo', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hcmc_lang', 'vi'));
+  await page.route(/lh3\.googleusercontent\.com\//, (route) =>
+    route.request().url().includes('dead-cover')
+      ? route.fulfill({ status: 403, body: '' })
+      : route.fulfill({ contentType: 'image/png', body: PNG }));
+  const card = (id, title, place, url) => ({ ...trip, id, title, cover_place_name: place, cover_photo: url,
+    place_count: 3, total_estimated: 0, created_at: '2026-12-20T08:00:00Z' });
+  await page.route('**/api/v1/trips/me', (route) => route.request().method() === 'OPTIONS'
+    ? route.fallback() : route.fulfill({ json: { trips: [
+      card('a', 'Trip dead', 'Quán Đã Đổi Link', photo('dead-cover')),
+      card('b', 'Trip empty', 'Quán Đã Đổi Link', null),
+      card('c', 'Trip fresh', 'Quán Còn Ảnh', photo('live-cover')),
+      card('d', 'Trip gone', 'Phở Không Còn', photo('dead-cover-2'))
+    ] } }));
+  const searches = [];
+  await page.route(/\/api\/v1\/places\/search/, (route) => {
+    if (route.request().method() === 'OPTIONS') return route.fallback();
+    const q = new URL(route.request().url()).searchParams.get('q');
+    searches.push(q);
+    return route.fulfill({ json: { results: [
+      // Never borrow a photo from a place that is only similar.
+      { id: 'x', name: 'Other', name_vi: 'Phở Không Còn Nữa', photo_url: photo('wrong-place') },
+      { id: 'y', name: 'Moved', name_vi: 'Quán Đã Đổi Link', photo_url: photo('catalog-cover') }
+    ], total: 2 } });
+  });
+
+  await page.goto('/trips');
+  const cover = (title) => page.locator('article').filter({ hasText: title }).locator('img');
+  await expect(cover('Trip dead')).toHaveAttribute('src', /catalog-cover=/);
+  await expect(cover('Trip empty')).toHaveAttribute('src', /catalog-cover=/);
+  await expect(cover('Trip fresh')).toHaveAttribute('src', /live-cover=/);
+  await expect(page.locator('article').filter({ hasText: 'Trip gone' }).locator('[data-photo-fallback="pho"]')).toBeVisible();
+  await expect(cover('Trip gone')).toHaveCount(0);
+  await expect.poll(() => cover('Trip dead').evaluate((img) => img.naturalWidth)).toBeGreaterThan(0);
+  // One shared lookup per place, none for a cover that still works.
+  expect(searches.sort()).toEqual(['Phở Không Còn', 'Quán Đã Đổi Link']);
+});
