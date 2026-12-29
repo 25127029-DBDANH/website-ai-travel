@@ -12,7 +12,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import is_usable_password
 from app.db.models import (
     AdminAuditLog,
-    Notification,
     Payment,
     Subscription,
     Trip,
@@ -20,10 +19,8 @@ from app.db.models import (
     User,
 )
 from app.schemas.admin import (
-    AdminBroadcast,
     AdminDay,
     AdminEvent,
-    AdminNotification,
     AdminOverview,
     AdminPage,
     AdminPayment,
@@ -39,7 +36,6 @@ from app.schemas.admin import (
     TripFilters,
     UserFilters,
 )
-from app.services.notification_service import create_notification
 from app.utils.time import utc_now
 
 
@@ -73,6 +69,8 @@ def users_query(filters: UserFilters):
         User.full_name,
         User.email_verified,
         User.is_active,
+        User.ban_reason,
+        User.banned_at,
         User.created_at,
         plan.label("plan_code"),
         trips.label("trip_count"),
@@ -316,33 +314,6 @@ async def user_detail(db: AsyncSession, admin: User, user_id: str):
         subscriptions=subs,
         usage=usage.mappings().all(),
         timeline=sorted(timeline, key=lambda event: event.at, reverse=True),
-    )
-
-
-def notifications_query():
-    return (
-        select(
-            Notification.id,
-            Notification.type,
-            Notification.title,
-            Notification.body,
-            Notification.link,
-            Notification.created_at,
-        )
-        .where(Notification.audience == "broadcast")
-        .order_by(Notification.created_at.desc(), Notification.id)
-    )
-
-
-async def broadcast(db: AsyncSession, admin: User, payload: AdminBroadcast):
-    notification = await create_notification(
-        db, type="admin_broadcast", audience="broadcast", **payload.model_dump()
-    )
-    if notification is None:
-        raise RuntimeError("Broadcast was not created")
-    record_audit(db, admin, "broadcast", notification.id)
-    return AdminNotification(
-        **{field: getattr(notification, field) for field in AdminNotification.model_fields}
     )
 
 

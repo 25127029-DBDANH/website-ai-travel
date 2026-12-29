@@ -17,38 +17,22 @@ CREATE TABLE cuisines (
 	FOREIGN KEY(parent_code) REFERENCES cuisines (code)
 );
 
-CREATE TABLE notifications (
+CREATE TABLE notification_sends (
 	id VARCHAR(32) NOT NULL, 
-	user_id VARCHAR(32), 
-	session_id VARCHAR(36), 
-	recipient_key VARCHAR(80) NOT NULL, 
-	audience VARCHAR(16) NOT NULL, 
-	type VARCHAR(48) NOT NULL, 
+	sender_id VARCHAR(32) NOT NULL, 
+	request_key VARCHAR(36) NOT NULL, 
+	fingerprint VARCHAR(64) NOT NULL, 
+	mode VARCHAR(10) NOT NULL, 
+	keyword VARCHAR(254), 
 	title VARCHAR(200) NOT NULL, 
 	body TEXT NOT NULL, 
 	link VARCHAR(500), 
-	meta TEXT NOT NULL, 
-	read_at TIMESTAMP WITHOUT TIME ZONE, 
+	recipient_count INTEGER NOT NULL, 
 	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
-	dedupe_key VARCHAR(160), 
+	deleted_at TIMESTAMP WITHOUT TIME ZONE, 
 	PRIMARY KEY (id), 
-	CONSTRAINT ck_notifications_audience CHECK (audience IN ('user', 'broadcast')), 
-	CONSTRAINT uq_notifications_recipient_dedupe UNIQUE (recipient_key, dedupe_key)
+	UNIQUE (sender_id, request_key)
 );
-
-CREATE INDEX ix_notifications_audience_created ON notifications (audience, created_at);
-
-CREATE INDEX ix_notifications_created_at ON notifications (created_at);
-
-CREATE INDEX ix_notifications_recipient_created ON notifications (recipient_key, created_at);
-
-CREATE INDEX ix_notifications_recipient_key ON notifications (recipient_key);
-
-CREATE INDEX ix_notifications_session_id ON notifications (session_id);
-
-CREATE INDEX ix_notifications_type ON notifications (type);
-
-CREATE INDEX ix_notifications_user_id ON notifications (user_id);
 
 CREATE TABLE place_exposures (
 	owner_key VARCHAR(64) NOT NULL, 
@@ -153,6 +137,8 @@ CREATE TABLE users (
 	recovery_code_hash TEXT, 
 	full_name VARCHAR(120), 
 	avatar_url TEXT, 
+	ban_reason VARCHAR(300), 
+	banned_at TIMESTAMP WITHOUT TIME ZONE, 
 	is_active BOOLEAN NOT NULL, 
 	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
 	updated_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
@@ -195,19 +181,42 @@ CREATE TABLE dishes (
 	FOREIGN KEY(cuisine_code) REFERENCES cuisines (code)
 );
 
-CREATE TABLE notification_reads (
+CREATE TABLE notifications (
 	id VARCHAR(32) NOT NULL, 
-	notification_id VARCHAR(32) NOT NULL, 
+	user_id VARCHAR(32), 
+	session_id VARCHAR(36), 
+	send_id VARCHAR(32), 
 	recipient_key VARCHAR(80) NOT NULL, 
-	read_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	audience VARCHAR(16) NOT NULL, 
+	type VARCHAR(48) NOT NULL, 
+	title VARCHAR(200) NOT NULL, 
+	body TEXT NOT NULL, 
+	link VARCHAR(500), 
+	meta TEXT NOT NULL, 
+	read_at TIMESTAMP WITHOUT TIME ZONE, 
+	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	dedupe_key VARCHAR(160), 
 	PRIMARY KEY (id), 
-	CONSTRAINT uq_notification_reads_notif_recipient UNIQUE (notification_id, recipient_key), 
-	FOREIGN KEY(notification_id) REFERENCES notifications (id) ON DELETE CASCADE
+	CONSTRAINT ck_notifications_audience CHECK (audience IN ('user', 'broadcast')), 
+	CONSTRAINT uq_notifications_recipient_dedupe UNIQUE (recipient_key, dedupe_key), 
+	FOREIGN KEY(send_id) REFERENCES notification_sends (id)
 );
 
-CREATE INDEX ix_notification_reads_notification_id ON notification_reads (notification_id);
+CREATE INDEX ix_notifications_audience_created ON notifications (audience, created_at);
 
-CREATE INDEX ix_notification_reads_recipient_key ON notification_reads (recipient_key);
+CREATE INDEX ix_notifications_created_at ON notifications (created_at);
+
+CREATE INDEX ix_notifications_recipient_created ON notifications (recipient_key, created_at);
+
+CREATE INDEX ix_notifications_recipient_key ON notifications (recipient_key);
+
+CREATE INDEX ix_notifications_send_id ON notifications (send_id);
+
+CREATE INDEX ix_notifications_session_id ON notifications (session_id);
+
+CREATE INDEX ix_notifications_type ON notifications (type);
+
+CREATE INDEX ix_notifications_user_id ON notifications (user_id);
 
 CREATE TABLE password_reset_tokens (
 	id VARCHAR(32) NOT NULL, 
@@ -321,6 +330,7 @@ CREATE TABLE feedback (
 	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
 	kind VARCHAR(10) NOT NULL, 
 	rating INTEGER, 
+	other_detail VARCHAR(300), 
 	issues TEXT NOT NULL, 
 	would_reuse VARCHAR(5), 
 	comment VARCHAR(1000) NOT NULL, 
@@ -342,6 +352,20 @@ CREATE TABLE feedback (
 	FOREIGN KEY(trip_id) REFERENCES trips (id) ON DELETE SET NULL, 
 	FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE SET NULL
 );
+
+CREATE TABLE notification_reads (
+	id VARCHAR(32) NOT NULL, 
+	notification_id VARCHAR(32) NOT NULL, 
+	recipient_key VARCHAR(80) NOT NULL, 
+	read_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
+	PRIMARY KEY (id), 
+	CONSTRAINT uq_notification_reads_notif_recipient UNIQUE (notification_id, recipient_key), 
+	FOREIGN KEY(notification_id) REFERENCES notifications (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_notification_reads_notification_id ON notification_reads (notification_id);
+
+CREATE INDEX ix_notification_reads_recipient_key ON notification_reads (recipient_key);
 
 CREATE TABLE place_dishes (
 	place_id VARCHAR(36) NOT NULL, 

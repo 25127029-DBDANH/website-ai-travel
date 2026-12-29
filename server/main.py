@@ -28,6 +28,7 @@ load_dotenv()
 from app.api.v1.api import api_router  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.core.csrf import CookieCSRFMiddleware  # noqa: E402
+from app.core.dependencies import AccountBanned  # noqa: E402
 from app.core.plans import load_plans_config  # noqa: E402
 from app.core.trip_migrations import upgrade_trip_ownership_schema  # noqa: E402
 from app.db.models import Place  # noqa: E402
@@ -232,6 +233,14 @@ async def plan_limit_reached_handler(request: Request, exc: PlanLimitReachedErro
     )
 
 
+async def account_banned_handler(request: Request, exc: AccountBanned):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "ban_reason": exc.reason},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
 async def integrity_error_handler(request: Request, exc: IntegrityError):
     logger.warning("%s", type(exc).__name__)
     return JSONResponse(status_code=409, content={"detail": "RESOURCE_CONFLICT"})
@@ -324,6 +333,7 @@ def create_app() -> FastAPI:
     application.include_router(api_router)
 
     application.add_exception_handler(PlanLimitReachedError, plan_limit_reached_handler)
+    application.add_exception_handler(AccountBanned, account_banned_handler)
     application.add_exception_handler(IntegrityError, integrity_error_handler)
     application.add_exception_handler(Exception, global_exception_handler)
 

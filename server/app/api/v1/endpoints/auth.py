@@ -40,6 +40,7 @@ from app.core.dependencies import (
     get_current_user_for_update,
     get_request_token,
     lock_user,
+    require_active,
 )
 from app.core.password_policy import RESERVED_USERNAMES, validate_password, validate_username
 from app.core.rate_limit import (
@@ -356,6 +357,7 @@ async def login(
 
     release_identity_attempt("login", normalized_name, stamp)
     clear_identity_attempts("login", normalized_name)
+    require_active(user)
     claimed_trips = await _claim_guest_trips(user, session_id, db)
     await db.commit()
     token = _user_token(user, response)
@@ -464,6 +466,7 @@ async def reset_with_recovery_code(
     if not valid or not stored:
         raise HTTPException(400, "AUTH_RECOVERY_INVALID")
 
+    require_active(user)
     release_attempt("recovery", name, ip, stamp)
     await _set_password(db, user, payload.new_password)
     new_code, user.recovery_code_hash = await run_bcrypt(generate_recovery_code)
@@ -628,7 +631,7 @@ async def forgot_password(
     if reserve_attempt("forgot", email, _client_ip(request), 3) is None:
         return success
     user = await lock_user(db, func.lower(User.email) == email, User.email_verified.is_(True))
-    if user is None or not user.has_password:
+    if user is None or not user.is_active or not user.has_password:
         return success
 
     token = secrets.token_urlsafe(32)
@@ -664,6 +667,7 @@ async def reset_with_token(payload: TokenResetRequest, db: AsyncSession = Depend
         or not hmac.compare_digest(digest, proof.token_hash)
     ):
         raise HTTPException(400, "AUTH_RESET_TOKEN_INVALID")
+    require_active(user)
     await _set_password(db, user, payload.new_password)
     await safe_create_notification(
         db,
@@ -753,6 +757,7 @@ async def google_login(
             await db.refresh(user)
             created = True
         else:
+            require_active(user)
             updated = False
             if not user.full_name and full_name:
                 user.full_name = full_name

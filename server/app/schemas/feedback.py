@@ -13,6 +13,7 @@ class FeedbackInput(BaseModel):
     rating: int | None = Field(None, ge=1, le=5, strict=True)
     issues: list[Issue] = Field(default_factory=list, max_length=6)
     would_reuse: Literal["yes", "maybe", "no"] | None = None
+    other_detail: str | None = Field(None, max_length=300)
     comment: str = Field("", max_length=1000)
     trip_id: str | None = Field(None, min_length=1, max_length=32)
     page: str | None = Field(None, max_length=200)
@@ -21,6 +22,8 @@ class FeedbackInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_trip(self):
+        if self.other_detail is not None and "other" not in self.issues:
+            raise ValueError("other_detail requires the other issue")
         if self.kind == "trip" and self.rating is None:
             raise ValueError("Trip feedback requires a rating")
         return self
