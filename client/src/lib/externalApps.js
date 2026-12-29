@@ -56,8 +56,88 @@ export function resolveCoords(lat, lng) {
   return { lat: validLat, lng: validLng };
 }
 
+const COORD_LABEL_RE = /^\s*\(?\s*([+-]?\d{1,2}(?:\.\d+)?)\s*(?:[,;]\s*|\s+)([+-]?\d{1,3}(?:\.\d+)?)\s*\)?\s*$/;
+
+export function isCoordinateLabel(value) {
+  if (typeof value !== 'string') return false;
+  const trimmed = value.trim();
+  if (!trimmed || (!trimmed.includes(',') && !trimmed.includes('.') && !trimmed.includes(';'))) {
+    return false;
+  }
+  const match = COORD_LABEL_RE.exec(trimmed);
+  if (!match) return false;
+  return resolveCoords(match[1], match[2]) !== null;
+}
+
+// Labels this app writes for a point without an address (trip.anchor.pinnedOnMap and
+// trip.anchor.currentLocationFallback, 5 languages). A test keeps them in sync with i18n.
+const UNNAMED_PIN_LABELS = new Set([
+  'điểm đã ghim trên bản đồ',
+  'pinned spot on the map',
+  '地图上已标记的位置',
+  '지도에 핀으로 지정한 위치',
+  '地図上でピン留めした地点',
+  'vị trí gps hiện tại',
+  'current gps location',
+  '当前 gps 位置',
+  '현재 gps 위치',
+  '現在のgps位置'
+]);
+
+const NON_GEOCODABLE_LABELS = new Set([
+  ...UNNAMED_PIN_LABELS,
+  'trung tâm tp. hồ chí minh',
+  'ho chi minh city center',
+  '胡志明市中心',
+  '호찌민 중심가',
+  'ホーチミン市中心部',
+  'điểm xuất phát',
+  'starting point',
+  '出发点',
+  '출발 지점',
+  '出発地点',
+  'điểm kết thúc ngày',
+  'end destination',
+  '当天终点',
+  '종료 지점',
+  '最終目的地',
+  'điểm xuất phát & quay về',
+  'start & return point',
+  '起点与返程终点',
+  '출발 및 복귀 지점',
+  '出発・帰着地点',
+  'tp. hồ chí minh',
+  'tp.hcm',
+  'ho chi minh city',
+  'hồ chí minh'
+]);
+
+// The saved name of a start/end point, or '' when it is not a name: a coordinate pair
+// (older trips) or our own "pinned spot" text, which may be in another language.
+export function cleanAnchorLabel(value) {
+  const trimmed = cleanText(value);
+  if (!trimmed || isCoordinateLabel(trimmed)) return '';
+  return UNNAMED_PIN_LABELS.has(trimmed.toLowerCase()) ? '' : trimmed;
+}
+
+export function isUsableMapsText(value) {
+  const trimmed = cleanText(value);
+  if (!trimmed || isCoordinateLabel(trimmed)) return false;
+  return !NON_GEOCODABLE_LABELS.has(trimmed.toLowerCase());
+}
+
 function buildTextQuery(name, address) {
-  return [cleanText(name), cleanText(address)].filter(Boolean).join(', ');
+  const cleanName = isUsableMapsText(name) ? cleanText(name) : '';
+  const cleanAddr = isUsableMapsText(address) ? cleanText(address) : '';
+  if (cleanName && cleanAddr) {
+    const lowerName = cleanName.toLowerCase();
+    const lowerAddr = cleanAddr.toLowerCase();
+    if (lowerAddr === lowerName || lowerAddr.startsWith(lowerName)) {
+      return cleanAddr;
+    }
+    return `${cleanName}, ${cleanAddr}`;
+  }
+  return cleanAddr || cleanName;
 }
 
 export function detectPlatform(userAgent = '', maxTouchPoints = 0) {
@@ -87,27 +167,120 @@ export function resolveTravelMode(transportMode) {
 }
 
 export const MAX_MAPS_WAYPOINTS = 3; // Mobile browsers support three intermediate stops.
+export const MAX_GOOGLE_MAPS_URL_LENGTH = 2048; // Official Google Maps URLs length limit.
 
-export function googleMapsDirectionsUrl({ lat, lng, name, address, transportMode, origin, waypoints = [] } = {}) {
-  const coords = resolveCoords(lat, lng);
-  const textQuery = buildTextQuery(name, address);
+const RAW_COORD_PARAM_RE = /^[+-]?\d+(?:\.\d+)?,[+-]?\d+(?:\.\d+)?$/;
 
-  let destination = '';
-  if (coords) {
-    destination = `${coords.lat},${coords.lng}`;
-  } else if (textQuery) {
-    destination = encodeURIComponent(textQuery);
-  } else {
-    return null;
+// "12 Lê Lợi" exists in many cities. Coordinates used to settle that; text needs the city.
+// The box is the urban core only, so a pin in Biên Hoà or Vũng Tàu is never relabelled.
+const CITY_MENTION_RE = /hồ chí minh|ho chi minh|hcm|sài gòn|saigon|việt nam|vietnam/i;
+
+function withCity(text, address, coords) {
+  if (!coords || CITY_MENTION_RE.test(address)) return text;
+  const inCore = coords.lat >= 10.6 && coords.lat <= 10.9 && coords.lng >= 106.55 && coords.lng <= 106.88;
+  return inCore ? `${text}, TP. Hồ Chí Minh` : text;
+}
+
+function encodeMapsParam(value) {
+  return RAW_COORD_PARAM_RE.test(value) ? value : encodeURIComponent(value);
+}
+
+function resolveDirectionsPoint(point, { forWaypoint = false, preferCoords = false } = {}) {
+  if (!point || typeof point !== 'object') return '';
+  const coords = resolveCoords(point.lat ?? point.latitude, point.lng ?? point.longitude);
+  const rawName = point.name ?? point.place_name ?? '';
+  const rawAddr = point.address || point.label || '';
+  const hasUsableAddr = isUsableMapsText(rawAddr);
+  const textQuery = buildTextQuery(rawName, rawAddr);
+
+  if (!preferCoords && (hasUsableAddr || (!coords && textQuery))) {
+    const fullText = withCity(textQuery, rawAddr, coords);
+    return forWaypoint ? fullText.replace(/\s*\|\s*/g, ', ') : fullText;
   }
+  if (coords) {
+    return `${coords.lat},${coords.lng}`;
+  }
+  return '';
+}
+
+function assembleDirectionsUrl(destValue, travelMode, originValue, viaValues) {
+  const extra =
+    (originValue ? `&origin=${encodeMapsParam(originValue)}` : '') +
+    (viaValues.length ? `&waypoints=${encodeURIComponent(viaValues.join('|'))}` : '');
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeMapsParam(destValue)}&travelmode=${travelMode}${extra}`;
+}
+
+function trimToMaxUrlLength(destValue, travelMode, originValue) {
+  let destChars = Array.from(destValue);
+  let originChars = originValue ? Array.from(originValue) : [];
+  let url = assembleDirectionsUrl(destChars.join(''), travelMode, originChars.join(''), []);
+  while (url.length > MAX_GOOGLE_MAPS_URL_LENGTH && originChars.length > 0) {
+    originChars = originChars.slice(0, Math.max(0, Math.floor(originChars.length * 0.75)));
+    url = assembleDirectionsUrl(destChars.join(''), travelMode, originChars.join(''), []);
+  }
+  while (url.length > MAX_GOOGLE_MAPS_URL_LENGTH && destChars.length > 1) {
+    destChars = destChars.slice(0, Math.max(1, Math.floor(destChars.length * 0.8)));
+    url = assembleDirectionsUrl(destChars.join(''), travelMode, originChars.join(''), []);
+  }
+  return url;
+}
+
+export function googleMapsDirectionsUrl({
+  lat,
+  lng,
+  latitude,
+  longitude,
+  name,
+  place_name,
+  address,
+  label,
+  transportMode,
+  origin,
+  waypoints = []
+} = {}) {
+  const destPoint = { lat: lat ?? latitude, lng: lng ?? longitude, name: name ?? place_name, address, label };
+  let destValue = resolveDirectionsPoint(destPoint);
+  if (!destValue) return null;
 
   const travelMode = resolveTravelMode(transportMode);
-  const start = resolveCoords(origin?.lat, origin?.lng);
-  const via = waypoints.map(point => resolveCoords(point.lat, point.lng)).filter(Boolean)
-    .slice(0, MAX_MAPS_WAYPOINTS).map(point => `${point.lat},${point.lng}`).join('|');
-  const extra = (start ? `&origin=${start.lat},${start.lng}` : '') +
-    (via ? `&waypoints=${encodeURIComponent(via)}` : '');
-  return `https://www.google.com/maps/dir/?api=1&destination=${destination}&travelmode=${travelMode}${extra}`;
+  let originValue = resolveDirectionsPoint(origin);
+  const cappedWaypoints = Array.isArray(waypoints)
+    ? waypoints
+        .filter((pt) => Boolean(resolveDirectionsPoint(pt, { forWaypoint: true })))
+        .slice(0, MAX_MAPS_WAYPOINTS)
+    : [];
+  let viaValues = cappedWaypoints.map((pt) => resolveDirectionsPoint(pt, { forWaypoint: true }));
+
+  let url = assembleDirectionsUrl(destValue, travelMode, originValue, viaValues);
+  if (url.length <= MAX_GOOGLE_MAPS_URL_LENGTH) return url;
+
+  // Step 1: compress waypoints that have coordinates before dropping any intermediate stop.
+  viaValues = cappedWaypoints.map((pt) =>
+    resolveDirectionsPoint(pt, { forWaypoint: true, preferCoords: true })
+  );
+  url = assembleDirectionsUrl(destValue, travelMode, originValue, viaValues);
+  if (url.length <= MAX_GOOGLE_MAPS_URL_LENGTH) return url;
+
+  // Step 2: drop trailing waypoints until within Google Maps' 2,048-char limit.
+  const trimmedVia = [...viaValues];
+  while (url.length > MAX_GOOGLE_MAPS_URL_LENGTH && trimmedVia.length > 0) {
+    trimmedVia.pop();
+    url = assembleDirectionsUrl(destValue, travelMode, originValue, trimmedVia);
+  }
+  if (url.length <= MAX_GOOGLE_MAPS_URL_LENGTH) return url;
+
+  // Step 3: fall back origin, then destination to coordinates when available.
+  const originCoord = resolveDirectionsPoint(origin, { preferCoords: true });
+  if (originCoord) originValue = originCoord;
+  url = assembleDirectionsUrl(destValue, travelMode, originValue, []);
+  if (url.length <= MAX_GOOGLE_MAPS_URL_LENGTH) return url;
+
+  const destCoord = resolveDirectionsPoint(destPoint, { preferCoords: true });
+  if (destCoord) destValue = destCoord;
+  url = assembleDirectionsUrl(destValue, travelMode, originValue, []);
+  if (url.length <= MAX_GOOGLE_MAPS_URL_LENGTH) return url;
+
+  return trimToMaxUrlLength(destValue, travelMode, originValue);
 }
 
 export function resolveGoogleMapsSourceUrl(url) {
@@ -212,7 +385,7 @@ export function rideAppLaunchPlan(appId, platform) {
 
 export function rideDestinationText(stop) {
   if (!stop || typeof stop !== 'object') return '';
-  const name = cleanText(stop.place_name || stop.nameVi || stop.name_vi || stop.name);
-  const address = cleanText(stop.address);
-  return [name, address].filter(Boolean).join(', ');
+  const name = stop.place_name || stop.nameVi || stop.name_vi || stop.name;
+  const address = stop.address ?? stop.label;
+  return buildTextQuery(name, address);
 }

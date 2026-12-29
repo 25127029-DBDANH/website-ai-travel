@@ -35,6 +35,10 @@ for (const source of ['osrm', 'straight', 'unavailable']) {
       ? route.fallback() : route.fulfill({ json: {
         id: 'market', name: 'Market', name_vi: 'Market', latitude: destination[0], longitude: destination[1]
       } }));
+    // The start point has no name. The server answers with the numbers when it finds no address,
+    // and only then does Google Maps get coordinates.
+    await page.route('**/geo/reverse**', route => route.request().method() === 'OPTIONS'
+      ? route.fallback() : route.fulfill({ json: { label: '10.77000, 106.69000', lat: origin[0], lng: origin[1] } }));
     let calls = 0;
     await page.route('**/geo/route', route => {
       if (route.request().method() === 'OPTIONS') return route.fallback();

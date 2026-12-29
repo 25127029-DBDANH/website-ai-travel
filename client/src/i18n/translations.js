@@ -127,7 +127,7 @@ export const translations = {
     'quick.reminderLead.30': '30 min',
     'quick.reminderLeadDisabledHint': 'Turn on “Trip reminders” above to choose how early to be reminded.',
     'quick.arrival': 'Check arrival by default',
-    'quick.arrivalHint': 'Checked on your device only — coordinates never leave your browser.',
+    'quick.arrivalHint': 'Checked on your device only — your location never leaves your browser.',
     'quick.mapProvider': 'Preferred map source',
     'quick.mapProvider.auto': 'Auto',
     'quick.mapProvider.autoDesc': 'Switches to a backup source if a map server is slow.',
@@ -200,6 +200,60 @@ export const translations = {
     'notifications.ai.degraded': '{model} is overloaded. New trips may use a backup plan.',
     'notifications.ai.quota': '{model} is out of quota for now. New trips use a backup plan.',
     'notifications.ai.since': 'Since {time}',
+    'notifications.tripWarning.title': 'Itinerary adjustments',
+    'notifications.tripWarning.titleNamed': 'Notes for “{title}”',
+    'trip.warning.session.morning': 'morning',
+    'trip.warning.session.afternoon': 'afternoon',
+    'trip.warning.session.evening': 'evening',
+    'trip.warning.meal.breakfast': 'breakfast',
+    'trip.warning.meal.lunch': 'lunch',
+    'trip.warning.meal.dinner': 'dinner',
+    'trip.warning.kind.any': 'flexible activity',
+    'trip.warning.kind.food': 'food',
+    'trip.warning.kind.sightseeing': 'sightseeing',
+    'trip.warning.kind.cafe': 'café',
+    'trip.warning.kind.dessert': 'snacks & dessert',
+    'trip.warning.kind.cinema': 'cinema',
+    'trip.warning.kind.shopping': 'shopping',
+    'trip.warning.kind.park': 'park',
+    'trip.warning.kind.fun': 'entertainment',
+    'trip.warning.kind.night': 'nightlife',
+    'trip.warning.budgetExceeded':
+      'Estimated total exceeds your group budget by {amount}. No suitable swaps were found to keep this full schedule under budget.',
+    'trip.warning.budgetFallback': 'Estimated costs exceed your selected budget.',
+    'trip.warning.districtExpanded':
+      'Expanded to {districts} because the selected districts didn’t have enough matching places.',
+    'trip.warning.districtExpandedFallback':
+      'Expanded to nearby districts because the selected areas didn’t have enough matching places.',
+    'trip.warning.districtBudget': 'Skipped {districts} to stay within your {amount} budget.',
+    'trip.warning.districtBudgetFallback': 'Skipped some districts to keep the itinerary within budget.',
+    'trip.warning.districtCoverage':
+      'Couldn’t fit stops in {districts} due to opening hours, meal times, and trip length.',
+    'trip.warning.districtCoverageFallback':
+      'Couldn’t include every selected district due to opening hours and trip duration.',
+    'trip.warning.slotSkippedHours':
+      'Day {day} ({session}): skipped {kind} because it falls outside the day’s hours.',
+    'trip.warning.slotSkippedClosed':
+      'Day {day} ({session}): skipped one slot because no matching place is open then.',
+    'trip.warning.slotSkippedFood': 'Day {day} ({session}): skipped the food activity slot.',
+    'trip.warning.slotSkippedFallback':
+      'Some activity slots were skipped due to opening hours or daily schedule bounds.',
+    'trip.warning.slotFallbackKind':
+      'Day {day} ({session}): no matching {kind} spot was available, so another activity was picked.',
+    'trip.warning.slotFallbackMoved':
+      'Day {day} ({session}): no matching spots left in {fromDistrict}, so moved to {toDistrict}.',
+    'trip.warning.slotFallbackGeneric':
+      'Some activity slots were switched to a nearby area or alternative activity type.',
+    'trip.warning.mealCuisine':
+      'Day {day} ({meal} in {district}): used a restaurant with a different cuisine than requested.',
+    'trip.warning.mealCuisineFallback':
+      'Some meals use a different cuisine than requested because no matching restaurant was open.',
+    'trip.warning.mealArea':
+      'Moved {meal} to a spot along the route after dropping {district} to stay on budget.',
+    'trip.warning.mealAreaFallback':
+      'Moved some meals to restaurants along your route to stay within budget.',
+    'trip.warning.genericFallback':
+      'A few itinerary details were adjusted to fit opening hours and your budget.',
     'nav.howItWorks': 'How it works',
     'nav.features': 'Features',
     'nav.plan': 'Plan a trip',
@@ -335,7 +389,7 @@ export const translations = {
     'curated.loading': 'Opening itinerary...',
 
     'landing.footer.body':
-      'Saigon trip plans for first-time visitors. Place data: {count} places across {districts}, with coordinates and hours checked. Ride fares are estimates; the ride app sets the real price.',
+      'Saigon trip plans for first-time visitors. Place data: {count} places across {districts}, with addresses and hours checked. Ride fares are estimates; the ride app sets the real price.',
     'landing.footer.switchLang': 'Tiếng Việt',
     'footer.note':
       'Ho Chi Minh City trip planner combining a local place catalog, AI route outlines, daily maps, and estimated ride fares.',
@@ -1110,8 +1164,7 @@ export const translations = {
     "trip.route.color.pink": "Pink",
     "trip.route.go": "Directions on Google Maps",
     "trip.route.day": "Open the whole day in Google Maps",
-    "trip.route.limit": "The link includes the first three stops along the way and the day’s final stop.",
-    "trip.route.hint": "Open Google Maps for live traffic and turn-by-turn directions. Return here to check in.",
+    "trip.route.limit": "first 3 stops in between",
     "trip.route.newTab": "opens in a new tab",
     "trip.route.self": "Self-drive · 0 ₫",
     "trip.route.end": "End destination",
@@ -1143,6 +1196,7 @@ export const translations = {
     "trip.anchor.presetQuickHubs": "Popular Ho Chi Minh City spots:",
     "trip.anchor.pinOnMapBtn": "Drop pin on map",
     "trip.anchor.pinFallbackLabel": "Ho Chi Minh City center",
+    "trip.anchor.pinnedOnMap": "Pinned spot on the map",
     "trip.anchor.resetDefaultBtn": "Reset to default",
     "trip.anchor.fieldStartLabel": "Departure address",
     "trip.anchor.fieldEndLabel": "Return / destination address",
@@ -1160,7 +1214,7 @@ export const translations = {
     'ride.googleMapsDirections': 'Google Maps directions',
     'ride.estimateLoading': 'Estimating fare & route...',
     'ride.estimateError': 'Could not load fare estimate right now. You can still open the ride app directly.',
-    'ride.estimateUnavailable': 'The previous stop has no coordinates, so we can’t estimate the fare for this leg.',
+    'ride.estimateUnavailable': 'The previous stop’s location isn’t set yet, so we can’t estimate the fare for this leg.',
     'ride.cheapestBadge': 'Cheapest',
     'ride.electricBadge': 'Electric',
     'ride.popularBadge': 'Popular',
@@ -1736,7 +1790,7 @@ export const translations = {
     'quick.reminderLead.30': '30 phút',
     'quick.reminderLeadDisabledHint': 'Bật “Nhắc lịch trong chuyến” ở trên để chỉnh thời gian nhắc trước.',
     'quick.arrival': 'Kiểm tra “đã đến nơi” mặc định',
-    'quick.arrivalHint': 'Chỉ kiểm tra trên máy bạn — tọa độ không gửi lên máy chủ.',
+    'quick.arrivalHint': 'Chỉ kiểm tra trên máy bạn — vị trí không gửi lên máy chủ.',
     'quick.mapProvider': 'Nguồn bản đồ ưa dùng',
     'quick.mapProvider.auto': 'Tự động',
     'quick.mapProvider.autoDesc': 'Tự chuyển nguồn dự phòng nếu máy chủ bản đồ chậm.',
@@ -1809,6 +1863,60 @@ export const translations = {
     'notifications.ai.degraded': '{model} đang quá tải. Lịch mới có thể dùng bản dự phòng.',
     'notifications.ai.quota': '{model} tạm hết lượt dùng. Lịch mới sẽ dùng bản dự phòng.',
     'notifications.ai.since': 'Bắt đầu {time}',
+    'notifications.tripWarning.title': 'Lưu ý về lịch trình',
+    'notifications.tripWarning.titleNamed': 'Lưu ý cho “{title}”',
+    'trip.warning.session.morning': 'sáng',
+    'trip.warning.session.afternoon': 'chiều',
+    'trip.warning.session.evening': 'tối',
+    'trip.warning.meal.breakfast': 'sáng',
+    'trip.warning.meal.lunch': 'trưa',
+    'trip.warning.meal.dinner': 'tối',
+    'trip.warning.kind.any': 'tự chọn',
+    'trip.warning.kind.food': 'ẩm thực',
+    'trip.warning.kind.sightseeing': 'tham quan',
+    'trip.warning.kind.cafe': 'cà phê',
+    'trip.warning.kind.dessert': 'ăn vặt, tráng miệng',
+    'trip.warning.kind.cinema': 'xem phim',
+    'trip.warning.kind.shopping': 'mua sắm',
+    'trip.warning.kind.park': 'công viên',
+    'trip.warning.kind.fun': 'vui chơi',
+    'trip.warning.kind.night': 'về đêm',
+    'trip.warning.budgetExceeded':
+      'Lịch trình ước tính vượt ngân sách nhóm {amount}. Chưa tìm được điểm thay thế phù hợp để giữ nguyên lịch trong ngân sách.',
+    'trip.warning.budgetFallback': 'Chi phí ước tính đang vượt ngân sách đã chọn.',
+    'trip.warning.districtExpanded':
+      'Đã mở rộng sang {districts} vì các quận đã chọn thiếu điểm phù hợp.',
+    'trip.warning.districtExpandedFallback':
+      'Đã mở rộng thêm sang quận lân cận do khu vực đã chọn thiếu điểm phù hợp.',
+    'trip.warning.districtBudget': 'Đã bỏ {districts} để giữ trong ngân sách {amount}.',
+    'trip.warning.districtBudgetFallback': 'Đã lược bớt một số quận để giữ lịch trình trong ngân sách.',
+    'trip.warning.districtCoverage':
+      'Chưa xếp được điểm ở {districts} vì thiếu điểm mở cửa phù hợp với giờ, bữa ăn và số ngày.',
+    'trip.warning.districtCoverageFallback':
+      'Chưa xếp đủ tất cả quận đã chọn do giới hạn giờ mở cửa và thời lượng chuyến đi.',
+    'trip.warning.slotSkippedHours':
+      'Ngày {day}, buổi {session}: bỏ hoạt động {kind} vì ngoài khung giờ của ngày.',
+    'trip.warning.slotSkippedClosed':
+      'Ngày {day}, buổi {session}: bỏ một khung vì không có điểm mở cửa phù hợp.',
+    'trip.warning.slotSkippedFood': 'Ngày {day}, buổi {session}: bỏ khung ẩm thực.',
+    'trip.warning.slotSkippedFallback':
+      'Một số khung hoạt động được lược bớt vì ngoài giờ mở cửa hoặc khung giờ trong ngày.',
+    'trip.warning.slotFallbackKind':
+      'Ngày {day}, buổi {session}: không có điểm {kind} phù hợp nên chọn hoạt động khác.',
+    'trip.warning.slotFallbackMoved':
+      'Ngày {day}, buổi {session}: {fromDistrict} không còn điểm phù hợp nên chuyển sang {toDistrict}.',
+    'trip.warning.slotFallbackGeneric':
+      'Một số khung hoạt động đã được đổi sang loại hoặc khu vực lân cận phù hợp hơn.',
+    'trip.warning.mealCuisine':
+      'Ngày {day}, bữa {meal} tại {district} dùng quán khác loại món đã chọn.',
+    'trip.warning.mealCuisineFallback':
+      'Một số bữa ăn dùng quán khác loại món đã chọn do thiếu quán mở cửa phù hợp.',
+    'trip.warning.mealArea':
+      'Bữa {meal} chuyển sang quán gần lộ trình vì đã bỏ {district} để giữ ngân sách.',
+    'trip.warning.mealAreaFallback':
+      'Một số bữa ăn được chuyển sang quán gần lộ trình để giữ trong ngân sách.',
+    'trip.warning.genericFallback':
+      'Một số chi tiết lịch trình đã được điều chỉnh để phù hợp giờ mở cửa và ngân sách.',
     'nav.howItWorks': 'Cách hoạt động',
     'nav.features': 'Tính năng',
     'nav.plan': 'Tạo lịch trình',
@@ -1944,7 +2052,7 @@ export const translations = {
     'curated.loading': 'Đang mở lịch trình...',
 
     'landing.footer.body':
-      'Lịch đi chơi TP.HCM cho người mới tới. Dữ liệu địa điểm: {count} điểm ở {districts}, có tọa độ và giờ mở cửa từng điểm. Giá xe là ước tính, giá thật theo app hãng xe.',
+      'Lịch đi chơi TP.HCM cho người mới tới. Dữ liệu địa điểm: {count} điểm ở {districts}, có địa chỉ và giờ mở cửa từng điểm. Giá xe là ước tính, giá thật theo app hãng xe.',
     'landing.footer.switchLang': 'English',
     'footer.note':
       'Ứng dụng lập lịch trình du lịch TP.HCM kết hợp danh mục địa điểm địa phương, gợi ý hướng đi từ AI, bản đồ từng ngày và ước tính cước xe.',
@@ -2723,8 +2831,7 @@ export const translations = {
     "trip.route.color.pink": "Hồng",
     "trip.route.go": "Dẫn đường bằng Google Maps",
     "trip.route.day": "Mở cả ngày trên Google Maps",
-    "trip.route.limit": "Liên kết gồm ba điểm trung gian đầu tiên và điểm đến cuối ngày.",
-    "trip.route.hint": "Mở Google Maps để xem giao thông trực tiếp và được dẫn đường từng ngã rẽ. Quay lại đây để check-in.",
+    "trip.route.limit": "3 điểm giữa đầu tiên",
     "trip.route.newTab": "mở trong thẻ mới",
     "trip.route.self": "Tự túc (xe riêng) · 0 đ",
     "trip.route.end": "Điểm kết thúc ngày",
@@ -2756,6 +2863,7 @@ export const translations = {
     "trip.anchor.presetQuickHubs": "Gợi ý điểm phổ biến tại TP.HCM:",
     "trip.anchor.pinOnMapBtn": "Ghim trực tiếp trên bản đồ",
     "trip.anchor.pinFallbackLabel": "Trung tâm TP. Hồ Chí Minh",
+    "trip.anchor.pinnedOnMap": "Điểm đã ghim trên bản đồ",
     "trip.anchor.resetDefaultBtn": "Khôi phục mặc định",
     "trip.anchor.fieldStartLabel": "Địa chỉ xuất phát",
     "trip.anchor.fieldEndLabel": "Địa chỉ quay về / khách sạn",
@@ -2773,7 +2881,7 @@ export const translations = {
     'ride.googleMapsDirections': 'Chỉ đường Google Maps',
     'ride.estimateLoading': 'Đang ước tính quãng đường & giá cước...',
     'ride.estimateError': 'Chưa lấy được giá ước tính lúc này. Bạn vẫn có thể mở thẳng ứng dụng gọi xe.',
-    'ride.estimateUnavailable': 'Chưa có tọa độ chặng trước nên chưa ước tính giá cho chặng này.',
+    'ride.estimateUnavailable': 'Chưa có vị trí điểm trước nên chưa ước tính giá cho chặng này.',
     'ride.cheapestBadge': 'Rẻ nhất',
     'ride.electricBadge': 'Xe điện',
     'ride.popularBadge': 'Phổ biến',
@@ -2785,7 +2893,7 @@ export const translations = {
     'ride.carsCount': '{cars} xe',
     'ride.carSummaryLine': 'Ô tô: ~{carFare} · Xe máy: ~{bikeFare}',
     'ride.rainModeTag': 'Phụ phí mưa 1.5x',
-    'ride.noOriginEstimateHint': 'Chưa có điểm xuất phát hoặc tọa độ GPS cho chặng này — mở ứng dụng gọi xe để xem giá thực tế từ vị trí hiện tại.',
+    'ride.noOriginEstimateHint': 'Chưa có điểm xuất phát hoặc định vị GPS cho chặng này — mở ứng dụng gọi xe để xem giá thực tế từ vị trí hiện tại.',
 
     'error.RATE_LIMITED': 'Bạn thao tác hơi nhanh! Vui lòng chờ một phút rồi thử lại.',
     'error.TRANSIT_RATE_LIMITED': 'Bạn ước tính cước quá nhanh! Vui lòng chờ một phút rồi thử lại.',

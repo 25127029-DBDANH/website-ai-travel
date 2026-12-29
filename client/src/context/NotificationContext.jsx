@@ -11,17 +11,25 @@ import {
 import { api, isBackendEnabled } from '../lib/api.js';
 import {
   POLL_INTERVAL_MS,
+  adoptPersistedNotifications,
+  buildTripWarningNotification,
   clearLocalNotifications,
   createServerInbox,
   findNewUnread,
+  localStorageKey,
+  localizeNotificationItem,
   markAllReadInList,
   markReadInList,
+  markTripWarningSeen,
   mergeNotifications,
+  persistentLocalNotifications,
   pushLocalNotification,
   readLocalNotifications,
+  readSeenTripWarnings,
   totalUnread,
   writeLocalNotifications
 } from '../lib/notifications.js';
+import { extractTripWarnings } from '../lib/tripWarnings.js';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import { useAuth } from './AuthContext.jsx';
 
@@ -40,8 +48,25 @@ function sessionStore() {
   }
 }
 
+function localStore() {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+// The persisted copy goes first: it has the latest read state from every tab.
+function readCombinedLocalNotifications(ownerKey) {
+  return mergeNotifications(
+    readLocalNotifications(localStore(), ownerKey),
+    readLocalNotifications(sessionStore(), ownerKey)
+  );
+}
+
 export function NotificationProvider({ children }) {
   const { user, loading: authLoading } = useAuth();
+  const { lang } = useI18n();
   const ownerKey = user?.id != null ? String(user.id) : 'guest';
   const backend = isBackendEnabled();
 
@@ -53,13 +78,13 @@ export function NotificationProvider({ children }) {
   }));
   const [local, setLocal] = useState(() => ({
     owner: ownerKey,
-    items: readLocalNotifications(sessionStore(), ownerKey)
+    items: readCombinedLocalNotifications(ownerKey)
   }));
   if (inbox.owner !== ownerKey) {
     setInbox({ owner: ownerKey, store: createServerInbox(api, { enabled: backend }) });
   }
   if (local.owner !== ownerKey) {
-    setLocal({ owner: ownerKey, items: readLocalNotifications(sessionStore(), ownerKey) });
+    setLocal({ owner: ownerKey, items: readCombinedLocalNotifications(ownerKey) });
   }
   const store = inbox.store;
   const server = useSyncExternalStore(store.subscribe, store.getState, store.getState);
@@ -67,6 +92,7 @@ export function NotificationProvider({ children }) {
 
   const lastFetchAt = useRef(0);
   const seenIds = useRef(null);
+  const notedTrips = useRef(new Set());
   const previousOwner = useRef(ownerKey);
   const previousStore = useRef(store);
 
@@ -76,6 +102,7 @@ export function NotificationProvider({ children }) {
     if (previousStore.current !== store) previousStore.current.close();
     previousStore.current = store;
     if (previousOwner.current !== ownerKey) {
+      clearLocalNotifications(localStore(), previousOwner.current);
       clearLocalNotifications(sessionStore(), previousOwner.current);
       previousOwner.current = ownerKey;
       seenIds.current = null;
@@ -121,6 +148,7 @@ export function NotificationProvider({ children }) {
   }, [backend, authLoading, refresh]);
 
   useEffect(() => {
+    writeLocalNotifications(localStore(), persistentLocalNotifications(local.items), local.owner);
     writeLocalNotifications(sessionStore(), local.items, local.owner);
   }, [local]);
 
@@ -134,9 +162,10 @@ export function NotificationProvider({ children }) {
     const fresh = findNewUnread(seenIds.current, items);
     seenIds.current = new Set(items.map((item) => item.id));
     if (fresh.length > 0) {
-      setAnnouncement({ id: fresh[0].id, title: fresh[0].title, count: fresh.length });
+      const localized = localizeNotificationItem(fresh[0], lang);
+      setAnnouncement({ id: fresh[0].id, title: localized.title, count: fresh.length });
     }
-  }, [items, status]);
+  }, [items, status, lang]);
 
   // Keeps the same state object when a helper returns the same list (no re-render, no write).
   const updateLocal = useCallback((change) => {
@@ -149,6 +178,41 @@ export function NotificationProvider({ children }) {
   const pushLocal = useCallback(
     (notification) => updateLocal((list) => pushLocalNotification(list, notification)),
     [updateLocal]
+  );
+
+  // Reading a trip note in one tab marks it read in the others, so none of them can write
+  // the unread copy back.
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key !== localStorageKey(ownerKey) || !event.newValue) return;
+      const persisted = readLocalNotifications(localStore(), ownerKey);
+      updateLocal((list) => adoptPersistedNotifications(list, persisted));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [ownerKey, updateLocal]);
+
+  const notifyTripWarnings = useCallback(
+    (trip) => {
+      // Until the session is known the owner is still "guest": wait, or the note would be
+      // filed under the wrong person.
+      if (authLoading) return;
+      const tripId = trip?.id != null ? String(trip.id).trim() : '';
+      if (!tripId || tripId === 'demo' || trip?.source === 'demo') return;
+      if (!extractTripWarnings(trip)) return;
+      const memoryKey = `${ownerKey}:${tripId}`;
+      if (notedTrips.current.has(memoryKey)) return;
+      notedTrips.current.add(memoryKey);
+      const item = buildTripWarningNotification(trip, lang);
+      if (!item) return;
+      const storage = localStore() || sessionStore();
+      const alreadyTold = readSeenTripWarnings(storage).has(tripId);
+      markTripWarningSeen(storage, tripId);
+      // Already told, but no longer in this person's bell (signed in since, or pushed out by
+      // newer items): the note comes back as read, so it can be found without a new alert.
+      updateLocal((list) => pushLocalNotification(list, alreadyTold ? { ...item, read: true } : item));
+    },
+    [authLoading, ownerKey, lang, updateLocal]
   );
 
   const markRead = useCallback(
@@ -181,7 +245,8 @@ export function NotificationProvider({ children }) {
       refresh,
       markRead,
       markAllRead,
-      pushLocal
+      pushLocal,
+      notifyTripWarnings
     }),
     [
       items,
@@ -196,7 +261,8 @@ export function NotificationProvider({ children }) {
       refresh,
       markRead,
       markAllRead,
-      pushLocal
+      pushLocal,
+      notifyTripWarnings
     ]
   );
 
@@ -211,6 +277,10 @@ export function useNotifications() {
   const context = useContext(NotificationContext);
   if (!context) throw new Error('useNotifications must be used inside NotificationProvider');
   return context;
+}
+
+export function useOptionalNotifications() {
+  return useContext(NotificationContext);
 }
 
 export function useAiModelLabel() {
