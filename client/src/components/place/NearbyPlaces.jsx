@@ -8,7 +8,7 @@ import {
   resolveCategoryKey,
   resolvePlacePhoto
 } from '../../lib/placeDetail.js';
-import CategoryTile from '../CategoryTile.jsx';
+import PlacePhotoFallback from './PlacePhotoFallback.jsx';
 
 function NearbyPlaceCard({ place, onSelect }) {
   const { lang, t } = useI18n();
@@ -29,15 +29,19 @@ function NearbyPlaceCard({ place, onSelect }) {
         <img
           src={photo}
           alt={displayName}
+          width="48"
+          height="48"
           loading="lazy"
           decoding="async"
           onError={() => setImgFailed(true)}
           className="h-12 w-12 shrink-0 rounded-lg bg-vn-paper-2 object-cover"
         />
       ) : (
-        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-vn-paper-2">
-          <CategoryTile category={categoryKey} size="sm" />
-        </div>
+        <PlacePhotoFallback
+          place={place}
+          variant="compact"
+          className="h-12 w-12 shrink-0 rounded-lg"
+        />
       )}
 
       <div className="min-w-0 flex-1">

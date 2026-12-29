@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
-import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl, resolveCoords } from '../../lib/externalApps.js';
 import { formatDayLabel, formatDistance, formatVnd } from '../../lib/format.js';
@@ -21,6 +20,8 @@ import { resolveEffectiveGoogleMapsMode } from '../../lib/itineraryAdaptive.js';
 import { formatStopUnitCost, stopDurationMinutes } from '../../lib/tripSummary.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import DayAnchorModal from '../itinerary/DayAnchorModal.jsx';
+import { useStopPhoto } from '../itinerary/useStopPhoto.js';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 import CheckinModal from './CheckinModal.jsx';
 import CompanionAlerts from './CompanionAlerts.jsx';
 
@@ -44,7 +45,7 @@ export default function LiveCompanionView({
   const [checkinModalStop, setCheckinModalStop] = useState(null);
   const [ridePickerStop, setRidePickerStop] = useState(null);
   const [anchorModalMode, setAnchorModalMode] = useState(null); // 'start' | 'end' | null
-  const [failedPhotoUrl, setFailedPhotoUrl] = useState(null);
+  const [failedCheckinPhoto, setFailedCheckinPhoto] = useState(null);
 
   const dayCount = Number(trip?.days) || 1;
   const dayItems = useMemo(() => {
@@ -94,8 +95,11 @@ export default function LiveCompanionView({
   }, [dayItems, ridePickerStop, activeStart, t]);
 
   const progressPercent = dayItems.length > 0 ? Math.round((visitedCount / dayItems.length) * 100) : 0;
-  const nextPhotoSrc = nextStop?.checkin_photo || (nextStop?.photo_url ? assetUrl(nextStop.photo_url) : null);
-  const showNextPhoto = Boolean(nextPhotoSrc && nextPhotoSrc !== failedPhotoUrl);
+  const checkinPhoto =
+    nextStop?.checkin_photo && nextStop.checkin_photo !== failedCheckinPhoto ? nextStop.checkin_photo : null;
+  // Same recovery as the timeline card: a dead link saved in an old trip falls back to the catalog photo.
+  const stopPhoto = useStopPhoto(checkinPhoto ? null : nextStop);
+  const nextPhotoSrc = checkinPhoto || stopPhoto.src;
 
   const getStopDirectionsUrl = (stop) => {
     if (!stop) return null;
@@ -232,24 +236,29 @@ export default function LiveCompanionView({
 
           <div className="grid gap-6 p-5 sm:grid-cols-[200px_minmax(0,1fr)] sm:p-6">
             <div className="relative h-48 w-full overflow-hidden rounded-xl bg-vn-paper-2 sm:h-full">
-              {showNextPhoto ? (
+              {nextPhotoSrc ? (
                 <img
+                  key={nextPhotoSrc}
                   src={nextPhotoSrc}
                   alt={nextStop.place_name}
+                  width="400"
+                  height="300"
                   loading="lazy"
                   decoding="async"
-                  onError={() => setFailedPhotoUrl(nextPhotoSrc)}
+                  onError={checkinPhoto ? () => setFailedCheckinPhoto(checkinPhoto) : stopPhoto.onError}
                   className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="grid h-full w-full place-items-center bg-vn-paper-2 text-vn-muted">
-                  <MapPin className="h-8 w-8" aria-hidden="true" />
-                </div>
+                <PlacePhotoFallback
+                  place={stopPhoto.catalogPlace ? { ...stopPhoto.catalogPlace, ...nextStop } : nextStop}
+                  variant="card"
+                  className="h-full w-full"
+                />
               )}
               <span className="absolute bottom-2 left-2 rounded-lg bg-vn-ink/85 px-2 py-0.5 text-[10px] font-bold text-white">
                 {nextStop.district}
               </span>
-              {nextStop.checkin_photo && (
+              {checkinPhoto && (
                 <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2 py-0.5 text-[10px] font-bold text-white">
                   <Camera className="h-3 w-3" aria-hidden="true" />
                   {t('companion.checkin.photoBadge')}

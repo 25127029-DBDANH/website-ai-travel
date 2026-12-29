@@ -48,6 +48,7 @@ export default function AdminUserDetailPage() {
   const activeTab = USER_TABS.includes(rawTab) ? rawTab : 'profile';
 
   const [data, setData] = useState(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [reloadSeq, setReloadSeq] = useState(0);
@@ -310,12 +311,13 @@ export default function AdminUserDetailPage() {
 
       <section className="rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-4">
-          {user.avatar_url ? (
+          {user.avatar_url && !avatarFailed ? (
             <img
               src={user.avatar_url}
               alt=""
               width="56"
               height="56"
+              onError={() => setAvatarFailed(true)}
               className="h-14 w-14 shrink-0 rounded-full border border-vn-rule object-cover"
             />
           ) : (

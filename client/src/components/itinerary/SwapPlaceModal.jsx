@@ -7,6 +7,7 @@ import { formatVnd } from '../../lib/format.js';
 import { assetUrl } from '../../lib/api.js';
 import { sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
 import Modal from '../Modal.jsx';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 
 export default function SwapPlaceModal({
   open,
@@ -19,6 +20,16 @@ export default function SwapPlaceModal({
   const { lang, t } = useI18n();
   const [activeTab, setActiveTab] = useState('catalog'); // 'catalog' | 'ai'
   const [customPrompt, setCustomPrompt] = useState('');
+  const [failedUrls, setFailedUrls] = useState(() => new Set());
+  const markFailed = (url) => {
+    if (!url) return;
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+  };
 
   const alternatives = useMemo(() => {
     if (!open || !targetItem) return [];
@@ -109,21 +120,31 @@ export default function SwapPlaceModal({
                 Chưa có điểm tương tự trong danh mục. Hãy thử nhập yêu cầu ở tab bên cạnh.
               </div>
             ) : (
-              alternatives.map((alt) => (
+              alternatives.map((alt) => {
+                const altPhoto = alt.photo_url ? assetUrl(sizedPhotoUrl(alt.photo_url, 240, 180)) : null;
+                const showAltPhoto = Boolean(altPhoto && !failedUrls.has(altPhoto));
+                return (
                 <div
                   key={alt.place_id || alt.place_name}
                   className="group relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-vn-rule bg-vn-paper-hi p-3 shadow-sm hover:border-vn-lacquer-soft hover:shadow-soft transition-[border-color,box-shadow]"
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    {alt.photo_url && (
+                    {showAltPhoto ? (
                       <img
-                        src={assetUrl(sizedPhotoUrl(alt.photo_url, 240, 180))}
+                        src={altPhoto}
                         alt={alt.place_name}
                         width="80"
                         height="64"
+                        onError={() => markFailed(altPhoto)}
                         className="h-16 w-20 shrink-0 rounded-xl object-cover border border-vn-rule/60"
                         loading="lazy"
                         decoding="async"
+                      />
+                    ) : (
+                      <PlacePhotoFallback
+                        place={alt}
+                        variant="compact"
+                        className="h-16 w-20 shrink-0 rounded-xl"
                       />
                     )}
                     <div className="min-w-0 flex-1">
@@ -165,7 +186,8 @@ export default function SwapPlaceModal({
                     Chọn điểm này
                   </button>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         ) : (

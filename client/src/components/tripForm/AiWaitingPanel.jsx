@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
 import { cn } from '../../lib/cn.js';
+import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 
 const PHASE_KEYS = ['form.wait.phase1', 'form.wait.phase2', 'form.wait.phase3'];
 
@@ -39,7 +40,18 @@ function useElapsedSeconds() {
 
 function PhotoStrip({ images, reducedMotion, t }) {
   const [index, setIndex] = useState(0);
+  const [failedSrcs, setFailedSrcs] = useState(() => new Set());
   const count = images.length;
+
+  const markFailed = (src) => {
+    if (!src) return;
+    setFailedSrcs((prev) => {
+      if (prev.has(src)) return prev;
+      const next = new Set(prev);
+      next.add(src);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (reducedMotion || count < 2) return undefined;
@@ -52,18 +64,25 @@ function PhotoStrip({ images, reducedMotion, t }) {
   if (reducedMotion) {
     return (
       <div className="grid grid-cols-3 gap-2" aria-label={t('form.wait.photosLabel')} role="group">
-        {images.slice(0, 3).map((image) => (
-          <img
-            key={image.src}
-            src={image.src}
-            alt={image.alt}
-            loading="lazy"
-            decoding="async"
-            width="240"
-            height="180"
-            className="aspect-[4/3] w-full rounded-xl bg-vn-paper-2 object-cover"
-          />
-        ))}
+        {images.slice(0, 3).map((image) =>
+          failedSrcs.has(image.src) ? (
+            <div key={image.src} className="aspect-[4/3] w-full overflow-hidden rounded-xl">
+              <PlacePhotoFallback place={{ name_vi: image.alt }} variant="compact" className="h-full w-full rounded-xl" />
+            </div>
+          ) : (
+            <img
+              key={image.src}
+              src={image.src}
+              alt={image.alt}
+              loading="lazy"
+              decoding="async"
+              width="240"
+              height="180"
+              onError={() => markFailed(image.src)}
+              className="aspect-[4/3] w-full rounded-xl bg-vn-paper-2 object-cover"
+            />
+          )
+        )}
       </div>
     );
   }
@@ -73,19 +92,29 @@ function PhotoStrip({ images, reducedMotion, t }) {
     <figure className="m-0" aria-label={t('form.wait.photosLabel')}>
       <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-vn-paper-2">
         <AnimatePresence initial={false}>
-          <motion.img
-            key={current.src}
-            src={current.src}
-            alt={current.alt}
-            decoding="async"
-            width="640"
-            height="360"
-            initial={{ opacity: 0, scale: 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ opacity: { duration: 0.5, ease: [0.23, 1, 0.32, 1] }, scale: { duration: 3, ease: 'linear' } }}
-            className="absolute inset-0 h-full w-full object-cover"
-          />
+          {failedSrcs.has(current.src) ? (
+            <PlacePhotoFallback
+              key={`fb-${current.src}`}
+              place={{ name_vi: current.alt }}
+              variant="hero"
+              className="absolute inset-0"
+            />
+          ) : (
+            <motion.img
+              key={current.src}
+              src={current.src}
+              alt={current.alt}
+              decoding="async"
+              width="640"
+              height="360"
+              onError={() => markFailed(current.src)}
+              initial={{ opacity: 0, scale: 1.04 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ opacity: { duration: 0.5, ease: [0.23, 1, 0.32, 1] }, scale: { duration: 3, ease: 'linear' } }}
+              className="absolute inset-0 h-full w-full object-cover"
+            />
+          )}
         </AnimatePresence>
       </div>
       <figcaption className="mt-1.5 flex items-center justify-between gap-2 text-xs text-vn-ink-2">

@@ -21,6 +21,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
   const noteInputId = useId();
   const fileErrorId = useId();
   const [photoData, setPhotoData] = useState(stop?.checkin_photo || null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [note, setNote] = useState(stop?.checkin_note || '');
   const [fileError, setFileError] = useState('');
   const [reading, setReading] = useState(false);
@@ -79,6 +80,7 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
       const dataUrl = await prepareCheckinPhoto(file);
       if (readSeqRef.current !== seq) return;
       pendingFocusRef.current = 'save';
+      setPreviewFailed(false);
       setPhotoData(dataUrl);
     } catch {
       if (readSeqRef.current !== seq) return;
@@ -143,11 +145,14 @@ export default function CheckinModal({ stop, readOnly = false, onConfirm, onClos
         </div>
 
         <div className="mt-4 space-y-4">
-          {photoData ? (
+          {photoData && !previewFailed ? (
             <div className="relative overflow-hidden rounded-2xl border border-emerald-300 bg-vn-paper-2">
               <img
                 src={photoData}
                 alt={t('checkin.photoAlt')}
+                width="400"
+                height="240"
+                onError={() => setPreviewFailed(true)}
                 className="max-h-60 w-full object-cover"
               />
               {!readOnly ? (

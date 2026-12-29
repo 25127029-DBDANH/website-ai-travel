@@ -257,13 +257,16 @@ class Place(Base):
                         if isinstance(raw_source_url, str) and raw_source_url.strip()
                         else None
                     )
-                    items.append(
-                        {
-                            "url": raw_url.strip(),
-                            "source": source,
-                            "source_url": source_url,
-                        }
-                    )
+                    item: dict[str, str | None] = {
+                        "url": raw_url.strip(),
+                        "source": source,
+                        "source_url": source_url,
+                    }
+                    for extra_key in ("author", "license", "license_url"):
+                        raw_val = entry.get(extra_key)
+                        if isinstance(raw_val, str) and raw_val.strip():
+                            item[extra_key] = raw_val.strip()
+                    items.append(item)
 
         if items:
             return items
