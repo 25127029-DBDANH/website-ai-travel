@@ -13,11 +13,11 @@ function ContactLinks() {
       <div className="mt-2 grid grid-cols-2 gap-2 lg:flex lg:flex-col lg:items-start lg:gap-1">
         <a href="mailto:phamgiah602@gmail.com" className={linkClass}>
           <Mail className={iconClass} aria-hidden="true" />
-          <span className="[overflow-wrap:anywhere]">group7@gmail.com</span>
+          <span className="[overflow-wrap:anywhere]">phamgiah602<wbr />@gmail.com</span>
         </a>
         <a href="tel:+840348940290" className={linkClass}>
           <Phone className={iconClass} aria-hidden="true" />
-          <span>(+84) 034xxxxxxx</span>
+          <span>0348 940 290</span>
         </a>
       </div>
     </div>
