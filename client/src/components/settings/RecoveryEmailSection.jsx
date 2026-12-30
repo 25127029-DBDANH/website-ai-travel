@@ -162,7 +162,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
   };
 
   return (
-    <div className="min-w-0 rounded-xl border border-vn-rule bg-vn-paper p-4">
+    <div className="min-w-0 rounded-xl border border-vn-rule bg-vn-paper p-4 max-[12em]:px-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <Mail className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
@@ -307,7 +307,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
         </form>
 
         {!user.has_password && googleReauthEmail ? (
-          <div className="grid gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5">
+          <div className="grid gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5 max-[12em]:px-2">
             <p className="text-sm font-medium text-vn-ink-2 [overflow-wrap:anywhere]">
               {t('settings.security.email.googlePrompt', { email: googleReauthEmail })}
             </p>
@@ -369,7 +369,7 @@ export default function RecoveryEmailSection({ user, updateUser, onVerified }) {
             aria-labelledby="settings-email-heading"
             onSubmit={handleVerifyEmail}
             onKeyDown={blockImeEnter}
-            className="grid gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+            className="grid gap-2.5 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5 max-[12em]:px-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
           >
             <div className="grid min-w-0 gap-1.5">
               <label htmlFor="settings-verify-code" className="label !mb-0">
