@@ -4,7 +4,7 @@ export const WELCOME_AUTH_SKIP_KEY = 'welcome_auth';
 
 export function excludesWelcome(pathname) {
   const path = pathname.toLowerCase().replace(/\/+$/, '');
-  return path.startsWith('/s/') || path === '/forgot-password' || path === '/reset-password';
+  return path === '/privacy' || path.startsWith('/s/') || path === '/forgot-password' || path === '/reset-password';
 }
 
 export function shouldWelcome({ pathname, user, loading, isAuthOpen }, options) {
