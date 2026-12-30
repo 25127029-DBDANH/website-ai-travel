@@ -367,7 +367,10 @@ export default function SettingsPage() {
   return (
     <div className="min-h-screen bg-vn-paper">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-6 sm:px-6 lg:px-8">
+      {/* Under 19em (a phone with text enlarged to 150-200%) long button labels wrap instead of
+          pushing the page sideways. 320px at the default text size is 20em, so it never applies there.
+          Under 12em (200%) the rem padding of the nested cards would leave no room for a word: trim it. */}
+      <main className="mx-auto w-full max-w-2xl px-4 pb-16 pt-6 sm:px-6 lg:px-8 max-[19em]:[&_:is(a,button)]:whitespace-normal max-[12em]:px-2 max-[12em]:[&>:is(section,form)]:px-2">
         {authLoading || (user && loading) ? (
           <div className="mt-16 flex items-center justify-center gap-2 text-sm font-medium text-vn-muted">
             <Loader2 className="h-5 w-5 animate-spin text-vn-lacquer-deep" />
@@ -447,7 +450,7 @@ export default function SettingsPage() {
                 </div>
                 <Link
                   to="/pricing"
-                  className="btn-lacquer !min-h-[44px] !px-4 !py-2 !text-xs"
+                  className="btn-lacquer !min-h-[44px] !px-4 !py-2 text-center !text-xs"
                 >
                   <span>{t('billing.settings.viewPlansCta')}</span>
                   <ArrowRight className="btn-lacquer-arrow h-3.5 w-3.5" aria-hidden="true" />
@@ -633,7 +636,7 @@ export default function SettingsPage() {
 
             <section className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <ShieldCheck className="h-4 w-4" />
                 </span>
                 <h2 className="font-display text-base font-bold text-vn-ink">
@@ -650,7 +653,7 @@ export default function SettingsPage() {
 
             <section className="mt-5 rounded-2xl border border-vn-rule bg-vn-paper-hi p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-vn-lacquer/10 text-vn-lacquer-deep">
                   <KeyRound className="h-4 w-4" />
                 </span>
                 <h2 className="font-display text-base font-bold text-vn-ink">
@@ -827,7 +830,7 @@ export default function SettingsPage() {
 
               <div className="mt-4 grid gap-5">
                 {/* Recovery code */}
-                <div className="rounded-xl border border-vn-rule bg-vn-paper p-4">
+                <div className="rounded-xl border border-vn-rule bg-vn-paper p-4 max-[12em]:px-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <h3
@@ -860,7 +863,7 @@ export default function SettingsPage() {
                           setRegenError('');
                           setRegenPassword('');
                         }}
-                        className="control-pill inline-flex shrink-0 items-center gap-1.5 !px-3.5 !py-1.5 text-xs font-semibold"
+                        className="control-pill inline-flex shrink-0 items-center max-[19em]:shrink gap-1.5 !px-3.5 !py-1.5 text-xs font-semibold"
                       >
                         <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                         {t('settings.security.recovery.regenerate')}
@@ -881,7 +884,7 @@ export default function SettingsPage() {
                           aria-labelledby="settings-recovery-heading"
                           onSubmit={handleRegenerateRecoveryCode}
                           onKeyDown={blockImeEnter}
-                          className="mt-3 grid gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5"
+                          className="mt-3 grid gap-3 rounded-xl border border-vn-rule bg-vn-paper-hi p-3.5 max-[12em]:px-2"
                         >
                           <p className="text-sm text-vn-ink-2">
                             {t('settings.security.recovery.passwordPrompt')}
@@ -991,7 +994,7 @@ export default function SettingsPage() {
 
             <section className="mt-5 rounded-2xl border border-rose-200 bg-vn-paper-hi p-5 sm:p-6">
               <div className="flex items-center gap-2.5">
-                <span className="grid h-8 w-8 place-items-center rounded-lg bg-rose-50 text-rose-600">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-600">
                   <Trash2 className="h-4 w-4" />
                 </span>
                 <h2 className="font-display text-base font-bold text-rose-700">
