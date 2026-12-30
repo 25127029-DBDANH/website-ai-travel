@@ -112,6 +112,7 @@ jobs:
         working-directory: client
         env:
           VITE_USE_BACKEND: "true"
+          VITE_GOOGLE_CLIENT_ID: "e2e-google-client.apps.googleusercontent.com"
           # T-227: no API origin in the bundle; vite preview proxies /api to 127.0.0.1:8000
           # (client/vite.config.js), so the session cookie is same-origin as in production.
         run: |
@@ -168,6 +169,7 @@ jobs:
         working-directory: e2e
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
+          VITE_GOOGLE_CLIENT_ID: "e2e-google-client.apps.googleusercontent.com"
           PLAYWRIGHT_HTML_OPEN: never
           PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/results.json
         run: npx playwright test --reporter=list,html,json

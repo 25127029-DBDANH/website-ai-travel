@@ -149,7 +149,7 @@ run_playwright() {
   fi
   # T-216/PR #140: a test that only passes on retry hid a real 404 (CI went red). Flaky = fail here.
   # T-220: spec gọi API trực tiếp đọc E2E_API_URL (mặc định :8000 = CI); preflight dùng cổng ngẫu nhiên.
-  CI=1 E2E_BASE_URL="$preview" E2E_API_URL="$api" in_dir e2e npx --no-install playwright test --fail-on-flaky-tests || {
+  CI=1 VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-e2e-google-client.apps.googleusercontent.com}" E2E_BASE_URL="$preview" E2E_API_URL="$api" in_dir e2e npx --no-install playwright test --fail-on-flaky-tests || {
     printf 'Báo cáo: %s/e2e/playwright-report/  |  Trace: %s/e2e/test-results/\n' "$root" "$root" >&2
     return 1
   }
@@ -169,7 +169,7 @@ if [[ "$mode" == --e2e ]]; then
   wait_low_load
   if step 'Cổng E2E' choose_ports &&
     step 'Backend E2E' start_backend &&
-    VITE_USE_BACKEND=true step 'Vite build E2E' build_client &&
+    VITE_USE_BACKEND=true VITE_GOOGLE_CLIENT_ID="${VITE_GOOGLE_CLIENT_ID:-e2e-google-client.apps.googleusercontent.com}" step 'Vite build E2E' build_client &&
     step 'Vite preview' start_preview; then
     step 'Playwright' run_playwright || :
   fi

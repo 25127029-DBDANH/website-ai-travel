@@ -5,7 +5,47 @@ export const TRIP_PHOTO_CACHE_NAME = 'hcmc-trip-photos-v1';
 export const FALLBACK_LS_KEY = 'saigon_guide_offline_fallback_v1';
 export const OFFLINE_SCOPE_KEY = 'hcmc_offline_scope';
 export const OFFLINE_PURGE_SIGNAL_KEY = 'hcmc_offline_purged_at';
+export const GCAL_STORAGE_PREFIX = 'hcmc_gcal_v1:';
 const LOCAL_BACKEND_CACHE_KEY = 'saigon-guide-local-data-v2';
+const sessionWipeCallbacks = new Set();
+
+export function registerSessionWipeCallback(callback) {
+  if (typeof callback !== 'function') return () => {};
+  sessionWipeCallbacks.add(callback);
+  return () => sessionWipeCallbacks.delete(callback);
+}
+
+function runSessionWipeCallbacks() {
+  for (const callback of sessionWipeCallbacks) {
+    try {
+      callback();
+    } catch {
+      // Ignore cleanup listener errors.
+    }
+  }
+}
+
+export function normalizeGoogleCalendarTripKey(tripId) {
+  const clean = tripId !== undefined && tripId !== null ? String(tripId).trim() : '';
+  return clean || 'draft';
+}
+
+export function hasStoredGoogleCalendar(tripId, store = safeStorage()) {
+  if (!store) return false;
+  try {
+    const raw = store.getItem(`${GCAL_STORAGE_PREFIX}${normalizeGoogleCalendarTripKey(tripId)}`);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(
+      parsed &&
+        typeof parsed.calendarId === 'string' &&
+        parsed.calendarId.trim() &&
+        parsed.completedOnce !== false
+    );
+  } catch {
+    return false;
+  }
+}
 
 function safeStorage() {
   try {
@@ -49,7 +89,8 @@ function scrubLegacyTripKeys(store, { clearLocalBackendCache = true } = {}) {
       if (
         key &&
         (key.startsWith('saigon-guide-adaptive-') ||
-          key.startsWith('saigon-guide-day-anchors-v1:'))
+          key.startsWith('saigon-guide-day-anchors-v1:') ||
+          key.startsWith(GCAL_STORAGE_PREFIX))
       ) {
         store.removeItem(key);
       }
@@ -117,6 +158,7 @@ export async function syncOfflineAuthUser(
 
     if (prevUserScope && prevUserScope !== nextScope) {
       scrubLegacyTripKeys(store, { clearLocalBackendCache });
+      runSessionWipeCallbacks();
       notifyServiceWorkerClearPhotos();
       signalOtherTabsPurge(store);
       if (storeMod) await storeMod.purgeOfflineTripsExceptScope(nextScope);
@@ -153,6 +195,7 @@ export async function wipeOfflineUserSession({ clearLocalBackendCache = true } =
     // Ignore storage errors.
   }
   scrubLegacyTripKeys(store, { clearLocalBackendCache });
+  runSessionWipeCallbacks();
   notifyServiceWorkerClearPhotos();
   signalOtherTabsPurge(store);
 

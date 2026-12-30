@@ -166,14 +166,16 @@ test('generateIcsContent falls back to tomorrow when trip has no valid travel_da
   assert.match(ics, new RegExp(`DTSTART(?:;TZID=Asia\\/Ho_Chi_Minh)?:${expectedDay1}T083000`));
 });
 
-test('ItineraryPanel Google Calendar action downloads ICS + opens Google Calendar import page (T-215 #5)', () => {
+test('ItineraryPanel Export modal uses direct Google Calendar sync and removes legacy import-page redirect (T-272)', () => {
   const src = readFileSync(
     new URL('../src/components/itinerary/ItineraryPanel.jsx', import.meta.url),
     'utf8'
   );
 
-  assert.match(src, /https:\/\/calendar\.google\.com\/calendar\/r\/settings\/export/);
-  assert.match(src, /href=\{GOOGLE_CALENDAR_IMPORT_URL\}/);
+  assert.doesNotMatch(src, /GOOGLE_CALENDAR_IMPORT_URL/);
+  assert.doesNotMatch(src, /handleGoogleCalendarImport/);
+  assert.doesNotMatch(src, /calendar\/r\/settings\/export/);
+  assert.match(src, /import\('\.\.\/\.\.\/lib\/googleCalendar\.js'\)/);
   assert.match(src, /calendarNoDateNotice/);
   assert.doesNotMatch(
     src,

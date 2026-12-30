@@ -237,7 +237,16 @@ test('T-227: client source never writes the JWT to storage nor builds a Bearer h
     assert.equal(/setItem\(\s*(LEGACY_TOKEN_KEY|['"]hcmc_auth_token['"])/.test(src), false, `${file} stores the JWT`);
     if (/Bearer \$\{/.test(src)) bearer.push(file);
   }
-  assert.deepEqual(bearer.map((f) => f.slice(srcDir.length)), ['lib/api.js']);
+  assert.deepEqual(
+    bearer.map((f) => f.slice(srcDir.length)).sort(),
+    ['lib/api.js', 'lib/googleCalendar.js']
+  );
   const apiSrc = readFileSync(join(srcDir, 'lib/api.js'), 'utf8');
-  assert.equal(apiSrc.match(/Bearer \$\{/g).length, 1, 'only upgradeSession sends Bearer');
+  assert.equal(apiSrc.match(/Bearer \$\{/g).length, 1, 'only upgradeSession sends Bearer to our backend');
+  const gcalSrc = readFileSync(join(srcDir, 'lib/googleCalendar.js'), 'utf8');
+  assert.equal(gcalSrc.match(/Bearer \$\{/g).length, 1, 'googleCalendar sends Bearer only to Google Calendar API');
+  assert.ok(
+    gcalSrc.includes("url.startsWith('https://www.googleapis.com/calendar/v3/')"),
+    'googleCalendar must pin Bearer header strictly to https://www.googleapis.com/calendar/v3/'
+  );
 });

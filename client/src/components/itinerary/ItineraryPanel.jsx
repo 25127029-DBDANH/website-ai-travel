@@ -35,6 +35,9 @@ import { api, downloadIcsFile, resolveTripStartDate } from '../../lib/api.js';
 import { isSameAnchorCoords, legCostForGroup } from '../../lib/dayAnchors.js';
 import { googleMapsDirectionsUrl, MAX_MAPS_WAYPOINTS, resolveCoords } from '../../lib/externalApps.js';
 import { geoApi, isValidSouthVnCoord } from '../../lib/geoApi.js';
+import { hasGoogleSignIn } from '../../lib/google.js';
+import { detectInAppBrowser } from '../../lib/inAppBrowser.js';
+import { hasStoredGoogleCalendar } from '../../lib/offlineScope.js';
 import { dayRouteKey, fetchDayRoute } from '../../lib/routeApi.js';
 import { cn } from '../../lib/cn.js';
 import { formatDayLabel, formatVnd } from '../../lib/format.js';
@@ -76,6 +79,9 @@ import { getStopPinTone, legBadgeLabel, resolveDayLegStatuses, ROUTE_STATE_COLOR
 import TransitConnector from './TransitConnector.jsx';
 
 const TripMap = lazy(() => import('./TripMap.jsx'));
+const InAppPrintHelpModal = lazy(() =>
+  import('../print/InAppPrintHelpModal.jsx').catch(() => ({ default: () => null }))
+);
 
 const ROUTE_EASE = [0.23, 1, 0.32, 1];
 
@@ -92,8 +98,6 @@ const ROUTE_STOP = {
     transition: { duration: 0.34, delay: 0.14 + Math.min(index, 5) * 0.06, ease: ROUTE_EASE }
   })
 };
-
-const GOOGLE_CALENDAR_IMPORT_URL = 'https://calendar.google.com/calendar/r/settings/export';
 
 export default function ItineraryPanel({
   trip,
@@ -211,7 +215,53 @@ export default function ItineraryPanel({
   const [showCalendarModal, setShowCalendarModal] = useState(false);
   const [showChecklistModal, setShowChecklistModal] = useState(false);
   const [calendarFeedback, setCalendarFeedback] = useState(null);
-  const [calendarBusy, setCalendarBusy] = useState(false);
+  const [icsBusy, setIcsBusy] = useState(false);
+  const [googleSyncing, setGoogleSyncing] = useState(false);
+  const [googleScriptState, setGoogleScriptState] = useState('idle');
+  const [googleSyncTick, setGoogleSyncTick] = useState(0);
+  const [inAppCalendarCap, setInAppCalendarCap] = useState(null);
+  const googleCalModuleRef = useRef(null);
+  const googleClickLockRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showCalendarModal || !hasGoogleSignIn) return undefined;
+    setGoogleSyncTick((v) => v + 1);
+    const inApp = detectInAppBrowser();
+    if (inApp.isInApp) {
+      setGoogleScriptState('ready');
+      return undefined;
+    }
+    if (googleCalModuleRef.current && globalThis.window?.google?.accounts?.oauth2?.initTokenClient) {
+      setGoogleScriptState('ready');
+      return undefined;
+    }
+    let active = true;
+    setGoogleScriptState('loading');
+    import('../../lib/googleCalendar.js')
+      .then(async (mod) => {
+        googleCalModuleRef.current = mod;
+        await mod.prepareGoogleCalendarAuth();
+        if (active && mountedRef.current) {
+          setGoogleScriptState('ready');
+        }
+      })
+      .catch(() => {
+        if (active && mountedRef.current) {
+          setGoogleScriptState('error');
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [showCalendarModal, trip?.id]);
   // T-218: nothing is packed until the traveller ticks it; the trip page stores the list.
   const [localPackedItems, setLocalPackedItems] = useState([]);
   const checkedItems = Array.isArray(packedItems) ? packedItems : localPackedItems;
@@ -723,36 +773,145 @@ export default function ItineraryPanel({
 
   const calendarStartDate = resolveTripStartDate(trip);
   const canExportCalendar = items.length > 0 || Boolean(trip?.id);
+  const hasGoogleCalendarSynced = useMemo(
+    () => (googleSyncTick >= 0 ? hasStoredGoogleCalendar(trip?.id) : false),
+    [trip?.id, googleSyncTick]
+  );
+
+  // `idle` lasts for the first frame only; a click there would open Google's window too late for Safari.
+  const googlePreparing = googleScriptState === 'idle' || googleScriptState === 'loading';
 
   const handleTriggerIcsDownload = async () => {
-    if (calendarBusy || !canExportCalendar) return;
-    setCalendarBusy(true);
+    if (icsBusy || !canExportCalendar) return;
+    setIcsBusy(true);
     setCalendarFeedback(null);
     try {
       await downloadIcsFile(trip, items);
-      setCalendarFeedback('ics');
+      if (mountedRef.current) setCalendarFeedback({ type: 'ics_done' });
     } catch {
-      setCalendarFeedback('error');
+      if (mountedRef.current) setCalendarFeedback({ type: 'ics_error' });
     } finally {
-      setCalendarBusy(false);
+      if (mountedRef.current) setIcsBusy(false);
     }
   };
 
-  const handleGoogleCalendarImport = async (event) => {
-    if (calendarBusy || !canExportCalendar) {
-      event.preventDefault();
+  const startGoogleCalendarSync = (mod) => {
+    googleClickLockRef.current = true;
+    const syncPromise = mod.syncTripToGoogleCalendar({
+      trip,
+      items,
+      lang,
+      onProgress: ({ completed, total }) => {
+        if (!mountedRef.current) return;
+        setCalendarFeedback({ type: 'google_progress', done: completed, total });
+      }
+    });
+
+    setGoogleSyncing(true);
+    setCalendarFeedback({ type: 'google_progress', done: 0, total: items.length });
+
+    syncPromise
+      .then((result) => {
+        if (!mountedRef.current) return;
+        setGoogleSyncTick((v) => v + 1);
+        if (!result || result.reason === 'busy') return;
+        if (result.ok) {
+          setCalendarFeedback({
+            type: 'google_done',
+            mode: result.mode,
+            url: result.calendarUrl
+          });
+          return;
+        }
+        switch (result.reason) {
+          case 'cancelled':
+            setCalendarFeedback({ type: 'google_cancelled' });
+            break;
+          case 'popup_blocked':
+            setCalendarFeedback({ type: 'google_popup_blocked' });
+            break;
+          case 'offline':
+            setCalendarFeedback({ type: 'google_offline' });
+            break;
+          case 'partial_failure':
+            setCalendarFeedback({
+              type: 'google_partial',
+              done: result.completed ?? 0,
+              total: result.total ?? items.length
+            });
+            break;
+          case 'auth_expired':
+            setCalendarFeedback({ type: 'google_auth_expired' });
+            break;
+          default:
+            setCalendarFeedback({ type: 'google_unavailable' });
+            break;
+        }
+      })
+      .catch(() => {
+        if (mountedRef.current) {
+          setCalendarFeedback({ type: 'google_unavailable' });
+        }
+      })
+      .finally(() => {
+        googleClickLockRef.current = false;
+        if (mountedRef.current) {
+          setGoogleSyncing(false);
+        }
+      });
+  };
+
+  const handleGoogleCalendarClick = (event) => {
+    if (event?.detail > 1) return;
+    if (googleClickLockRef.current || googleSyncing || items.length === 0) return;
+
+    const inApp = detectInAppBrowser();
+    if (inApp.isInApp) {
+      setShowCalendarModal(false);
+      setCalendarFeedback(null);
+      setInAppCalendarCap(inApp);
       return;
     }
-    setCalendarBusy(true);
-    setCalendarFeedback(null);
-    try {
-      await downloadIcsFile(trip, items);
-      setCalendarFeedback('google');
-    } catch {
-      setCalendarFeedback('error');
-    } finally {
-      setCalendarBusy(false);
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setCalendarFeedback({ type: 'google_offline' });
+      return;
     }
+
+    if (
+      googleScriptState === 'error' ||
+      !googleCalModuleRef.current ||
+      !globalThis.window?.google?.accounts?.oauth2?.initTokenClient
+    ) {
+      googleClickLockRef.current = true;
+      setGoogleScriptState('loading');
+      setCalendarFeedback(null);
+      import('../../lib/googleCalendar.js')
+        .then(async (mod) => {
+          googleCalModuleRef.current = mod;
+          await mod.prepareGoogleCalendarAuth();
+          googleClickLockRef.current = false;
+          if (mountedRef.current) {
+            setGoogleScriptState('ready');
+            startGoogleCalendarSync(mod);
+          }
+        })
+        .catch(() => {
+          googleClickLockRef.current = false;
+          if (mountedRef.current) {
+            setGoogleScriptState('error');
+            setCalendarFeedback({
+              type:
+                typeof navigator !== 'undefined' && navigator.onLine === false
+                  ? 'google_offline'
+                  : 'google_unavailable'
+            });
+          }
+        });
+      return;
+    }
+
+    startGoogleCalendarSync(googleCalModuleRef.current);
   };
 
   const handleToggleCheckItem = (id) => {
@@ -1710,7 +1869,9 @@ export default function ItineraryPanel({
         open={showCalendarModal}
         onClose={() => {
           setShowCalendarModal(false);
-          setCalendarFeedback(null);
+          if (!googleSyncing) {
+            setCalendarFeedback(null);
+          }
         }}
         title={t('itinerary.toolbar.exportCalendar')}
         className="max-w-md"
@@ -1771,7 +1932,7 @@ export default function ItineraryPanel({
             </p>
           ) : null}
 
-          {calendarFeedback === 'ics' ? (
+          {calendarFeedback?.type === 'ics_done' ? (
             <p
               role="status"
               className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
@@ -1780,25 +1941,100 @@ export default function ItineraryPanel({
             </p>
           ) : null}
 
-          {calendarFeedback === 'google' ? (
+          {calendarFeedback?.type === 'google_progress' ? (
+            <p
+              role="status"
+              className="rounded-xl border border-vn-rule bg-vn-paper p-3 text-sm font-medium tabular-nums text-vn-ink-2"
+            >
+              {t('itinerary.panel.calendarGoogleProgress', {
+                done: calendarFeedback.done,
+                total: calendarFeedback.total
+              })}
+            </p>
+          ) : null}
+
+          {calendarFeedback?.type === 'google_done' ? (
             <div
               role="status"
               className="space-y-1.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800"
             >
-              <p>{t('itinerary.panel.calendarGoogleOpened')}</p>
-              <a
-                href={GOOGLE_CALENDAR_IMPORT_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex min-h-6 items-center gap-1 underline underline-offset-2 hover:text-emerald-950"
-              >
-                <span>{t('itinerary.panel.calendarOpenGoogleLink')}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-              </a>
+              <p>
+                {calendarFeedback.mode === 'updated'
+                  ? t('itinerary.panel.calendarGoogleUpdated')
+                  : t('itinerary.panel.calendarGoogleAdded')}
+              </p>
+              {calendarFeedback.url ? (
+                <a
+                  href={calendarFeedback.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex min-h-6 items-center gap-1 underline underline-offset-2 hover:text-emerald-950"
+                >
+                  <span>{t('itinerary.panel.calendarGoogleOpenDay')}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
+              ) : null}
             </div>
           ) : null}
 
-          {calendarFeedback === 'error' ? (
+          {calendarFeedback?.type === 'google_cancelled' ? (
+            <p
+              role="status"
+              className="rounded-xl border border-vn-rule bg-vn-paper p-3 text-sm text-vn-ink-2"
+            >
+              {t('itinerary.panel.calendarGoogleCancelled')}
+            </p>
+          ) : null}
+
+          {calendarFeedback?.type === 'google_popup_blocked' ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-950"
+            >
+              {t('itinerary.panel.calendarGooglePopupBlocked')}
+            </p>
+          ) : null}
+
+          {calendarFeedback?.type === 'google_offline' ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800"
+            >
+              {t('itinerary.panel.calendarGoogleOffline')}
+            </p>
+          ) : null}
+
+          {calendarFeedback?.type === 'google_partial' ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-semibold tabular-nums text-amber-950"
+            >
+              {t('itinerary.panel.calendarGooglePartial', {
+                done: calendarFeedback.done,
+                total: calendarFeedback.total
+              })}
+            </p>
+          ) : null}
+
+          {calendarFeedback?.type === 'google_auth_expired' ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-950"
+            >
+              {t('itinerary.panel.calendarGoogleAuthExpired')}
+            </p>
+          ) : null}
+
+          {calendarFeedback?.type === 'google_unavailable' ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800"
+            >
+              {t('itinerary.panel.calendarGoogleUnavailable')}
+            </p>
+          ) : null}
+
+          {calendarFeedback?.type === 'ics_error' ? (
             <p
               role="alert"
               className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-800"
@@ -1808,38 +2044,41 @@ export default function ItineraryPanel({
           ) : null}
 
           <div className="flex flex-col gap-2">
+            {hasGoogleSignIn ? (
+              <button
+                type="button"
+                onClick={handleGoogleCalendarClick}
+                disabled={googlePreparing || googleSyncing || items.length === 0}
+                className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {googlePreparing || googleSyncing ? (
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <Calendar className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>
+                  {googlePreparing
+                    ? t('itinerary.panel.calendarGooglePreparing')
+                    : hasGoogleCalendarSynced
+                      ? t('itinerary.panel.calendarGoogleUpdateBtn')
+                      : t('itinerary.panel.calendarGoogleAddBtn')}
+                </span>
+              </button>
+            ) : null}
+
             <button
               type="button"
               onClick={handleTriggerIcsDownload}
-              disabled={calendarBusy || !canExportCalendar}
-              className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={icsBusy || !canExportCalendar}
+              className="btn-secondary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {calendarBusy ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              {icsBusy ? (
+                <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
               ) : (
-                <Calendar className="h-4 w-4" aria-hidden="true" />
+                <FileDown className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
               )}
               <span>{t('itinerary.panel.calendarDownloadBtn')}</span>
             </button>
-
-            <a
-              href={GOOGLE_CALENDAR_IMPORT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={handleGoogleCalendarImport}
-              aria-disabled={calendarBusy || !canExportCalendar || undefined}
-              tabIndex={calendarBusy || !canExportCalendar ? -1 : undefined}
-              className={cn(
-                'btn-secondary w-full !py-2.5 text-xs',
-                (calendarBusy || !canExportCalendar) && 'pointer-events-none opacity-50'
-              )}
-            >
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{t('itinerary.panel.calendarGoogleBtn')}</span>
-            </a>
-            <p className="text-sm leading-relaxed text-vn-muted">
-              {t('itinerary.panel.calendarGoogleHint')}
-            </p>
           </div>
           </div>
         </div>
@@ -1901,6 +2140,17 @@ export default function ItineraryPanel({
         }}
         onClose={() => setAnchorModal(null)}
       />
+
+      {inAppCalendarCap ? (
+        <Suspense fallback={null}>
+          <InAppPrintHelpModal
+            open={Boolean(inAppCalendarCap)}
+            capability={inAppCalendarCap}
+            feature="calendar"
+            onClose={() => setInAppCalendarCap(null)}
+          />
+        </Suspense>
+      ) : null}
 
       {returnRideOpen && end && activeReturnLeg ? (
         <RidePickerModal

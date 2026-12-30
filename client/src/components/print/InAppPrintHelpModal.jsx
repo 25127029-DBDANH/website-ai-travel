@@ -1,13 +1,16 @@
-import { Check, Copy, ExternalLink } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { Check, Copy } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import Modal from '../Modal.jsx';
 
-export default function InAppPrintHelpModal({ open, onClose, capability }) {
+export default function InAppPrintHelpModal({ open, onClose, capability, feature = 'pdf' }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const inputRef = useRef(null);
+  const urlInputId = useId();
 
+  const isCalendar = feature === 'calendar';
+  const prefix = isCalendar ? 'calendar.inApp' : 'pdf.inApp';
   const browserName = capability?.recommendedBrowser || 'Safari / Chrome';
   const appName = capability?.appName || '';
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
@@ -42,7 +45,7 @@ export default function InAppPrintHelpModal({ open, onClose, capability }) {
         setCopied(false);
         onClose?.();
       }}
-      title={t('pdf.inApp.title')}
+      title={t(`${prefix}.title`)}
       className="max-w-md"
       footer={
         <button
@@ -60,8 +63,8 @@ export default function InAppPrintHelpModal({ open, onClose, capability }) {
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-vn-ink-2">
           {appName
-            ? t('pdf.inApp.bodyNamed', { app: appName, browser: browserName })
-            : t('pdf.inApp.bodyGeneric', { browser: browserName })}
+            ? t(`${prefix}.bodyNamed`, { app: appName, browser: browserName })
+            : t(`${prefix}.bodyGeneric`, { browser: browserName })}
         </p>
 
         <ol className="space-y-2 rounded-2xl border border-vn-rule bg-vn-paper p-3.5 text-sm text-vn-ink">
@@ -75,18 +78,18 @@ export default function InAppPrintHelpModal({ open, onClose, capability }) {
             <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-vn-lacquer text-xs font-bold text-white">
               2
             </span>
-            <span>{t('pdf.inApp.step2', { browser: browserName })}</span>
+            <span>{t(`${prefix}.step2`, { browser: browserName })}</span>
           </li>
         </ol>
 
         <div className="space-y-1.5">
-          <label htmlFor="pdf-in-app-url" className="block text-xs font-semibold text-vn-ink-2">
+          <label htmlFor={urlInputId} className="block text-xs font-semibold text-vn-ink-2">
             {t('pdf.inApp.copyHint', { browser: browserName })}
           </label>
           <div className="flex items-center gap-2">
             <input
               ref={inputRef}
-              id="pdf-in-app-url"
+              id={urlInputId}
               type="text"
               readOnly
               value={currentUrl}
