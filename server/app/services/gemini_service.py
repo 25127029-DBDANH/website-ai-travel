@@ -12,8 +12,11 @@ import re
 import time
 from collections import Counter, deque
 from collections.abc import Callable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel
@@ -83,6 +86,18 @@ logger = logging.getLogger(__name__)
 ModelT = TypeVar("ModelT", bound=BaseModel)
 ResponseSource = Literal["gemini", "fallback"]
 AiStatusState = Literal["ok", "degraded", "quota"]
+
+# Shared by service instances. Cancelling a request can skip queued work, while
+# a running planner keeps the only worker until its synchronous call returns.
+_planner = ThreadPoolExecutor(max_workers=1, thread_name_prefix="itinerary")
+
+
+async def _run_planner(function, /, *args, **kwargs):
+    context = copy_context()
+    return await asyncio.get_running_loop().run_in_executor(
+        _planner, lambda: context.run(function, *args, **kwargs)
+    )
+
 
 SYSTEM_INSTRUCTION = """You are HCMC Travel Expert, a professional and warm local travel planner
 specializing in Ho Chi Minh City, Vietnam. Give realistic, concise recommendations.
@@ -221,6 +236,12 @@ def _sanitize_user_text(value: str) -> str:
 
 _STOP_ALLOWANCE_VND = 5_000
 _NEARBY_DISTRICT_KM = 5.0
+
+
+def _leg_distance(origin: tuple[float, float], stop: PlaceResponse, *, departure: bool) -> float:
+    if departure:
+        return round(haversine_km(*origin, stop.latitude, stop.longitude), 2)
+    return estimate_road_distance_km(*origin, stop.latitude, stop.longitude)
 
 
 def estimate_trip_total(
@@ -989,11 +1010,20 @@ class GeminiService:
             places, prompt, result, source = await self._generate_slots(
                 request, available_places, exposure=exposure
             )
-            return self._finish_itinerary(
-                request, available_places, places, prompt, result, source, started_at, exposure
+            return await _run_planner(
+                self._finish_itinerary,
+                request,
+                available_places,
+                places,
+                prompt,
+                result,
+                source,
+                started_at,
+                exposure,
             )
         needed_stops = request.days * request.places_per_day
-        places, prompt = self._planning_prompt(
+        places, prompt = await _run_planner(
+            self._planning_prompt,
             "Create the detailed trip after the traveler approved the concept.",
             request,
             available_places,
@@ -1015,22 +1045,44 @@ class GeminiService:
             exposure=exposure,
         )
         generated = await self._generate(prompt, ItineraryPlanResponse) if prompt else None
+        return await _run_planner(
+            self._resolve_itinerary,
+            generated,
+            request,
+            available_places,
+            places,
+            prompt,
+            started_at,
+            exposure,
+        )
+
+    @classmethod
+    def _resolve_itinerary(
+        cls,
+        generated: ItineraryPlanResponse | None,
+        request: TripGenerationRequest,
+        available_places: Sequence[PlaceResponse],
+        places: list[PlaceResponse],
+        prompt: str,
+        started_at: float,
+        exposure: Mapping[str, float] | None,
+    ) -> TripGenerationResponse:
         source: ResponseSource = "gemini" if generated is not None else "fallback"
         try:
             result = (
-                self._ground_itinerary(
+                cls._ground_itinerary(
                     _decode_plan(generated, places), request, places, exposure=exposure
                 )
                 if generated
-                else self._fallback_itinerary(request, places, exposure=exposure)
+                else cls._fallback_itinerary(request, places, exposure=exposure)
             )
         except ValueError as error:
             logger.warning(
                 "Using local itinerary fallback after invalid AI output (%s).", type(error).__name__
             )
-            result = self._fallback_itinerary(request, places, exposure=exposure)
+            result = cls._fallback_itinerary(request, places, exposure=exposure)
             source = "fallback"
-        return self._finish_itinerary(
+        return cls._finish_itinerary(
             request, available_places, places, prompt, result, source, started_at, exposure
         )
 
@@ -1042,14 +1094,36 @@ class GeminiService:
         exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[PlaceResponse], str, TripGenerationResponse, ResponseSource]:
         """T-206 slot branch: the AI picks one candidate code per slot and writes a note."""
-        catalog = self._require_places(available_places)
-        pool = self._apply_constraints(catalog, request)
+        plan, places, prompt = await _run_planner(
+            self._prepare_slots, request, available_places, exposure
+        )
+        generated = await self._generate(prompt, SlotPlanResponse) if prompt else None
+        result, source = await _run_planner(self._resolve_slots, plan, places, generated, request)
+        return places, prompt, result, source
+
+    @classmethod
+    def _prepare_slots(
+        cls,
+        request: TripGenerationRequest,
+        available_places: Sequence[PlaceResponse],
+        exposure: Mapping[str, float] | None,
+    ) -> tuple[SlotPlan, list[PlaceResponse], str]:
+        catalog = cls._require_places(available_places)
+        pool = cls._apply_constraints(catalog, request)
         try:
             plan = plan_slots(request, pool, exposure=exposure)
         except NoSchedule as error:
             raise GeminiServiceError(str(error)) from error
-        places, prompt = self._slot_prompt(request, plan)
-        generated = await self._generate(prompt, SlotPlanResponse) if prompt else None
+        places, prompt = cls._slot_prompt(request, plan)
+        return plan, places, prompt
+
+    @staticmethod
+    def _resolve_slots(
+        plan: SlotPlan,
+        places: list[PlaceResponse],
+        generated: SlotPlanResponse | None,
+        request: TripGenerationRequest,
+    ) -> tuple[TripGenerationResponse, ResponseSource]:
         source: ResponseSource = "gemini" if generated is not None else "fallback"
         picks: dict[int, tuple[str, str]] = {}
         if generated is not None:
@@ -1066,7 +1140,7 @@ class GeminiService:
             logger.warning("Slot top picks after invalid AI output (%s).", type(error).__name__)
             result = ground_slot_plan(plan, {}, request)
             source = "fallback"
-        return places, prompt, result, source
+        return result, source
 
     @classmethod
     def _slot_prompt(
@@ -1120,8 +1194,9 @@ class GeminiService:
                 return places, prompt
         return places, ""
 
+    @classmethod
     def _finish_itinerary(
-        self,
+        cls,
         request: TripGenerationRequest,
         available_places: Sequence[PlaceResponse],
         places: list[PlaceResponse],
@@ -1137,7 +1212,7 @@ class GeminiService:
             else None
         )
         prefer_near_route_meals(result.itinerary_items, request, places)
-        result.itinerary_items = self._fill_transit_info(
+        result.itinerary_items = cls._fill_transit_info(
             result.itinerary_items,
             request.transport_mode,
             start_coords=start_coords,
@@ -1151,7 +1226,7 @@ class GeminiService:
         dropped: list[str] = []
         if total > request.budget:
             # The prompt shortlist can omit affordable stops from the verified catalog.
-            pool = self._apply_constraints(self._require_places(available_places), request)
+            pool = cls._apply_constraints(cls._require_places(available_places), request)
             allowed = requested.copy()
             allowed.update(
                 _normalize_district(p.district)
@@ -1161,11 +1236,11 @@ class GeminiService:
             pool = [p for p in pool if _normalize_district(p.district) in allowed]
             # Budget outranks district coverage: cheaper stops in the same districts
             # first, then leave out whole districts only if that reaches the budget.
-            total = self._fit_budget(
+            total = cls._fit_budget(
                 result.itinerary_items, request, pool, start_coords, total, exposure=exposure
             )
             if total > request.budget:
-                fitted = self._drop_districts_for_budget(
+                fitted = cls._drop_districts_for_budget(
                     result.itinerary_items, request, pool, start_coords
                 )
                 if fitted is not None:
@@ -1206,8 +1281,8 @@ class GeminiService:
                 f"Lịch trình ước tính vượt ngân sách nhóm {excess} ₫. "
                 "Chưa tìm được điểm thay thế phù hợp để giữ nguyên lịch trong ngân sách."
             )
-        self._log_step_metrics("generate", len(places), len(prompt), started_at, source)
-        return self._with_source(result, source)
+        cls._log_step_metrics("generate", len(places), len(prompt), started_at, source)
+        return cls._with_source(result, source)
 
     async def suggest_swaps(
         self,
@@ -2125,7 +2200,7 @@ class GeminiService:
             if prev is None or item.day_number != prev.day_number:
                 if start_coords is not None:
                     first_transit = _build_leg(
-                        round(haversine_km(*start_coords, item.latitude, item.longitude), 2),
+                        _leg_distance(start_coords, item, departure=True),
                         None,
                         item.start_time,
                     )
@@ -2136,9 +2211,7 @@ class GeminiService:
                 continue
 
             transit = _build_leg(
-                estimate_road_distance_km(
-                    prev.latitude, prev.longitude, item.latitude, item.longitude
-                ),
+                _leg_distance((prev.latitude, prev.longitude), item, departure=False),
                 prev.end_time,
                 item.start_time,
             )
@@ -2163,6 +2236,31 @@ class GeminiService:
         # so the search always terminates.
         # The level widens only when the narrower search is stuck. Without level 2, paid
         # snacks the AI put between meals (cheapest: 50k each) could never get cheaper.
+        if total <= request.budget:
+            return total
+
+        brand_of = {place.place_id: place_brand(place) for place in places}
+
+        @lru_cache(maxsize=256)
+        def candidates(category, allow_other_visits, district, price, allow_equal):
+            # Keep catalog order: equal ranking keys prefer the original first place.
+            return tuple(
+                p
+                for p in places
+                if (p.estimated_cost < price or (allow_equal and p.estimated_cost == price))
+                and (
+                    p.category == category
+                    or (allow_other_visits and p.category not in ("food", "cafe"))
+                )
+                and (district is None or _normalize_district(p.district) == district)
+            )
+
+        # Replacements can reorder a day, but never move or add a slot between days.
+        bounds = {}
+        for i, item in enumerate(items):
+            first = bounds.get(item.day_number, (i, i))[0]
+            bounds[item.day_number] = first, i + 1
+
         best_items, best_total = items.copy(), total
         level = 0
         while total > request.budget:
@@ -2172,17 +2270,26 @@ class GeminiService:
                 if item.place_id in request.must_visit_ids:
                     continue
                 # Days may hold different stop counts (T-206 activity slots).
-                first = next(i for i, it in enumerate(items) if it.day_number == item.day_number)
-                after = first + sum(it.day_number == item.day_number for it in items)
+                first, after = bounds[item.day_number]
                 day = items[first:after]
+                eligible = candidates(
+                    "food" if item.is_lunch else item.category,
+                    level >= 2 and not item.meal and not request.activity_slots,
+                    _normalize_district(item.district) if level == 0 else None,
+                    item.estimated_cost,
+                    level >= 3,
+                )
+                if not eligible:
+                    continue
                 replacement = cls._cheaper_day(
                     day,
                     index - first,
                     request,
-                    places,
+                    eligible,
                     used,
                     start_coords,
                     level,
+                    brand_of=brand_of,
                     exposure=exposure,
                 )
                 if replacement is None:
@@ -2372,6 +2479,7 @@ class GeminiService:
         start_coords: tuple[float, float] | None,
         level: int,
         *,
+        brand_of: Mapping[str, str | None],
         exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[ItineraryItemResponse], int] | None:
         """Compare a stop's replacements with all affected fares, including departure.
@@ -2386,7 +2494,6 @@ class GeminiService:
         exposure = exposure or {}
         item = day[index]
         category = "food" if item.is_lunch else item.category
-        any_visit = level >= 2 and not item.meal and not request.activity_slots
         start, end = _parse_hhmm(item.start_time), _parse_hhmm(item.end_time)
         if start is None or end is None or end <= start:
             return None
@@ -2408,22 +2515,33 @@ class GeminiService:
         def ride_km(stop: PlaceResponse) -> float:
             return sum(haversine_km(*point, stop.latitude, stop.longitude) for point in beside)
 
-        current_km = ride_km(item)
+        mode, members = request.transport_mode, request.member_count
+        previous = day[index - 1] if index else None
+        origin = (previous.latitude, previous.longitude) if previous else start_coords
+        following = day[index + 1] if index + 1 < len(day) else None
+        cars = cars_needed_for_group(members) if mode == "grab_car" else 1
+
+        def replacement_cost(place):
+            # Same slot/order: only its price and the two touching fares can change.
+            cost = original + (place.estimated_cost - item.estimated_cost) * members
+            if mode == "self_drive":
+                return cost
+            delta = 0
+            if origin is not None:
+                km = _leg_distance(origin, place, departure=previous is None)
+                delta += grab_fare(km, mode, cars=cars) - item.transit_info.estimated_fare_vnd
+            if following is not None:
+                km = _leg_distance((place.latitude, place.longitude), following, departure=False)
+                delta += grab_fare(km, mode, cars=cars) - following.transit_info.estimated_fare_vnd
+            return cost + delta * (members if mode == "grab_bike" else 1)
+
+        current_km = ride_km(item) if level >= 3 else 0
+        original_rhythm = None
         best_key = None
         best_day = day
-        brand_of = {place.place_id: place_brand(place) for place in places}
         taken = {brand_of.get(pid) for pid in used if pid != item.place_id} - {None}
         for place in places:
-            if (
-                place.place_id in used
-                or brand_of[place.place_id] in taken
-                or (
-                    place.category != category
-                    and not (any_visit and place.category not in ("food", "cafe"))
-                )
-                or place.estimated_cost > item.estimated_cost
-                or (place.estimated_cost == item.estimated_cost and level < 3)
-            ):
+            if place.place_id in used or brand_of[place.place_id] in taken:
                 continue
             if item.meal and is_dessert(place):
                 continue
@@ -2470,22 +2588,30 @@ class GeminiService:
                 update={field: getattr(place, field) for field in PlaceResponse.model_fields}
             )
             other_kind = place.category != category
-            if (other_kind or same_price) and _rhythm_issues(trial, {}) > _rhythm_issues(day, {}):
-                continue
-            if other_district:
-                trial = group_budget_day(trial, index, request)
-                if trial is None:
+            if other_kind or same_price:
+                if original_rhythm is None:
+                    original_rhythm = _rhythm_issues(day, {})
+                if _rhythm_issues(trial, {}) > original_rhythm:
                     continue
-            trial = cls._fill_transit_info(
-                trial, request.transport_mode, start_coords, member_count=request.member_count
-            )
-            cost = estimate_trip_total(trial, request.member_count, request.transport_mode)
+            grouped = group_budget_day(trial, index, request) if other_district else trial
+            if grouped is None:
+                continue
+            if grouped is trial:
+                cost = replacement_cost(place)
+            else:
+                # Moving a meal to the start/end can affect every leg.
+                grouped = cls._fill_transit_info(grouped, mode, start_coords, member_count=members)
+                cost = estimate_trip_total(grouped, members, mode)
             if same_price and cost >= original:
                 continue
             key = (exposure.get(place.place_id, 0), cost, other_kind, other_district, distance)
             if best_key is None or key < best_key:
-                best_day, best_key = trial, key
-        return (best_day, original - best_key[1]) if best_key is not None else None
+                best_day, best_key = grouped, key
+        if best_key is None:
+            return None
+        return cls._fill_transit_info(
+            best_day, mode, start_coords, member_count=members
+        ), original - best_key[1]
 
     @staticmethod
     def _ground_itinerary(
