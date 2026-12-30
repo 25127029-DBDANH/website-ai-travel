@@ -778,6 +778,9 @@ export default function ItineraryPanel({
     [trip?.id, googleSyncTick]
   );
 
+  // `idle` lasts for the first frame only; a click there would open Google's window too late for Safari.
+  const googlePreparing = googleScriptState === 'idle' || googleScriptState === 'loading';
+
   const handleTriggerIcsDownload = async () => {
     if (icsBusy || !canExportCalendar) return;
     setIcsBusy(true);
@@ -2045,16 +2048,16 @@ export default function ItineraryPanel({
               <button
                 type="button"
                 onClick={handleGoogleCalendarClick}
-                disabled={googleScriptState === 'loading' || googleSyncing || items.length === 0}
+                disabled={googlePreparing || googleSyncing || items.length === 0}
                 className="btn-primary w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {googleScriptState === 'loading' || googleSyncing ? (
+                {googlePreparing || googleSyncing ? (
                   <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
                 ) : (
                   <Calendar className="h-4 w-4" aria-hidden="true" />
                 )}
                 <span>
-                  {googleScriptState === 'loading'
+                  {googlePreparing
                     ? t('itinerary.panel.calendarGooglePreparing')
                     : hasGoogleCalendarSynced
                       ? t('itinerary.panel.calendarGoogleUpdateBtn')
