@@ -117,7 +117,7 @@ export default function RecoveryCodePanel({
   };
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 max-[19em]:[&_button]:whitespace-normal">
       <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 p-3.5 text-amber-900">
         <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
         <div className="min-w-0">
@@ -130,7 +130,7 @@ export default function RecoveryCodePanel({
         </div>
       </div>
 
-      <div className="rounded-2xl border border-vn-rule bg-vn-paper p-4 text-center">
+      <div className="rounded-2xl border border-vn-rule bg-vn-paper p-4 text-center max-[12em]:px-2">
         <p className="text-xs font-semibold text-vn-muted">
           {t('recovery.panel.codeLabel')}
         </p>

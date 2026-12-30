@@ -161,15 +161,15 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
       alt={t('brand.name')}
       width="320"
       height="82"
-      className="h-auto w-[96px] min-[24.375em]:w-[112px] min-[40.0625em]:w-[96px] lg:w-[152px]"
+      className="h-auto w-[96px] max-[19em]:max-w-full min-[24.375em]:w-[112px] min-[40.0625em]:w-[96px] lg:w-[152px]"
     />
   );
 
   const logoLinkClass =
-    'inline-flex min-h-[44px] min-w-[44px] shrink-0 touch-manipulation select-none items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vn-lacquer';
+    'inline-flex min-h-[44px] min-w-[44px] shrink-0 max-[19em]:shrink touch-manipulation select-none items-center rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-vn-lacquer';
 
   const ctaClass =
-    'btn-lacquer !min-h-[44px] whitespace-nowrap !px-3 !py-2 !text-sm max-[19em]:!px-2 min-[24.375em]:!px-3.5 min-[40.0625em]:!px-3 md:!px-4 md:!text-sm lg:!px-5';
+    'btn-lacquer !min-h-[44px] whitespace-nowrap !px-3 !py-2 !text-sm max-[19em]:!px-2 max-[12em]:!px-1.5 max-[12em]:!text-xs min-[24.375em]:!px-3.5 min-[40.0625em]:!px-3 md:!px-4 md:!text-sm lg:!px-5';
 
   const ctaContent = (
     <>
@@ -236,7 +236,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 max-[12em]:gap-1 md:gap-2">
           <Link
             to="/plan"
             aria-current={isPlan ? 'page' : undefined}
@@ -247,7 +247,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
 
           <span aria-hidden="true" className="hidden h-5 w-px bg-vn-rule/80 md:block" />
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 max-[12em]:gap-1">
             <LanguageSelect variant="header" className={cn('hidden', !user?.is_admin && 'xl:inline-block')} />
             <NotificationBell />
             <QuickSettingsMenu ref={quickSettingsRef} triggerClassName="quick-trigger--desktop" />
