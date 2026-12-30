@@ -9,7 +9,8 @@ export default function FooterLayout({ landing = false, description, contact, on
     ['/plan', t('landing.nav.planShort')],
     ['#mot-ngay', t('landing.nav.day')],
     ['#khu', t('landing.nav.zones')],
-    landing ? ['#hoi-dap', t('landing.nav.faq')] : ['trips', t('nav.myTrips')]
+    landing ? ['#hoi-dap', t('landing.nav.faq')] : ['trips', t('nav.myTrips')],
+    ['/privacy', t('settings.privacy.title')]
   ];
   const logo = (
     <img src="/brand/option-1.svg" alt={t('brand.name')} width="320" height="82" className="h-auto w-36 rounded-md ring-1 ring-vn-paper/35 drop-shadow-[0_1px_6px_rgba(250,246,238,0.18)] sm:w-40" />
