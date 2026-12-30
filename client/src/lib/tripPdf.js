@@ -1,22 +1,11 @@
-import { detectPlatform, googleMapsSearchUrl } from './externalApps.js';
+import { googleMapsSearchUrl } from './externalApps.js';
 import { formatDayLabel, formatDistance, formatVnd } from './format.js';
+import { detectInAppBrowser } from './inAppBrowser.js';
 import { carsNeededForGroup, MIN_FARE_KM } from './transitPricing.js';
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 
 export const PDF_IMAGE_LOAD_TIMEOUT_MS = 2400;
 export const PDF_OFFLINE_IMAGE_TIMEOUT_MS = 350;
-
-const IN_APP_PATTERNS = [
-  { id: 'zalo', name: 'Zalo', re: /\bZalo\b/i },
-  { id: 'messenger', name: 'Messenger', re: /\b(?:Messenger|FB_IAB\/MESSENGER|Orca-Android)\b/i },
-  { id: 'facebook', name: 'Facebook', re: /\b(?:FBAN|FBAV|FB_IAB)\b/i },
-  { id: 'instagram', name: 'Instagram', re: /\bInstagram\b/i },
-  { id: 'tiktok', name: 'TikTok', re: /\b(?:TikTok|BytedanceWebview|musical_ly)\b/i },
-  { id: 'line', name: 'LINE', re: /\bLine\//i },
-  { id: 'wechat', name: 'WeChat', re: /\bMicroMessenger\b/i },
-  { id: 'kakaotalk', name: 'KakaoTalk', re: /\bKAKAOTALK\b/i },
-  { id: 'threads', name: 'Threads', re: /\bBarcelona\b/i }
-];
 
 /**
  * Detect embedded in-app browsers (Zalo, Facebook, Messenger, Instagram, TikTok, etc.)
@@ -27,32 +16,15 @@ export function detectPrintCapability({
   maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
   hasWindowPrint = typeof window !== 'undefined' && typeof window.print === 'function'
 } = {}) {
-  const ua = typeof userAgent === 'string' ? userAgent.trim() : '';
-  const platform = detectPlatform(ua, maxTouchPoints);
-  const recommendedBrowser = platform === 'ios' || platform === 'mac' ? 'Safari' : 'Chrome';
-
-  for (const entry of IN_APP_PATTERNS) {
-    if (entry.re.test(ua)) {
-      return {
-        canPrint: false,
-        reason: 'in_app_browser',
-        appId: entry.id,
-        appName: entry.name,
-        platform,
-        recommendedBrowser
-      };
-    }
-  }
-
-  // Generic Android WebView (`; wv)`) also swallows `window.print()` silently in most host apps.
-  if (/;\s*wv\)/i.test(ua) && /android/i.test(ua)) {
+  const inApp = detectInAppBrowser({ userAgent, maxTouchPoints });
+  if (inApp.isInApp) {
     return {
       canPrint: false,
-      reason: 'android_webview',
-      appId: 'webview',
-      appName: '',
-      platform,
-      recommendedBrowser: 'Chrome'
+      reason: inApp.reason,
+      appId: inApp.appId,
+      appName: inApp.appName,
+      platform: inApp.platform,
+      recommendedBrowser: inApp.recommendedBrowser
     };
   }
 
@@ -62,8 +34,8 @@ export function detectPrintCapability({
       reason: 'no_print_api',
       appId: 'unsupported',
       appName: '',
-      platform,
-      recommendedBrowser
+      platform: inApp.platform,
+      recommendedBrowser: inApp.recommendedBrowser
     };
   }
 
@@ -72,8 +44,8 @@ export function detectPrintCapability({
     reason: null,
     appId: null,
     appName: '',
-    platform,
-    recommendedBrowser
+    platform: inApp.platform,
+    recommendedBrowser: inApp.recommendedBrowser
   };
 }
 

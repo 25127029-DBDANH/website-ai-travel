@@ -198,7 +198,7 @@ test('client/vercel.json sets X-Frame-Options, Permissions-Policy, and CSP Repor
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob: https://*.googleusercontent.com https://server.arcgisonline.com https://tile.openstreetmap.org https://*.tile.openstreetmap.fr",
-    "connect-src 'self' https://website-ai-travel.onrender.com https://accounts.google.com https://accounts.google.com/gsi/",
+    "connect-src 'self' https://website-ai-travel.onrender.com https://accounts.google.com https://accounts.google.com/gsi/ https://www.googleapis.com",
     "frame-src https://accounts.google.com/gsi/",
     "base-uri 'self'",
     "form-action 'self'",

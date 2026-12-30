@@ -319,6 +319,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  if (
+    url.hostname === 'www.googleapis.com' ||
+    url.hostname === 'googleapis.com' ||
+    url.hostname === 'accounts.google.com'
+  ) {
+    return;
+  }
+
   if (LH3_HOST_RE.test(request.url)) {
     event.respondWith(handleTripPhotoRequest(request));
     return;

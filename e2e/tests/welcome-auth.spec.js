@@ -10,6 +10,13 @@ async function expectNoWelcome(page) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route('https://accounts.google.com/**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/javascript; charset=utf-8',
+      body: 'window.google = window.google || { accounts: { id: { initialize() {}, renderButton() {} } } };'
+    })
+  );
   await page.clock.install();
 });
 
