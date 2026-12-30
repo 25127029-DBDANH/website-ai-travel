@@ -875,30 +875,18 @@ export default function ItineraryPanel({
                 </button>
               ) : null}
 
-              {onExportPdf ? (
-                <button
-                  type="button"
-                  onClick={onExportPdf}
-                  disabled={exportingPdf || items.length === 0}
-                  aria-label={t('pdf.toolbar.exportPdf')}
-                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-rule bg-vn-paper-hi px-3 py-1.5 text-xs font-semibold text-vn-ink-2 transition-colors hover:border-vn-ink-2 hover:bg-vn-paper hover:text-vn-ink active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {exportingPdf ? (
-                    <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin text-vn-lacquer" aria-hidden="true" />
-                  ) : (
-                    <FileDown className="h-3.5 w-3.5 text-vn-lacquer-deep" aria-hidden="true" />
-                  )}
-                  <span className="hidden sm:inline">{t('pdf.toolbar.exportPdf')}</span>
-                </button>
-              ) : null}
-
               <button
                 type="button"
                 onClick={() => setShowCalendarModal(true)}
                 aria-label={t('itinerary.toolbar.exportCalendar')}
+                aria-busy={exportingPdf || undefined}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1.5 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/15 active:scale-[0.98]"
               >
-                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                {exportingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
                 <span className="hidden sm:inline">{t('itinerary.toolbar.exportCalendar')}</span>
               </button>
 
@@ -1729,21 +1717,15 @@ export default function ItineraryPanel({
       >
         <div className="space-y-4">
           {onExportPdf ? (
-            <div className="rounded-2xl border border-vn-rule bg-vn-paper p-3.5">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-bold text-vn-ink">{t('pdf.modal.cardTitle')}</p>
-                  <p className="mt-0.5 text-xs leading-normal text-vn-ink-2">
-                    {t('pdf.modal.cardDesc')}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-vn-lacquer/10 px-2 py-0.5 text-xs font-bold text-vn-lacquer-deep">
-                  A4
-                </span>
-              </div>
+            <div>
+              <p className="text-sm leading-relaxed text-vn-ink-2">{t('pdf.modal.cardDesc')}</p>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(event) => {
+                  if (event.detail > 1) return; // A double click must not print twice.
+                  // Close first: the in-app-browser help dialog must not stack on top of this one.
+                  setShowCalendarModal(false);
+                  setCalendarFeedback(null);
                   onExportPdf();
                 }}
                 disabled={exportingPdf || items.length === 0}
@@ -1762,11 +1744,6 @@ export default function ItineraryPanel({
           ) : null}
 
           <div className={cn(onExportPdf && 'border-t border-vn-rule/80 pt-3.5', 'space-y-3')}>
-            {onExportPdf ? (
-              <p className="text-xs font-semibold text-vn-muted">
-                {t('pdf.modal.calendarSection')}
-              </p>
-            ) : null}
             <p className="text-sm leading-relaxed text-vn-ink-2">
               {t('itinerary.panel.calendarBody', { count: items.length })}
             </p>

@@ -100,8 +100,8 @@ test('ICS export anchors Day 1 to travel_date and Google Calendar button downloa
   await expect(page.locator('#stop-1-1')).toBeVisible();
 
   // Open the Export Calendar modal
-  await page.getByRole('button', { name: 'Export calendar' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export calendar' });
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText(TRAVEL_DATE);
 
@@ -189,8 +189,8 @@ test('Trip without travel_date clearly explains tomorrow default in UI and expor
   await page.goto(`/trip/${trip.id}`, { waitUntil: 'load' });
   await expect(page.locator('#stop-1-1')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Export calendar' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export calendar' });
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('No travel date selected; the calendar starts tomorrow.');
 

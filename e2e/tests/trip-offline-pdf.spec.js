@@ -214,10 +214,12 @@ test('T-269 #1-#3, #6, #8-#10, #13: auto-saves trip online, opens /trip/:id and 
 
   // 3. Action buttons NEVER disappear offline, and network writes clearly warn instead of faking saves.
   await expect(tab2.getByRole('button', { name: 'Share' })).toBeVisible();
-  await expect(tab2.getByRole('button', { name: 'PDF' })).toBeVisible();
-  await expect(tab2.getByRole('button', { name: 'Export calendar' })).toBeVisible();
+  await expect(tab2.getByRole('button', { name: 'Export', exact: true })).toBeVisible();
+  // PDF lives in exactly one place: the Export dialog. No duplicate in the toolbar or the trip menu.
+  await expect(tab2.getByRole('button', { name: /PDF/ })).toHaveCount(0);
 
   await tab2.getByRole('button', { name: 'Trip options' }).click();
+  await expect(tab2.getByRole('menuitem', { name: /PDF/ })).toHaveCount(0);
   await tab2.getByRole('menuitem', { name: 'Duplicate trip' }).click();
   await expect(tab2.getByText('An internet connection is required to save this change.')).toBeVisible();
 
@@ -228,7 +230,11 @@ test('T-269 #1-#3, #6, #8-#10, #13: auto-saves trip online, opens /trip/:id and 
       window.__printRecords.push({ title: document.title });
     };
   });
-  await tab2.getByRole('button', { name: 'PDF' }).click();
+  await tab2.getByRole('button', { name: 'Export', exact: true }).click();
+  const exportDialog = tab2.getByRole('dialog', { name: 'Export', exact: true });
+  await expect(exportDialog.getByRole('button', { name: /PDF/ })).toHaveCount(1);
+  await exportDialog.getByRole('button', { name: /PDF/ }).dblclick(); // must still print once
+  await expect(exportDialog).toHaveCount(0);
   await expect
     .poll(() => tab2.evaluate(() => window.__printRecords.length))
     .toBe(1);
@@ -538,11 +544,13 @@ test('T-269 #1, #7, #12: blocked storage degrades without errors, saved trips ev
   expect(pageErrors).toEqual([]);
 
   // Clicking PDF inside Zalo opens the Safari help modal instead of doing nothing.
-  await zaloPage.getByRole('button', { name: 'PDF' }).click();
+  await zaloPage.getByRole('button', { name: 'Export', exact: true }).click();
+  await zaloPage.getByRole('dialog').getByRole('button', { name: /PDF/ }).click();
   const helpDialog = zaloPage.getByRole('dialog', { name: 'Open in browser to save PDF' });
   await expect(helpDialog).toBeVisible();
   await expect(helpDialog).toContainText('Zalo');
   await expect(helpDialog).toContainText('Safari');
+  await expect(zaloPage.getByRole('dialog')).toHaveCount(1);
   await zaloCtx.close();
 
   // 2. Eviction over 20-trip limit in real IndexedDB: seed 22 old records, visit /trip/:id -> total capped at 20.

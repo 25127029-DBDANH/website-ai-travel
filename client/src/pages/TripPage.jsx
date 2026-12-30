@@ -4,7 +4,6 @@ import {
   Camera,
   Compass,
   Copy,
-  FileDown,
   Loader2,
   MapPin,
   Share2,
@@ -819,13 +818,6 @@ export default function TripPage() {
   };
 
   const pageOverflowItems = [
-    {
-      id: 'export-pdf',
-      label: exportingPdf ? t('pdf.modal.preparing') : t('pdf.toolbar.exportPdfMenu'),
-      icon: FileDown,
-      disabled: exportingPdf || items.length === 0,
-      onSelect: handleExportPdf
-    },
     {
       id: 'photobook',
       label: t('trip.actions.photobook'),
