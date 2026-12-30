@@ -9,12 +9,12 @@ export const DEFAULT_PLANS = [
     code: 'free',
     name_vi: 'Đại Trà',
     name_en: 'Standard',
-    tagline_vi: 'Lập lịch cá nhân đến 7 ngày, có PDF và chế độ ngoại tuyến',
-    tagline_en: 'Plan personal trips up to 7 days with PDF export and offline access',
+    tagline_vi: 'Lập lịch cá nhân đến 14 ngày, 30 chuyến AI/tháng, có PDF và chế độ ngoại tuyến',
+    tagline_en: 'Plan personal trips up to 14 days, 30 AI trips/month, with PDF export and offline access',
     prices: {},
     limits: {
       ai_trips_per_month: 30,
-      max_days: 7,
+      max_days: 14,
       swaps_per_trip: null,
       saved_trips: null,
       guest_ip_ai_trips_per_month: 90
@@ -81,6 +81,20 @@ export function isCheckoutEnabled(catalog) {
   return catalog?.checkout_enabled !== false;
 }
 
+let activeCheckoutEnabled = false;
+
+export function getCheckoutEnabledFlag() {
+  return activeCheckoutEnabled;
+}
+
+export function setCheckoutEnabledFlag(enabled) {
+  activeCheckoutEnabled = enabled === true;
+}
+
+export function hasActivePaidSubscription(entitlements) {
+  return normalizePlanCode(entitlements?.plan) === 'plus' && Boolean(entitlements?.subscription);
+}
+
 export function isMockPaymentDisabledError(error) {
   if (!error || typeof error !== 'object') return false;
   if (error.code === 'MOCK_PAYMENT_DISABLED') return true;
@@ -134,7 +148,8 @@ export function defaultFreeEntitlements(now = new Date()) {
       ai_trips_per_month_ip: 0,
       saved_trips: 0,
       period: now.toISOString().slice(0, 7)
-    }
+    },
+    checkout_enabled: false
   };
 }
 
@@ -191,7 +206,8 @@ export function normalizeEntitlements(raw) {
       ...def.features,
       ...(raw.features && typeof raw.features === 'object' ? raw.features : {})
     },
-    usage
+    usage,
+    checkout_enabled: raw.checkout_enabled === true
   };
 }
 
@@ -310,18 +326,29 @@ export function getPlanBadgeLabel(planCode, lang = 'vi') {
   return getPlanDisplayName(planCode, lang);
 }
 
-export function getPlanLimitMessage(planLimit, t, lang = 'vi') {
+export function getPlanLimitMessage(planLimit, t, lang = 'vi', { checkoutEnabled = true } = {}) {
   const info = normalizePlanLimitError(planLimit);
-  if (!info) return t('billing.paywall.defaultBody');
+  if (!info) return t(checkoutEnabled ? 'billing.paywall.defaultBody' : 'billing.paywall.free.defaultBody');
 
   if (info.scope === 'ip') {
     return t('billing.paywall.scope.ip');
   }
 
-  const planName = getPlanDisplayName(info.plan, lang);
-  const upgradePlan = info.upgrade_to ? getPlanDisplayName(info.upgrade_to, lang) : planName;
   const used = info.used ?? 0;
   const limit = info.limit ?? 0;
+
+  if (!checkoutEnabled) {
+    if (info.metric === 'max_days') {
+      return t('billing.paywall.free.maxDays', { used, limit });
+    }
+    if (info.metric === 'ai_trips_per_month' && info.used !== null && info.limit !== null) {
+      return t('billing.paywall.free.aiTrips', { used, limit });
+    }
+    return t('billing.paywall.free.defaultBody');
+  }
+
+  const planName = getPlanDisplayName(info.plan, lang);
+  const upgradePlan = info.upgrade_to ? getPlanDisplayName(info.upgrade_to, lang) : planName;
 
   if (info.plan === 'plus' && info.upgrade_to === null && info.metric !== 'max_days') {
     return t('billing.paywall.fairUse', { used, limit, planName });
@@ -419,7 +446,7 @@ export function createEntitlementsStore(client, { enabled = true, eventTarget = 
     } catch (err) {
       if (closed || requestSeq !== seq) return state;
       setState({
-        ...state,
+        ...state, // checkout_enabled keeps its last known value; it starts out false
         loading: false,
         error: err
       });

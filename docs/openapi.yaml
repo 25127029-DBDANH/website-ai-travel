@@ -4425,6 +4425,9 @@ components:
           $ref: '#/components/schemas/PlanFeatures'
         usage:
           $ref: '#/components/schemas/UsageSummaryOut'
+        checkout_enabled:
+          type: boolean
+          title: Checkout Enabled
       type: object
       required:
       - plan
@@ -4433,6 +4436,7 @@ components:
       - limits
       - features
       - usage
+      - checkout_enabled
       title: BillingMeOut
       description: Resolved plan, subscription, limits, features, and usage for the
         caller.

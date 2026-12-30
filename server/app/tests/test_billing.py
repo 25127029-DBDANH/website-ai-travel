@@ -235,7 +235,7 @@ def test_default_plans_json_is_valid_and_contains_two_tiers() -> None:
     assert cfg.get("plus").prices["yearly"].amount_vnd == 799000
     assert cfg.get("plus").prices["yearly"].duration_days == 365
     assert cfg.get("free").limits.ai_trips_per_month == 30
-    assert cfg.get("free").limits.max_days == 7
+    assert cfg.get("free").limits.max_days == 14
     assert cfg.get("free").limits.swaps_per_trip is None
     assert cfg.get("free").limits.saved_trips is None
 
@@ -285,14 +285,16 @@ async def test_billing_plans_and_me_for_guest_and_user(client: AsyncClient) -> N
     assert guest_me.status_code == 200, guest_me.text
     assert guest_me.json()["plan"] == "free"
     assert guest_me.json()["subscription"] is None
-    assert guest_me.json()["limits"]["max_days"] == 7
+    assert guest_me.json()["limits"]["max_days"] == 14
     assert guest_me.json()["usage"]["ai_trips_per_month"] == 0
     assert guest_me.json()["usage"]["saved_trips"] == 0
+    assert guest_me.json()["checkout_enabled"] is True
 
     _, headers = await _register_user(client)
     user_me = await client.get("/api/v1/billing/me", headers=headers)
     assert user_me.status_code == 200, user_me.text
     assert user_me.json()["plan"] == "free"
+    assert user_me.json()["checkout_enabled"] is True
 
 
 @pytest.mark.integration
@@ -333,6 +335,7 @@ async def test_expired_subscription_automatically_reverts_to_free(
 @pytest.mark.integration
 async def test_ai_concept_enforces_max_days_and_only_generate_counts(
     billing_ai_setup: tuple[AsyncClient, _FakeGeminiService],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client, _ = billing_ai_setup
     guest_headers = {"x-session-id": str(uuid4())}
@@ -343,6 +346,19 @@ async def test_ai_concept_enforces_max_days_and_only_generate_counts(
         )
         assert ok.status_code == 200, ok.text
 
+    # Free plan allows up to 14 days; 15 days is rejected by schema validation.
+    ok_14 = await client.post(
+        "/api/v1/ai/concept", json=_concept_payload(days=14), headers=guest_headers
+    )
+    assert ok_14.status_code == 200, ok_14.text
+
+    blocked_15 = await client.post(
+        "/api/v1/ai/concept", json=_concept_payload(days=15), headers=guest_headers
+    )
+    assert blocked_15.status_code == 422
+
+    # When a plan configures a lower max_days, enforce_max_days returns 402 PLAN_LIMIT_REACHED.
+    monkeypatch.setattr(load_plans_config().get("free").limits, "max_days", 7)
     blocked_plus = await client.post(
         "/api/v1/ai/concept", json=_concept_payload(days=8), headers=guest_headers
     )
@@ -361,9 +377,10 @@ async def test_ai_concept_enforces_max_days_and_only_generate_counts(
     )
     assert blocked_pro.status_code == 402
     assert blocked_pro.json()["upgrade_to"] == "plus"
+    monkeypatch.setattr(load_plans_config().get("free").limits, "max_days", 14)
 
     generated = await client.post(
-        "/api/v1/ai/generate", json=_generation_payload(), headers=guest_headers
+        "/api/v1/ai/generate", json=_generation_payload(days=14), headers=guest_headers
     )
     assert generated.status_code == 200
     usage = (await client.get("/api/v1/billing/me", headers=guest_headers)).json()["usage"]
@@ -373,17 +390,25 @@ async def test_ai_concept_enforces_max_days_and_only_generate_counts(
 @pytest.mark.integration
 async def test_ai_generate_enforces_quota_and_refunds_on_error_or_fallback(
     billing_ai_setup: tuple[AsyncClient, _FakeGeminiService],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client, fake_ai = billing_ai_setup
     _, headers = await _register_user(client)
 
-    # max_days check before quota
+    # 15 days is rejected before quota; lower configured max_days returns 402 before quota.
+    too_long_schema = await client.post(
+        "/api/v1/ai/generate", json=_generation_payload(days=15), headers=headers
+    )
+    assert too_long_schema.status_code == 422
+
+    monkeypatch.setattr(load_plans_config().get("free").limits, "max_days", 7)
     too_long = await client.post(
         "/api/v1/ai/generate", json=_generation_payload(days=8), headers=headers
     )
     assert too_long.status_code == 402
     assert too_long.json()["metric"] == "max_days"
     assert too_long.json()["upgrade_to"] == "plus"
+    monkeypatch.setattr(load_plans_config().get("free").limits, "max_days", 14)
 
     # Gemini error refunds slot
     fake_ai.generate_error = GeminiServiceError("upstream error")
@@ -1021,6 +1046,9 @@ async def test_production_blocks_mock_payments(authenticated_client, test_databa
     monkeypatch.setattr(settings, "APP_ENV", "production")
     plans = await client.get("/api/v1/billing/plans")
     assert plans.json()["checkout_enabled"] is False
+    me_disabled = await client.get("/api/v1/billing/me")
+    assert me_disabled.status_code == 200
+    assert me_disabled.json()["checkout_enabled"] is False
     checkout = await client.post(
         "/api/v1/billing/checkout",
         json=payload,
@@ -1036,7 +1064,9 @@ async def test_production_blocks_mock_payments(authenticated_client, test_databa
     async with session_factory() as db:
         assert await db.scalar(select(func.count()).select_from(Payment)) == 1
         assert (await db.get(Payment, payment_id)).status == "pending"
-    assert (await client.get("/api/v1/billing/me")).json()["plan"] == "free"
+    me_after = (await client.get("/api/v1/billing/me")).json()
+    assert me_after["plan"] == "free"
+    assert me_after["checkout_enabled"] is False
 
 
 @pytest.mark.parametrize(("environment", "allow"), [("production", True), ("development", False)])
@@ -1046,6 +1076,8 @@ async def test_mock_checkout_enabled(client, monkeypatch, environment, allow):
     monkeypatch.setattr(settings, "ALLOW_MOCK_PAYMENTS", allow)
     _, headers = await _register_user(client)
     assert (await client.get("/api/v1/billing/plans")).json()["checkout_enabled"] is True
+    me_enabled = await client.get("/api/v1/billing/me", headers=headers)
+    assert me_enabled.json()["checkout_enabled"] is True
     assert (await _upgrade_user_via_mock(client, headers))["plan"] == "plus"
 
 

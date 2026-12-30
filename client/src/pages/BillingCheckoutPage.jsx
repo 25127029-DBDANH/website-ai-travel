@@ -10,7 +10,7 @@ import {
   XCircle
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 import SiteFooter from '../components/SiteFooter.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -38,7 +38,11 @@ export default function BillingCheckoutPage() {
   const { paymentId } = useParams();
   const { lang, t } = useI18n();
   const { user, loading: authLoading, openAuth } = useAuth();
-  const { refreshEntitlements } = useEntitlements();
+  const {
+    refreshEntitlements,
+    loading: entitlementsLoading,
+    checkoutEnabled: entitlementsCheckoutEnabled
+  } = useEntitlements();
   const { refresh: refreshNotifications } = useNotifications();
 
   const [payment, setPayment] = useState(null);
@@ -72,13 +76,13 @@ export default function BillingCheckoutPage() {
   }, [paymentId, t, user]);
 
   useEffect(() => {
-    if (authLoading) return;
+    if (authLoading || !entitlementsCheckoutEnabled) return;
     if (!user) {
       setLoading(false);
       return;
     }
     loadPayment();
-  }, [authLoading, user, loadPayment]);
+  }, [authLoading, entitlementsCheckoutEnabled, user, loadPayment]);
 
   const handleComplete = async (result) => {
     if (!payment || submitting || checkoutDisabled) return;
@@ -108,6 +112,31 @@ export default function BillingCheckoutPage() {
 
   const paperBtnClass =
     'inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-vn-rule bg-vn-paper-hi px-5 py-3 text-sm font-semibold text-vn-ink transition-[transform,color,border-color,background-color] duration-150 ease-out-strong hover:border-vn-ink-2 hover:bg-vn-paper active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60';
+
+  if (!entitlementsLoading && !entitlementsCheckoutEnabled) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (!entitlementsCheckoutEnabled) {
+    return (
+      <div className="flex min-h-screen flex-col bg-vn-paper text-vn-ink selection:bg-vn-lacquer selection:text-white">
+        <SiteHeader />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="grid flex-1 place-items-center px-4 py-16 outline-none"
+        >
+          <div className="flex flex-col items-center gap-3 text-sm font-medium text-vn-ink-2">
+            <Loader2 className="h-6 w-6 animate-spin text-vn-lacquer" aria-hidden="true" />
+            <span>{t('common.loading')}</span>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-vn-paper text-vn-ink selection:bg-vn-lacquer selection:text-white">

@@ -12,7 +12,8 @@ import { api, isBackendEnabled } from '../lib/api.js';
 import {
   PLAN_LIMIT_EVENT,
   createEntitlementsStore,
-  defaultFreeEntitlements
+  defaultFreeEntitlements,
+  setCheckoutEnabledFlag
 } from '../lib/billing.js';
 import { useAuth } from './AuthContext.jsx';
 
@@ -20,6 +21,7 @@ const EntitlementsContext = createContext(null);
 
 const FALLBACK_CONTEXT = {
   ...defaultFreeEntitlements(),
+  checkoutEnabled: false,
   loading: false,
   error: null,
   paywall: null,
@@ -70,6 +72,15 @@ export function EntitlementsProvider({ children }) {
     store.refresh();
   }, [authLoading, store]);
 
+  const checkoutEnabled = snapshot.checkout_enabled === true;
+
+  useEffect(() => {
+    setCheckoutEnabledFlag(checkoutEnabled);
+    return () => {
+      setCheckoutEnabledFlag(false);
+    };
+  }, [checkoutEnabled]);
+
   const refreshEntitlements = useCallback(() => store.refresh(), [store]);
   const openPaywall = useCallback((detail) => store.openPaywall(detail), [store]);
   const closePaywall = useCallback(() => store.closePaywall(), [store]);
@@ -83,14 +94,15 @@ export function EntitlementsProvider({ children }) {
       limits: snapshot.limits,
       features: snapshot.features,
       usage: snapshot.usage,
-      loading: snapshot.loading,
+      checkoutEnabled,
+      loading: authLoading || snapshot.loading,
       error: snapshot.error,
       paywall: snapshot.paywall,
       refreshEntitlements,
       openPaywall,
       closePaywall
     }),
-    [snapshot, refreshEntitlements, openPaywall, closePaywall]
+    [snapshot, checkoutEnabled, authLoading, refreshEntitlements, openPaywall, closePaywall]
   );
 
   return <EntitlementsContext.Provider value={value}>{children}</EntitlementsContext.Provider>;

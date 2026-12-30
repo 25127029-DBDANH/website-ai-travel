@@ -20,6 +20,7 @@ import {
   getPlanLimitMessage,
   getPricingBannerMode,
   getPricingPlanActionState,
+  hasActivePaidSubscription,
   isCheckoutEnabled,
   isDayLocked,
   isMockPaymentDisabledError,
@@ -89,7 +90,7 @@ test('DEFAULT_PLANS defines exactly 2 plans (free, plus) synced with backend pla
   const [free, plus] = DEFAULT_PLANS;
   assert.deepEqual(free.limits, {
     ai_trips_per_month: 30,
-    max_days: 7,
+    max_days: 14,
     swaps_per_trip: null,
     saved_trips: null,
     guest_ip_ai_trips_per_month: 90
@@ -362,9 +363,10 @@ test('billing API works cleanly in mock mode and rejects legacy trip_pass checko
 
     const me = await api.getBillingMe();
     assert.equal(me.plan, 'free');
+    assert.equal(me.checkout_enabled, false);
     assert.deepEqual(me.limits, {
       ai_trips_per_month: 30,
-      max_days: 7,
+      max_days: 14,
       swaps_per_trip: null,
       saved_trips: null,
       guest_ip_ai_trips_per_month: 90
@@ -504,7 +506,8 @@ test('createEntitlementsStore: Free fallback in mock mode, opens paywall on even
   await offlineStore.refresh();
   assert.equal(mockCalls, 0);
   assert.equal(offlineStore.getState().plan, 'free');
-  assert.equal(offlineStore.getState().limits.max_days, 7);
+  assert.equal(offlineStore.getState().limits.max_days, 14);
+  assert.equal(offlineStore.getState().checkout_enabled, false);
   offlineStore.close();
 
   const target = createFakeEventTarget();
@@ -826,4 +829,130 @@ test('paid pricing card omits the popularity claim in all five languages', async
     assert.equal(Object.hasOwn(dict, 'billing.pricing.popular'), false, locale);
   }
   assert.doesNotMatch(readSrc('pages/PricingPage.jsx'), /billing\.pricing\.popular/);
+});
+
+test('T-274: checkout_enabled defaults to false when missing or errored, and free-mode copy omits upgrade prompts across all 5 locales', async () => {
+  // Missing / non-boolean checkout_enabled -> hidden (false).
+  assert.equal(defaultFreeEntitlements().checkout_enabled, false);
+  assert.equal(normalizeEntitlements({ plan: 'free' }).checkout_enabled, false);
+  assert.equal(normalizeEntitlements({ plan: 'free', checkout_enabled: 'true' }).checkout_enabled, false);
+  assert.equal(normalizeEntitlements({ plan: 'free', checkout_enabled: false }).checkout_enabled, false);
+  assert.equal(normalizeEntitlements({ plan: 'free', checkout_enabled: true }).checkout_enabled, true);
+
+  // Active paid subscription helper.
+  assert.equal(hasActivePaidSubscription({ plan: 'free', subscription: null }), false);
+  assert.equal(hasActivePaidSubscription({ plan: 'plus', subscription: null }), false);
+  assert.equal(
+    hasActivePaidSubscription({
+      plan: 'plus',
+      subscription: { id: 'sub-1', plan_code: 'plus', status: 'active', expires_at: '2027-01-30T00:00:00Z' }
+    }),
+    true
+  );
+
+  // Store starts hidden while loading and stays hidden when /billing/me fails (500).
+  let shouldFail = true;
+  let serverCheckoutEnabled = true;
+  const store = createEntitlementsStore(
+    {
+      getBillingMe: async () => {
+        if (shouldFail) throw new Error('HTTP 500');
+        return { ...defaultFreeEntitlements(), checkout_enabled: serverCheckoutEnabled };
+      }
+    },
+    { enabled: true }
+  );
+  assert.equal(store.getState().loading, true);
+  assert.equal(store.getState().checkout_enabled, false);
+
+  await store.refresh();
+  assert.equal(store.getState().loading, false);
+  assert.equal(store.getState().checkout_enabled, false);
+  assert.ok(store.getState().error);
+
+  shouldFail = false;
+  await store.refresh();
+  assert.equal(store.getState().checkout_enabled, true);
+
+  // A later network blip must not hide the checkout someone is in the middle of.
+  shouldFail = true;
+  await store.refresh();
+  assert.ok(store.getState().error);
+  assert.equal(store.getState().checkout_enabled, true);
+
+  shouldFail = false;
+  serverCheckoutEnabled = false;
+  await store.refresh();
+  assert.equal(store.getState().checkout_enabled, false);
+  store.close();
+
+  // Free-mode copy across all 5 locales must never mention upgrade, plan, or pricing.
+  const upgradeOrPlanRe =
+    /nâng cấp|bảng giá|gói|upgrade|pricing|\bplan\b|升级|套餐|アップグレード|プラン|업그레이드|요금제/i;
+  const sevenDayRe = /\b7\s*(?:ngày|days?|天|日間|일)/i;
+
+  const catalog = JSON.parse(
+    readFileSync(new URL('../../server/app/core/data/plans.json', import.meta.url), 'utf8')
+  );
+  assert.equal(catalog.plans[0].limits.max_days, 14);
+  assert.doesNotMatch(JSON.stringify(catalog.plans), sevenDayRe);
+  assert.doesNotMatch(JSON.stringify(DEFAULT_PLANS), sevenDayRe);
+
+  const freeModeKeys = [
+    'quick.group.account',
+    'quick.group.accountDesc',
+    'quick.guestHintFree',
+    'form.validation.days_locked_free',
+    'error.PLAN_LIMIT_REACHED_FREE',
+    'billing.settings.usageTitle',
+    'billing.paywall.freeTitle',
+    'billing.paywall.free.defaultBody',
+    'billing.paywall.free.aiTrips',
+    'billing.paywall.free.maxDays',
+    'billing.paywall.free.resetHint',
+    'billing.paywall.scope.ip'
+  ];
+
+  for (const locale of ['vi', 'en', 'zh', 'ja', 'ko']) {
+    const dict = translations[locale] ?? (await import(`../src/i18n/locales/${locale}.js`)).default;
+    const tLoc = (key, vars = {}) => {
+      let text = dict[key] ?? key;
+      for (const [k, v] of Object.entries(vars)) text = text.replaceAll(`{${k}}`, String(v));
+      return text;
+    };
+
+    for (const key of freeModeKeys) {
+      assert.ok(dict[key] && dict[key].trim().length > 0, `${locale} missing ${key}`);
+      assert.doesNotMatch(dict[key], upgradeOrPlanRe, `${locale}["${key}"] leaked upgrade/plan wording: ${dict[key]}`);
+    }
+
+    for (const key of ['billing.plan.free.tagline', 'billing.pricing.subtitle', 'billing.pricing.trustBody']) {
+      assert.doesNotMatch(dict[key], sevenDayRe, `${locale}["${key}"] still mentions 7 days: ${dict[key]}`);
+    }
+
+    const freePaywallMsg = getPlanLimitMessage(
+      {
+        code: 'PLAN_LIMIT_REACHED',
+        metric: 'ai_trips_per_month',
+        scope: 'user',
+        used: 30,
+        limit: 30,
+        plan: 'free',
+        upgrade_to: 'plus'
+      },
+      tLoc,
+      locale,
+      { checkoutEnabled: false }
+    );
+    assert.match(freePaywallMsg, /30\/30/);
+    assert.doesNotMatch(freePaywallMsg, upgradeOrPlanRe);
+
+    const freeApiErr = translateApiError(
+      tLoc,
+      new ApiError('Plan limit reached', 'PLAN_LIMIT_REACHED', 402),
+      { checkoutEnabled: false }
+    );
+    assert.equal(freeApiErr, dict['error.PLAN_LIMIT_REACHED_FREE']);
+    assert.doesNotMatch(freeApiErr, upgradeOrPlanRe);
+  }
 });

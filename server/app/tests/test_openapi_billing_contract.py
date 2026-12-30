@@ -69,5 +69,8 @@ def test_checkout_availability_contract(spec):
         plans = contract["components"]["schemas"]["BillingPlansOut"]
         assert "checkout_enabled" in plans["required"]
         assert plans["properties"]["checkout_enabled"]["type"] == "boolean"
+        me = contract["components"]["schemas"]["BillingMeOut"]
+        assert "checkout_enabled" in me["required"]
+        assert me["properties"]["checkout_enabled"]["type"] == "boolean"
         responses = contract["paths"]["/api/v1/billing/checkout"]["post"]["responses"]
         assert responses["403"]["description"] == "MOCK_PAYMENT_DISABLED"

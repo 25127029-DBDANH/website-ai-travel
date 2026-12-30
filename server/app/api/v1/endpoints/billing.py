@@ -75,7 +75,13 @@ async def get_billing_me(
     session_id: str | None = Header(default=None, alias="x-session-id"),
 ) -> BillingMeOut:
     """Return current plan, subscription, limits, features, and usage for user or guest."""
-    return await get_entitlements(db, user, session_id, _client_ip(request))
+    return await get_entitlements(
+        db,
+        user,
+        session_id,
+        _client_ip(request),
+        checkout_enabled=_checkout_enabled(),
+    )
 
 
 @router.post(

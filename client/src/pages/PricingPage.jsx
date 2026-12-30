@@ -10,7 +10,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import SiteFooter from '../components/SiteFooter.jsx';
 import SiteHeader from '../components/SiteHeader.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -176,7 +176,11 @@ function CompareCell({ cell, highlight = false }) {
 export default function PricingPage() {
   const { lang, t } = useI18n();
   const { user, openAuth } = useAuth();
-  const { plan: currentPlan, loading: entitlementsLoading } = useEntitlements();
+  const {
+    plan: currentPlan,
+    loading: entitlementsLoading,
+    checkoutEnabled: entitlementsCheckoutEnabled
+  } = useEntitlements();
   const navigate = useNavigate();
 
   const [catalog, setCatalog] = useState(null);
@@ -210,8 +214,9 @@ export default function PricingPage() {
   }, [t]);
 
   useEffect(() => {
+    if (!entitlementsCheckoutEnabled) return;
     loadPlans();
-  }, [loadPlans]);
+  }, [entitlementsCheckoutEnabled, loadPlans]);
 
   const plans = catalog?.plans || [];
   const checkoutEnabled = catalog?.checkout_enabled !== false;
@@ -258,6 +263,31 @@ export default function PricingPage() {
   const hasPlusToggle = Boolean(plusPlan?.prices?.monthly && plusPlan?.prices?.yearly);
   const yearlySavings = useMemo(() => calcYearlySavings(plusPlan?.prices), [plusPlan?.prices]);
   const comparisonRows = useMemo(() => buildComparisonRows(plans, t), [plans, t]);
+
+  if (!entitlementsLoading && !entitlementsCheckoutEnabled) {
+    return <Navigate to="/" replace />;
+  }
+
+  if (!entitlementsCheckoutEnabled) {
+    return (
+      <div className="flex min-h-screen flex-col bg-vn-paper text-vn-ink selection:bg-vn-lacquer selection:text-white">
+        <SiteHeader />
+        <main
+          id="main-content"
+          tabIndex={-1}
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+          className="grid flex-1 place-items-center px-4 py-16 outline-none"
+        >
+          <div className="flex flex-col items-center gap-3 text-sm font-medium text-vn-ink-2">
+            <Loader2 className="h-6 w-6 animate-spin text-vn-lacquer" aria-hidden="true" />
+            <span>{t('common.loading')}</span>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-vn-paper text-vn-ink selection:bg-vn-lacquer selection:text-white">

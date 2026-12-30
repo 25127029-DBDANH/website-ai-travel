@@ -58,6 +58,7 @@ class BillingMeOut(BaseModel):
     limits: PlanLimits
     features: PlanFeatures
     usage: UsageSummaryOut
+    checkout_enabled: bool
 
 
 class CheckoutRequest(BaseModel):

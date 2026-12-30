@@ -16,7 +16,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useEntitlements } from '../context/EntitlementsContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
-import { getPlanBadgeLabel, normalizePlanCode } from '../lib/billing.js';
+import { getPlanBadgeLabel, hasActivePaidSubscription, normalizePlanCode } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
 import { openFeedback } from '../lib/feedbackEntry.js';
 import LanguageSelect from './LanguageSelect.jsx';
@@ -26,7 +26,7 @@ import QuickSettingsMenu from './QuickSettingsMenu.jsx';
 export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const { t, lang } = useI18n();
   const { user, loading, openAuth, logout } = useAuth();
-  const { plan } = useEntitlements();
+  const { plan, subscription, checkoutEnabled } = useEntitlements();
   const location = useLocation();
 
   const isLanding = variant === 'landing';
@@ -36,6 +36,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
   const isSettings = location.pathname === '/settings';
   const isAdmin = location.pathname === '/admin' || location.pathname.startsWith('/admin/');
   const planBadge = getPlanBadgeLabel(plan, lang);
+  const showPlanIdentity = checkoutEnabled || hasActivePaidSubscription({ plan, subscription });
 
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -217,13 +218,15 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
             >
               {t('nav.myTrips')}
             </Link>
-            <Link
-              to="/pricing"
-              aria-current={isPricing ? 'page' : undefined}
-              className={cn(navLinkClass, isPricing && navLinkActiveClass)}
-            >
-              {t('nav.pricing')}
-            </Link>
+            {checkoutEnabled ? (
+              <Link
+                to="/pricing"
+                aria-current={isPricing ? 'page' : undefined}
+                className={cn(navLinkClass, isPricing && navLinkActiveClass)}
+              >
+                {t('nav.pricing')}
+              </Link>
+            ) : null}
             {!loading && user?.is_admin ? (
               <Link
                 to="/admin"
@@ -267,7 +270,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
               >
                 <UserRound className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
                 <span className="sr-only xl:not-sr-only xl:truncate">{user.display_name || user.username}</span>
-                <span className={cn(planBadgeClass, 'hidden md:inline')}>{planBadge}</span>
+                {showPlanIdentity ? <span className={cn(planBadgeClass, 'hidden md:inline')}>{planBadge}</span> : null}
               </Link>
               <button
                 type="button"
@@ -372,17 +375,19 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                   <span>{t('nav.myTrips')}</span>
                 </Link>
               </li>
-              <li>
-                <Link
-                  to="/pricing"
-                  aria-current={isPricing ? 'page' : undefined}
-                  onClick={() => closeMobileMenu({ restoreFocus: false })}
-                  className={cn(drawerItemClass, isPricing && drawerActiveItemClass)}
-                >
-                  <Crown className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('nav.pricing')}</span>
-                </Link>
-              </li>
+              {checkoutEnabled ? (
+                <li>
+                  <Link
+                    to="/pricing"
+                    aria-current={isPricing ? 'page' : undefined}
+                    onClick={() => closeMobileMenu({ restoreFocus: false })}
+                    className={cn(drawerItemClass, isPricing && drawerActiveItemClass)}
+                  >
+                    <Crown className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('nav.pricing')}</span>
+                  </Link>
+                </li>
+              ) : null}
               {!loading && user?.is_admin ? (
                 <li>
                   <Link
@@ -437,7 +442,7 @@ export default function SiteHeader({ variant = 'app', onJumpPlan }) {
                       <UserRound className="h-4 w-4 shrink-0 text-vn-lacquer-deep" aria-hidden="true" />
                       <span className="truncate">{user.display_name || user.username}</span>
                     </span>
-                    <span className={planBadgeClass}>{planBadge}</span>
+                    {showPlanIdentity ? <span className={planBadgeClass}>{planBadge}</span> : null}
                   </Link>
                   <button
                     type="button"
