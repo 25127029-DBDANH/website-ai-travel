@@ -43,6 +43,7 @@ from app.services.exposure_service import (
 )
 from app.services.meal_planning import meal_at
 from app.services.notification_service import safe_create_notification
+from app.services.place_descriptions import with_descriptions
 from app.utils.time import utc_now
 
 router = APIRouter(prefix="/trips", tags=["trips"])
@@ -53,7 +54,13 @@ router = APIRouter(prefix="/trips", tags=["trips"])
 # ---------------------------------------------------------------------------
 def _parse_items(trip: Trip) -> list[dict]:
     try:
-        return json.loads(trip.itinerary_json) if trip.itinerary_json else []
+        items = json.loads(trip.itinerary_json) if trip.itinerary_json else []
+        # Old clients could save arbitrary extra keys. Drop their stale translations
+        # before comparisons, check-in updates and either clone path reuse the items.
+        for item in items:
+            if isinstance(item, dict):
+                item.pop("description_i18n", None)
+        return items
     except (json.JSONDecodeError, TypeError):
         return []
 
@@ -695,7 +702,7 @@ async def update_trip_item(
             and ("note" not in updates or updates["note"] == item.get("checkin_note"))
         )
         if is_idempotent_retry:
-            return {"items": [_with_meal(value) for value in items]}
+            return {"items": [with_descriptions(_with_meal(value)) for value in items]}
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="ITEM_VISITED_LOCKED",
@@ -724,7 +731,7 @@ async def update_trip_item(
     trip.updated_at = utc_now()
     await db.flush()
     await db.commit()
-    return {"items": [_with_meal(value) for value in items]}
+    return {"items": [with_descriptions(_with_meal(value)) for value in items]}
 
 
 # ---------------------------------------------------------------------------

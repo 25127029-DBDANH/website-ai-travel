@@ -11,6 +11,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
 
+from app.services.place_descriptions import with_descriptions
+
 _SAFE_DATA_IMAGE_RE = re.compile(
     r"^data:image/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$",
     re.IGNORECASE,
@@ -100,7 +102,10 @@ class ItineraryItemIn(BaseModel):
         return item
 
     def as_stored_item(self) -> dict[str, Any]:
-        return {**self.model_dump(exclude_unset=True), **self._legacy_numbers}
+        return {
+            **self.model_dump(exclude_unset=True, exclude={"description_i18n"}),
+            **self._legacy_numbers,
+        }
 
     @field_validator("day_number", "order_index", "estimated_cost", mode="before")
     @classmethod
@@ -449,6 +454,11 @@ class TripDetailOut(BaseModel):
     budget_summary: BudgetSummary = Field(default_factory=BudgetSummary)
     # T-218: owner view only; None on the public share view and the demo trip.
     companion: TripCompanion | None = None
+
+    @field_validator("itinerary_items")
+    @classmethod
+    def _translate_items(cls, items):
+        return [with_descriptions(item) for item in items]
 
 
 class TripListOut(BaseModel):

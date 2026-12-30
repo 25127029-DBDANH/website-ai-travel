@@ -39,6 +39,7 @@ from app.services.contingency_service import (
     get_rain_transport_modes,
     is_rush_hour,
 )
+from app.services.place_descriptions import lookup
 from app.services.places_service import search_places
 from app.utils.transit_calculator import (
     WALK_THRESHOLD_KM,
@@ -656,6 +657,7 @@ def _alternative_out(alt: Alternative) -> AlternativePlace:
         place_name=p.place_name,
         category=p.category,
         description=p.description,
+        description_i18n=lookup(p.place_id),
         address=p.address,
         district=p.district,
         latitude=p.latitude,

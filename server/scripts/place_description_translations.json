@@ -1,0 +1,604 @@
+{
+  "Highlands Coffee Nguyen Hue": {
+    "vi": "Chuỗi cà phê Việt phổ biến — cà phê phin truyền thống, không gian mở view phố đi bộ.",
+    "en": "A popular Vietnamese coffee chain serving traditional phin coffee in an open space overlooking the pedestrian street.",
+    "zh": "这家广受欢迎的越南连锁咖啡馆供应传统滴滤咖啡，开放式座位可望见步行街。",
+    "ko": "베트남의 인기 커피 체인으로, 보행자 거리가 보이는 탁 트인 공간에서 전통 핀 커피를 즐길 수 있다.",
+    "ja": "ベトナムで親しまれるコーヒーチェーン。歩行者天国を望む開放的な席で伝統のフィンコーヒーを味わえる。"
+  },
+  "Bitexco Financial Tower SkyDeck": {
+    "vi": "Tầng quan sát 49 — panorama 360° Sài Gòn ấn tượng từ độ cao 178m.",
+    "en": "The observation deck on floor 49 offers a striking 360° view of Saigon from 178 m up.",
+    "zh": "在49层观景台，可从178米高处欣赏西贡壮观的360°全景。",
+    "ko": "49층 전망대에서 높이 178m 아래 사이공의 360° 전경을 감상할 수 있다.",
+    "ja": "49階の展望台から、高さ178メートルの360°のサイゴンの眺望が広がる。"
+  },
+  "HCMC Opera House": {
+    "vi": "Nhà hát Pháp 1900 — kiến trúc cổ điển đẹp nhất Sài Gòn, biểu diễn nghệ thuật.",
+    "en": "A French theatre from 1900 with Saigon’s finest classical architecture and live performances.",
+    "zh": "这座1900年的法式剧院以西贡最美的古典建筑和文艺演出著称。",
+    "ko": "1900년에 지어진 프랑스식 극장으로 사이공에서 가장 아름다운 고전 건축과 공연 예술을 만날 수 있다.",
+    "ja": "1900年のフランス式劇場。サイゴン随一の美しい古典建築で舞台芸術を楽しめる。"
+  },
+  "Saigon Central Post Office": {
+    "vi": "Công trình kiến trúc Pháp cổ điển do Gustave Eiffel thiết kế năm 1891.",
+    "en": "A work of classical French architecture designed by Gustave Eiffel in 1891.",
+    "zh": "这座法国古典建筑由古斯塔夫·埃菲尔于1891年设计。",
+    "ko": "귀스타브 에펠이 1891년에 설계한 프랑스 고전 건축물이다.",
+    "ja": "ギュスターヴ・エッフェルが1891年に設計したフランス古典様式の建物。"
+  },
+  "Ho Chi Minh City Museum": {
+    "vi": "Toà nhà Pháp cổ 1890 lưu giữ hiện vật lịch sử TP.HCM qua các thời kỳ.",
+    "en": "This French building from 1890 houses artefacts from successive periods of Ho Chi Minh City’s history.",
+    "zh": "这座1890年的法式老建筑收藏着胡志明市各个历史时期的文物。",
+    "ko": "1890년 프랑스식 건물에 호찌민시의 시대별 역사 유물이 보존되어 있다.",
+    "ja": "1890年のフランス式建築に、ホーチミン市の各時代の歴史資料が収められている。"
+  },
+  "Emperor Jade Pagoda": {
+    "vi": "Ngôi chùa Đạo giáo độc đáo nhất Sài Gòn — điêu khắc tinh xảo, lò hương nghi ngút.",
+    "en": "Saigon’s most distinctive Taoist temple features intricate carvings and incense burners wreathed in smoke.",
+    "zh": "西贡独具特色的道观，雕刻精巧，香炉烟雾缭绕。",
+    "ko": "사이공에서 가장 독특한 도교 사원으로, 정교한 조각 사이로 향로의 연기가 피어오른다.",
+    "ja": "サイゴンでもひときわ個性的な道教寺院。精緻な彫刻が並び、香炉から煙が立ちのぼる。"
+  },
+  "HCMC Fine Arts Museum": {
+    "vi": "Hơn 21.000 tác phẩm hội họa, điêu khắc Việt Nam trong villa Pháp 3 tầng.",
+    "en": "A 3-storey French villa houses over 21,000 Vietnamese paintings and sculptures.",
+    "zh": "这座3层法式别墅收藏了超过21,000件越南绘画和雕塑作品。",
+    "ko": "3층짜리 프랑스식 저택에 베트남 회화와 조각 작품 21,000점 이상이 소장돼 있다.",
+    "ja": "3階建てのフランス式邸宅に、ベトナムの絵画や彫刻が21,000点以上収蔵されている。"
+  },
+  "Reunification Palace": {
+    "vi": "Biểu tượng lịch sử thống nhất đất nước 30/4/1975, kiến trúc độc đáo thập niên 1960.",
+    "en": "A historic symbol of national reunification on 30/4/1975, with distinctive architecture from the 1960s.",
+    "zh": "这里是1975年4月30日国家统一的历史象征，建筑独具1960年代的特色。",
+    "ko": "1975년 4월 30일 베트남 통일의 역사적 상징으로, 1960년대의 독특한 건축 양식을 보여 준다.",
+    "ja": "1975年4月30日の国家統一を象徴する史跡で、1960年代の個性的な建築が見られる。"
+  },
+  "Ben Thanh Market": {
+    "vi": "Biểu tượng lịch sử văn hoá hơn 100 năm của Sài Gòn — khu chợ sầm uất với tháp đồng hồ 4 mặt, bách hóa, ẩm thực và quà lưu niệm.",
+    "en": "A Saigon landmark for over 100 years, this bustling market has a 4-sided clock tower and stalls selling everyday goods, food and souvenirs.",
+    "zh": "这座热闹的市场是西贡逾100年的历史文化地标，设有4面钟楼，出售百货、美食和纪念品。",
+    "ko": "100년 넘게 사이공의 역사와 문화를 상징한 활기찬 시장이다. 4면 시계탑 아래 생활용품과 먹거리, 기념품 가게가 늘어서 있다.",
+    "ja": "100年以上にわたりサイゴンの歴史と文化を象徴する市場。4面の時計塔が立ち、日用品や食べ物、土産物の店がにぎわう。"
+  },
+  "Tao Dan Park": {
+    "vi": "Công viên trăm tuổi — ốc đảo xanh giữa lòng thành phố, nơi tập thể dục và thư giãn.",
+    "en": "This century-old park is a green oasis in the city centre where people exercise and relax.",
+    "zh": "这座百年公园是市中心的绿洲，人们在这里锻炼、休憩。",
+    "ko": "백 년 된 이 공원은 도심 속 녹지로, 시민들이 운동하고 쉬어 가는 곳이다.",
+    "ja": "百年の歴史を持つ公園。都心の緑の中で運動や休憩ができる。"
+  },
+  "Banh Xeo 46A": {
+    "vi": "Bánh xèo chảo giòn rụm nức tiếng Sài Gòn — tôm thịt đầy ắp, đạt Michelin Bib Gourmand.",
+    "en": "Known across Saigon for crisp pan-fried bánh xèo filled with prawns and pork, this eatery earned a Michelin Bib Gourmand.",
+    "zh": "这家店以虾肉馅满满的香脆越南煎饼闻名西贡，获米其林必比登推介。",
+    "ko": "새우와 돼지고기를 듬뿍 넣어 바삭하게 부친 반쎄오로 사이공에서 이름난 미쉐린 빕 구르망 식당이다.",
+    "ja": "エビと豚肉をたっぷり包み、鉄鍋でぱりっと焼くバインセオでサイゴンに名を知られるミシュラン・ビブグルマンの店。"
+  },
+  "Kem Bach Dang": {
+    "vi": "Tiệm kem lâu đời nhất Sài Gòn — kem dừa, kem sầu riêng mát lạnh giải nhiệt.",
+    "en": "Saigon’s oldest ice cream shop serves cooling coconut and durian ice cream.",
+    "zh": "西贡历史最悠久的冰淇淋店，供应清凉消暑的椰子和榴莲冰淇淋。",
+    "ko": "사이공에서 가장 오래된 아이스크림 가게로, 코코넛과 두리안 아이스크림으로 더위를 식힐 수 있다.",
+    "ja": "サイゴンで最も歴史のあるアイス店。冷たいココナツやドリアンのアイスが暑さを和らげてくれる。"
+  },
+  "War Remnants Museum": {
+    "vi": "Bảo tàng chiến tranh nổi tiếng thế giới — hiện vật, hình ảnh tác động mạnh về nhân đạo.",
+    "en": "A world-renowned war museum whose artefacts and photographs convey the human cost of war.",
+    "zh": "这座世界知名的战争博物馆用实物和影像展现战争给人们带来的深重影响。",
+    "ko": "세계적으로 알려진 전쟁 박물관으로, 유물과 사진을 통해 전쟁이 남긴 인도적 피해를 생생히 전한다.",
+    "ja": "世界的に知られる戦争博物館。実物資料や写真が戦争のもたらす人道上の被害を強く訴える。"
+  },
+  "Vinh Nghiem Pagoda": {
+    "vi": "Ngôi chùa Phật giáo nổi tiếng Quận 3 — bảo tháp Quan Âm 7 tầng uy nghi bên kênh Nhiêu Lộc.",
+    "en": "A well-known Buddhist temple in District 3 with an imposing 7-storey Guanyin pagoda beside the Nhiêu Lộc Canal.",
+    "zh": "第3郡著名的佛寺，巍峨的7层观音塔矗立在Nhiêu Lộc运河旁。",
+    "ko": "3군의 이름난 불교 사찰로, 니에우록 운하 옆에 웅장한 7층 관음탑이 서 있다.",
+    "ja": "3区の名高い仏教寺院。ニエウロック運河のほとりに堂々とした7層の観音塔が立つ。"
+  },
+  "Pho Hoa Pasteur": {
+    "vi": "Phở bò trứ danh Sài Gòn hoạt động hơn 50 năm — tô phở chuẩn vị miền Nam.",
+    "en": "This Saigon institution has served southern-style beef pho for over 50 years.",
+    "zh": "这家西贡名店经营逾50年，以正宗南部风味的牛肉河粉闻名。",
+    "ko": "50년 넘게 정통 남부식 소고기 쌀국수를 내온 사이공의 이름난 가게다.",
+    "ja": "50年以上続くサイゴンの牛肉フォーの名店で、本場南部の味を楽しめる。"
+  },
+  "Banh Mi Hoa Ma": {
+    "vi": "Tiệm bánh mì chảo lâu đời nhất Sài Gòn từ 1958 — ốp la, pate, chả lụa nóng hổi.",
+    "en": "Serving since 1958, Saigon’s oldest skillet bánh mì shop serves sizzling eggs, pâté and Vietnamese pork sausage.",
+    "zh": "这家店从1958年营业至今，是西贡最老的铁盘面包店，配料有热腾腾的煎蛋、肉酱和越式猪肉肠。",
+    "ko": "1958년부터 영업한 사이공에서 가장 오래된 철판 반미 가게로, 달걀프라이와 파테, 베트남식 햄을 뜨겁게 내놓는다.",
+    "ja": "1958年創業、サイゴンで最も古い鉄板バインミーの店。目玉焼き、パテ、ベトナムハムを熱々で味わえる。"
+  },
+  "Thien Hau Temple": {
+    "vi": "Ngôi chùa Hoa hơn 300 tuổi thờ Bà Thiên Hậu — linh thiêng, vòng nhang nghi ngút.",
+    "en": "A Chinese temple over 300 years old dedicated to Thiên Hậu, with coils of incense smoking in the sanctuary.",
+    "zh": "这座有逾300年历史的华人庙宇供奉天后，殿内盘香缭绕，气氛庄严。",
+    "ko": "300년이 넘은 중국계 사원으로 천후를 모신다. 신성한 전각 안에 나선향 연기가 피어오른다.",
+    "ja": "300年以上の歴史を持つ天后を祀る中華寺院。厳かな境内に渦巻き香の煙が漂う。"
+  },
+  "Nghia An Hoi Quan Pagoda": {
+    "vi": "Hội quán người Tiều Chương Châu — điêu khắc gỗ tinh xảo, không gian tâm linh Đạo giáo.",
+    "en": "A guild hall of the Teochew community from Zhangzhou, with fine woodcarvings and a Taoist sanctuary.",
+    "zh": "漳州潮人的会馆，木雕精细，设有道教祭祀空间。",
+    "ko": "장저우 출신 차오저우 사람들의 회관으로, 정교한 목조각과 도교 신앙 공간이 있다.",
+    "ja": "漳州の潮州系住民の会館。精巧な木彫りが施され、道教の祈りの場がある。"
+  },
+  "Children's House of Ho Chi Minh city": {
+    "vi": "Trung tâm sinh hoạt và đào tạo năng khiếu thiếu nhi tại 169 Nam Kỳ Khởi Nghĩa, Quận 3, có khối nhà học tập và khuôn viên sân sinh hoạt chung. Mở cửa sáng 08:00–11:15 và chiều 14:00–17:00 từ thứ Ba đến Chủ Nhật, vào cổng tự do.",
+    "en": "A children’s activity and arts training centre with classrooms and a shared activity courtyard. Open Tuesday to Sunday 08:00–11:15 / 14:00–17:00. Free admission. Address: 169 Nam Kỳ Khởi Nghĩa, District 3.",
+    "zh": "儿童活动与才艺培训中心，设有教学楼和公共活动庭院。开放时间为周二至周日 08:00–11:15 / 14:00–17:00。免费入场。地址：第3郡，169 Nam Kỳ Khởi Nghĩa。",
+    "ko": "교실동과 공동 활동 마당이 있는 어린이 문화·재능 교육 센터다. 운영 시간 화–일 08:00–11:15 / 14:00–17:00. 입장 무료. 3군 169 Nam Kỳ Khởi Nghĩa에 위치한다.",
+    "ja": "教室棟と共同活動用の広場を備えた子どもの活動・才能教育センター。営業時間は火〜日 08:00–11:15 / 14:00–17:00。入場無料。住所：169 Nam Kỳ Khởi Nghĩa（3区）。"
+  },
+  "Beehive Premium Kids Cafe": {
+    "vi": "Khu vui chơi trẻ em kết hợp cà phê trong nhà tại 126 An Dương Vương, Quận 5, có khu vận động và góc trò chơi nhập vai cho trẻ nhỏ. Hoạt động hàng ngày khoảng 09:00–22:00.",
+    "en": "An indoor café and play space for children, with an active play area and a role-play corner for little ones. Approximate hours (daily) 09:00–22:00. Address: 126 An Dương Vương, District 5.",
+    "zh": "室内亲子咖啡馆，设有儿童运动区和幼儿角色扮演角。营业时间约为（每天）09:00–22:00。地址：第5郡，126 An Dương Vương。",
+    "ko": "실내 카페와 어린이 놀이터를 겸하며 신체 놀이 공간과 유아 역할놀이 코너가 있다. 매일 대략적인 영업시간 09:00–22:00. 5군 126 An Dương Vương에 위치한다.",
+    "ja": "屋内カフェ併設の子どもの遊び場。体を動かすエリアと幼児のごっこ遊びコーナーがある。営業時間の目安（毎日）09:00–22:00。住所：126 An Dương Vương（5区）。"
+  },
+  "District 5 Children's House": {
+    "vi": "Cơ sở sinh hoạt văn hóa và năng khiếu thiếu nhi tại 211A Hồng Bàng, Quận 5, gồm tòa nhà lớp học và sân thể thao. Mở cửa hai khung giờ 07:30–11:30 và 13:30–21:00 tất cả các ngày trong tuần.",
+    "en": "A children’s cultural and arts centre with a classroom building and sports grounds. Open daily 07:30–11:30 / 13:30–21:00. Address: 211A Hồng Bàng, District 5.",
+    "zh": "儿童文化与才艺中心，设有教学楼和运动场。开放时间（每天）07:30–11:30 / 13:30–21:00。地址：第5郡，211A Hồng Bàng。",
+    "ko": "교실동과 운동장을 갖춘 어린이 문화·예능 활동 시설이다. 매일 운영 시간 07:30–11:30 / 13:30–21:00. 5군 211A Hồng Bàng에 위치한다.",
+    "ja": "教室棟と運動場を備えた子どもの文化・芸術活動施設。営業時間（毎日）07:30–11:30 / 13:30–21:00。住所：211A Hồng Bàng（5区）。"
+  },
+  "District 5 Cultural Center": {
+    "vi": "Trung tâm văn hóa cộng đồng tại 105 Trần Hưng Đạo, Quận 5, gồm khu hội trường và sân sự kiện ngoài trời phục vụ lễ hội, sinh hoạt địa phương. Mở cửa hàng ngày từ 06:00 đến 21:00, vào cổng miễn phí.",
+    "en": "A community cultural centre with an auditorium and an outdoor event space for festivals and neighbourhood activities. Open daily 06:00–21:00. Free admission. Address: 105 Trần Hưng Đạo, District 5.",
+    "zh": "社区文化中心，礼堂和户外场地用于举办节庆及社区活动。开放时间（每天）06:00–21:00。免费入场。地址：第5郡，105 Trần Hưng Đạo。",
+    "ko": "강당과 야외 행사장에서 축제와 지역 행사가 열리는 주민 문화센터다. 매일 운영 시간 06:00–21:00. 입장 무료. 5군 105 Trần Hưng Đạo에 위치한다.",
+    "ja": "地域の祭りや催しに使われるホールと屋外会場を備えた文化センター。営業時間（毎日）06:00–21:00。入場無料。住所：105 Trần Hưng Đạo（5区）。"
+  },
+  "MIA TOWN": {
+    "vi": "Tổ hợp giải trí trong nhà tại 583B Sư Vạn Hạnh, Quận 10, tích hợp bàn bida, khu trò chơi và phòng game. Mở cửa phục vụ 24/24 tất cả các ngày trong tuần.",
+    "en": "An indoor entertainment complex with billiard tables, a play area and a video game room. Open around the clock (24/24) every day. Address: 583B Sư Vạn Hạnh, District 10.",
+    "zh": "室内娱乐中心，设有台球桌、游乐区和电子游戏室。开放时间（每天）24/24。地址：第10郡，583B Sư Vạn Hạnh。",
+    "ko": "당구대와 놀이 공간, 게임실이 있는 실내 오락 시설이다. 매일 운영 시간 24/24. 10군 583B Sư Vạn Hạnh에 위치한다.",
+    "ja": "ビリヤード台、遊び場、ゲーム室がある屋内娯楽施設。毎日終日営業（24/24）。住所：583B Sư Vạn Hạnh（10区）。"
+  },
+  "Children's Culture House District 11": {
+    "vi": "Nhà thiếu nhi tại số 2A Đường số 6, Cư xá Bình Thới, Quận 11, có hội trường biểu diễn và các phòng sinh hoạt năng khiếu. Hoạt động hàng ngày từ 07:00 đến 22:00.",
+    "en": "A children’s centre with a performance hall and rooms for arts and other activities. Open daily 07:00–22:00. Address: 2A Đường số 6, Cư xá Bình Thới, District 11.",
+    "zh": "少年宫内设演出厅和才艺活动室。开放时间（每天）07:00–22:00。地址：第11郡，2A Đường số 6, Cư xá Bình Thới。",
+    "ko": "공연장과 재능 활동실을 갖춘 어린이회관이다. 매일 운영 시간 07:00–22:00. 11군 2A Đường số 6, Cư xá Bình Thới에 위치한다.",
+    "ja": "公演ホールと特技を伸ばす活動室を備えた児童館。営業時間（毎日）07:00–22:00。住所：2A Đường số 6, Cư xá Bình Thới（11区）。"
+  },
+  "HCMC Cultural Palace for Labors": {
+    "vi": "Tổ hợp sinh hoạt văn hóa và thể thao tại 55B Nguyễn Thị Minh Khai, Quận 1, gồm khối nhà biểu diễn, phòng tập cầu lông trong nhà và cụm sân thể thao. Mở cửa từ 06:00 đến 21:30 hàng ngày.",
+    "en": "A cultural and sports complex with a performance building, indoor badminton courts and sports grounds. Open daily 06:00–21:30. Address: 55B Nguyễn Thị Minh Khai, District 1.",
+    "zh": "文化体育中心，设有演出楼、室内羽毛球馆和运动场。开放时间（每天）06:00–21:30。地址：第1郡，55B Nguyễn Thị Minh Khai。",
+    "ko": "공연동과 실내 배드민턴장, 운동장을 갖춘 문화 체육 단지다. 매일 운영 시간 06:00–21:30. 1군 55B Nguyễn Thị Minh Khai에 위치한다.",
+    "ja": "公演棟、屋内バドミントン場、運動場を備えた文化・スポーツ施設。営業時間（毎日）06:00–21:30。住所：55B Nguyễn Thị Minh Khai（1区）。"
+  },
+  "Saigon Garden": {
+    "vi": "Khu tổ hợp mua sắm và ẩm thực nhiều tầng tại 99 Nguyễn Huệ, Quận 1, bố trí lối đi bộ cây xanh bên trong tòa nhà. Mở cửa từ 08:00 đến 22:00 hàng ngày, vào cửa tự do.",
+    "en": "A multistorey shopping and dining complex with a tree-lined walkway inside the building. Open daily 08:00–22:00. Free admission. Address: 99 Nguyễn Huệ, District 1.",
+    "zh": "多层购物餐饮中心，楼内设有绿树掩映的步道。营业时间（每天）08:00–22:00。免费入场。地址：第1郡，99 Nguyễn Huệ。",
+    "ko": "건물 안에 나무가 늘어선 산책로가 있는 다층 쇼핑·외식 공간이다. 매일 운영 시간 08:00–22:00. 입장 무료. 1군 99 Nguyễn Huệ에 위치한다.",
+    "ja": "建物内に緑の遊歩道がある多層のショッピング・飲食施設。営業時間（毎日）08:00–22:00。入場無料。住所：99 Nguyễn Huệ（1区）。"
+  },
+  "Nguyen Du Gymnasium": {
+    "vi": "Nhà thi đấu thể thao và sự kiện trong nhà có khán đài tại 116 Nguyễn Du, Quận 1, phục vụ các giải cầu lông, bóng rổ, bóng bàn và bida. Mở cửa hàng ngày từ 06:00 đến 22:00.",
+    "en": "An indoor sports and events arena with spectator stands for badminton, basketball, table tennis and billiards tournaments. Open daily 06:00–22:00. Address: 116 Nguyễn Du, District 1.",
+    "zh": "设有看台的室内体育与活动场馆，承办羽毛球、篮球、乒乓球和台球比赛。开放时间（每天）06:00–22:00。地址：第1郡，116 Nguyễn Du。",
+    "ko": "관람석을 갖춘 실내 체육·행사장으로 배드민턴, 농구, 탁구, 당구 대회가 열린다. 매일 운영 시간 06:00–22:00. 1군 116 Nguyễn Du에 위치한다.",
+    "ja": "観客席のある屋内競技・イベント会場。バドミントン、バスケットボール、卓球、ビリヤードの大会が開かれる。営業時間（毎日）06:00–22:00。住所：116 Nguyễn Du（1区）。"
+  },
+  "CGV Liberty Citypoint": {
+    "vi": "Cụm rạp chiếu phim trong nhà thuộc khách sạn Liberty Central Saigon Citypoint trên đường Pasteur, Quận 1, có sảnh chờ và quầy bắp nước. Giá vé 2D tiêu chuẩn người lớn từ 115.000 đến 135.000 ₫.",
+    "en": "An indoor cinema in the Liberty Central Saigon Citypoint hotel with a lobby and popcorn and drinks counter. Standard adult 2D tickets cost 115,000–135,000 ₫. Address: Pasteur, District 1.",
+    "zh": "Liberty Central Saigon Citypoint酒店内的影院，设有等候区和爆米花饮料柜台。成人标准2D票价为115,000–135,000 ₫。地址：第1郡，Pasteur。",
+    "ko": "리버티 센트럴 사이공 시티포인트 호텔 내 영화관으로 로비와 팝콘·음료 매점이 있다. 일반 성인 2D 관람료는 115,000–135,000 ₫이다. 1군 Pasteur에 위치한다.",
+    "ja": "リバティ・セントラル・サイゴン・シティポイント内の映画館。ロビーとポップコーン・ドリンク売店があり、成人の通常2D料金は115,000〜135,000 ₫。住所：Pasteur（1区）。"
+  },
+  "Beta Cinemas Trần Quang Khải": {
+    "vi": "Cụm rạp chiếu phim trong nhà tại 62 Trần Quang Khải, phường Tân Định, Quận 1, gồm khu quầy vé, sảnh chờ và các phòng chiếu 2D/3D. Giá vé 2D dao động khoảng 45.000–80.000 ₫ tùy ngày.",
+    "en": "An indoor cinema with a ticket counter, lobby and 2D/3D screens. Depending on the day, 2D tickets cost around 45,000–80,000 ₫. Address: 62 Trần Quang Khải, Tân Định, District 1.",
+    "zh": "室内影院设有售票处、等候区和2D/3D影厅。2D票价随日期而异，约45,000–80,000 ₫。地址：第1郡，62 Trần Quang Khải, Tân Định。",
+    "ko": "매표소와 로비, 2D/3D 상영관이 있는 실내 영화관이다. 2D 요금은 날짜에 따라 약 45,000–80,000 ₫이다. 1군 62 Trần Quang Khải, Tân Định에 위치한다.",
+    "ja": "窓口、ロビー、2D/3Dスクリーンのある屋内映画館。2D料金は曜日により約45,000〜80,000 ₫。住所：62 Trần Quang Khải, Tân Định（1区）。"
+  },
+  "LOTTE Cinema Phú Thọ": {
+    "vi": "Cụm rạp chiếu phim nằm bên trong TTTM Lotte Mart tại 968 đường 3 Tháng 2, Quận 11, có sảnh chờ và nhiều phòng chiếu tiêu chuẩn. Giá vé 2D người lớn khoảng 60.000–120.000 ₫.",
+    "en": "A cinema inside Lotte Mart with a waiting area and several standard screens. Adult 2D tickets cost around 60,000–120,000 ₫. Address: 968 đường 3 Tháng 2, District 11.",
+    "zh": "乐天玛特购物中心内的影院，设有等候区和多个标准影厅。成人2D票价约60,000–120,000 ₫。地址：第11郡，968 đường 3 Tháng 2。",
+    "ko": "롯데마트 안의 영화관으로 대기 공간과 여러 일반 상영관이 있다. 성인 2D 요금은 약 60,000–120,000 ₫이다. 11군 968 đường 3 Tháng 2에 위치한다.",
+    "ja": "ロッテマート内にある映画館。ロビーと複数の通常スクリーンがあり、成人2D料金は約60,000〜120,000 ₫。住所：968 đường 3 Tháng 2（11区）。"
+  },
+  "Nhà hát Kịch IDECAF": {
+    "vi": "Sân khấu biểu diễn kịch nói trong nhà tại số 28 Lê Thánh Tôn, Quận 1, nằm trong khuôn viên Viện Trao đổi Văn hóa với Pháp. Giá vé các suất diễn kịch thường từ 300.000 đến 350.000 ₫.",
+    "en": "An indoor theatre for spoken drama on the grounds of the Institute for Cultural Exchange with France. Tickets usually cost 300,000–350,000 ₫. Address: 28 Lê Thánh Tôn, District 1.",
+    "zh": "位于法国文化交流学院内的室内话剧舞台，票价通常为300,000–350,000 ₫。地址：第1郡，28 Lê Thánh Tôn。",
+    "ko": "프랑스 문화교류원 구내에 있는 실내 연극 무대다. 보통 관람료는 300,000–350,000 ₫이다. 1군 28 Lê Thánh Tôn에 위치한다.",
+    "ja": "フランス文化交流学院の敷地内にある屋内の演劇場。通常の観劇料は300,000〜350,000 ₫。住所：28 Lê Thánh Tôn（1区）。"
+  },
+  "Hoang Thai Thanh Drama Theater": {
+    "vi": "Sân khấu kịch nói trong nhà tại 139 Bắc Hải, Cư xá Bắc Hải, Quận 10, tổ chức các vở diễn tâm lý xã hội theo lịch định kỳ. Giá vé theo hạng ghế thường từ 210.000 đến 300.000 ₫.",
+    "en": "An indoor theatre with a regular programme of psychological and social dramas. Tickets usually cost 210,000–300,000 ₫ depending on the seat. Address: 139 Bắc Hải, Cư xá Bắc Hải, District 10.",
+    "zh": "定期上演社会心理题材话剧的室内剧场。票价按座位等级通常为210,000–300,000 ₫。地址：第10郡，139 Bắc Hải, Cư xá Bắc Hải。",
+    "ko": "사회 심리극을 정기적으로 올리는 실내 극장이다. 관람료는 좌석 등급에 따라 보통 210,000–300,000 ₫이다. 10군 139 Bắc Hải, Cư xá Bắc Hải에 위치한다.",
+    "ja": "社会や人の心理を扱う演劇を定期上演する屋内劇場。席種別の通常料金は210,000〜300,000 ₫。住所：139 Bắc Hải, Cư xá Bắc Hải（10区）。"
+  },
+  "Nhà hát VOH Music One": {
+    "vi": "Khán phòng biểu diễn ca nhạc và sự kiện trong nhà thuộc Đài Tiếng nói Nhân dân TP.HCM tại số 3 Nguyễn Đình Chiểu, Quận 1.",
+    "en": "The Voice of Ho Chi Minh City’s indoor auditorium for concerts and events. Address: 3 Nguyễn Đình Chiểu, District 1.",
+    "zh": "胡志明市人民之声广播电台的室内音乐演出与活动礼堂。地址：第1郡，3 Nguyễn Đình Chiểu。",
+    "ko": "호찌민시 인민의 소리 방송국의 실내 콘서트·행사 홀이다. 1군 3 Nguyễn Đình Chiểu에 위치한다.",
+    "ja": "ホーチミン市人民の声放送局の屋内コンサート・イベントホール。住所：3 Nguyễn Đình Chiểu（1区）。"
+  },
+  "Phòng trà Vừng ơi mở ra": {
+    "vi": "Phòng trà nhạc sống trong nhà tại 61 Trần Quốc Thảo, Quận 3, phục vụ đồ uống và các đêm nhạc acoustic, piano. Mở cửa từ 08:30 đến 22:00, mức chi tiêu trên Google Maps khoảng 200.000–300.000 ₫.",
+    "en": "An indoor live music lounge serving drinks during acoustic and piano nights. Hours 08:30–22:00. Google Maps lists around 200,000–300,000 ₫. Address: 61 Trần Quốc Thảo, District 3.",
+    "zh": "室内音乐茶座，举办原声音乐和钢琴之夜并供应饮品。开放时间为08:30–22:00。谷歌地图标示约200,000–300,000 ₫。地址：第3郡，61 Trần Quốc Thảo。",
+    "ko": "어쿠스틱 공연과 피아노 연주가 열리며 음료를 내는 실내 라이브 라운지다. 운영 시간 08:30–22:00. 구글 지도 기준 약 200,000–300,000 ₫. 3군 61 Trần Quốc Thảo에 위치한다.",
+    "ja": "アコースティックやピアノのライブを聴きながら飲み物を楽しめる屋内ラウンジ。営業時間は08:30–22:00。Google マップの目安は200,000–300,000 ₫。住所：61 Trần Quốc Thảo（3区）。"
+  },
+  "Acoustic Bar - Nam Kỳ Khởi Nghĩa": {
+    "vi": "Quán bar nhạc sống trong nhà tại hẻm 384/17A Nam Kỳ Khởi Nghĩa, Quận 3, có sân khấu ban nhạc biểu diễn buổi tối. Hoạt động từ 19:00 đến 00:00 với mức giá đồ uống khoảng 200.000–300.000 ₫.",
+    "en": "An indoor live music bar in an alley, with a stage for evening band performances. Hours 19:00–00:00. Drinks cost around 200,000–300,000 ₫. Address: 384/17A Nam Kỳ Khởi Nghĩa, District 3.",
+    "zh": "巷内的室内音乐酒吧，晚上有乐队登台演出。开放时间为19:00–00:00。饮品约200,000–300,000 ₫。地址：第3郡，384/17A Nam Kỳ Khởi Nghĩa。",
+    "ko": "골목 안 실내 라이브 바로, 저녁이면 무대에 밴드가 오른다. 운영 시간 19:00–00:00. 음료는 약 200,000–300,000 ₫. 3군 384/17A Nam Kỳ Khởi Nghĩa에 위치한다.",
+    "ja": "路地にある屋内ライブバー。夜はステージでバンドが演奏する。営業時間は19:00–00:00。飲み物は約200,000–300,000 ₫。住所：384/17A Nam Kỳ Khởi Nghĩa（3区）。"
+  },
+  "Sân khấu C30 Hòa Bình": {
+    "vi": "Hội trường sân khấu tổ chức ca nhạc và sự kiện trong nhà tại 141 Bắc Hải, Quận 10.",
+    "en": "An indoor auditorium for concerts and events. Address: 141 Bắc Hải, District 10.",
+    "zh": "举办音乐演出和活动的室内礼堂。地址：第10郡，141 Bắc Hải。",
+    "ko": "콘서트와 행사를 여는 실내 공연장이다. 10군 141 Bắc Hải에 위치한다.",
+    "ja": "コンサートやイベントに使われる屋内ホール。住所：141 Bắc Hải（10区）。"
+  },
+  "Bui Vien Walking Street": {
+    "vi": "Tuyến phố đi bộ ngoài trời tại khu Phạm Ngũ Lão, Quận 1, tập trung nhiều quán bar, hàng ăn đêm và hoạt động biểu diễn đường phố về đêm. Mở cửa tự do cả ngày, nhộn nhịp nhất vào buổi tối.",
+    "en": "An outdoor pedestrian street lined with bars and late-night eateries, with street performances at night. Access is free all day and evenings are the liveliest. Address: Phạm Ngũ Lão, District 1.",
+    "zh": "露天步行街汇集酒吧和宵夜摊，夜间有街头表演。全天免费开放，晚上最热闹。地址：第1郡，Phạm Ngũ Lão。",
+    "ko": "술집과 야식 가게가 모인 야외 보행자 거리로 밤에는 거리 공연이 열린다. 종일 무료로 드나들 수 있고 저녁이 가장 활기차다. 1군 Phạm Ngũ Lão에 위치한다.",
+    "ja": "バーや夜食の店が並び、夜には路上公演がある歩行者天国。終日自由に入れ、夜が最もにぎわう。住所：Phạm Ngũ Lão（1区）。"
+  },
+  "Ho Chi Minh City Book Street": {
+    "vi": "Tuyến đường đi bộ ngoài trời rợp bóng cây trên đường Nguyễn Văn Bình, Quận 1, quy tụ các gian hàng xuất bản sách và khu ngồi đọc sách. Mở cửa hàng ngày từ 08:00 đến 21:00, vào cửa miễn phí.",
+    "en": "A shady pedestrian street with publishers’ bookstalls and seating for readers. Open daily 08:00–21:00. Free admission. Address: Nguyễn Văn Bình, District 1.",
+    "zh": "绿树成荫的步行街上设有出版社书摊和阅读座席。开放时间（每天）08:00–21:00。免费入场。地址：第1郡，Nguyễn Văn Bình。",
+    "ko": "출판사 책방과 독서 좌석이 있는 나무 그늘 아래 보행자 거리다. 매일 운영 시간 08:00–21:00. 입장 무료. 1군 Nguyễn Văn Bình에 위치한다.",
+    "ja": "出版社の書店と読書席が並ぶ木陰の歩行者専用道路。営業時間（毎日）08:00–21:00。入場無料。住所：Nguyễn Văn Bình（1区）。"
+  },
+  "Ho Thi Ky Food Street": {
+    "vi": "Khu phố ẩm thực đêm ngoài trời trên đường Hồ Thị Kỷ, Quận 10, gồm dãy quầy hàng ăn vặt vỉa hè san sát nhau. Hoạt động từ 17:00 đến 22:00 hàng ngày, vào phố miễn phí và tính tiền theo từng món ăn.",
+    "en": "An outdoor night food street with tightly packed pavement snack stalls. Entry is free and dishes are priced individually. Open daily 17:00–22:00. Address: Hồ Thị Kỷ, District 10.",
+    "zh": "露天夜间美食街，人行道上的小吃摊紧密相连。入街免费，餐点按份收费。营业时间（每天）17:00–22:00。地址：第10郡，Hồ Thị Kỷ。",
+    "ko": "길가에 간식 노점이 다닥다닥 붙어 있는 야외 야시장 먹자골목이다. 입장은 무료이고 음식값은 메뉴별로 낸다. 매일 운영 시간 17:00–22:00. 10군 Hồ Thị Kỷ에 위치한다.",
+    "ja": "歩道に軽食屋台が軒を連ねる夜の屋外グルメ街。入場無料で料理ごとに支払う。営業時間（毎日）17:00–22:00。住所：Hồ Thị Kỷ（10区）。"
+  },
+  "Bao Tử Cá Chiên Giòn Hoàng Nhi": {
+    "vi": "Quán ăn vặt bình dân đặt bàn ghế vỉa hè dưới chân Lô S chung cư Ngô Gia Tự, Quận 10, chuyên các món bao tử cá. Mở cửa từ 15:00 đến 22:30 hàng ngày với mức giá dưới 100.000 ₫.",
+    "en": "A budget snack spot specialising in fish stomach dishes, with pavement tables at the foot of the apartment block. Open daily 15:00–22:30. Under 100,000 ₫. Address: Lô S, Ngô Gia Tự, District 10.",
+    "zh": "公寓楼下的平价小吃店，专做鱼肚菜，人行道上摆着桌椅。开放时间（每天）15:00–22:30。低于100,000 ₫。地址：第10郡，Lô S, Ngô Gia Tự。",
+    "ko": "아파트 건물 아래 인도에 탁자를 놓고 생선 위 요리를 전문으로 파는 저렴한 간식집이다. 매일 운영 시간 15:00–22:30. 100,000 ₫ 미만. 10군 Lô S, Ngô Gia Tự에 위치한다.",
+    "ja": "集合住宅の足元の歩道に席を並べる手頃な軽食店。魚の胃袋料理が専門。営業時間（毎日）15:00–22:30。料金は100,000 ₫未満。住所：Lô S, Ngô Gia Tự（10区）。"
+  },
+  "Bánh tráng trộn Chú Viên": {
+    "vi": "Quầy bán bánh tráng trộn mang đi nằm sát vỉa hè số 38 Nguyễn Thượng Hiền, Quận 3. Mở cửa từ 09:00 đến 18:00 từ thứ Hai đến thứ Bảy (nghỉ Chủ Nhật), mức giá dưới 100.000 ₫.",
+    "en": "A pavement stall selling mixed rice paper snacks to take away. Open Monday to Saturday (closed Sunday) 09:00–18:00. Under 100,000 ₫. Address: 38 Nguyễn Thượng Hiền, District 3.",
+    "zh": "紧邻人行道的外带凉拌米纸摊。开放时间为周一至周六（周日休息） 09:00–18:00。低于100,000 ₫。地址：第3郡，38 Nguyễn Thượng Hiền。",
+    "ko": "인도 옆에서 비빔 라이스페이퍼 간식을 포장 판매하는 노점이다. 운영 시간 월–토(일요일 휴무) 09:00–18:00. 100,000 ₫ 미만. 3군 38 Nguyễn Thượng Hiền에 위치한다.",
+    "ja": "歩道沿いでライスペーパーの和え物を持ち帰り用に売る屋台。営業時間は月〜土（日曜休み） 09:00–18:00。料金は100,000 ₫未満。住所：38 Nguyễn Thượng Hiền（3区）。"
+  },
+  "Bánh Tráng Trộn Sạch Cô Thảo": {
+    "vi": "Quầy bánh tráng trộn bán mang đi trên vỉa hè số 90 Nguyễn Thượng Hiền, Quận 3. Phục vụ hàng ngày từ 08:00 đến 21:00 với mức giá dưới 100.000 ₫.",
+    "en": "A pavement stall selling takeaway mixed rice paper snacks. Open daily 08:00–21:00. Under 100,000 ₫. Address: 90 Nguyễn Thượng Hiền, District 3.",
+    "zh": "人行道上的凉拌米纸外带摊。开放时间（每天）08:00–21:00。低于100,000 ₫。地址：第3郡，90 Nguyễn Thượng Hiền。",
+    "ko": "인도에서 비빔 라이스페이퍼 간식을 포장 판매하는 노점이다. 매일 운영 시간 08:00–21:00. 100,000 ₫ 미만. 3군 90 Nguyễn Thượng Hiền에 위치한다.",
+    "ja": "歩道でライスペーパーの和え物をテイクアウト販売する屋台。営業時間（毎日）08:00–21:00。料金は100,000 ₫未満。住所：90 Nguyễn Thượng Hiền（3区）。"
+  },
+  "Ốc luộc Hà Nguyên": {
+    "vi": "Quán ốc luộc kiểu Bắc tại hẻm 10/6 Trần Nhật Duật, phường Tân Định, Quận 1, bố trí bàn ghế thấp dọc lề đường trong hẻm. Mở cửa từ 14:00 đến 22:00, mức giá khoảng 100.000–200.000 ₫.",
+    "en": "A northern-style boiled snail eatery with low tables and chairs along the lane. Hours 14:00–22:00. Around 100,000–200,000 ₫. Address: 10/6 Trần Nhật Duật, Tân Định, District 1.",
+    "zh": "小巷里的北方式水煮螺店，沿路摆着矮桌椅。开放时间为14:00–22:00。约100,000–200,000 ₫。地址：第1郡，10/6 Trần Nhật Duật, Tân Định。",
+    "ko": "골목길에 낮은 탁자와 의자를 놓고 북부식 삶은 고둥을 내는 가게다. 운영 시간 14:00–22:00. 약 100,000–200,000 ₫. 1군 10/6 Trần Nhật Duật, Tân Định에 위치한다.",
+    "ja": "路地沿いに低い卓と椅子を並べた北部風ゆで巻き貝の店。営業時間は14:00–22:00。目安は100,000–200,000 ₫。住所：10/6 Trần Nhật Duật, Tân Định（1区）。"
+  },
+  "Ốc Đào": {
+    "vi": "Quán ốc và hải sản có không gian ngồi trong nhà tại hẻm 212B/D48 Nguyễn Trãi, Quận 1. Hoạt động hàng ngày từ 11:00 đến 22:15 với mức giá khoảng 100.000–500.000 ₫.",
+    "en": "A snail and seafood eatery with indoor seating in an alley. Open daily 11:00–22:15. Around 100,000–500,000 ₫. Address: 212B/D48 Nguyễn Trãi, District 1.",
+    "zh": "巷内的螺类与海鲜店，设有室内座位。开放时间（每天）11:00–22:15。约100,000–500,000 ₫。地址：第1郡，212B/D48 Nguyễn Trãi。",
+    "ko": "골목 안에 실내 좌석을 갖춘 고둥·해산물 식당이다. 매일 운영 시간 11:00–22:15. 약 100,000–500,000 ₫. 1군 212B/D48 Nguyễn Trãi에 위치한다.",
+    "ja": "路地にある巻き貝と海鮮料理の店で、屋内に席がある。営業時間（毎日）11:00–22:15。目安は100,000–500,000 ₫。住所：212B/D48 Nguyễn Trãi（1区）。"
+  },
+  "Ốc Bắc": {
+    "vi": "Quán chuyên các món ốc, bún ốc và chả ốc miền Bắc trong nhà tại 35 Lý Tự Trọng, Quận 1. Mở cửa hàng ngày từ 11:00 đến 22:00, mức giá khoảng 200.000–300.000 ₫.",
+    "en": "An indoor northern-style snail eatery specialising in snail dishes, snail noodle soup and snail patties. Open daily 11:00–22:00. Around 200,000–300,000 ₫. Address: 35 Lý Tự Trọng, District 1.",
+    "zh": "室内餐馆主打北方风味的螺类菜肴、螺肉米粉和螺肉饼。营业时间（每天）11:00–22:00。约200,000–300,000 ₫。地址：第1郡，35 Lý Tự Trọng。",
+    "ko": "고둥 요리와 고둥 쌀국수, 고둥 완자를 전문으로 하는 북부식 실내 식당이다. 매일 운영 시간 11:00–22:00. 약 200,000–300,000 ₫. 1군 35 Lý Tự Trọng에 위치한다.",
+    "ja": "北部風の巻き貝料理、巻き貝の米麺やつくねを専門とする屋内食堂。営業時間（毎日）11:00–22:00。目安は200,000–300,000 ₫。住所：35 Lý Tự Trọng（1区）。"
+  },
+  "Con Ốc Quán": {
+    "vi": "Quán ăn trong nhà chuyên các món bún ốc và lẩu ốc tại hẻm 150/39 Nguyễn Trãi, Quận 1. Mở cửa hai khung giờ 08:15–14:00 và 16:15–21:30 với mức giá khoảng 100.000–200.000 ₫.",
+    "en": "An indoor eatery in a lane specialising in snail noodle soup and snail hotpot. Hours 08:15–14:00 / 16:15–21:30. Around 100,000–200,000 ₫. Address: 150/39 Nguyễn Trãi, District 1.",
+    "zh": "巷内的室内餐馆，专做螺肉米粉和螺肉火锅。营业时间为08:15–14:00 / 16:15–21:30。约100,000–200,000 ₫。地址：第1郡，150/39 Nguyễn Trãi。",
+    "ko": "골목 안에서 고둥 쌀국수와 고둥 전골을 전문으로 내는 실내 식당이다. 운영 시간 08:15–14:00 / 16:15–21:30. 약 100,000–200,000 ₫. 1군 150/39 Nguyễn Trãi에 위치한다.",
+    "ja": "路地にある屋内食堂で、巻き貝の米麺と鍋が専門。営業時間は08:15–14:00 / 16:15–21:30。目安は100,000–200,000 ₫。住所：150/39 Nguyễn Trãi（1区）。"
+  },
+  "SeaShell Mrs. Hồng": {
+    "vi": "Quán ốc và nghêu bình dân xếp bàn ghế dọc lề đường trong hẻm 210/15 Cách Mạng Tháng Tám, Quận 3. Hoạt động từ 11:00 đến 21:00 hàng ngày, mức giá khoảng 100.000–400.000 ₫.",
+    "en": "A budget snail and clam eatery with tables along the edge of the lane. Open daily 11:00–21:00. Around 100,000–400,000 ₫. Address: 210/15 Cách Mạng Tháng Tám, District 3.",
+    "zh": "平价螺类与蛤蜊店，桌椅沿巷边摆放。开放时间（每天）11:00–21:00。约100,000–400,000 ₫。地址：第3郡，210/15 Cách Mạng Tháng Tám。",
+    "ko": "골목 길가에 자리를 편 저렴한 고둥·조개 식당이다. 매일 운영 시간 11:00–21:00. 약 100,000–400,000 ₫. 3군 210/15 Cách Mạng Tháng Tám에 위치한다.",
+    "ja": "路地沿いに席を並べる手頃な巻き貝とハマグリの店。営業時間（毎日）11:00–21:00。目安は100,000–400,000 ₫。住所：210/15 Cách Mạng Tháng Tám（3区）。"
+  },
+  "Ốc Ti": {
+    "vi": "Quán ốc và hải sản đặt bàn vỉa hè dưới chân chung cư khu Bàn Cờ, Quận 3, phục vụ xuyên đêm từ 15:00 đến 03:00 sáng. Mức giá trên Google Maps khoảng 100.000–500.000 ₫.",
+    "en": "A late-night snail and seafood eatery with pavement tables at the foot of the apartment block. Hours 15:00–03:00. Google Maps lists around 100,000–500,000 ₫. Address: Bàn Cờ, District 3.",
+    "zh": "公寓楼下在人行道摆桌的螺类与海鲜店，营业至凌晨。开放时间为15:00–03:00。谷歌地图标示约100,000–500,000 ₫。地址：第3郡，Bàn Cờ。",
+    "ko": "아파트 아래 인도에 탁자를 놓고 새벽까지 고둥과 해산물을 내는 식당이다. 운영 시간 15:00–03:00. 구글 지도 기준 약 100,000–500,000 ₫. 3군 Bàn Cờ에 위치한다.",
+    "ja": "集合住宅前の歩道にテーブルを並べ、深夜まで巻き貝や海鮮を出す店。営業時間は15:00–03:00。Google マップの目安は100,000–500,000 ₫。住所：Bàn Cờ（3区）。"
+  },
+  "Trạm Ốc": {
+    "vi": "Quán ốc và hải sản có không gian hai tầng trong nhà tại 300 Nguyễn Thiện Thuật, Quận 3. Mở cửa từ 16:00 đến 01:00 sáng hôm sau với mức giá khoảng 200.000–300.000 ₫.",
+    "en": "A snail and seafood eatery with indoor seating on two floors. Hours 16:00–01:00. Around 200,000–300,000 ₫. Address: 300 Nguyễn Thiện Thuật, District 3.",
+    "zh": "设有两层室内座位的螺类与海鲜店。开放时间为16:00–01:00。约200,000–300,000 ₫。地址：第3郡，300 Nguyễn Thiện Thuật。",
+    "ko": "두 개 층에 실내 좌석을 둔 고둥·해산물 식당이다. 운영 시간 16:00–01:00. 약 200,000–300,000 ₫. 3군 300 Nguyễn Thiện Thuật에 위치한다.",
+    "ja": "屋内の二つのフロアに客席がある巻き貝と海鮮料理の店。営業時間は16:00–01:00。目安は200,000–300,000 ₫。住所：300 Nguyễn Thiện Thuật（3区）。"
+  },
+  "Quán Ốc Ngon 109": {
+    "vi": "Quán ốc mái hiên lộ thiên tại 109 Cao Đạt, Quận 5, phục vụ các món ốc và hải sản buổi tối từ 16:00 đến 00:00. Mức giá dao động khoảng 100.000–500.000 ₫.",
+    "en": "An open-air awning-covered eatery serving snail and seafood dishes in the evenings. Hours 16:00–00:00. Around 100,000–500,000 ₫. Address: 109 Cao Đạt, District 5.",
+    "zh": "露天雨棚下的餐馆，晚间供应螺类和海鲜菜肴。营业时间为16:00–00:00。约100,000–500,000 ₫。地址：第5郡，109 Cao Đạt。",
+    "ko": "야외 차양 아래에서 저녁에 고둥과 해산물을 내는 식당이다. 운영 시간 16:00–00:00. 약 100,000–500,000 ₫. 5군 109 Cao Đạt에 위치한다.",
+    "ja": "ひさしの下の屋外席で、夜に巻き貝や海鮮料理を出す店。営業時間は16:00–00:00。目安は100,000–500,000 ₫。住所：109 Cao Đạt（5区）。"
+  },
+  "Quán Ốc Nốc": {
+    "vi": "Quán ốc và hải sản có khu ngồi sân thượng lộ thiên trên đường Nguyễn Biểu, Quận 5. Mở cửa từ 15:30 chiều đến 03:30 sáng với mức giá khoảng 100.000–400.000 ₫.",
+    "en": "A snail and seafood eatery with open-air rooftop seating. Hours 15:30–03:30. Around 100,000–400,000 ₫. Address: Nguyễn Biểu, District 5.",
+    "zh": "设有露天屋顶座位的螺类与海鲜店。开放时间为15:30–03:30。约100,000–400,000 ₫。地址：第5郡，Nguyễn Biểu。",
+    "ko": "야외 옥상 좌석이 있는 고둥·해산물 식당이다. 운영 시간 15:30–03:30. 약 100,000–400,000 ₫. 5군 Nguyễn Biểu에 위치한다.",
+    "ja": "屋上の露天席がある巻き貝と海鮮料理の店。営業時間は15:30–03:30。目安は100,000–400,000 ₫。住所：Nguyễn Biểu（5区）。"
+  },
+  "Ốc nốc": {
+    "vi": "Quán ốc và hải sản kê bàn nhựa trên vỉa hè rộng tại 127 Hùng Vương, Quận 5. Phục vụ buổi chiều và đêm khuya từ 15:30 đến 03:30 sáng, mức giá khoảng 100.000–400.000 ₫.",
+    "en": "A snail and seafood eatery with plastic tables on a broad pavement, serving afternoons and late nights. Hours 15:30–03:30. Around 100,000–400,000 ₫. Address: 127 Hùng Vương, District 5.",
+    "zh": "螺类与海鲜店在宽阔的人行道上摆放塑料桌，下午至深夜营业。开放时间为15:30–03:30。约100,000–400,000 ₫。地址：第5郡，127 Hùng Vương。",
+    "ko": "넓은 인도에 플라스틱 탁자를 놓고 오후부터 심야까지 고둥과 해산물을 내는 식당이다. 운영 시간 15:30–03:30. 약 100,000–400,000 ₫. 5군 127 Hùng Vương에 위치한다.",
+    "ja": "広い歩道にプラスチックの卓を並べ、午後から深夜まで巻き貝と海鮮を出す店。営業時間は15:30–03:30。目安は100,000–400,000 ₫。住所：127 Hùng Vương（5区）。"
+  },
+  "Ốc Cổ Mộ": {
+    "vi": "Quán ốc đêm bày bàn ghế vỉa hè tại 520 Trần Hưng Đạo, Quận 5, phục vụ các món ốc và hải sản nướng, xào. Hoạt động từ 15:30 đến 00:00 hàng ngày, mức giá khoảng 100.000–500.000 ₫.",
+    "en": "A night-time snail eatery with pavement seating, serving grilled and stir-fried snails and seafood. Open daily 15:30–00:00. Around 100,000–500,000 ₫. Address: 520 Trần Hưng Đạo, District 5.",
+    "zh": "夜间螺店在人行道设座，供应烤制和炒制的螺类及海鲜。开放时间（每天）15:30–00:00。约100,000–500,000 ₫。地址：第5郡，520 Trần Hưng Đạo。",
+    "ko": "길가 좌석에서 구이와 볶음으로 조리한 고둥과 해산물을 내는 야간 식당이다. 매일 운영 시간 15:30–00:00. 약 100,000–500,000 ₫. 5군 520 Trần Hưng Đạo에 위치한다.",
+    "ja": "夜に歩道に席を出し、巻き貝や海鮮の焼き物・炒め物を提供する店。営業時間（毎日）15:30–00:00。目安は100,000–500,000 ₫。住所：520 Trần Hưng Đạo（5区）。"
+  },
+  "Quán Ốc Như": {
+    "vi": "Quán ốc và hải sản có mái che trong hẻm 650/4/29D Điện Biên Phủ, Quận 10. Mở cửa hàng ngày từ 11:00 đến 21:00 với mức giá khoảng 200.000–300.000 ₫.",
+    "en": "A covered snail and seafood eatery in a lane. Open daily 11:00–21:00. Around 200,000–300,000 ₫. Address: 650/4/29D Điện Biên Phủ, District 10.",
+    "zh": "巷内有顶棚的螺类与海鲜店。开放时间（每天）11:00–21:00。约200,000–300,000 ₫。地址：第10郡，650/4/29D Điện Biên Phủ。",
+    "ko": "골목 안에 지붕을 갖춘 고둥·해산물 식당이다. 매일 운영 시간 11:00–21:00. 약 200,000–300,000 ₫. 10군 650/4/29D Điện Biên Phủ에 위치한다.",
+    "ja": "路地にある屋根付きの巻き貝と海鮮料理の店。営業時間（毎日）11:00–21:00。目安は200,000–300,000 ₫。住所：650/4/29D Điện Biên Phủ（10区）。"
+  },
+  "Ốc Quang Anh": {
+    "vi": "Quán ốc và hải sản hai tầng trong nhà tại 189 Tô Hiến Thành, Quận 10. Hoạt động từ 12:00 trưa đến 23:00 đêm với mức giá khoảng 100.000–200.000 ₫.",
+    "en": "A snail and seafood eatery with indoor seating on two floors. Hours 12:00–23:00. Around 100,000–200,000 ₫. Address: 189 Tô Hiến Thành, District 10.",
+    "zh": "设有两层室内座位的螺类与海鲜店。开放时间为12:00–23:00。约100,000–200,000 ₫。地址：第10郡，189 Tô Hiến Thành。",
+    "ko": "두 개 층에 실내 좌석을 둔 고둥·해산물 식당이다. 운영 시간 12:00–23:00. 약 100,000–200,000 ₫. 10군 189 Tô Hiến Thành에 위치한다.",
+    "ja": "屋内の二つのフロアに客席がある巻き貝と海鮮料理の店。営業時間は12:00–23:00。目安は100,000–200,000 ₫。住所：189 Tô Hiến Thành（10区）。"
+  },
+  "Ốc NHỮNG NGƯỜI BẠN": {
+    "vi": "Quán ốc và món nhậu có phòng ngồi trong nhà tại hẻm 7A/83 Thành Thái, Quận 10. Mở cửa hàng ngày từ 10:00 đến 22:00 với mức giá khoảng 200.000–300.000 ₫.",
+    "en": "An eatery in an alley with an indoor dining room for snails and dishes to share over drinks. Open daily 10:00–22:00. Around 200,000–300,000 ₫. Address: 7A/83 Thành Thái, District 10.",
+    "zh": "巷内餐馆设有室内餐厅，供应螺类和下酒菜。营业时间（每天）10:00–22:00。约200,000–300,000 ₫。地址：第10郡，7A/83 Thành Thái。",
+    "ko": "골목 안 실내 식사 공간에서 고둥과 술안주를 내는 식당이다. 매일 운영 시간 10:00–22:00. 약 200,000–300,000 ₫. 10군 7A/83 Thành Thái에 위치한다.",
+    "ja": "路地の屋内席で巻き貝料理や酒のつまみを出す店。営業時間（毎日）10:00–22:00。目安は200,000–300,000 ₫。住所：7A/83 Thành Thái（10区）。"
+  },
+  "Ngọc Thạch Quán": {
+    "vi": "Quán chè và rau câu kiểu Hà Nội có chỗ ngồi trong nhà tại góc Trần Hưng Đạo – 57 Nguyễn Thái Bình, Quận 1. Mở cửa từ 09:30 đến 23:00 hàng ngày, mức giá dưới 100.000 ₫.",
+    "en": "An indoor shop at the street corner serving Hanoi-style sweet soups and agar jellies. Open daily 09:30–23:00. Under 100,000 ₫. Address: Trần Hưng Đạo / 57 Nguyễn Thái Bình, District 1.",
+    "zh": "街角的室内甜品店供应河内风味甜汤和琼脂冻。开放时间（每天）09:30–23:00。低于100,000 ₫。地址：第1郡，Trần Hưng Đạo / 57 Nguyễn Thái Bình。",
+    "ko": "길모퉁이에 있는 실내 디저트 가게로 하노이식 쩨와 한천 젤리를 낸다. 매일 운영 시간 09:30–23:00. 100,000 ₫ 미만. 1군 Trần Hưng Đạo / 57 Nguyễn Thái Bình에 위치한다.",
+    "ja": "角にある屋内席の甘味店。ハノイ風のチェーと寒天ゼリーを出す。営業時間（毎日）09:30–23:00。料金は100,000 ₫未満。住所：Trần Hưng Đạo / 57 Nguyễn Thái Bình（1区）。"
+  },
+  "Chè 235 Nguyễn Công trứ": {
+    "vi": "Tiệm chè người Hoa (Chè Thuận Ký) tại tầng trệt 235 Nguyễn Công Trứ, Quận 1, phục vụ các món chè nóng và lạnh buổi tối từ 18:00 đến 00:00.",
+    "en": "Thuận Ký is a ground-floor Chinese dessert shop serving hot and cold sweet soups in the evening. Hours 18:00–00:00. Address: 235 Nguyễn Công Trứ, District 1.",
+    "zh": "顺记是临街底层的华人甜品店，晚间供应冷热糖水。营业时间为18:00–00:00。地址：第1郡，235 Nguyễn Công Trứ。",
+    "ko": "투언끼는 지상층에 있는 중국계 디저트 가게로 저녁에 따뜻한 탕수이와 차가운 탕수이를 낸다. 운영 시간 18:00–00:00. 1군 235 Nguyễn Công Trứ에 위치한다.",
+    "ja": "地上階の華人の甘味店トゥアンキー。夜に温かい糖水と冷たい糖水を提供する。営業時間は18:00–00:00。住所：235 Nguyễn Công Trứ（1区）。"
+  },
+  "Chè Trứng Gà": {
+    "vi": "Quầy xe đẩy bán các món chè người Hoa và hồng trà trứng gà trên vỉa hè 85 Cô Giang, Quận 1. Hoạt động hàng ngày từ 06:00 đến 21:00.",
+    "en": "A pavement cart selling Chinese sweet soups and black tea with egg. Open daily 06:00–21:00. Address: 85 Cô Giang, District 1.",
+    "zh": "在人行道上售卖中式糖水和鸡蛋红茶的推车摊。营业时间（每天）06:00–21:00。地址：第1郡，85 Cô Giang。",
+    "ko": "인도에서 중국식 디저트 탕수이와 달걀 홍차를 파는 손수레 노점이다. 매일 운영 시간 06:00–21:00. 1군 85 Cô Giang에 위치한다.",
+    "ja": "歩道の屋台で中華風の糖水や卵入り紅茶を販売。営業時間（毎日）06:00–21:00。住所：85 Cô Giang（1区）。"
+  },
+  "Chè Kỳ Đồng": {
+    "vi": "Quán chè truyền thống có không gian bàn ghế rộng trong nhà tại 16C Kỳ Đồng, Quận 3, phục vụ đa dạng các món chè đá và món ăn vặt với mức giá dưới 100.000 ₫.",
+    "en": "A traditional dessert shop with a spacious indoor seating area serving iced sweet soups and snacks. Under 100,000 ₫. Address: 16C Kỳ Đồng, District 3.",
+    "zh": "传统甜品店设有宽敞的室内座位，供应多种冰甜汤和小吃。低于100,000 ₫。地址：第3郡，16C Kỳ Đồng。",
+    "ko": "넓은 실내 좌석에서 다양한 얼음 쩨와 간식을 내는 전통 디저트 가게다. 100,000 ₫ 미만. 3군 16C Kỳ Đồng에 위치한다.",
+    "ja": "広い店内席で氷入りのチェーや軽食を出す昔ながらの甘味店。料金は100,000 ₫未満。住所：16C Kỳ Đồng（3区）。"
+  },
+  "Chè Hiển Khánh": {
+    "vi": "Tiệm chè trong nhà tại 718 Nguyễn Đình Chiểu, Quận 3, phục vụ các món chè đậu xanh, chè ngọt kiểu truyền thống. Mở cửa hai khung giờ 09:00–12:30 và 14:30–21:30 hàng ngày.",
+    "en": "An indoor dessert shop serving mung bean sweet soup and other traditional sweet soups. Open daily 09:00–12:30 / 14:30–21:30. Address: 718 Nguyễn Đình Chiểu, District 3.",
+    "zh": "室内甜品店，供应绿豆甜汤和其他传统糖水。营业时间（每天）09:00–12:30 / 14:30–21:30。地址：第3郡，718 Nguyễn Đình Chiểu。",
+    "ko": "녹두 쩨 등 전통 단맛 디저트를 내는 실내 가게다. 매일 운영 시간 09:00–12:30 / 14:30–21:30. 3군 718 Nguyễn Đình Chiểu에 위치한다.",
+    "ja": "緑豆のチェーなど伝統的な甘味を提供する屋内の店。営業時間（毎日）09:00–12:30 / 14:30–21:30。住所：718 Nguyễn Đình Chiểu（3区）。"
+  },
+  "Mrs Diep Che Dessert": {
+    "vi": "Gánh chè nóng bày nồi và ghế nhựa trên vỉa hè số 241 Võ Văn Tần, Quận 3. Chỉ bán buổi tối khoảng 18:00–23:30 với mức giá bình dân dưới 100.000 ₫.",
+    "en": "A pavement vendor sets out pots of hot sweet soup and plastic stools, selling only in the evening at budget prices. Approximate hours 18:00–23:30. Under 100,000 ₫. Address: 241 Võ Văn Tần, District 3.",
+    "zh": "人行道上摆着热甜汤的锅和塑料凳，只在晚上出摊，价格实惠。营业时间约为 18:00–23:30。低于100,000 ₫。地址：第3郡，241 Võ Văn Tần。",
+    "ko": "인도에 따뜻한 쩨 냄비와 플라스틱 의자를 놓고 저녁에만 저렴하게 판매한다. 대략적인 영업시간 18:00–23:30. 100,000 ₫ 미만. 3군 241 Võ Văn Tần에 위치한다.",
+    "ja": "歩道に温かいチェーの鍋とプラスチックの椅子を並べ、夜だけ手頃な値段で売る屋台。営業時間の目安 18:00–23:30。料金は100,000 ₫未満。住所：241 Võ Văn Tần（3区）。"
+  },
+  "Chè Lâm Thạnh": {
+    "vi": "Quầy xe đẩy chè người Hoa đặt bàn ghế trên vỉa hè trước số 486 Trần Hưng Đạo, khu Chợ Lớn, Quận 5. Mở bán từ 16:00 đến 22:00 hàng ngày.",
+    "en": "A Chinese sweet soup cart with tables and chairs on the pavement outside the building. Open daily 16:00–22:00. Address: 486 Trần Hưng Đạo, Chợ Lớn, District 5.",
+    "zh": "门前人行道上摆着桌椅的华人糖水推车摊。营业时间（每天）16:00–22:00。地址：第5郡，486 Trần Hưng Đạo, Chợ Lớn。",
+    "ko": "건물 앞 인도에 탁자와 의자를 놓은 중국식 디저트 손수레 노점이다. 매일 운영 시간 16:00–22:00. 5군 486 Trần Hưng Đạo, Chợ Lớn에 위치한다.",
+    "ja": "建物前の歩道に席を設けた華人の糖水屋台。営業時間（毎日）16:00–22:00。住所：486 Trần Hưng Đạo, Chợ Lớn（5区）。"
+  },
+  "Chè Bưởi & Tàu hủ đá Ngô Quyền": {
+    "vi": "Quầy tủ kính xe đẩy bán chè bưởi và tàu hủ đá trên vỉa hè số 256 Ngô Quyền, Quận 10. Phục vụ buổi chiều tối từ 16:00 đến 22:00 hàng ngày.",
+    "en": "A glass-fronted pavement cart serving pomelo sweet soup and iced soft tofu from afternoon into the evening. Open daily 16:00–22:00. Address: 256 Ngô Quyền, District 10.",
+    "zh": "玻璃柜推车摊在人行道上供应柚皮甜汤和冰豆花，下午至晚间出摊。开放时间（每天）16:00–22:00。地址：第10郡，256 Ngô Quyền。",
+    "ko": "인도의 유리 진열 손수레에서 오후부터 저녁까지 자몽껍질 쩨와 얼음 두부 디저트를 판다. 매일 운영 시간 16:00–22:00. 10군 256 Ngô Quyền에 위치한다.",
+    "ja": "歩道のガラスケース付き屋台で、午後から夜にザボンの皮のチェーや氷入り豆花を売る。営業時間（毎日）16:00–22:00。住所：256 Ngô Quyền（10区）。"
+  },
+  "Chín Chè Xóm Giá": {
+    "vi": "Quán chè nước cốt dừa có phòng ngồi trong nhà và quầy ghe gỗ trưng bày tại hẻm 702 Hồng Bàng, Quận 11. Hoạt động hàng ngày từ 15:30 đến 21:30.",
+    "en": "A coconut milk sweet soup shop in a lane with indoor seating and a wooden boat on display at the counter. Open daily 15:30–21:30. Address: 702 Hồng Bàng, District 11.",
+    "zh": "巷内的椰奶甜汤店设有室内座位，柜台陈列着木船。开放时间（每天）15:30–21:30。地址：第11郡，702 Hồng Bàng。",
+    "ko": "골목의 코코넛밀크 쩨 가게로, 실내 좌석과 나무배를 전시한 매대가 있다. 매일 운영 시간 15:30–21:30. 11군 702 Hồng Bàng에 위치한다.",
+    "ja": "路地にあるココナツミルクのチェーの店。屋内席があり、売り場に木舟を飾っている。営業時間（毎日）15:30–21:30。住所：702 Hồng Bàng（11区）。"
+  },
+  "Chè 24 - Chè Hai Mươi Bốn": {
+    "vi": "Tiệm chè người Hoa có chỗ ngồi trong nhà tại 24 Tôn Thất Hiệp, Quận 11, phục vụ các món chè ngọt nóng và lạnh. Mở cửa hàng ngày từ 12:00 đến 22:00.",
+    "en": "A Chinese dessert shop with indoor seating serving hot and cold sweet soups. Open daily 12:00–22:00. Address: 24 Tôn Thất Hiệp, District 11.",
+    "zh": "设有室内座位的华人甜品店，供应冷热糖水。营业时间（每天）12:00–22:00。地址：第11郡，24 Tôn Thất Hiệp。",
+    "ko": "실내 좌석에서 따뜻하거나 차가운 탕수이를 내는 중국계 디저트 가게다. 매일 운영 시간 12:00–22:00. 11군 24 Tôn Thất Hiệp에 위치한다.",
+    "ja": "屋内席で温かい糖水や冷たい糖水を楽しめる華人の甘味店。営業時間（毎日）12:00–22:00。住所：24 Tôn Thất Hiệp（11区）。"
+  },
+  "Quán Phá Lấu Ngọc Thắm": {
+    "vi": "Quán phá lấu bò ăn kèm bánh mì hoặc mì gói có chỗ ngồi trong nhà tại 642 Nguyễn Đình Chiểu, Quận 3. Hoạt động từ 11:00 đến 23:00 hàng ngày, mức giá dưới 100.000 ₫.",
+    "en": "An indoor eatery serving Vietnamese braised beef offal with bread or instant noodles. Open daily 11:00–23:00. Under 100,000 ₫. Address: 642 Nguyễn Đình Chiểu, District 3.",
+    "zh": "有室内座位的小店，供应越式卤牛杂，配面包或方便面。开放时间（每天）11:00–23:00。低于100,000 ₫。地址：第3郡，642 Nguyễn Đình Chiểu。",
+    "ko": "실내 좌석에서 소 내장 조림을 빵이나 라면과 함께 내는 식당이다. 매일 운영 시간 11:00–23:00. 100,000 ₫ 미만. 3군 642 Nguyễn Đình Chiểu에 위치한다.",
+    "ja": "店内席で牛もつの煮込みをパンかインスタント麺と一緒に味わえる。営業時間（毎日）11:00–23:00。料金は100,000 ₫未満。住所：642 Nguyễn Đình Chiểu（3区）。"
+  },
+  "BỘT CHIÊN KHOAI MÔN CÔ HIỀN": {
+    "vi": "Quầy xe đẩy chiên bột chiên và khoai môn chiên trên vỉa hè số 3 Trương Hán Siêu, phường Tân Định, Quận 1. Mở bán từ 11:00 đến 23:00 với mức giá dưới 100.000 ₫.",
+    "en": "A pavement cart frying rice flour cakes and taro. Hours 11:00–23:00. Under 100,000 ₫. Address: 3 Trương Hán Siêu, Tân Định, District 1.",
+    "zh": "人行道上的推车摊，现煎米粉糕和芋头。开放时间为11:00–23:00。低于100,000 ₫。地址：第1郡，3 Trương Hán Siêu, Tân Định。",
+    "ko": "인도에서 쌀가루떡과 토란을 지져 파는 손수레 노점이다. 운영 시간 11:00–23:00. 100,000 ₫ 미만. 1군 3 Trương Hán Siêu, Tân Định에 위치한다.",
+    "ja": "歩道の屋台で米粉餅とタロイモを焼いて売る。営業時間は11:00–23:00。料金は100,000 ₫未満。住所：3 Trương Hán Siêu, Tân Định（1区）。"
+  },
+  "Quán 187 Bột chiên Nguyễn Kim": {
+    "vi": "Quán bột chiên trứng có bàn ngồi tại tầng trệt số 187 Nguyễn Kim, Quận 10. Phục vụ hàng ngày từ 11:00 đến 22:00 với mức giá dưới 100.000 ₫.",
+    "en": "A ground-floor eatery with tables serving fried rice flour cakes with egg. Open daily 11:00–22:00. Under 100,000 ₫. Address: 187 Nguyễn Kim, District 10.",
+    "zh": "底层设座的小店，供应鸡蛋煎米粉糕。开放时间（每天）11:00–22:00。低于100,000 ₫。地址：第10郡，187 Nguyễn Kim。",
+    "ko": "건물 지상층에 탁자를 놓고 달걀을 곁들인 쌀가루떡 부침을 내는 가게다. 매일 운영 시간 11:00–22:00. 100,000 ₫ 미만. 10군 187 Nguyễn Kim에 위치한다.",
+    "ja": "地上階に席があり、卵と炒めた米粉餅を出す店。営業時間（毎日）11:00–22:00。料金は100,000 ₫未満。住所：187 Nguyễn Kim（10区）。"
+  },
+  "Zeong lzakaya": {
+    "vi": "Quán izakaya kiểu Nhật trong hẻm 17/26 Lê Thánh Tôn, Quận 1, có quầy bar trong nhà phục vụ đồ uống và món Nhật buổi tối. Mở cửa từ 18:00 đến 23:30 (cuối tuần khuya hơn), mức giá 200.000–700.000 ₫.",
+    "en": "A Japanese-style izakaya down a lane, with an indoor bar serving drinks and Japanese food in the evening. Hours 18:00–23:30 (later on weekends). Around 200,000–700,000 ₫. Address: 17/26 Lê Thánh Tôn, District 1.",
+    "zh": "巷内的日式居酒屋，室内吧台晚间供应酒水和日本料理。开放时间为18:00–23:30（周末延时）。约200,000–700,000 ₫。地址：第1郡，17/26 Lê Thánh Tôn。",
+    "ko": "골목 안 일본식 이자카야로, 저녁에 실내 바에서 주류와 일식을 낸다. 운영 시간 18:00–23:30(주말에는 연장). 약 200,000–700,000 ₫. 1군 17/26 Lê Thánh Tôn에 위치한다.",
+    "ja": "路地にある日本式居酒屋。夜は店内のカウンターで飲み物と日本料理を出す。営業時間は18:00–23:30（週末は延長）。目安は200,000–700,000 ₫。住所：17/26 Lê Thánh Tôn（1区）。"
+  },
+  "Hi Panda": {
+    "vi": "Nhà hàng nướng và xiên nhúng kiểu Trung Hoa hai tầng trong nhà tại 197 Phạm Ngũ Lão, Quận 1. Hoạt động từ 12:30 trưa đến 02:00 sáng với mức giá khoảng 100.000–500.000 ₫.",
+    "en": "A two-floor indoor restaurant serving Chinese-style barbecue and skewers cooked in broth. Hours 12:30–02:00. Around 100,000–500,000 ₫. Address: 197 Phạm Ngũ Lão, District 1.",
+    "zh": "两层的室内餐厅，供应中式烧烤和串串。营业时间为12:30–02:00。约100,000–500,000 ₫。地址：第1郡，197 Phạm Ngũ Lão。",
+    "ko": "두 개 층의 실내 식당에서 중국식 구이와 국물에 익혀 먹는 꼬치를 낸다. 운영 시간 12:30–02:00. 약 100,000–500,000 ₫. 1군 197 Phạm Ngũ Lão에 위치한다.",
+    "ja": "屋内の二つのフロアで、中華風の焼き物やスープにくぐらせる串料理を出す店。営業時間は12:30–02:00。目安は100,000–500,000 ₫。住所：197 Phạm Ngũ Lão（1区）。"
+  },
+  "Lò Đất BBQ": {
+    "vi": "Quán nướng chảo gang có khu bàn ngồi vỉa hè lộ thiên tại 159 Trần Tuấn Khải, Quận 5. Mở cửa buổi tối từ 16:00 đến 23:30 với mức giá khoảng 100.000–200.000 ₫.",
+    "en": "A cast-iron pan barbecue eatery with open-air pavement seating in the evening. Hours 16:00–23:30. Around 100,000–200,000 ₫. Address: 159 Trần Tuấn Khải, District 5.",
+    "zh": "晚间在人行道上设露天座位的铸铁锅烤肉店。开放时间为16:00–23:30。约100,000–200,000 ₫。地址：第5郡，159 Trần Tuấn Khải。",
+    "ko": "저녁에 야외 인도 좌석에서 무쇠 팬 구이를 내는 식당이다. 운영 시간 16:00–23:30. 약 100,000–200,000 ₫. 5군 159 Trần Tuấn Khải에 위치한다.",
+    "ja": "夜に歩道の屋外席で鋳鉄の鉄板焼きを出す店。営業時間は16:00–23:30。目安は100,000–200,000 ₫。住所：159 Trần Tuấn Khải（5区）。"
+  },
+  "Bay No BBQ": {
+    "vi": "Quán đồ nướng bếp than đặt bàn trên vỉa hè tại E34 Nhật Tảo, Quận 11. Phục vụ buổi chiều tối từ 16:30 đến 21:00 với mức giá khoảng 100.000–200.000 ₫.",
+    "en": "A charcoal barbecue eatery with pavement tables in the late afternoon and evening. Hours 16:30–21:00. Around 100,000–200,000 ₫. Address: E34 Nhật Tảo, District 11.",
+    "zh": "傍晚至夜间在人行道摆桌的炭火烧烤店。开放时间为16:30–21:00。约100,000–200,000 ₫。地址：第11郡，E34 Nhật Tảo。",
+    "ko": "늦은 오후와 저녁에 인도에 탁자를 놓고 숯불구이를 내는 식당이다. 운영 시간 16:30–21:00. 약 100,000–200,000 ₫. 11군 E34 Nhật Tảo에 위치한다.",
+    "ja": "夕方から夜に歩道にテーブルを並べて炭火焼きを出す店。営業時間は16:30–21:00。目安は100,000–200,000 ₫。住所：E34 Nhật Tảo（11区）。"
+  },
+  "Thành Vietnamese Restaurant & Vegan Food": {
+    "vi": "Nhà hàng trong nhà phục vụ ẩm thực Việt Nam và thực đơn món chay tại 29B Lê Thánh Tôn, Quận 1. Mở cửa từ 10:00 đến 23:30 hàng ngày với mức giá khoảng 100.000–600.000 ₫.",
+    "en": "An indoor restaurant serving Vietnamese food and a vegetarian menu. Open daily 10:00–23:30. Around 100,000–600,000 ₫. Address: 29B Lê Thánh Tôn, District 1.",
+    "zh": "供应越南料理和素食菜单的室内餐厅。营业时间（每天）10:00–23:30。约100,000–600,000 ₫。地址：第1郡，29B Lê Thánh Tôn。",
+    "ko": "베트남 요리와 채식 메뉴를 제공하는 실내 식당이다. 매일 운영 시간 10:00–23:30. 약 100,000–600,000 ₫. 1군 29B Lê Thánh Tôn에 위치한다.",
+    "ja": "ベトナム料理とベジタリアンメニューがある屋内レストラン。営業時間（毎日）10:00–23:30。目安は100,000–600,000 ₫。住所：29B Lê Thánh Tôn（1区）。"
+  },
+  "Lil' Sago - Hotpot & more": {
+    "vi": "Nhà hàng lẩu nhiều tầng trong nhà tại 299 Võ Văn Tần, Quận 3, phục vụ lẩu hai ngăn và các món ăn kèm. Mở cửa hàng ngày từ 10:00 đến 22:00 với mức giá khoảng 200.000–300.000 ₫.",
+    "en": "A multistorey indoor hotpot restaurant serving divided pots with accompaniments. Open daily 10:00–22:00. Around 200,000–300,000 ₫. Address: 299 Võ Văn Tần, District 3.",
+    "zh": "多层室内火锅店，供应双格锅底和配菜。开放时间（每天）10:00–22:00。约200,000–300,000 ₫。地址：第3郡，299 Võ Văn Tần。",
+    "ko": "여러 층의 실내 식당에서 두 칸으로 나뉜 전골냄비와 곁들임 재료를 낸다. 매일 운영 시간 10:00–22:00. 약 200,000–300,000 ₫. 3군 299 Võ Văn Tần에 위치한다.",
+    "ja": "複数階に席がある屋内の鍋料理店。二つに仕切られた鍋と付け合わせを出す。営業時間（毎日）10:00–22:00。目安は200,000–300,000 ₫。住所：299 Võ Văn Tần（3区）。"
+  },
+  "Nhà hàng Khoái": {
+    "vi": "Nhà hàng món Việt và hải sản miền Trung có không gian trong nhà tại 16 Lê Quý Đôn, Quận 3. Hoạt động từ 10:00 đến 22:00 hàng ngày với mức giá khoảng 200.000–600.000 ₫.",
+    "en": "An indoor restaurant serving Vietnamese dishes and seafood from central Vietnam. Open daily 10:00–22:00. Around 200,000–600,000 ₫. Address: 16 Lê Quý Đôn, District 3.",
+    "zh": "供应越南菜和越南中部海鲜料理的室内餐厅。营业时间（每天）10:00–22:00。约200,000–600,000 ₫。地址：第3郡，16 Lê Quý Đôn。",
+    "ko": "베트남 요리와 중부식 해산물 요리를 내는 실내 식당이다. 매일 운영 시간 10:00–22:00. 약 200,000–600,000 ₫. 3군 16 Lê Quý Đôn에 위치한다.",
+    "ja": "ベトナム料理と中部風の海鮮料理を出す屋内レストラン。営業時間（毎日）10:00–22:00。目安は200,000–600,000 ₫。住所：16 Lê Quý Đôn（3区）。"
+  },
+  "Ẩm thực Hải Dương Quán": {
+    "vi": "Nhà hàng ẩm thực Việt và món nhậu có không gian rộng trong nhà tại 118A Triệu Quang Phục, Quận 5. Mở cửa từ 09:00 đến 23:00 hàng ngày, mức giá khoảng 200.000–300.000 ₫.",
+    "en": "A spacious indoor restaurant serving Vietnamese dishes and food to share over drinks. Open daily 09:00–23:00. Around 200,000–300,000 ₫. Address: 118A Triệu Quang Phục, District 5.",
+    "zh": "宽敞的室内餐厅，供应越南菜和下酒菜。营业时间（每天）09:00–23:00。约200,000–300,000 ₫。地址：第5郡，118A Triệu Quang Phục。",
+    "ko": "넓은 실내에서 베트남 요리와 술안주를 내는 식당이다. 매일 운영 시간 09:00–23:00. 약 200,000–300,000 ₫. 5군 118A Triệu Quang Phục에 위치한다.",
+    "ja": "広い店内でベトナム料理や酒のつまみを出すレストラン。営業時間（毎日）09:00–23:00。目安は200,000–300,000 ₫。住所：118A Triệu Quang Phục（5区）。"
+  },
+  "Vincom Center Dong Khoi": {
+    "vi": "Trung tâm thương mại nhiều tầng tại 72 Lê Thánh Tôn, Quận 1, quy tụ các cửa hàng thời trang, siêu thị và khu ẩm thực trong nhà. Mở cửa khoảng 10:00–22:00 hàng ngày, vào cửa miễn phí.",
+    "en": "A multistorey shopping centre with fashion stores, a supermarket and an indoor food court. Open daily 10:00–22:00. Free admission. Address: 72 Lê Thánh Tôn, District 1.",
+    "zh": "多层购物中心内有时装店、超市和室内美食区。开放时间（每天）10:00–22:00。免费入场。地址：第1郡，72 Lê Thánh Tôn。",
+    "ko": "패션 매장과 슈퍼마켓, 실내 푸드코트가 있는 다층 쇼핑몰이다. 매일 운영 시간 10:00–22:00. 입장 무료. 1군 72 Lê Thánh Tôn에 위치한다.",
+    "ja": "ファッション店、スーパー、屋内フードコートを備えた多層の商業施設。営業時間（毎日）10:00–22:00。入場無料。住所：72 Lê Thánh Tôn（1区）。"
+  },
+  "RomeA Center": {
+    "vi": "Trung tâm thương mại và siêu thị trong nhà tại 117 Nguyễn Đình Chiểu, Quận 3. Hoạt động từ 08:00 đến 22:00 hàng ngày, vào cửa miễn phí.",
+    "en": "An indoor shopping centre and supermarket. Open daily 08:00–22:00. Free admission. Address: 117 Nguyễn Đình Chiểu, District 3.",
+    "zh": "室内购物中心和超市。开放时间（每天）08:00–22:00。免费入场。地址：第3郡，117 Nguyễn Đình Chiểu。",
+    "ko": "실내 쇼핑센터 겸 슈퍼마켓이다. 매일 운영 시간 08:00–22:00. 입장 무료. 3군 117 Nguyễn Đình Chiểu에 위치한다.",
+    "ja": "屋内のショッピングセンターとスーパーマーケット。営業時間（毎日）08:00–22:00。入場無料。住所：117 Nguyễn Đình Chiểu（3区）。"
+  },
+  "UNION SQUARE": {
+    "vi": "Trung tâm thương mại trong nhà tọa lạc tại 171 Đồng Khởi, Quận 1, gồm các gian hàng bán lẻ và dịch vụ ăn uống. Mở cửa hàng ngày từ 10:00 đến 21:00, vào cửa miễn phí.",
+    "en": "An indoor shopping centre with retail and dining outlets. Open daily 10:00–21:00. Free admission. Address: 171 Đồng Khởi, District 1.",
+    "zh": "设有零售店和餐饮店的室内购物中心。营业时间（每天）10:00–21:00。免费入场。地址：第1郡，171 Đồng Khởi。",
+    "ko": "소매 매장과 음식점이 있는 실내 쇼핑센터다. 매일 운영 시간 10:00–21:00. 입장 무료. 1군 171 Đồng Khởi에 위치한다.",
+    "ja": "小売店と飲食店が入る屋内ショッピングセンター。営業時間（毎日）10:00–21:00。入場無料。住所：171 Đồng Khởi（1区）。"
+  },
+  "Tân Định Market": {
+    "vi": "Ngôi chợ truyền thống trên đường Hai Bà Trưng, phường Tân Định, Quận 1, buôn bán vải vóc, thực phẩm tươi sống và các quầy ăn uống vỉa hè quanh cổng chợ. Chợ chính họp 06:00–18:00, vào chợ miễn phí.",
+    "en": "A traditional market selling fabrics and fresh food, with pavement food stalls around the gates. Main market hours 06:00–18:00. Free admission. Address: Hai Bà Trưng, Tân Định, District 1.",
+    "zh": "传统市场出售布料和生鲜食品，入口周边的人行道上有小吃摊。主市场营业时间为06:00–18:00。免费入场。地址：第1郡，Hai Bà Trưng, Tân Định。",
+    "ko": "직물과 신선 식품을 팔며 입구 주변에 먹거리 노점이 있는 전통 시장이다. 본시장 운영 시간 06:00–18:00. 입장 무료. 1군 Hai Bà Trưng, Tân Định에 위치한다.",
+    "ja": "布地や生鮮食品を扱う伝統市場。門の周りの歩道には飲食屋台が並ぶ。本市場の営業時間は06:00–18:00。入場無料。住所：Hai Bà Trưng, Tân Định（1区）。"
+  },
+  "JSC Books & School Equipment HCMC": {
+    "vi": "Cửa hàng sách và thiết bị trường học trong nhà tại 223 Nguyễn Tri Phương, Quận 5, bày bán sách giáo khoa, sách tham khảo và văn phòng phẩm. Mở cửa hàng ngày từ 07:30 đến 21:00, vào cửa miễn phí.",
+    "en": "An indoor book and school supply shop selling textbooks, reference books and stationery. Open daily 07:30–21:00. Free admission. Address: 223 Nguyễn Tri Phương, District 5.",
+    "zh": "室内书店兼学具店，出售课本、参考书和文具。开放时间（每天）07:30–21:00。免费入场。地址：第5郡，223 Nguyễn Tri Phương。",
+    "ko": "교과서와 참고서, 문구류를 파는 실내 서점 겸 학용품점이다. 매일 운영 시간 07:30–21:00. 입장 무료. 5군 223 Nguyễn Tri Phương에 위치한다.",
+    "ja": "教科書、参考書、文房具を扱う屋内の書店・学用品店。営業時間（毎日）07:30–21:00。入場無料。住所：223 Nguyễn Tri Phương（5区）。"
+  },
+  "Nhan Van Bookstore": {
+    "vi": "Nhà sách nhiều kệ trưng bày rộng trong nhà tại 875 Cách Mạng Tháng Tám, Quận 10, cung cấp sách quốc văn, ngoại văn và dụng cụ học tập. Mở cửa từ 07:30 đến 22:00 hàng ngày, vào cửa miễn phí.",
+    "en": "A spacious indoor bookshop with many shelves of Vietnamese and foreign-language books and school supplies. Open daily 07:30–22:00. Free admission. Address: 875 Cách Mạng Tháng Tám, District 10.",
+    "zh": "室内书店宽敞，众多书架陈列越文书、外文书和学习用品。开放时间（每天）07:30–22:00。免费入场。地址：第10郡，875 Cách Mạng Tháng Tám。",
+    "ko": "진열대가 많은 넓은 실내 서점으로 베트남어 도서와 외국어 도서, 학용품을 판다. 매일 운영 시간 07:30–22:00. 입장 무료. 10군 875 Cách Mạng Tháng Tám에 위치한다.",
+    "ja": "広い店内に多くの棚があり、ベトナム語の本、洋書、学用品を扱う書店。営業時間（毎日）07:30–22:00。入場無料。住所：875 Cách Mạng Tháng Tám（10区）。"
+  },
+  "FAHASA - Nguyen Hue Bookstore": {
+    "vi": "Nhà sách lớn trong nhà nằm trên phố đi bộ tại số 40 Nguyễn Huệ, Quận 1, gồm khu sách tiếng Việt, sách ngoại văn và văn phòng phẩm. Mở cửa hàng ngày từ 08:00 đến 22:00, vào cửa miễn phí.",
+    "en": "A large indoor bookshop on the pedestrian street, with Vietnamese and foreign-language books and stationery. Open daily 08:00–22:00. Free admission. Address: 40 Nguyễn Huệ, District 1.",
+    "zh": "步行街上的大型室内书店，设有越文书、外文书和文具区。开放时间（每天）08:00–22:00。免费入场。地址：第1郡，40 Nguyễn Huệ。",
+    "ko": "보행자 거리에 있는 대형 실내 서점으로 베트남어 도서, 외국어 도서, 문구를 취급한다. 매일 운영 시간 08:00–22:00. 입장 무료. 1군 40 Nguyễn Huệ에 위치한다.",
+    "ja": "歩行者天国にある大型書店。店内にはベトナム語の本、外国語の本、文具の売り場がある。営業時間（毎日）08:00–22:00。入場無料。住所：40 Nguyễn Huệ（1区）。"
+  },
+  "Kim Dong Book Center": {
+    "vi": "Trung tâm sách trong nhà của Nhà xuất bản Kim Đồng tại 248 Cống Quỳnh, Quận 1, chuyên sách thiếu nhi, truyện tranh và sách văn học. Mở cửa từ 07:30 đến 19:30 hàng ngày, vào cửa miễn phí.",
+    "en": "Kim Đồng Publishing House’s indoor book centre specialises in children’s books, comics and literature. Open daily 07:30–19:30. Free admission. Address: 248 Cống Quỳnh, District 1.",
+    "zh": "金童出版社的室内图书中心，专营童书、漫画和文学作品。开放时间（每天）07:30–19:30。免费入场。地址：第1郡，248 Cống Quỳnh。",
+    "ko": "낌동 출판사의 실내 도서센터로 아동 도서와 만화, 문학을 전문으로 한다. 매일 운영 시간 07:30–19:30. 입장 무료. 1군 248 Cống Quỳnh에 위치한다.",
+    "ja": "キムドン出版社の屋内ブックセンター。児童書、漫画、文学書を専門に扱う。営業時間（毎日）07:30–19:30。入場無料。住所：248 Cống Quỳnh（1区）。"
+  },
+  "Phương Nam Book City": {
+    "vi": "Nhà sách nhiều tầng trong nhà tại góc phố 212 Nguyễn Trãi, Quận 1, bày bán sách, văn phòng phẩm và quà lưu niệm. Hoạt động từ 08:00 đến 22:00 hàng ngày, vào cửa miễn phí.",
+    "en": "A multistorey bookshop on the street corner selling books, stationery and souvenirs. Open daily 08:00–22:00. Free admission. Address: 212 Nguyễn Trãi, District 1.",
+    "zh": "街角的多层书店，出售书籍、文具和纪念品。开放时间（每天）08:00–22:00。免费入场。地址：第1郡，212 Nguyễn Trãi。",
+    "ko": "길모퉁이에 있는 다층 서점으로 책과 문구, 기념품을 판다. 매일 운영 시간 08:00–22:00. 입장 무료. 1군 212 Nguyễn Trãi에 위치한다.",
+    "ja": "街角に建つ複数階の書店で、本や文房具、土産物を販売。営業時間（毎日）08:00–22:00。入場無料。住所：212 Nguyễn Trãi（1区）。"
+  }
+}

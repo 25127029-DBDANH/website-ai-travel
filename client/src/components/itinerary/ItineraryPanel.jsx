@@ -786,7 +786,7 @@ export default function ItineraryPanel({
     setIcsBusy(true);
     setCalendarFeedback(null);
     try {
-      await downloadIcsFile(trip, items);
+      await downloadIcsFile(trip, items, { lang });
       if (mountedRef.current) setCalendarFeedback({ type: 'ics_done' });
     } catch {
       if (mountedRef.current) setCalendarFeedback({ type: 'ics_error' });

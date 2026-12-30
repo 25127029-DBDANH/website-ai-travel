@@ -2,8 +2,8 @@ import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, Json, field_validator, model_validator
-from pydantic.json_schema import SkipJsonSchema
+from pydantic import BaseModel, Field, Json, PrivateAttr, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema, WithJsonSchema
 
 from app.services.activity_kinds import ActivityKind, Session, kind_allows_session
 from app.services.interests import catalog_fields_for
@@ -383,6 +383,8 @@ class TransitInfoResponse(BaseModel):
 class ItineraryItemResponse(PlaceResponse):
     """Một địa điểm đã được xếp vào ngày và khung giờ cụ thể."""
 
+    # A budget repair may replace this place after its slot received a provider note.
+    _note_place_id: str | None = PrivateAttr(default=None)
     day_number: int
     order_index: int
     time_slot: str
@@ -464,6 +466,9 @@ class SmartSwapRequest(BaseModel):
 class SmartSwapOption(PlaceResponse):
     """Một địa điểm thay thế kèm lý do phù hợp."""
 
+    description_i18n: Annotated[dict[str, str] | None, WithJsonSchema(None, mode="validation")] = (
+        Field(None, exclude_if=lambda v: v is None)
+    )
     replacement_reason: str
 
 

@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.session import get_db_readonly
 from app.services.catalog_cache import catalog_json
+from app.services.place_descriptions import with_descriptions
 from app.services.places_service import (
     active_districts,
     catalog_stats,
@@ -74,7 +75,7 @@ async def search_places_endpoint(
             limit=limit,
             offset=offset,
         )
-        return {"total": total, "results": places}
+        return {"total": total, "results": [with_descriptions(p, id_field="id") for p in places]}
 
     return await catalog_json(request, produce)
 
@@ -122,7 +123,7 @@ async def get_nearby_places_endpoint(
         is_indoor=is_indoor,
         limit=limit,
     )
-    return {"total": len(places), "results": places}
+    return {"total": len(places), "results": [with_descriptions(p, id_field="id") for p in places]}
 
 
 class DistrictCount(BaseModel):
@@ -189,6 +190,6 @@ async def get_place_detail(place_id: str, request: Request, db: DBSession):
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=f"Không tìm thấy địa điểm với id={place_id}",
             )
-        return place
+        return with_descriptions(place, id_field="id")
 
     return await catalog_json(request, produce)

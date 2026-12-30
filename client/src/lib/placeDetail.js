@@ -1,5 +1,6 @@
 import { translateKey } from '../i18n/localeTag.js';
 import { googleMapsSearchUrl } from './externalApps.js';
+import { normalizeDescriptionI18n } from './placeDescription.js';
 
 // .png names stay: trips saved before T-221 still store them (vercel.json rewrites them).
 const GENERIC_PHOTO_FILES = new Set([
@@ -387,6 +388,7 @@ export function normalizePlace(raw) {
       isIndoor: null,
       rating: null,
       description: '',
+      description_i18n: null,
       tags: []
     };
   }
@@ -434,6 +436,7 @@ export function normalizePlace(raw) {
     isIndoor,
     rating: parseRating(raw.rating ?? raw.average_rating ?? raw.editorial_score),
     description: cleanString(raw.description),
+    description_i18n: normalizeDescriptionI18n(raw.description_i18n ?? raw.descriptionI18n),
     tags: parseTags(raw.tags),
     typeCode: cleanString(raw.typeCode ?? raw.type_code) || null,
     cuisineCode: cleanString(raw.cuisineCode ?? raw.cuisine_code) || null,
@@ -496,6 +499,11 @@ export function mergePlace(seed, detail) {
 
   if (next.tags.length > 0) {
     merged.tags = next.tags;
+  }
+  if (next.description_i18n) {
+    merged.description_i18n = base.description_i18n
+      ? { ...base.description_i18n, ...next.description_i18n }
+      : { ...next.description_i18n };
   }
   if (next.typeCode) {
     merged.typeCode = next.typeCode;

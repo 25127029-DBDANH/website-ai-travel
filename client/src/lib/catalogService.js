@@ -1,5 +1,6 @@
 // Local Catalog & Heuristic Recommendation Engine for Travel AI TP.HCM
 // Provides zero-token place recommendations, swap alternatives, rain mode, and budget optimization.
+import { normalizeDescriptionI18n } from './placeDescription.js';
 
 const photo = (name) => `/images/${name}`;
 
@@ -460,13 +461,16 @@ export function applyRainyPlan(items = []) {
       const alternatives = getSwapAlternatives(item, items, 5).filter((p) => p.is_indoor === true);
       if (alternatives.length > 0) {
         const replacement = alternatives[0];
+        const nextDescriptionI18n = normalizeDescriptionI18n(
+          replacement.description_i18n ?? replacement.descriptionI18n
+        );
         replacedCount += 1;
-        return {
+        const nextItem = {
           ...item,
           place_id: replacement.place_id,
           place_name: replacement.place_name,
           address: replacement.address,
-          description: replacement.description,
+          description: replacement.description || '',
           latitude: replacement.latitude,
           longitude: replacement.longitude,
           estimated_cost: replacement.estimated_cost,
@@ -475,6 +479,10 @@ export function applyRainyPlan(items = []) {
           editorial_score: replacement.editorial_score,
           rain_replacement: true
         };
+        if (nextDescriptionI18n) nextItem.description_i18n = nextDescriptionI18n;
+        else delete nextItem.description_i18n;
+        delete nextItem.descriptionI18n;
+        return nextItem;
       }
     }
     return item;
@@ -492,14 +500,17 @@ export function optimizeBudget(items = [], targetBudget = 0) {
         .filter((p) => p.category === item.category && p.estimated_cost < item.estimated_cost);
       if (cheaperAlternatives.length > 0) {
         const cheaper = cheaperAlternatives[0];
+        const nextDescriptionI18n = normalizeDescriptionI18n(
+          cheaper.description_i18n ?? cheaper.descriptionI18n
+        );
         const saving = item.estimated_cost - cheaper.estimated_cost;
         totalSavings += saving;
-        return {
+        const nextItem = {
           ...item,
           place_id: cheaper.place_id,
           place_name: cheaper.place_name,
           address: cheaper.address,
-          description: cheaper.description,
+          description: cheaper.description || '',
           latitude: cheaper.latitude,
           longitude: cheaper.longitude,
           estimated_cost: cheaper.estimated_cost,
@@ -507,6 +518,10 @@ export function optimizeBudget(items = [], targetBudget = 0) {
           editorial_score: cheaper.editorial_score,
           budget_optimized: true
         };
+        if (nextDescriptionI18n) nextItem.description_i18n = nextDescriptionI18n;
+        else delete nextItem.description_i18n;
+        delete nextItem.descriptionI18n;
+        return nextItem;
       } else {
         // Hoặc giảm 20% chi phí ước tính
         const oldCost = item.estimated_cost;

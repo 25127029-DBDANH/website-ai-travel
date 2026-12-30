@@ -5,6 +5,7 @@ import { assetUrl } from '../../lib/api.js';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
 import { sizedPhotoUrl } from '../../lib/itineraryPhoto.js';
+import { placeDescription } from '../../lib/placeDescription.js';
 import { placeIdOf } from '../../lib/swapOptions.js';
 import { isImeComposing } from '../../lib/tripWizardLogic.js';
 import Modal from '../Modal.jsx';
@@ -189,6 +190,7 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
                 const isSelected = placeIdOf(swap.selected) === altId;
                 const altPhoto = alt.photo_url ? assetUrl(sizedPhotoUrl(alt.photo_url, 160, 120)) : null;
                 const showAltPhoto = Boolean(altPhoto && !failedUrls.has(altPhoto));
+                const altDescription = placeDescription(alt, lang);
                 return (
                   <button
                     key={altId}
@@ -227,8 +229,8 @@ export default function StopSwapModal({ item, swap, swapping = false }) {
                         <p className="truncate font-display text-sm font-semibold text-vn-ink">
                           {alt.place_name}
                         </p>
-                        {alt.description ? (
-                          <p className="line-clamp-1 text-xs text-vn-muted">{alt.description}</p>
+                        {altDescription ? (
+                          <p className="line-clamp-1 text-xs text-vn-muted">{altDescription}</p>
                         ) : null}
                         {alt.replacement_reason ? (
                           <p className="mt-0.5 line-clamp-1 text-xs font-medium text-vn-jade-ink">

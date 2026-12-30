@@ -1502,7 +1502,8 @@ def ground_slot_plan(
         order[slot.day] += 1
         start, end = map(hhmm, choice.times[place.place_id])
         data = place.model_dump()
-        if place.place_id == pick_id and (text := _clean_note(note)):
+        has_note = place.place_id == pick_id and (text := _clean_note(note))
+        if has_note:
             data["description"] = text
         items.append(
             ItineraryItemResponse(
@@ -1521,6 +1522,8 @@ def ground_slot_plan(
                 is_lunch=bool(slot.meal and slot.meal.meal == "lunch"),
             )
         )
+        if has_note:
+            items[-1]._note_place_id = place.place_id
     if any(c.kind == "food" for c in plan.choices):
         items.sort(key=lambda i: (i.day_number, i.start_time))
         order.clear()

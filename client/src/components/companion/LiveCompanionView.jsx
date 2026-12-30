@@ -18,6 +18,7 @@ import { cn } from '../../lib/cn.js';
 import { GOOGLE_MAPS_LOGO, googleMapsDirectionsUrl, resolveCoords } from '../../lib/externalApps.js';
 import { formatDayLabel, formatDistance, formatVnd } from '../../lib/format.js';
 import { resolveEffectiveGoogleMapsMode } from '../../lib/itineraryAdaptive.js';
+import { placeDescription } from '../../lib/placeDescription.js';
 import { formatStopUnitCost, stopDurationMinutes } from '../../lib/tripSummary.js';
 import RidePickerModal from '../common/RidePickerModal.jsx';
 import DayAnchorModal from '../itinerary/DayAnchorModal.jsx';
@@ -102,6 +103,7 @@ export default function LiveCompanionView({
   // Same recovery as the timeline card: a dead link saved in an old trip falls back to the catalog photo.
   const stopPhoto = useStopPhoto(checkinPhoto ? null : nextStop);
   const nextPhotoSrc = checkinPhoto || stopPhoto.src;
+  const nextStopDescription = placeDescription(nextStop, lang);
 
   const getStopDirectionsUrl = (stop) => {
     if (!stop) return null;
@@ -297,9 +299,11 @@ export default function LiveCompanionView({
                   <span className="min-w-0 break-words">{nextStop.address}</span>
                 </p>
 
-                <p className="mt-3 text-sm leading-relaxed text-vn-ink-2">
-                  {nextStop.description}
-                </p>
+                {nextStopDescription ? (
+                  <p className="mt-3 text-sm leading-relaxed text-vn-ink-2">
+                    {nextStopDescription}
+                  </p>
+                ) : null}
 
                 {nextStop.checkin_note && (
                   <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2 text-sm text-emerald-900">
