@@ -240,6 +240,8 @@ async def get_entitlements(
     user: User | None,
     session_id: str | None = None,
     ip: str | None = None,
+    *,
+    checkout_enabled: bool = False,
 ) -> BillingMeOut:
     """Resolve current plan, subscription, limits, features, and live usage."""
     plan, active_sub = await _resolve_active_subscription(db, user)
@@ -270,6 +272,7 @@ async def get_entitlements(
             saved_trips=saved_trips_count,
             period=period,
         ),
+        checkout_enabled=checkout_enabled,
     )
 
 

@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  BarChart3,
   Crown,
   Eye,
   EyeOff,
@@ -32,6 +33,7 @@ import {
   formatPlanPriceVnd,
   formatUsageText,
   getPlanDisplayName,
+  hasActivePaidSubscription,
   normalizePlanCode
 } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
@@ -70,9 +72,21 @@ export default function SettingsPage() {
     subscription,
     limits,
     usage,
+    checkoutEnabled,
     loading: billingLoading,
     refreshEntitlements
   } = useEntitlements();
+  const hasActivePaidPlan = hasActivePaidSubscription({ plan, subscription });
+  const showPlanIdentity = checkoutEnabled || hasActivePaidPlan;
+  const billingSubline = billingLoading
+    ? t('common.loading')
+    : showPlanIdentity && subscription?.expires_at
+      ? t('billing.settings.expiresAt', {
+          date: formatBillingDate(subscription.expires_at, lang)
+        })
+      : checkoutEnabled
+        ? t('billing.settings.noExpiry')
+        : '';
 
   const [settings, setSettings] = useState(null);
   const [payments, setPayments] = useState([]);
@@ -416,7 +430,11 @@ export default function SettingsPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-vn-lacquer/10 text-vn-lacquer-deep">
-                    <Crown className="h-4 w-4" aria-hidden="true" />
+                    {showPlanIdentity ? (
+                      <Crown className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <BarChart3 className="h-4 w-4" aria-hidden="true" />
+                    )}
                   </span>
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
@@ -424,37 +442,37 @@ export default function SettingsPage() {
                         id="settings-billing-heading"
                         className="text-xl font-bold text-vn-ink"
                       >
-                        {t('billing.settings.title')}
+                        {showPlanIdentity
+                          ? t('billing.settings.title')
+                          : t('billing.settings.usageTitle')}
                       </h2>
-                      <span
-                        className={cn(
-                          'rounded-full px-2.5 py-0.5 text-xs font-semibold',
-                          normalizePlanCode(plan) === 'plus'
-                            ? 'bg-vn-lacquer text-white'
-                            : 'bg-vn-paper-2 text-vn-ink'
-                        )}
-                      >
-                        {getPlanDisplayName(plan, lang, { plan_name_vi, plan_name_en })}
-                      </span>
+                      {showPlanIdentity ? (
+                        <span
+                          className={cn(
+                            'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                            normalizePlanCode(plan) === 'plus'
+                              ? 'bg-vn-lacquer text-white'
+                              : 'bg-vn-paper-2 text-vn-ink'
+                          )}
+                        >
+                          {getPlanDisplayName(plan, lang, { plan_name_vi, plan_name_en })}
+                        </span>
+                      ) : null}
                     </div>
-                    <p className="mt-0.5 text-xs text-vn-ink-2">
-                      {billingLoading
-                        ? t('common.loading')
-                        : subscription?.expires_at
-                          ? t('billing.settings.expiresAt', {
-                              date: formatBillingDate(subscription.expires_at, lang)
-                            })
-                          : t('billing.settings.noExpiry')}
-                    </p>
+                    {billingSubline ? (
+                      <p className="mt-0.5 text-xs text-vn-ink-2">{billingSubline}</p>
+                    ) : null}
                   </div>
                 </div>
-                <Link
-                  to="/pricing"
-                  className="btn-lacquer !min-h-[44px] !px-4 !py-2 text-center !text-xs"
-                >
-                  <span>{t('billing.settings.viewPlansCta')}</span>
-                  <ArrowRight className="btn-lacquer-arrow h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
+                {checkoutEnabled ? (
+                  <Link
+                    to="/pricing"
+                    className="btn-lacquer !min-h-[44px] !px-4 !py-2 text-center !text-xs"
+                  >
+                    <span>{t('billing.settings.viewPlansCta')}</span>
+                    <ArrowRight className="btn-lacquer-arrow h-3.5 w-3.5" aria-hidden="true" />
+                  </Link>
+                ) : null}
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -520,81 +538,83 @@ export default function SettingsPage() {
                 })}
               </div>
 
-              <div className="mt-5 border-t border-vn-rule pt-4">
-                <div className="flex items-center gap-2">
-                  <Receipt className="h-4 w-4 text-vn-muted" aria-hidden="true" />
-                  <h3 className="text-sm font-semibold text-vn-ink">
-                    {t('billing.settings.historyTitle')}
-                  </h3>
-                </div>
-                {paymentsLoading ? (
-                  <p className="mt-2 text-xs text-vn-muted">{t('common.loading')}</p>
-                ) : payments.length === 0 ? (
-                  <p className="mt-2 text-xs text-vn-muted">
-                    {t('billing.settings.historyEmpty')}
-                  </p>
-                ) : (
-                  <ul className="mt-3 divide-y divide-vn-rule/80 rounded-xl border border-vn-rule bg-vn-paper">
-                    {payments.map((item) => {
-                      const cycleText =
-                        item.billing === 'yearly'
-                          ? t('billing.cycle.yearly')
-                          : item.billing === 'monthly'
-                            ? t('billing.cycle.monthly')
-                            : item.billing === 'trip_pass'
-                              ? t('billing.cycle.tripPassDays', {
-                                  days: item.duration_days || 30
-                                })
-                              : null;
-                      return (
-                        <li
-                          key={item.id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-semibold text-vn-ink">
-                              {getPlanDisplayName(item.plan_code, lang)}
-                              {cycleText ? (
-                                <span className="ml-1.5 font-medium text-vn-ink-2">
-                                  · {cycleText}
+              {checkoutEnabled || payments.length > 0 ? (
+                <div className="mt-5 border-t border-vn-rule pt-4">
+                  <div className="flex items-center gap-2">
+                    <Receipt className="h-4 w-4 text-vn-muted" aria-hidden="true" />
+                    <h3 className="text-sm font-semibold text-vn-ink">
+                      {t('billing.settings.historyTitle')}
+                    </h3>
+                  </div>
+                  {paymentsLoading ? (
+                    <p className="mt-2 text-xs text-vn-muted">{t('common.loading')}</p>
+                  ) : payments.length === 0 ? (
+                    <p className="mt-2 text-xs text-vn-muted">
+                      {t('billing.settings.historyEmpty')}
+                    </p>
+                  ) : (
+                    <ul className="mt-3 divide-y divide-vn-rule/80 rounded-xl border border-vn-rule bg-vn-paper">
+                      {payments.map((item) => {
+                        const cycleText =
+                          item.billing === 'yearly'
+                            ? t('billing.cycle.yearly')
+                            : item.billing === 'monthly'
+                              ? t('billing.cycle.monthly')
+                              : item.billing === 'trip_pass'
+                                ? t('billing.cycle.tripPassDays', {
+                                    days: item.duration_days || 30
+                                  })
+                                : null;
+                        return (
+                          <li
+                            key={item.id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-vn-ink">
+                                {getPlanDisplayName(item.plan_code, lang)}
+                                {cycleText ? (
+                                  <span className="ml-1.5 font-medium text-vn-ink-2">
+                                    · {cycleText}
+                                  </span>
+                                ) : null}
+                                <span className="ml-1.5 font-medium text-vn-muted">
+                                  · {formatBillingDate(item.created_at, lang)}
                                 </span>
-                              ) : null}
-                              <span className="ml-1.5 font-medium text-vn-muted">
-                                · {formatBillingDate(item.created_at, lang)}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-semibold tabular-nums text-vn-ink">
+                                {formatPlanPriceVnd(item.amount_vnd, lang)}
                               </span>
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold tabular-nums text-vn-ink">
-                              {formatPlanPriceVnd(item.amount_vnd, lang)}
-                            </span>
-                            <span
-                              className={cn(
-                                'rounded-full border px-2 py-0.5 text-xs font-semibold',
-                                item.status === 'paid'
-                                  ? 'border-vn-jade/40 bg-vn-jade-soft/50 text-vn-jade-ink'
-                                  : item.status === 'failed'
-                                    ? 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep'
-                                    : 'border-vn-saffron bg-vn-saffron-soft/45 text-vn-ink'
-                              )}
-                            >
-                              {t(`billing.status.${item.status}`)}
-                            </span>
-                            {item.status === 'pending' ? (
-                              <Link
-                                to={`/billing/checkout/${item.id}`}
-                                className="font-semibold text-vn-lacquer-deep underline underline-offset-2 hover:text-vn-lacquer"
+                              <span
+                                className={cn(
+                                  'rounded-full border px-2 py-0.5 text-xs font-semibold',
+                                  item.status === 'paid'
+                                    ? 'border-vn-jade/40 bg-vn-jade-soft/50 text-vn-jade-ink'
+                                    : item.status === 'failed'
+                                      ? 'border-vn-lacquer-soft bg-vn-lacquer/10 text-vn-lacquer-deep'
+                                      : 'border-vn-saffron bg-vn-saffron-soft/45 text-vn-ink'
+                                )}
                               >
-                                {t('billing.settings.continuePayment')}
-                              </Link>
-                            ) : null}
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
+                                {t(`billing.status.${item.status}`)}
+                              </span>
+                              {checkoutEnabled && item.status === 'pending' ? (
+                                <Link
+                                  to={`/billing/checkout/${item.id}`}
+                                  className="font-semibold text-vn-lacquer-deep underline underline-offset-2 hover:text-vn-lacquer"
+                                >
+                                  {t('billing.settings.continuePayment')}
+                                </Link>
+                              ) : null}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
             </section>
 
             <form

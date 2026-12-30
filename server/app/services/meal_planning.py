@@ -188,26 +188,30 @@ def uncovered_districts(
 
 
 def opening_intervals(opening_hours: Sequence[str]) -> list[tuple[int, int]]:
+    return [
+        span for entry in opening_hours if isinstance(entry, str) for span in _opening_ranges(entry)
+    ]
+
+
+@lru_cache(maxsize=2048)
+def _opening_ranges(entry: str) -> tuple[tuple[int, int], ...]:
     intervals: list[tuple[int, int]] = []
-    for entry in opening_hours:
-        if not isinstance(entry, str):
+    for match in _OPENING_RANGE_RE.finditer(entry):
+        h1, m1, h2, m2 = (int(group) for group in match.groups())
+        valid_start = 0 <= h1 <= 23 and 0 <= m1 <= 59
+        valid_end = (0 <= h2 <= 23 and 0 <= m2 <= 59) or (h2 == 24 and m2 == 0)
+        if not (valid_start and valid_end):
             continue
-        for match in _OPENING_RANGE_RE.finditer(entry):
-            h1, m1, h2, m2 = (int(group) for group in match.groups())
-            valid_start = 0 <= h1 <= 23 and 0 <= m1 <= 59
-            valid_end = (0 <= h2 <= 23 and 0 <= m2 <= 59) or (h2 == 24 and m2 == 0)
-            if not (valid_start and valid_end):
-                continue
-            open_min = h1 * 60 + m1
-            close_min = h2 * 60 + m2
-            if open_min == close_min:
-                intervals.append((0, 24 * 60))
-            elif open_min < close_min:
-                intervals.append((open_min, close_min))
-            else:
-                intervals.append((open_min, 24 * 60))
-                intervals.append((0, close_min))
-    return intervals
+        open_min = h1 * 60 + m1
+        close_min = h2 * 60 + m2
+        if open_min == close_min:
+            intervals.append((0, 24 * 60))
+        elif open_min < close_min:
+            intervals.append((open_min, close_min))
+        else:
+            intervals.append((open_min, 24 * 60))
+            intervals.append((0, close_min))
+    return tuple(intervals)
 
 
 # Labelled places (T-171) match the form value through taxonomy codes, not regex.
@@ -600,12 +604,13 @@ def schedule(
     wanted = {d: [p.meal for p in request.wanted_meals(d)] for d in range(1, request.days + 1)}
     by_id = {p.place_id: p for p in places}
     pinned = set(request.must_visit_ids).intersection(by_id)
-    pinned_brands = {place_brand(by_id[pid]) for pid in pinned} - {None}
-
-    def token(pid):
-        # Branches of one brand share a token, so the matching gives the brand one slot.
-        brand = place_brand(by_id[pid])
-        return ("brand", brand) if brand and pid not in pinned else pid
+    brands = {pid: place_brand(place) for pid, place in by_id.items()}
+    pinned_brands = {brands[pid] for pid in pinned} - {None}
+    # Branches of one brand share an owner, except for explicitly pinned branches.
+    tokens = {
+        pid: ("brand", brand) if brand and pid not in pinned else pid
+        for pid, brand in brands.items()
+    }
 
     proposed = {(p.day_number, p.order_index): p.place_id for p in proposal}
     supplied = {p.place_id: p.day_number for p in proposal}
@@ -623,31 +628,41 @@ def schedule(
     candidates = []
     times = []
     windows = _visit_windows(slots, request)
+    # Identical service windows on later days have identical feasible visit times.
+    by_window = {}
     for slot, options in zip(slots, windows, strict=True):
         pref = slot.meal
-        eligible = {}
-        for p in places:
-            if p.place_id not in pinned and place_brand(p) in pinned_brands:
-                continue
-            if pref and (
-                p.category != "food"
-                or is_dessert(p)
-                or (pref.area == "district" and p.district != pref.district)
-            ):
-                continue
-            for window in options:
-                time = _visit_time(window, p, intervals[p.place_id], wanted[slot.day])
-                if time:
-                    eligible[p.place_id] = time
-                    break
-        candidates.append(list(eligible))
+        key = (
+            tuple((w.start, w.end, w.kind) for w in options),
+            (pref.meal, pref.area, pref.district) if pref else None,
+            tuple(wanted[slot.day]),
+        )
+        if key not in by_window:
+            eligible = {}
+            for p in places:
+                if pinned_brands and p.place_id not in pinned and place_brand(p) in pinned_brands:
+                    continue
+                if pref and (
+                    p.category != "food"
+                    or is_dessert(p)
+                    or (pref.area == "district" and p.district != pref.district)
+                ):
+                    continue
+                for window in options:
+                    time = _visit_time(window, p, intervals[p.place_id], wanted[slot.day])
+                    if time:
+                        eligible[p.place_id] = time
+                        break
+            by_window[key] = eligible
+        eligible = by_window[key]
+        candidates.append(tuple(eligible))
         times.append(eligible)
 
     exact = []
     for slot, ids in zip(slots, candidates, strict=True):
         pref = slot.meal
         matches = [pid for pid in ids if matches_cuisine(by_id[pid], pref.cuisine)] if pref else ids
-        exact.append(matches or ids)
+        exact.append(tuple(matches) or ids)
     domains = exact
     district_names = set(request.districts)
     ordered = sorted(
@@ -663,54 +678,66 @@ def schedule(
     chosen = {}
     owner = {}
 
+    type_bans = {pid: "t:" + type_key(place) for pid, place in by_id.items()}
+
     def banned(index, pid, bans):
-        place = by_id[pid]
-        return (index, place.category) in bans or (index, "t:" + type_key(place)) in bans
+        return (index, by_id[pid].category) in bans or (index, type_bans[pid]) in bans
 
-    def assign(index, seen, bans):
-        slot = slots[index]
-        pref = slot.meal
-        neighbors = [
-            by_id[chosen[j]]
-            for j in (index - 1, index + 1)
-            if j in chosen and slots[j].day == slot.day
-        ]
+    @lru_cache(maxsize=8192)
+    def distance(left, right):
+        a, b = by_id[left], by_id[right]
+        return haversine_km(a.latitude, a.longitude, b.latitude, b.longitude)
 
+    @lru_cache(maxsize=512)
+    def ranked(domain, neighbors, cuisine, proposed_id, proposal_day):
+        # Different days often have the same domain and wishes. Bans and ownership
+        # affect availability, but never the order of candidates with equal ranks.
         def rank(pid):
             p = by_id[pid]
-            route = (
-                sum(
-                    haversine_km(other.latitude, other.longitude, p.latitude, p.longitude)
-                    for other in neighbors
-                )
-                if pref and pref.area == "near_route"
-                else 0
-            )
+            route = sum(distance(other, pid) for other in neighbors) if neighbors else 0
             return (
                 pid not in pinned,
                 p.district not in district_names,
-                bool(pref and not matches_cuisine(p, pref.cuisine)),
+                bool(cuisine and not matches_cuisine(p, cuisine)),
                 route,
                 exposure.get(pid, 0),
-                pid != proposed.get((slot.day, index % request.places_per_day + 1)),
-                supplied.get(pid) != slot.day,
-                not pref and p.category == "food",
+                pid != proposed_id,
+                supplied.get(pid) != proposal_day,
+                cuisine is None and p.category == "food",
             )
 
-        ids = sorted((pid for pid in domains[index] if not banned(index, pid, bans)), key=rank)
+        return sorted(domain, key=rank)
+
+    def assign(index, seen, bans):
+        slot = slots[index]
+        neighbors = ()
+        if slot.meal and slot.meal.area == "near_route":
+            neighbors = tuple(
+                chosen[j]
+                for j in (index - 1, index + 1)
+                if j in chosen and slots[j].day == slot.day
+            )
+        ids = ranked(
+            domains[index],
+            neighbors,
+            slot.meal.cuisine if slot.meal else None,
+            proposed.get((slot.day, index % request.places_per_day + 1)),
+            slot.day if supplied else None,
+        )
         for pid in ids:
-            if token(pid) not in owner:
+            if tokens[pid] not in owner and not banned(index, pid, bans):
                 break
         else:
             for pid in ids:
-                if token(pid) not in seen:
-                    seen.add(token(pid))
-                    if assign(owner[token(pid)], seen, bans):
+                token = tokens[pid]
+                if token not in seen and not banned(index, pid, bans):
+                    seen.add(token)
+                    if assign(owner[token], seen, bans):
                         break
             else:
                 return False
         chosen[index] = pid
-        owner[token(pid)] = index
+        owner[tokens[pid]] = index
         return True
 
     def include_pins(bans):
@@ -840,11 +867,11 @@ def schedule(
             if not anchors.issubset((before, later)):
                 continue
             restricted = [
-                [
+                tuple(
                     pid
                     for pid in ids
                     if by_id[pid].district == (before if times[i][pid][0] < cut else later)
-                ]
+                )
                 for i, ids in enumerate(original, first)
             ]
             if not all(restricted):

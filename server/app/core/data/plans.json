@@ -4,12 +4,12 @@
       "code": "free",
       "name_vi": "Đại Trà",
       "name_en": "Standard",
-      "tagline_vi": "Lập lịch cá nhân đến 7 ngày, có PDF và chế độ ngoại tuyến",
-      "tagline_en": "Plan personal trips up to 7 days with PDF export and offline access",
+      "tagline_vi": "Lập lịch cá nhân đến 14 ngày, 30 chuyến AI/tháng, có PDF và chế độ ngoại tuyến",
+      "tagline_en": "Plan personal trips up to 14 days, 30 AI trips/month, with PDF export and offline access",
       "prices": {},
       "limits": {
         "ai_trips_per_month": 30,
-        "max_days": 7,
+        "max_days": 14,
         "swaps_per_trip": null,
         "saved_trips": null,
         "guest_ip_ai_trips_per_month": 90

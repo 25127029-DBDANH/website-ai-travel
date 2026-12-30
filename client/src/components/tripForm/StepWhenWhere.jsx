@@ -18,13 +18,16 @@ const CARD_ON = 'border-vn-lacquer bg-vn-lacquer/10 text-vn-ink';
 const CARD_OFF = 'border-vn-rule bg-vn-paper-hi text-vn-ink hover:border-vn-lacquer-soft';
 
 export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, lang = 'vi', headingRef }) {
-  const { limits } = useEntitlements();
+  const { limits, checkoutEnabled } = useEntitlements();
   const maxDays = limits?.max_days ?? null;
   const errorText = (field) => {
     const code = errors?.[field];
     if (!code) return '';
     if (code === 'days_locked') {
-      return t('form.validation.days_locked', { maxDays: maxDays ?? 7 });
+      return t(
+        checkoutEnabled ? 'form.validation.days_locked' : 'form.validation.days_locked_free',
+        { maxDays: maxDays ?? 14 }
+      );
     }
     return t(`form.validation.${code}`);
   };
@@ -71,7 +74,9 @@ export default function StepWhenWhere({ form, onPatch, errors, districtRows, t, 
   const currentDaysLocked = isDayLocked(form.days, maxDays);
   const anyPresetLocked = DAY_PRESETS.some((days) => isDayLocked(days, maxDays));
   const showDayPlanHint =
-    (!errors?.days || errors?.days === 'days_locked') && (currentDaysLocked || anyPresetLocked);
+    checkoutEnabled &&
+    (!errors?.days || errors?.days === 'days_locked') &&
+    (currentDaysLocked || anyPresetLocked);
   const dayPlanHintKey = 'billing.form.daysLockedPlus';
   const dayHoursParseError = Boolean(parseErrors.day_start || parseErrors.day_end);
   const dayHoursError =

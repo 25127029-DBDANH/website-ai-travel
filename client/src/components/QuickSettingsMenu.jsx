@@ -23,9 +23,11 @@ import { usePreferences } from '../context/PreferencesContext.jsx';
 import { useI18n } from '../i18n/I18nContext.jsx';
 import {
   calcUsagePercent,
+  formatBillingDate,
   formatUsageText,
   getPlanBadgeLabel,
   getPlanDisplayName,
+  hasActivePaidSubscription,
   normalizePlanCode
 } from '../lib/billing.js';
 import { cn } from '../lib/cn.js';
@@ -143,7 +145,16 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
   const { prefs, update, resetGroup, clear } = usePreferences();
   const { t, lang } = useI18n();
   const { user, loading: authLoading, openAuth, logout } = useAuth();
-  const { plan, plan_name_vi, plan_name_en, limits, usage, loading: billingLoading } = useEntitlements();
+  const {
+    plan,
+    plan_name_vi,
+    plan_name_en,
+    subscription,
+    limits,
+    usage,
+    loading: billingLoading,
+    checkoutEnabled
+  } = useEntitlements();
 
   const q = (key, vars) => t('quick.' + key, vars);
   const id = useId();
@@ -217,12 +228,21 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
   };
 
   const isPlusPlan = normalizePlanCode(plan) === 'plus';
+  const hasActivePaidPlan = hasActivePaidSubscription({ plan, subscription });
+  const showPlanIdentity = checkoutEnabled || hasActivePaidPlan;
   const planBadge = getPlanBadgeLabel(plan, lang);
   const planName = getPlanDisplayName(plan, lang, { plan_name_vi, plan_name_en });
   const aiUsed = usage?.ai_trips_per_month ?? 0;
   const aiLimit = limits?.ai_trips_per_month ?? null;
   const aiQuotaText = formatUsageText(aiUsed, aiLimit, t('billing.unlimited'));
   const aiUsagePercent = calcUsagePercent(aiUsed, aiLimit);
+
+  const getGroupLabel = (groupId) =>
+    groupId === 'billing' && !showPlanIdentity ? q('group.account') : q(`group.${groupId}`);
+  const getGroupDesc = (groupId) =>
+    groupId === 'billing' && !showPlanIdentity ? q('group.accountDesc') : q(`group.${groupId}Desc`);
+  const getGroupIcon = (group) =>
+    group.id === 'billing' && !showPlanIdentity ? UserRound : group.icon;
 
   const renderGroupContent = (groupId) => {
     switch (groupId) {
@@ -367,24 +387,46 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
                     <p className="quick-billing-sub">
                       {!authLoading && user
                         ? user.email || `@${user.username}`
-                        : q('guestHint')}
+                        : showPlanIdentity
+                          ? q('guestHint')
+                          : q('guestHintFree')}
                     </p>
                   </div>
                 </div>
-                <span className={cn('quick-plan-badge', isPlusPlan && 'is-plus')}>
-                  {planBadge}
-                </span>
+                {showPlanIdentity ? (
+                  <span className={cn('quick-plan-badge', isPlusPlan && 'is-plus')}>
+                    {planBadge}
+                  </span>
+                ) : null}
               </div>
 
               <div className="quick-billing-quota">
                 <div className="quick-billing-quota-row">
-                  <span className="quick-billing-quota-label">
-                    {q('planLabel')}: <strong>{planName}</strong>
-                  </span>
-                  <span className="quick-billing-quota-num">
-                    {billingLoading ? q('quotaLoading') : `${q('aiQuotaLabel')}: ${aiQuotaText}`}
-                  </span>
+                  {showPlanIdentity ? (
+                    <>
+                      <span className="quick-billing-quota-label">
+                        {q('planLabel')}: <strong>{planName}</strong>
+                      </span>
+                      <span className="quick-billing-quota-num">
+                        {billingLoading ? q('quotaLoading') : `${q('aiQuotaLabel')}: ${aiQuotaText}`}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="quick-billing-quota-label">{q('aiQuotaLabel')}</span>
+                      <span className="quick-billing-quota-num">
+                        {billingLoading ? q('quotaLoading') : aiQuotaText}
+                      </span>
+                    </>
+                  )}
                 </div>
+                {hasActivePaidPlan && subscription?.expires_at ? (
+                  <p className="quick-billing-sub">
+                    {t('billing.settings.expiresAt', {
+                      date: formatBillingDate(subscription.expires_at, lang)
+                    })}
+                  </p>
+                ) : null}
                 {aiLimit !== null ? (
                   <div className="quick-meter-track" aria-hidden="true">
                     <div
@@ -397,10 +439,12 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
             </div>
 
             <div className="quick-action-list">
-              <Link to="/pricing" onClick={close} className="quick-action-link">
-                <span>{q('viewPlans')}</span>
-                <ExternalLink size={16} aria-hidden="true" />
-              </Link>
+              {checkoutEnabled ? (
+                <Link to="/pricing" onClick={close} className="quick-action-link">
+                  <span>{q('viewPlans')}</span>
+                  <ExternalLink size={16} aria-hidden="true" />
+                </Link>
+              ) : null}
               <Link to="/settings" onClick={close} className="quick-action-link">
                 <span>{q('account')}</span>
                 <ExternalLink size={16} aria-hidden="true" />
@@ -485,7 +529,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
   };
 
   const activeGroupMeta = SETTINGS_GROUPS.find((item) => item.id === activeGroup) || SETTINGS_GROUPS[0];
-  const ActiveIcon = activeGroupMeta.icon;
+  const ActiveIcon = getGroupIcon(activeGroupMeta);
 
   return (
     <>
@@ -553,7 +597,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
         {isMobile ? (
           <div className="quick-mobile-body" data-lenis-prevent>
             {SETTINGS_GROUPS.map((group) => {
-              const Icon = group.icon;
+              const Icon = getGroupIcon(group);
               const isExpanded = Boolean(expandedGroups[group.id]);
               const triggerId = `${id}-acc-${group.id}`;
               const panelId = `${id}-acc-panel-${group.id}`;
@@ -570,7 +614,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
                     >
                       <span className="quick-accordion-title-wrap">
                         <Icon size={17} className="quick-nav-icon" aria-hidden="true" />
-                        <span className="quick-accordion-title">{q(`group.${group.id}`)}</span>
+                        <span className="quick-accordion-title">{getGroupLabel(group.id)}</span>
                       </span>
                       <ChevronDown
                         size={17}
@@ -581,7 +625,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
                   </h3>
 
                   <div id={panelId} role="region" aria-labelledby={triggerId} hidden={!isExpanded} className="quick-accordion-panel">
-                    <p className="quick-panel-desc">{q(`group.${group.id}Desc`)}</p>
+                    <p className="quick-panel-desc">{getGroupDesc(group.id)}</p>
                     {renderGroupContent(group.id)}
                     {group.resettable ? (
                       <div className="quick-mobile-reset-row">
@@ -613,7 +657,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
               data-lenis-prevent
             >
               {SETTINGS_GROUPS.map((group, index) => {
-                const Icon = group.icon;
+                const Icon = getGroupIcon(group);
                 const isSelected = activeGroup === group.id;
                 return (
                   <button
@@ -635,7 +679,7 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
                     onKeyDown={(event) => handleTabKeyDown(event, index)}
                   >
                     <Icon size={17} className="quick-nav-icon" aria-hidden="true" />
-                    <span className="quick-tab-label">{q(`group.${group.id}`)}</span>
+                    <span className="quick-tab-label">{getGroupLabel(group.id)}</span>
                   </button>
                 );
               })}
@@ -652,9 +696,9 @@ const QuickSettingsMenu = forwardRef(function QuickSettingsMenu({ triggerClassNa
                 <div className="quick-panel-title-group">
                   <h3 className="quick-panel-title">
                     <ActiveIcon size={18} className="quick-panel-icon" aria-hidden="true" />
-                    <span>{q(`group.${activeGroupMeta.id}`)}</span>
+                    <span>{getGroupLabel(activeGroupMeta.id)}</span>
                   </h3>
-                  <p className="quick-panel-desc">{q(`group.${activeGroupMeta.id}Desc`)}</p>
+                  <p className="quick-panel-desc">{getGroupDesc(activeGroupMeta.id)}</p>
                 </div>
                 {activeGroupMeta.resettable ? (
                   <button

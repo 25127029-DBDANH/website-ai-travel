@@ -16,7 +16,7 @@ import pytest
 
 from app.schemas.ai import ItineraryPlanResponse, PlaceResponse, TripGenerationRequest
 from app.services import gemini_service
-from app.services.gemini_service import GeminiService
+from app.services.gemini_service import GeminiService, _planner
 from app.services.llm_provider import (
     HCMC_TZ,
     AIProviderError,
@@ -1017,8 +1017,12 @@ async def test_concurrent_itineraries_with_virtual_provider_latency(monkeypatch,
             *(service.generate_itinerary(_generation_request(), PLACES) for _ in range(users))
         )
         for _ in range(81):
-            for _ in range(24):
-                await asyncio.sleep(0)
+            for _ in range(3):
+                # Schedules are planned in a worker thread (T-275): let it empty its queue
+                # before the virtual clock moves, however slow this machine is.
+                await asyncio.get_running_loop().run_in_executor(_planner, int)
+                for _ in range(24):
+                    await asyncio.sleep(0)
             if batch.done():
                 break
             now += 0.5

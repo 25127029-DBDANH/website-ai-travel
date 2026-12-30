@@ -5,8 +5,9 @@ const MOCK_BILLING_FREE = {
   plan_name_vi: 'Đại Trà',
   plan_name_en: 'Standard',
   subscription: null,
-  limits: { ai_trips_per_month: 30, max_days: 7, swaps_per_trip: null, saved_trips: null },
-  usage: { ai_trips_per_month: 3, saved_trips: 1, period: '2026-12' }
+  limits: { ai_trips_per_month: 30, max_days: 14, swaps_per_trip: null, saved_trips: null },
+  usage: { ai_trips_per_month: 3, saved_trips: 1, period: '2026-12' },
+  checkout_enabled: true
 };
 
 const QUICK_TITLES = {
