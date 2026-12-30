@@ -6,6 +6,7 @@ import { normalizeAvailability } from './activityKinds.js';
 import { mockDistrictPlaces, mockMealItinerary } from './mockMealItinerary.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
 import { getSessionId, hasSessionHint, setSessionHint, withCsrfHeader } from './auth.js';
+import { getActiveOfflineScope, syncOfflineAuthUser, wipeOfflineUserSession } from './offlineScope.js';
 import {
   DEFAULT_PLANS,
   PLAN_LIMIT_EVENT,
@@ -163,6 +164,7 @@ async function clearBannedCookie() {
 /** Tells the UI once and clears the cookie once, however many requests failed together. Never rejects. */
 export function endBannedSession(reason = null) {
   announceBan(reason);
+  wipeOfflineUserSession().catch(() => {});
   if (!bannedCleanup) {
     bannedCleanup = clearBannedCookie().finally(() => {
       bannedCleanup = null;
@@ -1914,21 +1916,106 @@ function updateLocalCompanion(tripId, patch = {}) {
   return { companion: next, budget_summary: summarize(entry.trip, entry.items || []) };
 }
 
+export const OFFLINE_READ_TIMEOUT_MS = 6_000;
+let offlineReadTimeoutMs = OFFLINE_READ_TIMEOUT_MS;
+
+export function _setOfflineReadTimeoutForTests(ms) {
+  offlineReadTimeoutMs =
+    typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? ms : OFFLINE_READ_TIMEOUT_MS;
+}
+
+let offlineStorePromise = null;
+function loadOfflineStore() {
+  if (!offlineStorePromise) {
+    offlineStorePromise = import('./tripOfflineStore.js').catch(() => {
+      offlineStorePromise = null;
+      return null;
+    });
+  }
+  return offlineStorePromise;
+}
+
+async function requestWithSavedFallbackTimeout(method, path, useShortTimeout) {
+  if (!useShortTimeout || typeof AbortController !== 'function') {
+    return request(method, path);
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const timerId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, offlineReadTimeoutMs);
+  try {
+    return await request(method, path, null, { signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError('Server took too long to respond', 'OFFLINE_TIMEOUT', 408);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timerId);
+  }
+}
+
+function classifyOfflineReason(err) {
+  const status = Number(err?.status) || 0;
+  if (status >= 500) return 'server_error';
+  if (err?.code === 'OFFLINE_TIMEOUT' || status === 408) return 'timeout';
+  return 'offline';
+}
+
 async function getBackendTrip(tripId) {
   if (!isBackendEnabled()) {
     return getLocalTripData(tripId);
   }
+  const storeMod = await loadOfflineStore();
+  const initialScope = getActiveOfflineScope();
+  const existingOffline =
+    storeMod && initialScope ? await storeMod.readOfflineTrip(tripId, { scope: initialScope }) : null;
+
   try {
-    const data = await request('GET', `/api/v1/trips/${tripId}`);
+    const data = await requestWithSavedFallbackTimeout(
+      'GET',
+      `/api/v1/trips/${tripId}`,
+      Boolean(existingOffline)
+    );
     const cached = cacheBackendTrip(data.trip, data.itinerary_items || []);
     const trip = { ...data.trip };
     for (const key of ['budget_warning', 'district_warning', 'meal_warning']) {
       if (cached?.trip[key]) trip[key] = cached.trip[key];
     }
-    return { ...data, trip };
+    const result = { ...data, trip, offlineMeta: null };
+    if (trip?.user_id !== undefined && trip?.user_id !== null && String(trip.user_id).trim() !== '') {
+      setSessionHint(true);
+      await syncOfflineAuthUser({ id: trip.user_id }, { clearLocalBackendCache: false }).catch(() => {});
+    }
+    const writeScope = getActiveOfflineScope();
+    // Never write a trip fetched during a signed-in session into a guest:* bucket.
+    const safeToWrite =
+      Boolean(writeScope) && (!hasSessionHint() || String(writeScope).startsWith('user:'));
+    if (storeMod && safeToWrite) {
+      await storeMod.saveOfflineTrip(result, { scope: writeScope }).catch(() => {});
+    }
+    return result;
   } catch (err) {
     if (err?.code === 'NETWORK_ERROR' && (!tripId || tripId === 'demo' || String(tripId).startsWith('demo'))) {
       return getLocalTripData(tripId || 'demo');
+    }
+    if (storeMod?.shouldUseOfflineFallback(err)) {
+      const scopeNow = getActiveOfflineScope();
+      const saved =
+        existingOffline ||
+        (scopeNow ? await storeMod.readOfflineTrip(tripId, { scope: scopeNow }) : null);
+      if (saved) {
+        return {
+          ...saved,
+          offlineMeta: {
+            ...saved.offlineMeta,
+            reason: classifyOfflineReason(err),
+            status: Number(err?.status) || 0
+          }
+        };
+      }
     }
     throw err;
   }
@@ -1944,7 +2031,20 @@ async function saveBackendItems(tripId, items) {
     });
   }
   const trip = await request('PUT', `/api/v1/trips/${tripId}`, { itinerary_items: items });
-  return cacheBackendItems(tripId, items, trip);
+  const updated = cacheBackendItems(tripId, items, trip);
+  const scope = getActiveOfflineScope();
+  if (scope) {
+    loadOfflineStore()
+      .then((m) =>
+        m?.updateSavedOfflineTrip(
+          tripId,
+          { trip, itinerary_items: items, budget_summary: updated.budget_summary },
+          { scope, cachePhotos: true }
+        )
+      )
+      .catch(() => {});
+  }
+  return updated;
 }
 
 async function updateBackendItem(tripId, dayNumber, orderIndex, updates) {
@@ -1974,7 +2074,20 @@ async function updateBackendItem(tripId, dayNumber, orderIndex, updates) {
     `/api/v1/trips/${tripId}/items/${dayNumber}/${orderIndex}`,
     updates
   );
-  return cacheBackendItems(tripId, result.items || []);
+  const updated = cacheBackendItems(tripId, result.items || []);
+  const scope = getActiveOfflineScope();
+  if (scope) {
+    loadOfflineStore()
+      .then((m) =>
+        m?.updateSavedOfflineTrip(
+          tripId,
+          { itinerary_items: result.items || [], budget_summary: updated.budget_summary },
+          { scope }
+        )
+      )
+      .catch(() => {});
+  }
+  return updated;
 }
 
 function stripCheckinFields(item) {
@@ -2897,7 +3010,48 @@ export const api = {
       const trips = Object.values(state.trips || {}).map((entry) => entry.trip);
       return { trips };
     }
-    return request('GET', '/api/v1/trips/me');
+    const storeMod = await loadOfflineStore();
+    const initialScope = getActiveOfflineScope();
+    const existingList =
+      storeMod && initialScope ? await storeMod.listOfflineTrips({ scope: initialScope }) : null;
+
+    try {
+      const data = await requestWithSavedFallbackTimeout(
+        'GET',
+        '/api/v1/trips/me',
+        Boolean(existingList)
+      );
+      const ownerWithAccount = Array.isArray(data?.trips)
+        ? data.trips.find((t) => t?.user_id !== undefined && t?.user_id !== null && String(t.user_id).trim() !== '')
+        : null;
+      if (ownerWithAccount) {
+        setSessionHint(true);
+        await syncOfflineAuthUser({ id: ownerWithAccount.user_id }, { clearLocalBackendCache: false }).catch(() => {});
+      }
+      const scopeNow = getActiveOfflineScope();
+      if (storeMod && scopeNow && Array.isArray(data?.trips)) {
+        await storeMod.reconcileOfflineTripList(data.trips, { scope: scopeNow }).catch(() => {});
+      }
+      return { ...data, offlineMeta: null };
+    } catch (err) {
+      if (storeMod?.shouldUseOfflineFallback(err)) {
+        const scopeNow = getActiveOfflineScope();
+        const saved =
+          existingList ||
+          (scopeNow ? await storeMod.listOfflineTrips({ scope: scopeNow }) : null);
+        if (saved) {
+          return {
+            ...saved,
+            offlineMeta: {
+              ...saved.offlineMeta,
+              reason: classifyOfflineReason(err),
+              status: Number(err?.status) || 0
+            }
+          };
+        }
+      }
+      throw err;
+    }
   },
 
   getTrip: getBackendTrip,
@@ -2913,7 +3067,23 @@ export const api = {
 
   updateTripCompanion: async (id, patch = {}) => {
     if (!isBackendEnabled()) return updateLocalCompanion(id, patch);
-    return request('PATCH', `/api/v1/trips/${id}/companion`, patch);
+    const res = await request('PATCH', `/api/v1/trips/${id}/companion`, patch);
+    const scope = getActiveOfflineScope();
+    if (scope) {
+      loadOfflineStore()
+        .then((m) =>
+          m?.updateSavedOfflineTrip(
+            id,
+            {
+              companion: res?.companion || patch,
+              ...(res?.budget_summary ? { budget_summary: res.budget_summary } : {})
+            },
+            { scope }
+          )
+        )
+        .catch(() => {});
+    }
+    return res;
   },
 
   updateTrip: async (id, updates) => {
@@ -2929,6 +3099,23 @@ export const api = {
     if (state.trips?.[id]) {
       cacheBackendTrip(trip, state.trips[id].items || []);
     }
+    const scope = getActiveOfflineScope();
+    if (scope) {
+      loadOfflineStore()
+        .then((m) =>
+          m?.updateSavedOfflineTrip(
+            id,
+            {
+              trip,
+              ...(Array.isArray(updates?.itinerary_items)
+                ? { itinerary_items: updates.itinerary_items }
+                : {})
+            },
+            { scope }
+          )
+        )
+        .catch(() => {});
+    }
     return trip;
   },
 
@@ -2941,7 +3128,10 @@ export const api = {
       }
       return { deleted: true };
     }
-    return request('DELETE', `/api/v1/trips/${id}`);
+    const res = await request('DELETE', `/api/v1/trips/${id}`);
+    const storeMod = await loadOfflineStore();
+    await storeMod?.removeOfflineTrip(id).catch(() => {});
+    return res;
   },
 
   duplicateTrip: async (id) => {

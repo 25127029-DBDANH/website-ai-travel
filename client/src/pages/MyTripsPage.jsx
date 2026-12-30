@@ -17,6 +17,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import Modal from '../components/Modal.jsx';
+import OfflineSavedBanner from '../components/OfflineSavedBanner.jsx';
 import { useStopPhoto } from '../components/itinerary/useStopPhoto.js';
 import PlacePhotoFallback from '../components/place/PlacePhotoFallback.jsx';
 import ShareDialog from '../components/ShareDialog.jsx';
@@ -30,6 +31,8 @@ import { api } from '../lib/api.js';
 import { isPlanLimitError } from '../lib/billing.js';
 import { translateApiError } from '../lib/errors.js';
 import { formatRelativeTime, formatVnd } from '../lib/format.js';
+import { hasSessionHint } from '../lib/auth.js';
+import { OFFLINE_PURGE_SIGNAL_KEY } from '../lib/offlineScope.js';
 import { isSkipped, skipForNow } from '../lib/skip.js';
 
 const BANNER_KEY = 'trips-guest-banner';
@@ -265,6 +268,10 @@ export default function MyTripsPage() {
   const { refreshEntitlements } = useEntitlements();
 
   const [trips, setTrips] = useState([]);
+  const [offlineMeta, setOfflineMeta] = useState(null);
+  const [refreshingOffline, setRefreshingOffline] = useState(false);
+  const offlineMetaRef = useRef(null);
+  offlineMetaRef.current = offlineMeta;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -281,16 +288,32 @@ export default function MyTripsPage() {
   const [deleting, setDeleting] = useState(false);
 
   const loadTrips = useCallback(
-    async ({ quiet = false } = {}) => {
-      if (!quiet) setLoading(true);
-      setError('');
+    async ({ quiet = false, background = false } = {}) => {
+      if (background) {
+        setRefreshingOffline(true);
+      } else if (!quiet) {
+        setLoading(true);
+      }
+      if (!background) setError('');
       try {
         const data = await api.listTrips();
+        const wasOffline = Boolean(offlineMetaRef.current?.fromCache);
+        const nextOffline = data.offlineMeta || null;
         setTrips(data.trips || []);
+        setOfflineMeta(nextOffline);
+        setError('');
+        if (background && wasOffline && !nextOffline?.fromCache) {
+          setToast({ message: t('offline.refreshedToast'), tone: 'success' });
+        }
       } catch (requestError) {
+        if (background && offlineMetaRef.current?.fromCache) {
+          return;
+        }
+        setOfflineMeta(null);
         setError(translateApiError(t, requestError));
       } finally {
-        if (!quiet) setLoading(false);
+        if (background) setRefreshingOffline(false);
+        else if (!quiet) setLoading(false);
       }
     },
     [t]
@@ -301,8 +324,44 @@ export default function MyTripsPage() {
   }, [loadTrips, user?.id]);
 
   useEffect(() => {
-    setBannerVisible(!user && !isSkipped(BANNER_KEY));
-  }, [user]);
+    if (!offlineMeta?.fromCache) return undefined;
+    const refresh = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      loadTrips({ quiet: true, background: true });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', onVisibility);
+    let retryTimer = null;
+    if (offlineMeta.reason === 'server_error' || offlineMeta.reason === 'timeout') {
+      retryTimer = window.setInterval(() => {
+        if (document.visibilityState === 'visible') refresh();
+      }, 15_000);
+    }
+    return () => {
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (retryTimer !== null) window.clearInterval(retryTimer);
+    };
+  }, [offlineMeta, loadTrips]);
+
+  useEffect(() => {
+    const onStorage = (event) => {
+      if (event.key === OFFLINE_PURGE_SIGNAL_KEY && offlineMetaRef.current?.fromCache) {
+        setTrips([]);
+        setOfflineMeta(null);
+        loadTrips();
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [loadTrips]);
+
+  useEffect(() => {
+    setBannerVisible(!user && !offlineMeta?.fromCache && !hasSessionHint() && !isSkipped(BANNER_KEY));
+  }, [user, offlineMeta]);
 
   const dismissBanner = () => {
     skipForNow(BANNER_KEY, 7);
@@ -319,6 +378,10 @@ export default function MyTripsPage() {
     event.preventDefault();
     const title = renameValue.trim();
     if (!renameTarget || !title || renaming) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: t('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
 
     setRenaming(true);
     try {
@@ -340,6 +403,10 @@ export default function MyTripsPage() {
   const handleDuplicate = async (trip) => {
     setMenuId(null);
     if (busyId) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: t('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     setBusyId(trip.id);
     try {
       await api.duplicateTrip(trip.id);
@@ -357,6 +424,10 @@ export default function MyTripsPage() {
 
   const handleDelete = async () => {
     if (!deleteTarget || deleting) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setToast({ message: t('offline.needNetworkAction'), tone: 'error' });
+      return;
+    }
     setDeleting(true);
     try {
       await api.deleteTrip(deleteTarget.id);
@@ -434,6 +505,15 @@ export default function MyTripsPage() {
             </Link>
           </div>
         </div>
+
+        {offlineMeta?.fromCache ? (
+          <OfflineSavedBanner
+            offlineMeta={offlineMeta}
+            refreshing={refreshingOffline}
+            onRefresh={() => loadTrips({ quiet: true, background: true })}
+            className="mt-4"
+          />
+        ) : null}
 
         {loading ? (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

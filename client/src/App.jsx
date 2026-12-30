@@ -7,6 +7,7 @@ import LocationPermissionToast from './components/LocationPermissionToast.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import FeedbackHost from './components/feedback/FeedbackHost.jsx';
 import PaywallModal from './components/PaywallModal.jsx';
+import RouteErrorBoundary from './components/RouteErrorBoundary.jsx';
 import { AuthProvider, useAuth } from './context/AuthContext.jsx';
 import { EntitlementsProvider } from './context/EntitlementsContext.jsx';
 import { excludesWelcome, shouldWelcome } from './lib/welcomeAuth.js';
@@ -21,6 +22,7 @@ const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage.jsx'));
 const MyTripsPage = lazy(() => import('./pages/MyTripsPage.jsx'));
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage.jsx'));
 const PlanTripPage = lazy(() => import('./pages/PlanTripPage.jsx'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage.jsx'));
 const PricingPage = lazy(() => import('./pages/PricingPage.jsx'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage.jsx'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
@@ -130,22 +132,25 @@ function Application() {
               <PlaceDrawerProvider>
                 <RouteEffects />
                 <SmoothScroll />
-                <Suspense fallback={<RouteFallback />}>
-                  <Routes>
-                    <Route path="/" element={<LandingPage />} />
-                    <Route path="/plan" element={<PlanTripPage />} />
-                    <Route path="/trips" element={<MyTripsPage />} />
-                    <Route path="/trip/:id" element={<TripPage />} />
-                    <Route path="/s/:token" element={<SharedTripPage />} />
-                    <Route path="/pricing" element={<PricingPage />} />
-                    <Route path="/billing/checkout/:paymentId" element={<BillingCheckoutPage />} />
-                    <Route path="/settings" element={<SettingsPage />} />
-                    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-                    <Route path="/reset-password" element={<ResetPasswordPage />} />
-                    <Route path="/admin/*" element={<AdminApp />} />
-                    <Route path="*" element={<NotFoundPage />} />
-                  </Routes>
-                </Suspense>
+                <RouteErrorBoundary>
+                  <Suspense fallback={<RouteFallback />}>
+                    <Routes>
+                      <Route path="/" element={<LandingPage />} />
+                      <Route path="/plan" element={<PlanTripPage />} />
+                      <Route path="/trips" element={<MyTripsPage />} />
+                      <Route path="/trip/:id" element={<TripPage />} />
+                      <Route path="/s/:token" element={<SharedTripPage />} />
+                      <Route path="/privacy" element={<PrivacyPage />} />
+                      <Route path="/pricing" element={<PricingPage />} />
+                      <Route path="/billing/checkout/:paymentId" element={<BillingCheckoutPage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                      <Route path="/reset-password" element={<ResetPasswordPage />} />
+                      <Route path="/admin/*" element={<AdminApp />} />
+                      <Route path="*" element={<NotFoundPage />} />
+                    </Routes>
+                  </Suspense>
+                </RouteErrorBoundary>
                 <LocationPermissionToast />
                 <WelcomeAuthPrompt />
                 <AuthModal />

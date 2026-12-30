@@ -173,7 +173,20 @@ export default function TripMap({
   const preferredTileProvider = prefCtx?.prefs?.mapTileProvider || 'auto';
   const [collapsed, setCollapsed] = useState(false);
   const [tilesUnavailable, setTilesUnavailable] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
   const reduced = useMediaMatch('(prefers-reduced-motion: reduce)');
+
+  useEffect(() => {
+    const syncOnline = () => setIsOnline(navigator.onLine !== false);
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
+    };
+  }, []);
   const sectionRef = useRef(null);
   const containerRef = useRef(null);
   const mapRef = useRef(null);
@@ -388,7 +401,11 @@ export default function TripMap({
       }, FAILOVER_TIMEOUT_MS);
     };
 
-    mountProvider(0);
+    if (!isOnline) {
+      setTilesUnavailable(true);
+    } else {
+      mountProvider(0);
+    }
 
     mapRef.current = map;
     const observer = new ResizeObserver(() => {
@@ -415,7 +432,7 @@ export default function TripMap({
       markersRef.current = [];
       polylineRef.current = null;
     };
-  }, [collapsed, hasPoints, preferredTileProvider]);
+  }, [collapsed, hasPoints, preferredTileProvider, isOnline]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -10,6 +10,7 @@ import {
   CloudRain,
   Edit2,
   ExternalLink,
+  FileDown,
   Flag,
   Loader2,
   LocateFixed,
@@ -112,6 +113,8 @@ export default function ItineraryPanel({
   onOpenExpenseTracker,
   onOpenRecap,
   onShare,
+  onExportPdf = null,
+  exportingPdf = false,
   resolvedAnchors = null,
   returnLegs = [],
   onSetDayStart = null,
@@ -876,9 +879,14 @@ export default function ItineraryPanel({
                 type="button"
                 onClick={() => setShowCalendarModal(true)}
                 aria-label={t('itinerary.toolbar.exportCalendar')}
+                aria-busy={exportingPdf || undefined}
                 className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-vn-lacquer-soft bg-vn-lacquer/10 px-3 py-1.5 text-xs font-semibold text-vn-lacquer-deep transition-colors hover:bg-vn-lacquer/15 active:scale-[0.98]"
               >
-                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                {exportingPdf ? (
+                  <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
                 <span className="hidden sm:inline">{t('itinerary.toolbar.exportCalendar')}</span>
               </button>
 
@@ -1697,7 +1705,7 @@ export default function ItineraryPanel({
         />
       </Modal>
 
-      {/* MODAL XUẤT LỊCH / GOOGLE CALENDAR (.ICS) */}
+      {/* MODAL XUẤT LỊCH / PDF & GOOGLE CALENDAR (.ICS) */}
       <Modal
         open={showCalendarModal}
         onClose={() => {
@@ -1708,9 +1716,37 @@ export default function ItineraryPanel({
         className="max-w-md"
       >
         <div className="space-y-4">
-          <p className="text-sm leading-relaxed text-vn-ink-2">
-            {t('itinerary.panel.calendarBody', { count: items.length })}
-          </p>
+          {onExportPdf ? (
+            <div>
+              <p className="text-sm leading-relaxed text-vn-ink-2">{t('pdf.modal.cardDesc')}</p>
+              <button
+                type="button"
+                onClick={(event) => {
+                  if (event.detail > 1) return; // A double click must not print twice.
+                  // Close first: the in-app-browser help dialog must not stack on top of this one.
+                  setShowCalendarModal(false);
+                  setCalendarFeedback(null);
+                  onExportPdf();
+                }}
+                disabled={exportingPdf || items.length === 0}
+                className="btn-secondary mt-3 w-full !py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {exportingPdf ? (
+                  <Loader2 className="h-4 w-4 motion-safe:animate-spin" aria-hidden="true" />
+                ) : (
+                  <FileDown className="h-4 w-4 text-vn-lacquer-deep" aria-hidden="true" />
+                )}
+                <span>
+                  {exportingPdf ? t('pdf.modal.preparing') : t('pdf.modal.downloadBtn')}
+                </span>
+              </button>
+            </div>
+          ) : null}
+
+          <div className={cn(onExportPdf && 'border-t border-vn-rule/80 pt-3.5', 'space-y-3')}>
+            <p className="text-sm leading-relaxed text-vn-ink-2">
+              {t('itinerary.panel.calendarBody', { count: items.length })}
+            </p>
 
           <ul className="space-y-1.5 rounded-xl border border-vn-rule/80 bg-vn-paper p-3 text-xs text-vn-ink-2">
             <li className="flex items-center gap-2">
@@ -1804,6 +1840,7 @@ export default function ItineraryPanel({
             <p className="text-sm leading-relaxed text-vn-muted">
               {t('itinerary.panel.calendarGoogleHint')}
             </p>
+          </div>
           </div>
         </div>
       </Modal>
