@@ -27,6 +27,7 @@ import {
   resolveGoogleMapsSourceUrl
 } from '../../lib/externalApps.js';
 import { formatVnd } from '../../lib/format.js';
+import { placeDescription } from '../../lib/placeDescription.js';
 import {
   getDisplayPlaceName,
   photoCreditText,
@@ -159,6 +160,7 @@ export default function PlaceDrawer({
     : notFound
       ? t('place.notFoundTitle')
       : t('place.loadingTitle');
+  const displayDescription = place ? placeDescription(place, lang) : '';
 
   const categoryKey = place?.category ? resolveCategoryKey(place.category) : null;
   const galleryPhotos = useMemo(
@@ -531,13 +533,13 @@ export default function PlaceDrawer({
                       />
 
                       {/* 4. Description, stop notes, and check-in memory */}
-                      {place?.description ? (
+                      {displayDescription ? (
                         <div>
                           <h3 className="font-display text-sm font-semibold text-vn-ink">
                             {t('place.section.about')}
                           </h3>
                           <p className="mt-1.5 text-sm leading-relaxed text-vn-ink-2">
-                            {place.description}
+                            {displayDescription}
                           </p>
                         </div>
                       ) : loadingDetail ? (

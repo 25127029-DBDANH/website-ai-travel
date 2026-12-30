@@ -26,9 +26,9 @@ from app.schemas.ai import (
     SwapPrefetchResponse,
     TripConceptRequest,
     TripGenerationRequest,
-    TripGenerationResponse,
 )
 from app.schemas.billing import BillingMeOut, PlanLimitErrorOut
+from app.schemas.localized_places import LocalizedItinerary
 from app.services.billing_service import (
     PlanLimitReachedError,
     build_owner_key,
@@ -41,6 +41,7 @@ from app.services.billing_service import (
 )
 from app.services.exposure_service import exposure_owner_key, safe_load_exposure
 from app.services.gemini_service import GeminiService, GeminiServiceError, NoSwapAlternatives
+from app.services.place_descriptions import with_descriptions
 from app.services.places_service import active_districts, search_places
 from app.services.swap_service import _prefetch, _trip_lock
 
@@ -239,21 +240,21 @@ async def suggest_trip_concept(
     )
 
 
-@router.post("/generate", response_model=TripGenerationResponse, summary="Tạo lịch trình chi tiết")
+@router.post("/generate", response_model=LocalizedItinerary, summary="Tạo lịch trình chi tiết")
 async def generate_trip_itinerary(
     payload: TripGenerationRequest,
     db: DBSession,
     request: Request,
     user: User | None = Depends(get_optional_user),
     session_id: str | None = Header(default=None, alias="x-session-id"),
-) -> TripGenerationResponse:
+) -> LocalizedItinerary:
     await _validate_meal_districts(payload, db)
     entitlements = await enforce_max_days(db, user, session_id, payload.days)
     service = _get_service(request)
     places = await _load_catalog(db)
     exposure = await _load_exposure(db, user, session_id)
 
-    return await _run_with_quota(
+    result = await _run_with_quota(
         db,
         user,
         session_id,
@@ -263,6 +264,18 @@ async def generate_trip_itinerary(
         current_month_period(),
         lambda: service.generate_itinerary(payload, places, exposure=exposure),
     )
+    if isinstance(result, JSONResponse):
+        return result
+    return {
+        **result.model_dump(exclude={"itinerary_items"}),
+        "itinerary_items": [
+            with_descriptions(
+                item.model_dump(),
+                None if item._note_place_id == item.place_id else payload.language,
+            )
+            for item in result.itinerary_items
+        ],
+    }
 
 
 @router.post(
@@ -289,7 +302,7 @@ async def suggest_place_swaps(
     entitlements = (
         await get_entitlements(db, user, session_id) if settings.BILLING_ENFORCE else None
     )
-    return await _run_with_quota(
+    result = await _run_with_quota(
         db,
         user,
         session_id,
@@ -299,6 +312,16 @@ async def suggest_place_swaps(
         period,
         lambda: service.suggest_swaps(payload, places),
     )
+    if isinstance(result, JSONResponse):
+        return result
+    return {
+        **result.model_dump(exclude={"alternatives"}),
+        "alternatives": _localized_options(result.alternatives, payload.language),
+    }
+
+
+def _localized_options(options, language):
+    return [with_descriptions(option.model_dump(), language) for option in options]
 
 
 @router.post(
@@ -344,4 +367,13 @@ async def prefetch_place_swaps(
             if saved.rowcount == 0:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "NOT_FOUND")
             await db.commit()
-        return result
+        return {
+            **result.model_dump(exclude={"items"}),
+            "items": [
+                {
+                    **item.model_dump(exclude={"alternatives"}),
+                    "alternatives": _localized_options(item.alternatives, payload.language),
+                }
+                for item in result.items
+            ],
+        }

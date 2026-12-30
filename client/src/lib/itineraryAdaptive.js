@@ -7,6 +7,7 @@ import {
   applyRainFare, AUTO_WALK_MAX_KM, BRAND_FARE_RULES, calculateRuleFare, computeLegTransit, estimateRoadDistanceKm,
   MIN_FARE_KM, resolvePointCoords, RUSH_HOUR_BUFFER_MIN
 } from './transitPricing.js';
+import { normalizeDescriptionI18n } from './placeDescription.js';
 
 export function normalizeCandidateName(name) {
   return String(name || '')
@@ -265,7 +266,7 @@ export function toAlternativeRequestItem(item) {
 }
 
 const REPLACEMENT_FIELDS = [
-  'place_id', 'place_name', 'category', 'description', 'address', 'district', 'latitude',
+  'place_id', 'place_name', 'category', 'description', 'description_i18n', 'address', 'district', 'latitude',
   'longitude', 'estimated_cost', 'editorial_score', 'photo_url', 'is_indoor', 'opening_hours'
 ];
 
@@ -273,7 +274,12 @@ const REPLACEMENT_FIELDS = [
 export function toCatalogReplacement(alt) {
   const out = {};
   for (const key of REPLACEMENT_FIELDS) {
-    if (alt?.[key] !== undefined) out[key] = alt[key];
+    if (key === 'description_i18n') {
+      const normalized = normalizeDescriptionI18n(alt?.description_i18n ?? alt?.descriptionI18n);
+      if (normalized) out.description_i18n = normalized;
+    } else if (alt?.[key] !== undefined) {
+      out[key] = alt[key];
+    }
   }
   return out;
 }

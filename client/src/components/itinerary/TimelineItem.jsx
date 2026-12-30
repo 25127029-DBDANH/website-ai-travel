@@ -9,6 +9,7 @@ import { usePreferences } from '../../context/PreferencesContext.jsx';
 import { useI18n } from '../../i18n/I18nContext.jsx';
 import { cn } from '../../lib/cn.js';
 import { formatVnd } from '../../lib/format.js';
+import { placeDescription } from '../../lib/placeDescription.js';
 import { formatClockTime } from '../../lib/preferences.js';
 import PlacePhotoFallback from '../place/PlacePhotoFallback.jsx';
 import StopSwapModal from './StopSwapModal.jsx';
@@ -37,6 +38,7 @@ export default function TimelineItem({
   const photo = useStopPhoto(item);
   const rawTimeSlot = item.time_slot || `${item.start_time || '08:30'} - ${item.end_time || '10:15'}`;
   const timeSlot = formatClockTime(rawTimeSlot, timeFormat);
+  const description = placeDescription(item, lang);
 
   const handleOpenSwapModal = (e) => {
     e?.stopPropagation?.();
@@ -136,9 +138,9 @@ export default function TimelineItem({
               <h3 className="line-clamp-2 break-words font-display text-base font-bold text-vn-ink">
                 {item.place_name}
               </h3>
-              {item.description ? (
+              {description ? (
                 <p className="mt-0.5 line-clamp-1 text-xs text-vn-ink-2">
-                  {item.description}
+                  {description}
                 </p>
               ) : null}
             </div>

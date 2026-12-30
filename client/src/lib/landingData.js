@@ -3,6 +3,7 @@ import { API_BASE, isBackendEnabled, PLACES } from './api.js';
 import snapshot from './catalogSnapshot.json' with { type: 'json' };
 import routeGeometry from '../data/landingRouteGeometry.json' with { type: 'json' };
 import { geographicRoute } from '../components/landing/dayRouteMapLogic.js';
+import { normalizeDescriptionI18n, placeDescription } from './placeDescription.js';
 import { ROAD_DISTANCE_FACTOR } from './transitPricing.js';
 
 const EARTH_RADIUS_KM = 6371.0;
@@ -226,7 +227,7 @@ export function routeLineKm(line = []) {
   return line.length > 2 ? km : km * ROAD_DISTANCE_FACTOR;
 }
 
-export function buildSampleDayRoute(catalogPlaces = []) {
+export function buildSampleDayRoute(catalogPlaces = [], lang = 'vi') {
   const snapshotPlaces = Array.isArray(snapshot.sampleDayPlaces) ? snapshot.sampleDayPlaces : [];
 
 
@@ -240,12 +241,19 @@ export function buildSampleDayRoute(catalogPlaces = []) {
       latitude: Number.isFinite(snapRow.latitude) ? snapRow.latitude : liveRow?.latitude,
       longitude: Number.isFinite(snapRow.longitude) ? snapRow.longitude : liveRow?.longitude
     };
+    const descriptionI18n = normalizeDescriptionI18n(
+      source.description_i18n ?? source.descriptionI18n ?? slot.description_i18n
+    );
     const seed = {
       ...source,
       name: slot.nameEn,
       name_vi: slot.nameVi,
       address: source.address || slot.address,
-      description: source.description || slot.description,
+      description: placeDescription(
+        { description: source.description || slot.description, description_i18n: descriptionI18n },
+        lang
+      ),
+      ...(descriptionI18n ? { description_i18n: descriptionI18n } : {}),
       photoUrl: source.photo_url || source.photo_urls?.[0] || slot.photoUrl || null
     };
 

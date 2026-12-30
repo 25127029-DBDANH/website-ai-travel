@@ -20,6 +20,7 @@ import {
   resolveHcmcPoint, toCatalogReplacement, unshiftRushSchedule
 } from './itineraryAdaptive.js';
 import { pickRandomUniquePhotos, selectMarqueePhotos, shuffle } from './marqueePhotos.js';
+import { normalizeDescriptionI18n, placeDescription } from './placeDescription.js';
 import { namesMatch } from './placeDetail.js';
 import { generateMockRecoveryCode } from './recoveryCode.js';
 import { swapExcludeIds } from './swapOptions.js';
@@ -2110,11 +2111,17 @@ function replaceStopAt(items, dayNumber, orderIndex, replacement, { keepName = n
     throw new ApiError('Stop is already checked in and locked', 'ITEM_VISITED_LOCKED', 409);
   }
   const next = [...items];
-  next[targetIdx] = {
+  const nextDescription =
+    typeof replacement.description === 'string' ? replacement.description : '';
+  const nextDescriptionI18n = normalizeDescriptionI18n(
+    replacement.description_i18n ?? replacement.descriptionI18n
+  );
+  const replaced = {
     ...original,
     ...replacement,
     place_id: replacement.place_id || replacement.id || original.place_id,
     place_name: keepName || replacement.place_name || replacement.name || original.place_name,
+    description: nextDescription,
     day_number: original.day_number,
     order_index: original.order_index,
     time_slot: original.time_slot,
@@ -2124,6 +2131,13 @@ function replaceStopAt(items, dayNumber, orderIndex, replacement, { keepName = n
     visited: false,
     is_accepted: original.is_accepted || false
   };
+  if (nextDescriptionI18n) {
+    replaced.description_i18n = nextDescriptionI18n;
+  } else {
+    delete replaced.description_i18n;
+  }
+  delete replaced.descriptionI18n;
+  next[targetIdx] = replaced;
   return next;
 }
 
@@ -2182,7 +2196,16 @@ export function resolveTripStartDate(trip) {
   return trimmed;
 }
 
-export function generateIcsContent(trip, items) {
+function resolveExportLang(langOrOptions) {
+  if (typeof langOrOptions === 'string' && langOrOptions.trim()) return langOrOptions.trim();
+  if (langOrOptions && typeof langOrOptions === 'object' && typeof langOrOptions.lang === 'string') {
+    return langOrOptions.lang;
+  }
+  return 'vi';
+}
+
+export function generateIcsContent(trip, items, langOrOptions = 'vi') {
+  const lang = resolveExportLang(langOrOptions);
   const pad = (n) => String(n).padStart(2, '0');
   const startDate = resolveTripStartDate(trip);
   let baseYear;
@@ -2230,7 +2253,7 @@ export function generateIcsContent(trip, items) {
       `DTSTART:${dtStart}`,
       `DTEND:${dtEnd}`,
       `SUMMARY:[${item.start_time} - ${item.end_time}] ${item.place_name}`,
-      `DESCRIPTION:${item.description || ''}\\n\\nChi phí dự kiến: ${costText}\\nĐịa chỉ: ${item.address || ''}`,
+      `DESCRIPTION:${placeDescription(item, lang)}\\n\\nChi phí dự kiến: ${costText}\\nĐịa chỉ: ${item.address || ''}`,
       `LOCATION:${item.address || 'TP. Hồ Chí Minh'}`,
       'STATUS:CONFIRMED',
       'BEGIN:VALARM',
@@ -2503,7 +2526,8 @@ export function normalizeMatchCount(data) {
   return { count, samples };
 }
 
-export async function downloadIcsFile(trip, items) {
+export async function downloadIcsFile(trip, items, langOrOptions = 'vi') {
+  const lang = resolveExportLang(langOrOptions);
   const rawTripId = trip?.id ? String(trip.id) : 'chuyen-di';
   const safeTripId =
     rawTripId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 64) || 'chuyen-di';
@@ -2533,7 +2557,7 @@ export async function downloadIcsFile(trip, items) {
               start_time: String(it.start_time || '09:00'),
               end_time: String(it.end_time || '11:00'),
               address: it.address || null,
-              description: it.description || null,
+              description: placeDescription(it, lang) || null,
               estimated_cost: Math.max(0, Math.round(Number(it.estimated_cost) || 0)),
               is_indoor: Boolean(it.is_indoor)
             }))
@@ -2567,7 +2591,7 @@ export async function downloadIcsFile(trip, items) {
     }
   }
 
-  const icsText = generateIcsContent(trip, safeItems);
+  const icsText = generateIcsContent(trip, safeItems, { lang });
   triggerBrowserIcsDownload(icsText, safeTripId);
   return { source: 'local', icsText };
 }
@@ -3388,7 +3412,8 @@ export const api = {
         stopCoords && candCoords
           ? estimateRoadDistanceKm(stopCoords.lat, stopCoords.lng, candCoords.lat, candCoords.lng)
           : null;
-      return {
+      const descriptionI18n = normalizeDescriptionI18n(p.description_i18n ?? p.descriptionI18n);
+      const normalized = {
         ...p,
         place_id: pid,
         place_name: pname,
@@ -3405,6 +3430,10 @@ export const api = {
               : `Cách ~${distKm.toFixed(1)} km · Trong nhà`
             : `${p.district || 'Sài Gòn'} · Trong nhà`
       };
+      if (descriptionI18n) normalized.description_i18n = descriptionI18n;
+      else delete normalized.description_i18n;
+      delete normalized.descriptionI18n;
+      return normalized;
     };
 
     const pickBest = (pool) => {
@@ -3659,7 +3688,22 @@ export const api = {
       (checkNext ? effectiveLegFare(nextStop.transit_info, memberCount) : 0);
 
     // Keeps the stop's time, meal and order; only the place changes.
-    const replacedStop = { ...stripCheckinFields(original), ...place, estimated_cost: newCost };
+    const nextDescription = typeof place.description === 'string' ? place.description : '';
+    const nextDescriptionI18n = normalizeDescriptionI18n(
+      place.description_i18n ?? place.descriptionI18n
+    );
+    const replacedStop = {
+      ...stripCheckinFields(original),
+      ...place,
+      description: nextDescription,
+      estimated_cost: newCost
+    };
+    if (nextDescriptionI18n) {
+      replacedStop.description_i18n = nextDescriptionI18n;
+    } else {
+      delete replacedStop.description_i18n;
+    }
+    delete replacedStop.descriptionI18n;
 
     if (prevStop) {
       replacedStop.transit_info = await recomputeLegTransit(

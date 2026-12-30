@@ -1,0 +1,114 @@
+cafe;Coffee shop;Cafe	Quán cà phê	Coffee shop	咖啡馆	카페	カフェ
+Espresso bar	Quán cà phê espresso	Espresso bar	意式咖啡吧	에스프레소 바	エスプレッソバー
+Art cafe	Quán cà phê nghệ thuật	Art café	艺术咖啡馆	아트 카페	アートカフェ
+Board game club	Quán cà phê trò chơi bàn	Board game café	桌游咖啡馆	보드게임 카페	ボードゲームカフェ
+Coffee roastery	Quán cà phê rang xay	Coffee roastery	咖啡烘焙店	커피 로스터리	コーヒー焙煎店
+eatery;Bistro	Quán ăn	Eatery	小餐馆	음식점	食堂
+restaurant;Restaurant	Nhà hàng	Restaurant	餐厅	레스토랑	レストラン
+religious;Place of worship	Cơ sở thờ tự	Place of worship	宗教场所	종교 시설	礼拝施設
+street_food	Quán ăn vặt	Street food spot	街头小吃店	길거리 음식점	屋台グルメの店
+amusement	Khu vui chơi	Recreation venue	游乐场所	놀이 시설	レジャー施設
+dessert;甜品餐廳	Quán tráng miệng	Dessert shop	甜品店	디저트 가게	スイーツ店
+bar_pub;Bar	Quán bar	Bar	酒吧	바	バー
+Shopping mall	Trung tâm thương mại	Shopping centre	购物中心	쇼핑몰	ショッピングセンター
+bookstore;Book store	Nhà sách	Bookshop	书店	서점	書店
+museum;Museum	Bảo tàng	Museum	博物馆	박물관	博物館
+market;Market	Chợ	Market	市场	시장	市場
+park;Park	Công viên	Park	公园	공원	公園
+cinema;Movie theater	Rạp chiếu phim	Cinema	电影院	영화관	映画館
+theater;Performing arts theater	Sân khấu biểu diễn	Performing arts theatre	表演剧场	공연 극장	舞台劇場
+live_music	Điểm diễn nhạc sống	Live music venue	现场音乐场所	라이브 공연장	ライブ会場
+heritage	Di tích văn hóa	Cultural heritage site	文化古迹	문화 유적지	文化史跡
+specialty_street	Khu phố chuyên doanh	Speciality shopping spot	特色购物点	전문 상점가	専門店の並ぶ買い物スポット
+karaoke;Karaoke bar	Quán karaoke	Karaoke bar	卡拉OK店	노래방	カラオケ店
+walking_street	Phố đi bộ	Pedestrian street	步行街	보행자 거리	歩行者天国
+Buddhist temple	Chùa Phật giáo	Buddhist temple	佛寺	불교 사찰	仏教寺院
+Pagoda	Chùa	Pagoda	寺院	사찰	寺院
+Catholic church;Nhà thờ Công giáo	Nhà thờ Công giáo	Catholic church	天主教堂	가톨릭 성당	カトリック教会
+Convent	Tu viện nữ	Convent	女修道院	여자 수도원	女子修道院
+Monastery	Tu viện	Monastery	修道院	수도원	修道院
+Taoist temple	Đạo quán	Taoist temple	道观	도교 사원	道教寺院
+Shrine	Miếu thờ	Shrine	祠庙	사당	祠堂
+Temple	Đền thờ	Temple	庙宇	사원	祀廟
+Assembly hall	Hội quán	Chinese guild hall	华人会馆	중국계 회관	中華会館
+Cao Dai temple	Thánh thất Cao Đài	Cao Dai temple	高台教圣堂	까오다이교 사원	カオダイ教寺院
+Archbishopric	Tòa tổng giám mục	Archbishop’s residence	总主教府	대주교관	大司教館
+Church	Nhà thờ	Church	教堂	교회	教会
+Village hall	Đình làng	Village communal house	村社公亭	마을 제당	村の集会と祭祀の場
+Memorial	Đài tưởng niệm	Memorial	纪念碑	추모비	記念碑
+Memorial estate	Khu lưu niệm	Memorial site	纪念园	기념 유적지	記念史跡
+Art gallery	Phòng trưng bày nghệ thuật	Art gallery	美术展馆	미술 갤러리	美術ギャラリー
+Art studio	Xưởng nghệ thuật	Art studio	艺术工作室	미술 작업실	アートスタジオ
+Library	Thư viện	Library	图书馆	도서관	図書館
+War museum	Bảo tàng chiến tranh	War museum	战争博物馆	전쟁 박물관	戦争博物館
+History museum	Bảo tàng lịch sử	History museum	历史博物馆	역사박물관	歴史博物館
+Department store	Cửa hàng bách hóa	Department store	百货商店	백화점	百貨店
+Gift shop	Cửa hàng quà tặng	Gift shop	礼品店	선물 가게	ギフトショップ
+Christian book store	Nhà sách Kitô giáo	Christian bookshop	基督教书店	기독교 서점	キリスト教書店
+Used book store	Nhà sách cũ	Second-hand bookshop	旧书店	헌책방	古書店
+Supermarket	Siêu thị	Supermarket	超市	슈퍼마켓	スーパーマーケット
+Hypermarket	Đại siêu thị	Hypermarket	大型超市	대형마트	大型スーパー
+Wholesale market	Chợ đầu mối	Wholesale market	批发市场	도매시장	卸売市場
+Flower market	Chợ hoa	Flower market	花市	꽃시장	花市場
+Buddhist supplies store	Cửa hàng đồ thờ Phật giáo	Buddhist supplies shop	佛具店	불교 용품점	仏具店
+Live music bar	Quán bar nhạc sống	Live music bar	现场音乐酒吧	라이브 음악 바	ライブバー
+Amusement park ride	Trò chơi trong công viên	Amusement park ride	游乐园游乐设施	놀이공원 기구	遊園地のアトラクション
+Fairground	Khu vui chơi hội chợ	Fairground	游乐场	유원지	遊園地
+Water park	Công viên nước	Water park	水上乐园	워터파크	ウォーターパーク
+Gym	Nhà thi đấu thể thao	Indoor sports arena	室内体育馆	실내 체육관	屋内体育館
+Clothing store	Cửa hàng quần áo	Clothing shop	服装店	옷가게	衣料品店
+Stationery store	Cửa hàng văn phòng phẩm	Stationery shop	文具店	문구점	文具店
+Craft beer bar	Quán bia thủ công	Craft beer bar	精酿啤酒吧	수제 맥주 바	クラフトビールバー
+Brewpub	Quán bia thủ công	Brewpub	精酿啤酒馆	수제 맥줏집	ブルーパブ
+Cocktail bar	Quán cocktail	Cocktail bar	鸡尾酒吧	칵테일 바	カクテルバー
+Latin American restaurant	Nhà hàng Mỹ Latinh	Latin American restaurant	拉美餐厅	중남미 음식점	中南米料理店
+American restaurant	Nhà hàng món Mỹ	American restaurant	美式餐厅	미국 음식점	アメリカ料理店
+Traditional American restaurant	Nhà hàng món Mỹ truyền thống	Traditional American restaurant	传统美式餐厅	미국 전통 음식점	伝統的なアメリカ料理店
+Tapas bar	Quán tapas	Tapas bar	西班牙小吃酒吧	타파스 바	タパスバー
+Steak house;Chophouse restaurant	Nhà hàng bít tết	Steakhouse	牛排馆	스테이크 전문점	ステーキ店
+Japanese curry restaurant	Nhà hàng cà ri Nhật	Japanese curry restaurant	日式咖喱店	일본식 카레 전문점	日本風カレー店
+Vegan restaurant	Nhà hàng thuần chay	Vegan restaurant	纯素餐厅	비건 식당	ヴィーガン料理店
+Asian fusion restaurant	Nhà hàng món Á kết hợp	Asian fusion restaurant	亚洲创意料理餐厅	아시아 퓨전 식당	アジア創作料理店
+Fine dining restaurant	Nhà hàng cao cấp	Fine dining restaurant	高级餐厅	고급 레스토랑	高級レストラン
+Sukiyaki restaurant	Nhà hàng lẩu sukiyaki	Sukiyaki restaurant	寿喜烧餐厅	스키야키 전문점	すき焼き店
+Chicken restaurant	Quán chuyên món gà	Chicken eatery	鸡肉料理店	닭 요리 전문점	鶏料理店
+Noodle shop	Quán bún mì	Noodle shop	粉面馆	국수 전문점	麺料理店
+Pho restaurant	Quán phở	Pho shop	越南河粉店	퍼 전문점	フォー専門店
+Ice cream shop	Tiệm kem	Ice cream shop	冰淇淋店	아이스크림 가게	アイスクリーム店
+Pizza restaurant	Tiệm pizza	Pizzeria	比萨店	피자 전문점	ピザ店
+Dim sum restaurant	Quán dim sum	Dim sum restaurant	点心店	딤섬 전문점	飲茶の店
+Taiwanese restaurant	Nhà hàng món Đài Loan	Taiwanese restaurant	台湾风味餐厅	대만 음식점	台湾料理店
+Family restaurant	Nhà hàng gia đình	Family restaurant	家庭餐厅	가족 식당	ファミリーレストラン
+Hot pot restaurant	Quán lẩu	Hotpot restaurant	火锅店	훠궈 전문점	鍋料理店
+Chinese noodle restaurant	Quán mì món Hoa	Chinese noodle shop	中式面馆	중국식 국숫집	中華麺の店
+Porridge restaurant	Quán cháo	Porridge shop	粥店	죽 전문점	お粥専門店
+Bakery	Tiệm bánh	Bakery	面包店	빵집	ベーカリー
+Sushi restaurant	Nhà hàng sushi	Sushi restaurant	寿司店	스시 전문점	寿司店
+Rice restaurant	Quán cơm	Rice eatery	米饭料理店	밥집	ご飯料理店
+Food court	Khu ăn uống	Food court	美食广场	푸드코트	フードコート
+Fast food restaurant	Quán thức ăn nhanh	Fast food restaurant	快餐店	패스트푸드점	ファストフード店
+Ramen restaurant	Quán mì ramen	Ramen shop	拉面店	라멘 전문점	ラーメン店
+Tea house	Quán trà	Tea house	茶馆	찻집	茶房
+Hong Kong style fast food restaurant	Quán ăn nhanh kiểu Hồng Kông	Hong Kong-style fast food restaurant	港式快餐店	홍콩식 패스트푸드점	香港式ファストフード店
+Asian restaurant	Nhà hàng món Á	Asian restaurant	亚洲餐厅	아시아 음식점	アジア料理店
+vn;Vietnamese restaurant	món Việt	Vietnamese	越南	베트남	ベトナム
+chinese;Chinese restaurant	món Hoa	Chinese	中式	중국	中華
+cantonese;Cantonese restaurant	món Quảng Đông	Cantonese	粤式	광둥	広東
+vn_south	món miền Nam	southern Vietnamese	越南南部	베트남 남부	ベトナム南部
+vn_north	món miền Bắc	northern Vietnamese	越南北部	베트남 북부	ベトナム北部
+vn_central	món miền Trung	central Vietnamese	越南中部	베트남 중부	ベトナム中部
+hakka;Hakka restaurant	món Hẹ	Hakka	客家	하카	客家
+seafood;Seafood restaurant	hải sản	seafood	海鲜	해산물	海鮮
+vegetarian;Vegetarian restaurant	chay	vegetarian	素食	채식	ベジタリアン
+japanese;Japanese restaurant	món Nhật	Japanese	日式	일본	日本
+korean;Korean restaurant	món Hàn	Korean	韩式	한국	韓国
+thai;Thai restaurant;泰國餐廳	món Thái	Thai	泰式	태국	タイ
+western	món Tây	Western	西式	서양	西洋
+Flower shop	Cửa hàng hoa	Florist	花店	꽃집	生花店
+Water puppet theater	Sân khấu múa rối nước	Water puppet theatre	水上木偶剧院	수상 인형극장	水上人形劇場
+Billiards club	Câu lạc bộ bida	Billiards club	台球俱乐部	당구장	ビリヤード場
+Gaming lounge	Phòng chơi game	Gaming lounge	电玩馆	게임방	ゲームラウンジ
+Escape room	Phòng giải đố thoát hiểm	Escape room	密室逃脱馆	방탈출 카페	脱出ゲーム施設
+Skating rink	Sân trượt patin	Roller skating rink	轮滑场	롤러스케이트장	ローラースケート場
+Rooftop venue	Quán trên sân thượng	Rooftop venue	屋顶休闲吧	루프톱 라운지	ルーフトップの店
+mall	Điểm mua sắm	Shopping spot	购物场所	쇼핑 장소	ショッピングスポット

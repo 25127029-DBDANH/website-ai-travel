@@ -220,6 +220,7 @@ class AlternativePlace(BaseModel):
     place_name: str
     category: str
     description: str
+    description_i18n: dict[str, str] | None = Field(None, exclude_if=lambda v: v is None)
     address: str
     district: str
     latitude: float

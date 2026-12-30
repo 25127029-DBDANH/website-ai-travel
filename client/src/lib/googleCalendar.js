@@ -3,6 +3,7 @@ import { resolveTripStartDate } from './api.js';
 import { googleMapsSearchUrl } from './externalApps.js';
 import { formatVnd } from './format.js';
 import { GOOGLE_CLIENT_ID, loadGoogleScript } from './google.js';
+import { placeDescription } from './placeDescription.js';
 import {
   GCAL_STORAGE_PREFIX,
   hasStoredGoogleCalendar,
@@ -351,7 +352,7 @@ export function buildGoogleCalendarPlan(trip, items = [], { lang = 'vi', now = n
       queryPlaceId: stop.google_place_id
     });
 
-    const notes = [stop.description, stop.checkin_note]
+    const notes = [placeDescription(stop, lang), stop.checkin_note]
       .map((s) => (typeof s === 'string' ? s.trim() : ''))
       .filter(Boolean);
 

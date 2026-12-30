@@ -2,6 +2,7 @@ import { googleMapsSearchUrl } from './externalApps.js';
 import { formatDayLabel, formatDistance, formatVnd } from './format.js';
 import { detectInAppBrowser } from './inAppBrowser.js';
 import { carsNeededForGroup, MIN_FARE_KM } from './transitPricing.js';
+import { placeDescription } from './placeDescription.js';
 import { localeTag, translateKey } from '../i18n/localeTag.js';
 
 export const PDF_IMAGE_LOAD_TIMEOUT_MS = 2400;
@@ -279,7 +280,7 @@ export function groupPdfDays(trip, items = [], lang = 'vi') {
             ? null
             : formatPdfTransitLine(stop.transit_info, { memberCount, tripMode, lang }),
         mapsUrl: stopMapsLinkForPdf(stop),
-        notes: [stop.checkin_note, stop.description]
+        notes: [stop.checkin_note, placeDescription(stop, lang)]
           .map((s) => (typeof s === 'string' ? s.trim() : ''))
           .filter(Boolean)
       };

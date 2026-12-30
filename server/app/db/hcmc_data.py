@@ -43,6 +43,10 @@ _PREVIOUS_NAMES = {
 CATALOG_PATH = Path(__file__).with_name("places_catalog.json")
 
 
+def catalog_id(name: str) -> str:
+    return str(uuid5(NAMESPACE_URL, f"hcmc-places/{name}"))
+
+
 def _json_list(value: list[str] | None) -> str | None:
     return None if value is None else json.dumps(value, ensure_ascii=False)
 
@@ -95,7 +99,7 @@ def _load_catalog(path: Path = CATALOG_PATH) -> list[dict[str, Any]]:
         first_photo = photos[0] if photos else None
         # Stable IDs also let offline catalog consumers refer to newly seeded rows.
         row.update(
-            id=str(uuid5(NAMESPACE_URL, f"hcmc-places/{row['name']}")),
+            id=catalog_id(row["name"]),
             tags=json.dumps(row["tags"], ensure_ascii=False),
             hours_text="\n".join(row.pop("opening_hours")) or None,
             photos=json.dumps(photos, ensure_ascii=False),
