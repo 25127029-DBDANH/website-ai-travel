@@ -992,3 +992,12 @@ test('the PDF total equals the trip page total, with the private home legs on on
   const page = readFileSync(new URL('../src/pages/TripPage.jsx', import.meta.url), 'utf8');
   assert.match(page, /appTotal=\{effectiveBudget\?\.total_estimated\}/);
 });
+
+test('the font preconnect matches the CORS mode of the stylesheet, or the connection is opened twice and text swaps late', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const tags = (html.match(/<link\b[^>]*>/g) || []).filter((tag) => tag.includes('https://fonts.googleapis.com'));
+  const preconnect = tags.find((tag) => /rel="preconnect"/.test(tag));
+  const stylesheet = tags.find((tag) => /rel="stylesheet"/.test(tag));
+  assert.ok(preconnect && stylesheet);
+  assert.equal(/\bcrossorigin\b/.test(preconnect), /\bcrossorigin\b/.test(stylesheet));
+});
