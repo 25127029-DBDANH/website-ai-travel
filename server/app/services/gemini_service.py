@@ -11,10 +11,10 @@ import random
 import re
 import time
 from collections import Counter, deque
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 from typing import Any, Literal, TypeVar
@@ -146,6 +146,7 @@ _MAX_TOTAL_TIMEOUT_SECONDS = 39.5
 # Covers two full-length requests back to back.
 _TIMEOUT_STRIKE_WINDOW_SECONDS = 180.0
 _CONCEPT_SHORTLIST_LIMIT = 80
+_SINGLE_SLOT_PROMPT_MAX_DAYS = 7
 _MAX_PROMPT_CHARS = 30_000
 _SIGHTSEEING_CATEGORIES = {"sightseeing", "culture", "attraction", "nature", "park"}
 # T-176: rows sit under "## district · category/type · cuisine" headings, use short codes
@@ -257,6 +258,59 @@ def estimate_trip_total(
         if (leg := item.transit_info) is not None
     )
     return activities + fares + len(items) * _STOP_ALLOWANCE_VND
+
+
+@dataclass
+class SlotBatch:
+    plan: SlotPlan
+    places: list[PlaceResponse]
+    prompt: str
+
+    def decode(
+        self, reply: SlotPlanResponse | None, *, require_listed_candidate: bool
+    ) -> dict[str, tuple[str, str]]:
+        if reply is None:
+            return {}
+        codes = _short_codes(self.places)
+        allowed = {
+            slot: {p.place_id for p in choice.candidates}
+            for slot, choice in zip(self.plan.slot_ids(), self.plan.choices, strict=True)
+        }
+        picks = {}
+        for item in reply.items:
+            slot = item.slot.strip().upper()
+            pid = codes.get(item.place_id.strip().upper())
+            if slot in allowed and pid and (not require_listed_candidate or pid in allowed[slot]):
+                picks.setdefault(slot, (pid, item.note))
+        return picks
+
+
+def _split_slot_plan(
+    plan: SlotPlan, request: TripGenerationRequest
+) -> Iterator[tuple[SlotPlan, tuple[int, int]]]:
+    middle = (request.days + 1) // 2
+    halves = [
+        [choice for choice in plan.choices if start <= choice.slot.day <= end]
+        for start, end in ((1, middle), (middle + 1, request.days))
+    ]
+    # Give shared places to the half that needs them as a default, then to
+    # the half where they rank highest. Keep the full plan for grounding.
+    pinned = set(request.must_visit_ids)
+    owner = {}
+    for half, choices in enumerate(halves):
+        for choice in choices:
+            for rank, place in enumerate(choice.candidates):
+                priority = (rank, half)
+                owner[place.place_id] = min(owner.get(place.place_id, priority), priority)
+    for half, choices in enumerate(halves):
+        filtered = []
+        for choice in choices:
+            candidates = [
+                p for p in choice.candidates if p.place_id in pinned or owner[p.place_id][1] == half
+            ]
+            filtered.append(replace(choice, candidates=candidates or choice.candidates[:1]))
+        days = (1, middle) if half == 0 else (middle + 1, request.days)
+        yield replace(plan, choices=filtered), days
 
 
 def _budget_instructions(request: TripGenerationRequest) -> str:
@@ -1094,12 +1148,29 @@ class GeminiService:
         exposure: Mapping[str, float] | None = None,
     ) -> tuple[list[PlaceResponse], str, TripGenerationResponse, ResponseSource]:
         """T-206 slot branch: the AI picks one candidate code per slot and writes a note."""
-        plan, places, prompt = await _run_planner(
-            self._prepare_slots, request, available_places, exposure
-        )
-        generated = await self._generate(prompt, SlotPlanResponse) if prompt else None
-        result, source = await _run_planner(self._resolve_slots, plan, places, generated, request)
-        return places, prompt, result, source
+        plan, batches = await _run_planner(self._prepare_slots, request, available_places, exposure)
+        if len(batches) == 1:
+            batch = batches[0]
+            replies = [
+                await self._generate(batch.prompt, SlotPlanResponse) if batch.prompt else None
+            ]
+        else:
+            deadline = asyncio.get_running_loop().time() + self.max_total_seconds
+            timed_out: set[str] = set()
+
+            async def generate_half(batch: SlotBatch):
+                if batch.prompt and batch.plan.choices:
+                    return await self._generate(
+                        batch.prompt, SlotPlanResponse, deadline=deadline, timed_out=timed_out
+                    )
+                return None
+
+            async with asyncio.TaskGroup() as group:
+                calls = [group.create_task(generate_half(batch)) for batch in batches]
+            replies = [call.result() for call in calls]
+        result, source = await _run_planner(self._resolve_slots, plan, batches, replies, request)
+        places = list({p.place_id: p for batch in batches for p in batch.places}.values())
+        return places, "".join(batch.prompt for batch in batches), result, source
 
     @classmethod
     def _prepare_slots(
@@ -1107,46 +1178,74 @@ class GeminiService:
         request: TripGenerationRequest,
         available_places: Sequence[PlaceResponse],
         exposure: Mapping[str, float] | None,
-    ) -> tuple[SlotPlan, list[PlaceResponse], str]:
+    ) -> tuple[SlotPlan, list[SlotBatch]]:
         catalog = cls._require_places(available_places)
         pool = cls._apply_constraints(catalog, request)
         try:
             plan = plan_slots(request, pool, exposure=exposure)
         except NoSchedule as error:
             raise GeminiServiceError(str(error)) from error
-        places, prompt = cls._slot_prompt(request, plan)
-        return plan, places, prompt
+        if request.days <= _SINGLE_SLOT_PROMPT_MAX_DAYS:
+            return plan, [cls._build_slot_batch(request, plan)]
+        return plan, [
+            cls._build_slot_batch(request, part, days)
+            for part, days in _split_slot_plan(plan, request)
+        ]
 
     @staticmethod
     def _resolve_slots(
         plan: SlotPlan,
-        places: list[PlaceResponse],
-        generated: SlotPlanResponse | None,
+        batches: list[SlotBatch],
+        replies: Sequence[SlotPlanResponse | None],
         request: TripGenerationRequest,
     ) -> tuple[TripGenerationResponse, ResponseSource]:
-        source: ResponseSource = "gemini" if generated is not None else "fallback"
-        picks: dict[int, tuple[str, str]] = {}
-        if generated is not None:
-            index_of = {slot_id: i for i, slot_id in enumerate(plan.slot_ids())}
-            codes = _short_codes(places)
-            for item in generated.items:
-                index = index_of.get(item.slot.strip().upper())
-                place_id = codes.get(item.place_id.strip().upper())
-                if index is not None and place_id and index not in picks:
-                    picks[index] = (place_id, item.note)
+        index_of = {slot_id: i for i, slot_id in enumerate(plan.slot_ids())}
+        split = len(batches) > 1
+        decoded = [
+            batch.decode(reply, require_listed_candidate=split)
+            for batch, reply in zip(batches, replies, strict=True)
+        ]
+        picks = {index_of[slot]: pick for half in decoded for slot, pick in half.items()}
+        usable = sum(bool(half) for half in decoded) if split else int(replies[0] is not None)
         try:
             result = ground_slot_plan(plan, picks, request)
         except ValueError as error:
             logger.warning("Slot top picks after invalid AI output (%s).", type(error).__name__)
             result = ground_slot_plan(plan, {}, request)
-            source = "fallback"
+            usable = 0
+            if split:
+                # A duplicate brand can exhaust a later slot. Keep the other
+                # groundable picks (including their notes) against the original plan.
+                accepted = {}
+                for index, pick in sorted(picks.items()):
+                    trial = {**accepted, index: pick}
+                    try:
+                        result = ground_slot_plan(plan, trial, request)
+                    except ValueError:
+                        continue
+                    accepted = trial
+                usable = sum(any(index_of[s] in accepted for s in half) for half in decoded)
+        if split and usable == 1:
+            logger.warning("AI returned usable slot picks for only one half of the trip.")
+        source: ResponseSource = "gemini" if usable else "fallback"
         return result, source
 
     @classmethod
     def _slot_prompt(
         cls, request: TripGenerationRequest, plan: SlotPlan
     ) -> tuple[list[PlaceResponse], str]:
+        batch = cls._build_slot_batch(request, plan)
+        return batch.places, batch.prompt
+
+    @classmethod
+    def _build_slot_batch(
+        cls, request: TripGenerationRequest, plan: SlotPlan, days: tuple[int, int] | None = None
+    ) -> SlotBatch:
         """Slots with their candidate codes; fewer candidates when the prompt is too long."""
+        task = "Pick one place for every slot of the approved trip."
+        example_day = days[0] if days else 1
+        if days:
+            task = f"Pick one place for every slot on days {days[0]}-{days[1]} of {request.days}."
         for limit in (5, 3, 1):
             places = list(
                 {
@@ -1179,20 +1278,25 @@ class GeminiService:
                 + "\n".join(lines)
             )
             prompt = cls._prompt(
-                "Pick one place for every slot of the approved trip.",
+                task,
                 request,
                 places,
-                "For every slot return one item: slot (e.g. D1#2), place_id = one candidate "
-                "id listed on that slot, and note = one short sentence on why it fits. "
+                f"For every slot return one item: slot (e.g. D{example_day}#2), place_id = one "
+                "candidate id listed on that slot, and note = one short sentence on why it fits. "
                 "A morning/afternoon/evening food slot is a restaurant visit in addition to meals. "
                 "Use each place once in the trip. Prefer the first candidates unless a "
                 "later one fits the traveler better; keep stops of one day close together. "
                 f"{_budget_instructions(request)}",
                 slots_block=block,
+                slot_days=days,
             )
             if len(prompt) <= _MAX_PROMPT_CHARS:
-                return places, prompt
-        return places, ""
+                shown = replace(
+                    plan,
+                    choices=[replace(c, candidates=c.candidates[:limit]) for c in plan.choices],
+                )
+                return SlotBatch(shown, places, prompt)
+        return SlotBatch(plan, places, "")
 
     @classmethod
     def _finish_itinerary(
@@ -1447,12 +1551,15 @@ class GeminiService:
         response_model: type[ModelT],
         *,
         system: str | None = SYSTEM_INSTRUCTION,
+        deadline: float | None = None,
+        timed_out: set[str] | None = None,
     ) -> ModelT | None:
         if self._client is None and self._ai_provider is None:
             self._record_status("degraded", "not_configured")
             return None
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self.max_total_seconds
+        if deadline is None:
+            deadline = loop.time() + self.max_total_seconds
         schema = _model_schema(response_model)
         config: dict[str, Any] = {
             "temperature": 0.4,
@@ -1481,7 +1588,8 @@ class GeminiService:
             self._refresh_status()
         pending_model = None
         previous_model = None
-        timed_out: set[str] = set()  # a retry in the same request is not a second strike
+        if timed_out is None:
+            timed_out = set()
         try:
             async with asyncio.timeout_at(deadline):
                 for model in self.models:
@@ -1699,6 +1807,7 @@ class GeminiService:
                             break
         except TimeoutError:
             if pending_model is not None and pending_model not in timed_out:
+                timed_out.add(pending_model)
                 self._trip_on_timeout(pending_model)
         return None
 
@@ -1846,6 +1955,7 @@ class GeminiService:
         instructions: str,
         *,
         slots_block: str | None = None,
+        slot_days: tuple[int, int] | None = None,
     ) -> str:
         if slots_block is not None:
             catalog_block = slots_block
@@ -1858,8 +1968,9 @@ class GeminiService:
         def ref(place_id: str) -> str:
             return code_of.get(place_id, place_id)
 
+        example_day = slot_days[0] if slot_days else 1
         example = (
-            '{"items":[{"slot":"D1#1","place_id":"P3","note":"..."}]}'
+            f'{{"items":[{{"slot":"D{example_day}#1","place_id":"P3","note":"..."}}]}}'
             if slots_block is not None
             else GeminiService._few_shot_example(places, ref)
         )
@@ -1998,8 +2109,9 @@ class GeminiService:
                 if valid_start and valid_end
                 else "linh hoạt (08:30 - 22:00)"
             )
+            start_day, end_day = slot_days or (1, request.days)
             per_day_parts = [
-                f"Ngày {d}: {by_day.get(d, default_label)}" for d in range(1, request.days + 1)
+                f"Ngày {d}: {by_day.get(d, default_label)}" for d in range(start_day, end_day + 1)
             ]
             constraints.append(
                 "Khung giờ theo từng ngày: "
